@@ -185,7 +185,10 @@ fn choices_come_only_from_the_snapshot_and_rows_are_stably_ordered() {
         parse_engine_options(include_str!("fixtures/modelctl-list-engines-multi.json")).unwrap();
 
     let rows = present_configuration(&configuration, Some(&models), Some(&engines));
-    let keys: Vec<_> = rows.iter().map(|row| row.key()).collect();
+    let keys: Vec<_> = rows
+        .iter()
+        .map(myna_config::presentation::PresentationRow::key)
+        .collect();
     assert_eq!(
         keys,
         [
@@ -271,7 +274,9 @@ fn unavailable_options_do_not_create_aspirational_selectors() {
 
     let rows = present_configuration(&configuration, Some(&empty_models), Some(&empty_engines));
     assert_eq!(
-        rows.iter().map(|row| row.key()).collect::<Vec<_>>(),
+        rows.iter()
+            .map(myna_config::presentation::PresentationRow::key)
+            .collect::<Vec<_>>(),
         ["verbose"]
     );
     assert!(!rows.iter().any(|row| row.key().contains("microphone")));

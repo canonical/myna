@@ -8,7 +8,7 @@
 //! process that lost a share watches for it, and once the shares have stayed
 //! as they are for a while asks to be replaced.
 //!
-//! Snapd's AppArmor profile denies the daemon `/proc/self/mountinfo`, so the
+//! Snapd's `AppArmor` profile denies the daemon `/proc/self/mountinfo`, so the
 //! shares themselves are looked at: a detached one is gone, or its path is
 //! another directory, the empty mount point under it. A provider that stops
 //! or empties its share leaves the directory the same.

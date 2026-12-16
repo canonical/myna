@@ -118,7 +118,7 @@ mod tests {
         };
         Ok(Box::new(Shout {
             id,
-            warmed: Default::default(),
+            warmed: std::sync::Arc::default(),
         }))
     }
 
@@ -173,7 +173,10 @@ mod tests {
             .collect();
         assert_eq!(listed, [("a", Some("model-a")), ("b", Some("model-b"))]);
         assert_eq!(catalog.tasks[0].label, "Shout");
-        assert!(super::catalog(&root.join("absent")).models.is_empty());
+        assert_eq!(
+            super::catalog(&root.join("absent")).models,
+            <[Capability; 0]>::default()
+        );
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

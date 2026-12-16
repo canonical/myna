@@ -276,7 +276,10 @@ mod tests {
             );
             let mut inside = Vec::new();
             crate::processing_ui::tests::all(row.upcast_ref(), &mut inside);
-            assert!(!inside.iter().any(|w| w.is::<gtk::Button>()), "no button");
+            assert!(
+                !inside.iter().any(ObjectExt::is::<gtk::Button>),
+                "no button"
+            );
         });
     }
 
@@ -320,7 +323,7 @@ mod tests {
 
     #[test]
     fn an_unreadable_property_offers_nothing() {
-        assert!(parse(Some("[")).is_empty());
-        assert!(parse(None).is_empty());
+        assert_eq!(parse(Some("[")), <[Voice; 0]>::default());
+        assert_eq!(parse(None), <[Voice; 0]>::default());
     }
 }

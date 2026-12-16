@@ -546,7 +546,7 @@ fn build_lab(app: &adw::Application, profile: Profile, publishing: bool) {
                     if let Some(pos) = wire::ALL.iter().position(|s| *s == current) {
                         let cur_sel = usize::try_from(state_row.selected()).unwrap_or(usize::MAX);
                         if cur_sel != pos {
-                            controls.borrow_mut().state = current.clone();
+                            controls.borrow_mut().state.clone_from(&current);
                             state_row.set_selected(u32::try_from(pos).unwrap_or(0));
                         } else {
                             controls.borrow_mut().state = current;
@@ -657,7 +657,7 @@ fn sync_preview(preview_holder: &gtk::Box, target: &Target) {
 
 /// Build the lab's accent-option list from libadwaita itself.
 ///
-/// The names come from the `AdwAccentColor` GType enum's member nicks, and
+/// The names come from the `AdwAccentColor` `GType` enum's member nicks, and
 /// each value is resolved at runtime from the theme's CSS
 /// `--accent-<nick>` custom property (read back from a probe widget's
 /// computed colour) — the same runtime-CSS technique the pill once used,

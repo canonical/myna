@@ -33,7 +33,7 @@ use myna_platform::Profile;
 
 const APP_ID: &str = "com.canonical.Myna.Hud";
 
-/// A `--host` this session cannot run: retrying cannot help (EX_CONFIG).
+/// A `--host` this session cannot run: retrying cannot help (`EX_CONFIG`).
 const EXIT_WRONG_SESSION: u8 = 78;
 
 /// `None`: a desktop shell (GNOME's `myna-shell`) hosts the window, or nobody.
@@ -158,7 +158,7 @@ fn parse_mode() -> Result<Mode, String> {
         match argument.as_str() {
             "--host" => mode = Mode::Hosted(Some(parse_host(arguments.next().as_deref())?)),
             other if other.starts_with("--host=") => {
-                mode = Mode::Hosted(Some(parse_host(other.strip_prefix("--host="))?))
+                mode = Mode::Hosted(Some(parse_host(other.strip_prefix("--host="))?));
             }
             #[cfg(dev_lab)]
             "--lab" => mode = Mode::Lab,

@@ -217,6 +217,7 @@ impl Pipeline {
     }
 
     /// Read dictations aloud through `speaker`.
+    #[must_use]
     pub fn speaker(mut self, speaker: std::sync::Arc<dyn Speaker>) -> Self {
         self.speaker = speaker;
         self
@@ -224,36 +225,42 @@ impl Pipeline {
 
     /// Put dictations on the clipboard through `clipboard`; without one a
     /// Clipboard output reports that it cannot.
+    #[must_use]
     pub fn clipboard(mut self, clipboard: std::sync::Arc<dyn Clipboard>) -> Self {
         self.clipboard = Some(clipboard);
         self
     }
 
     /// Keep what `tape` recorded with each dictation's record.
+    #[must_use]
     pub fn tape(mut self, tape: crate::tape::Tape) -> Self {
         self.tape = Some(tape);
         self
     }
 
     /// Record which speech model `served` says heard each dictation.
+    #[must_use]
     pub fn served(mut self, served: Live<Option<(String, String)>>) -> Self {
         self.served = Some(served);
         self
     }
 
     /// Run the file jobs `files` queues as presses.
+    #[must_use]
     pub fn files(mut self, files: std::sync::Arc<crate::files::FileJobs>) -> Self {
         self.files = Some(files);
         self
     }
 
     /// Report each step and output to `activity` while it runs.
+    #[must_use]
     pub fn activity(mut self, activity: std::sync::Arc<Tracker>) -> Self {
         self.activity = Some(activity);
         self
     }
 
     /// Read the graph at each press from `graph`, not the one in use.
+    #[must_use]
     pub fn per_press(mut self, graph: impl Fn() -> Option<Graph> + Send + Sync + 'static) -> Self {
         self.per_press = Some(std::sync::Arc::new(graph));
         self
@@ -1250,7 +1257,7 @@ mod tests {
     async fn escape_twice_before_the_end_delivers_nothing_and_records_a_cancel() {
         use myna_core::graphs::{Output, Sink};
         let (tracker, _rx) = tracked();
-        let board = std::sync::Arc::new(Board(Default::default()));
+        let board = std::sync::Arc::new(Board(std::sync::Mutex::default()));
         let board_dyn = std::sync::Arc::clone(&board);
         let mut p = pipeline(None, Vec::new()).await.clipboard(board_dyn);
         let mut graph = Graph::new("s", "S", Vec::new());
@@ -1300,7 +1307,7 @@ mod tests {
     #[tokio::test]
     async fn a_rescan_request_publishes_a_provider_that_came_since() {
         let socket = provider("rescan", "unused");
-        let found: std::sync::Arc<std::sync::Mutex<Vec<Source>>> = Default::default();
+        let found: std::sync::Arc<std::sync::Mutex<Vec<Source>>> = std::sync::Arc::default();
         let (_, graph) = tokio::sync::watch::channel(None);
         let pipeline = Pipeline::new(graph, Live::new(None), Live::new(None), {
             let found = std::sync::Arc::clone(&found);
@@ -1311,7 +1318,10 @@ mod tests {
         pipeline.rescan_on(std::sync::Arc::clone(&requests));
         let mut catalog = pipeline.catalog();
         tokio::time::sleep(Duration::from_millis(50)).await;
-        assert!(catalog.borrow_and_update().served.is_empty());
+        assert_eq!(
+            catalog.borrow_and_update().served,
+            <[myna_core::text_wire::Served; 0]>::default()
+        );
 
         found.lock().unwrap().push(Source {
             snap: "myna-text".into(),
@@ -1611,7 +1621,7 @@ mod tests {
         ))
         .await;
         assert_eq!(p.process(HELLO.into()).await, HELLO, "not installed yet");
-        assert!(!p.missing.is_empty());
+        assert_ne!(p.missing, <[(String, String); 0]>::default());
         std::fs::write(&file, "").unwrap();
         let used = async {
             while p.process(HELLO.into()).await != "hello there" {
@@ -1772,7 +1782,7 @@ mod tests {
         drop(std::fs::remove_dir_all(&dir));
         let path = dir.join("history.jsonl");
         let pcm = [1u8, 0, 2, 0];
-        let tape = crate::tape::Tape::filled(Default::default(), &pcm);
+        let tape = crate::tape::Tape::filled(myna_core::AudioFormat::default(), &pcm);
         let served = Live::new(Some(("myna-parakeet".to_owned(), "cpu".to_owned())));
         let mut p = pipeline(None, Vec::new())
             .await
@@ -1794,7 +1804,7 @@ mod tests {
         assert_eq!(tape.take(), None, "taken");
 
         // Heard nothing: no line, so no recording either.
-        let tape = crate::tape::Tape::filled(Default::default(), &pcm);
+        let tape = crate::tape::Tape::filled(myna_core::AudioFormat::default(), &pcm);
         let mut p = p.tape(tape.clone());
         p.prepare();
         p.finished(Ending::Typed, "").await;
@@ -2030,7 +2040,7 @@ mod tests {
     #[tokio::test]
     async fn a_file_with_only_the_clipboard_is_copied_and_saves_no_text() {
         use myna_core::graphs::Sink;
-        let board = std::sync::Arc::new(Board(Default::default()));
+        let board = std::sync::Arc::new(Board(std::sync::Mutex::default()));
         let (dir, talk, result) = file_job(
             vec![Sink::Clipboard],
             Some(std::sync::Arc::clone(&board)),
@@ -2058,7 +2068,7 @@ mod tests {
     #[tokio::test]
     async fn the_clipboard_and_a_file_both_get_the_text_and_no_other_file() {
         use myna_core::graphs::Sink;
-        let board = std::sync::Arc::new(Board(Default::default()));
+        let board = std::sync::Arc::new(Board(std::sync::Mutex::default()));
         let (dir, notes, sink) = granted("both", "notes.md");
         let talk = dir.join("talk.txt");
         std::fs::write(&talk, "").unwrap();
@@ -2165,7 +2175,11 @@ mod tests {
 
     #[tokio::test]
     async fn a_new_dictation_hushes_the_reading() {
-        let voice = std::sync::Arc::new(Voice(Default::default(), false, Default::default()));
+        let voice = std::sync::Arc::new(Voice(
+            std::sync::Mutex::default(),
+            false,
+            std::sync::atomic::AtomicUsize::default(),
+        ));
         let voice_dyn = std::sync::Arc::clone(&voice);
         let mut p = pipeline(None, Vec::new()).await.speaker(voice_dyn);
         let hushes = || voice.2.load(std::sync::atomic::Ordering::SeqCst);
@@ -2177,7 +2191,11 @@ mod tests {
     #[tokio::test]
     async fn a_read_aloud_output_speaks_after_the_end_and_is_recorded() {
         use myna_core::graphs::{Output, Sink};
-        let voice = std::sync::Arc::new(Voice(Default::default(), false, Default::default()));
+        let voice = std::sync::Arc::new(Voice(
+            std::sync::Mutex::default(),
+            false,
+            std::sync::atomic::AtomicUsize::default(),
+        ));
         let voice_dyn = std::sync::Arc::clone(&voice);
         let mut p = pipeline(None, Vec::new()).await.speaker(voice_dyn);
         let mut graph = Graph::new("s", "S", Vec::new());
@@ -2202,7 +2220,11 @@ mod tests {
         p.finished(Ending::Cancelled, "").await;
         assert_eq!(voice.0.lock().unwrap().len(), 1, "a cancel speaks nothing");
 
-        let mute = std::sync::Arc::new(Voice(Default::default(), true, Default::default()));
+        let mute = std::sync::Arc::new(Voice(
+            std::sync::Mutex::default(),
+            true,
+            std::sync::atomic::AtomicUsize::default(),
+        ));
         p = p.speaker(mute);
         p.prepare();
         p.passed("Two.");
@@ -2235,7 +2257,7 @@ mod tests {
     #[tokio::test]
     async fn a_clipboard_output_copies_after_the_end_and_types_nothing() {
         use myna_core::graphs::{Output, Sink};
-        let board = std::sync::Arc::new(Board(Default::default()));
+        let board = std::sync::Arc::new(Board(std::sync::Mutex::default()));
         let board_dyn = std::sync::Arc::clone(&board);
         let mut p = pipeline(None, Vec::new()).await.clipboard(board_dyn);
         let mut graph = Graph::new("s", "S", Vec::new());

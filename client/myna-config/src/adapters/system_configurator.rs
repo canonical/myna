@@ -74,6 +74,7 @@ impl PkexecSystemConfigurator {
     }
 
     /// Override the binary `pkexec` runs in executor mode.
+    #[must_use]
     pub fn with_executor(mut self, executor: impl Into<PathBuf>) -> Self {
         self.executor = executor.into();
         self
@@ -882,7 +883,7 @@ mod tests {
         let error = block_on(adapter.apply_backend_config(&preview(), CancellationToken::new()))
             .unwrap_err();
 
-        assert!(error.completed().is_empty());
+        assert_eq!(error.completed(), []);
         assert_eq!(error.error(), &SystemConfiguratorError::Cancelled);
     }
 
@@ -1229,7 +1230,7 @@ mod tests {
         let error =
             block_on(adapter.apply_backend_config(&preview, CancellationToken::new())).unwrap_err();
 
-        assert!(error.completed().is_empty());
+        assert_eq!(error.completed(), []);
         assert!(matches!(
             error.error(),
             SystemConfiguratorError::ValuesRejected {
@@ -1290,7 +1291,7 @@ mod tests {
         let error = block_on(adapter.apply_backend_config(&preview(), CancellationToken::new()))
             .unwrap_err();
 
-        assert!(error.completed().is_empty());
+        assert_eq!(error.completed(), []);
         assert!(matches!(
             error.error(),
             SystemConfiguratorError::Execution {
@@ -1608,7 +1609,7 @@ mod tests {
         let failure =
             block_on(adapter.execute_backend_switch(&switch_plan(), CancellationToken::new()))
                 .unwrap_err();
-        assert!(failure.completed().is_empty());
+        assert_eq!(failure.completed(), []);
         assert!(matches!(
             failure.error(),
             SystemConfiguratorError::AuthorizationDenied { .. }

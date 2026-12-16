@@ -25,7 +25,7 @@
 //! Press Enter to start an utterance, Enter again to stop (or let the clip play
 //! out); the transcript prints. `Ctrl-D` quits. `--corpus <dir>` cycles through
 //! a corpus manifest instead of a single clip. `--mic` captures live audio via
-//! `myna-audio` (native PipeWire backend): capture starts at press and buffers in
+//! `myna-audio` (native `PipeWire` backend): capture starts at press and buffers in
 //! the pre-ready ring while the model loads, so nothing said is lost.
 
 mod convert;
@@ -148,7 +148,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
                     "streaming" => myna_core::StreamingMode::Streaming,
                     "batch" => myna_core::StreamingMode::Batch,
                     other => return Err(format!("unknown mode: {other} (want streaming|batch)")),
-                })
+                });
             }
             "--realtime" => realtime = true,
             other => return Err(format!("unknown argument: {other}\n\n{USAGE}")),
@@ -709,7 +709,7 @@ mod tests {
 
     fn parse(flags: &[&str]) -> Result<Args, String> {
         let fixed = ["--socket", "/s", "--clip", "c.wav", "--mode", "batch"];
-        parse_args(fixed.iter().chain(flags).map(|s| s.to_string()))
+        parse_args(fixed.iter().chain(flags).map(ToString::to_string))
     }
 
     #[tokio::test]

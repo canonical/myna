@@ -142,9 +142,9 @@ mod tests {
     fn the_property_reads_as_the_models_with_a_choice_or_nothing() {
         let json = serde_json::to_string(&[engines()]).unwrap();
         assert_eq!(parse(Some(&json)), [engines()]);
-        assert!(parse(Some("")).is_empty());
-        assert!(parse(Some("not json")).is_empty());
-        assert!(parse(None).is_empty());
+        assert_eq!(parse(Some("")), <[ModelEngines; 0]>::default());
+        assert_eq!(parse(Some("not json")), <[ModelEngines; 0]>::default());
+        assert_eq!(parse(None), <[ModelEngines; 0]>::default());
     }
 
     #[test]

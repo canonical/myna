@@ -128,12 +128,13 @@ const REQUEST_TEMPLATE: &str = "language-request.yml";
 
 /// Percent-encode `text` for a URL query.
 fn encode(text: &str) -> String {
+    use std::fmt::Write as _;
     let mut out = String::new();
     for byte in text.bytes() {
         if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
             out.push(char::from(byte));
         } else {
-            out.push_str(&format!("%{byte:02X}"));
+            let _written = write!(out, "%{byte:02X}");
         }
     }
     out

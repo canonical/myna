@@ -30,9 +30,8 @@ use crate::inject::Activation;
 /// would only break for a *confined* process with an unscoped runtime dir,
 /// which snapd never produces.
 pub fn default_socket_path() -> PathBuf {
-    let dir = std::env::var_os("XDG_RUNTIME_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/tmp"));
+    let dir =
+        std::env::var_os("XDG_RUNTIME_DIR").map_or_else(|| PathBuf::from("/tmp"), PathBuf::from);
     dir.join("myna-desktop.sock")
 }
 
@@ -98,11 +97,17 @@ pub struct Requested(Arc<Mutex<Option<String>>>);
 
 impl Requested {
     pub fn get(&self) -> Option<String> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 
     fn set(&self, setup: Option<String>) {
-        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = setup;
+        *self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = setup;
     }
 }
 
@@ -126,11 +131,14 @@ impl Poke {
         let activation = self
             .activation
             .lock()
-            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();
         activation.signal();
         let at = Instant::now();
-        let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
+        let mut last = self
+            .last
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let gap = last.map(|before| at.duration_since(before));
         myna_core::dbg_log!("trigger", "poke, {gap:?} after the one before");
         *last = Some(at);
@@ -171,7 +179,7 @@ impl ControlTrigger {
             .poke
             .activation
             .lock()
-            .unwrap_or_else(|e| e.into_inner()) = activation;
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = activation;
     }
 
     fn toggle(&mut self) -> TriggerEdge {
@@ -255,7 +263,7 @@ impl Trigger for ControlTrigger {
 
 /// Bind the control socket at `path` and turn every connection into a poke.
 /// The bind is retried with
-/// backoff: `$XDG_RUNTIME_DIR` is created by pam_systemd, so a daemon that
+/// backoff: `$XDG_RUNTIME_DIR` is created by `pam_systemd`, so a daemon that
 /// starts early can find it not there yet. The first failure is logged, the
 /// repeats only under `MYNA_DEBUG`.
 pub async fn listen(path: PathBuf, poke: Poke) {
@@ -291,8 +299,8 @@ fn bind(path: &Path) -> std::io::Result<(UnixListener, myna_core::socket::Socket
 /// Client side of `--toggle`: connect to the daemon's control socket and poke
 /// it. Returns an error if no daemon is listening.
 pub async fn send_toggle(path: impl AsRef<Path>) -> std::io::Result<()> {
-    let mut conn = UnixStream::connect(path.as_ref()).await?;
     use tokio::io::AsyncWriteExt;
+    let mut conn = UnixStream::connect(path.as_ref()).await?;
     conn.write_all(b"toggle").await?;
     conn.flush().await?;
     Ok(())

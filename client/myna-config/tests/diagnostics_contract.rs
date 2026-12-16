@@ -359,11 +359,11 @@ mod performance_warnings {
             },
             pressure: Some(Pressure::default()),
         })));
-        assert!(healthy.warnings().is_empty());
+        assert_eq!(healthy.warnings(), []);
         assert!(healthy.copy_text().contains("Warnings:\n  (none)"));
 
         let unknown = present_diagnostics(ready_input(Some(PerformanceFacts::default())));
-        assert!(unknown.warnings().is_empty());
+        assert_eq!(unknown.warnings(), []);
         assert!(
             has_field(&unknown.copy_text(), "Clock", "(no cpufreq information)"),
             "{}",
@@ -371,7 +371,7 @@ mod performance_warnings {
         );
 
         let unmeasured = present_diagnostics(ready_input(None));
-        assert!(unmeasured.warnings().is_empty());
+        assert_eq!(unmeasured.warnings(), []);
         assert!(
             has_field(&unmeasured.copy_text(), "Clock", "(not measured yet)"),
             "{}",

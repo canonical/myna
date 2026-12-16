@@ -1,4 +1,4 @@
-//! notice_slot — the held-notice slot (feature 004; research R15;
+//! `notice_slot` — the held-notice slot (feature 004; research R15;
 //! FR-007a/FR-007b/FR-007d; contract RC20, re-homed to the
 //! renderer by the 2026-08-26 architecture revision).
 //!
@@ -18,14 +18,14 @@ use crate::states::Severity;
 /// ignoring the server's `idle` until it expires. `error` never
 /// auto-dismisses on either side.
 pub fn hold_ms_for(reason: &str) -> f64 {
+    const PER_CHAR_MS: f64 = 60.0;
+    const MIN_MS: f64 = 8000.0;
+    const MAX_MS: f64 = 15_000.0;
     #[expect(
         clippy::as_conversions,
         reason = "char count to f64 for notice hold ms"
     )]
     let len = reason.chars().count() as f64;
-    const PER_CHAR_MS: f64 = 60.0;
-    const MIN_MS: f64 = 8000.0;
-    const MAX_MS: f64 = 15_000.0;
     (len * PER_CHAR_MS).clamp(MIN_MS, MAX_MS)
 }
 

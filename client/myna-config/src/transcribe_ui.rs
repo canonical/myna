@@ -1,6 +1,6 @@
 //! Transcribing a file from the Settings window: a file dropped anywhere on
 //! it, or sent to it by the file manager's Open With, is decoded here (this
-//! process is not confined; GStreamer does it) and handed to the daemon as
+//! process is not confined; `GStreamer` does it) and handed to the daemon as
 //! PCM on a pipe. The dialog shows the progress and where the text went.
 
 use std::cell::{Cell, RefCell};
@@ -38,7 +38,7 @@ pub(crate) fn open(files: &[gio::File]) {
 pub(crate) fn open_for(files: &[gio::File], setup: Option<&str>) {
     PENDING.with(|p| {
         p.borrow_mut()
-            .extend(files.iter().map(|f| (f.clone(), setup.map(str::to_owned))))
+            .extend(files.iter().map(|f| (f.clone(), setup.map(str::to_owned))));
     });
     if let Some(transcriber) = CURRENT.with(|c| c.borrow().clone()) {
         transcriber.take_pending();
@@ -666,13 +666,17 @@ async fn transcribe_file(
             let published = Arc::clone(&published);
             move |signal| {
                 if let Some(json) = transcribe::published_result(signal.parameters) {
-                    *published.lock().unwrap_or_else(|e| e.into_inner()) = Some(json);
+                    *published
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(json);
                 }
             }
         },
     );
     let outcome = retrying(LATE_CONNECT_TRIES, LATE_CONNECT_PAUSE, || {
-        *published.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        *published
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
         hand_over(
             &connection,
             &proxy,
@@ -772,7 +776,7 @@ async fn hand_over(
     let result_json = || {
         published
             .lock()
-            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
             .unwrap_or_default()
     };
@@ -1404,6 +1408,20 @@ mod tests {
         crate::ui::on_gtk_thread(|| {
             use myna_core::diarization::{SpeakerSummary, SpeakerTranscript, TranscriptParagraph};
 
+            fn find_by_name(root: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
+                if root.widget_name() == name {
+                    return Some(root.clone());
+                }
+                let mut child = root.first_child();
+                while let Some(c) = child {
+                    if let Some(found) = find_by_name(&c, name) {
+                        return Some(found);
+                    }
+                    child = c.next_sibling();
+                }
+                None
+            }
+
             let dir = std::env::temp_dir().join(format!("myna-gtk-rename-{}", std::process::id()));
             std::fs::create_dir_all(&dir).unwrap();
             let file = dir.join("meeting.txt");
@@ -1456,20 +1474,6 @@ mod tests {
                 &open_folder,
             );
             assert!(speakers_box.is_visible());
-
-            fn find_by_name(root: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
-                if root.widget_name() == name {
-                    return Some(root.clone());
-                }
-                let mut child = root.first_child();
-                while let Some(c) = child {
-                    if let Some(found) = find_by_name(&c, name) {
-                        return Some(found);
-                    }
-                    child = c.next_sibling();
-                }
-                None
-            }
 
             let row_widget = find_by_name(speakers_box.upcast_ref(), "speaker-rename-2")
                 .expect("speaker-rename-2 entry row");

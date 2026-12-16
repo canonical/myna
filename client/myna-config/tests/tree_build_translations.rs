@@ -22,20 +22,20 @@ fn compiled_catalogs_translate_the_window_in_french_and_chinese_and_not_farsi() 
     // SAFETY: this binary has one test, with no other environment readers;
     // no library worker threads have been started yet.
     unsafe {
-        std::env::set_var("LC_ALL", "en_US.UTF-8")
+        std::env::set_var("LC_ALL", "en_US.UTF-8");
     };
     #[expect(unsafe_code, reason = "isolated integration test environment")]
     // SAFETY: this binary has one test, with no other environment readers;
     // no library worker threads have been started yet.
     unsafe {
-        std::env::set_var("MYNA_CONFIG_LOCALEDIR", &dir)
+        std::env::set_var("MYNA_CONFIG_LOCALEDIR", &dir);
     };
     for (language, tab) in [("fr", "Dictée"), ("zh_CN", "听写"), ("fa", "Dictation")] {
         #[expect(unsafe_code, reason = "isolated integration test environment")]
         // SAFETY: this binary has one test, with no other environment readers;
         // no library worker threads have been started yet.
         unsafe {
-            std::env::set_var("LANGUAGE", language)
+            std::env::set_var("LANGUAGE", language);
         };
         myna_config::init_i18n();
         assert_eq!(gettextrs::gettext("Dictation"), tab, "{language}");

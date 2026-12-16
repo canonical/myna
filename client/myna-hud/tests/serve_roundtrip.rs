@@ -51,8 +51,8 @@ impl PrivateBus {
         // SAFETY: this binary has one test, with no other environment readers;
         // no library worker threads have been started yet.
         unsafe {
-            std::env::set_var("DBUS_SESSION_BUS_ADDRESS", address)
-        };
+            std::env::set_var("DBUS_SESSION_BUS_ADDRESS", address);
+        }
         Some(Self(child))
     }
 }

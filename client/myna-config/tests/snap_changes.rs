@@ -221,9 +221,13 @@ fn a_running_install_of_the_snap_is_found() {
     ]))
     .unwrap();
 
-    assert_eq!(pending_install(&changes, "myna").map(|c| c.id()), Some("7"));
     assert_eq!(
-        pending_install(&changes, "myna-parakeet").map(|c| c.id()),
+        pending_install(&changes, "myna").map(myna_config::snap_changes::ChangeInProgress::id),
+        Some("7")
+    );
+    assert_eq!(
+        pending_install(&changes, "myna-parakeet")
+            .map(myna_config::snap_changes::ChangeInProgress::id),
         Some("324")
     );
 }
@@ -244,7 +248,10 @@ fn only_an_unfinished_install_of_that_snap_counts() {
     ]))
     .unwrap();
 
-    assert_eq!(pending_install(&changes, "myna").map(|c| c.id()), None);
+    assert_eq!(
+        pending_install(&changes, "myna").map(myna_config::snap_changes::ChangeInProgress::id),
+        None
+    );
 }
 
 /// A download task queued but not sized yet has no bytes to show.
@@ -295,7 +302,8 @@ fn a_failed_install_is_found_only_while_it_is_the_last() {
         install("3", "myna", "Done"),
     ]);
     assert_eq!(
-        failed_install(&failed, "myna-parakeet").map(|c| c.id()),
+        failed_install(&failed, "myna-parakeet")
+            .map(myna_config::snap_changes::ChangeInProgress::id),
         Some("2")
     );
     assert!(failed_install(&failed, "myna").is_none());

@@ -216,7 +216,7 @@ pub(crate) fn parse(source: &str) -> Result<Table, Error> {
             let Some((name, _)) = rest.split_once(']') else {
                 return fail(line, "a section needs a closing ]");
             };
-            section = name.trim().to_owned();
+            name.trim().clone_into(&mut section);
             if section.is_empty() {
                 return fail(line, "a section needs a name");
             }
@@ -247,14 +247,14 @@ pub(crate) fn parse(source: &str) -> Result<Table, Error> {
                         match key {
                             "default" => {
                                 table.default =
-                                    value.split_whitespace().map(str::to_owned).collect()
+                                    value.split_whitespace().map(str::to_owned).collect();
                             }
                             "status" => {
                                 status = Some(match value {
                                     "draft" => Status::Draft,
                                     "reviewed" => Status::Reviewed,
                                     _ => return fail(line, "status is draft or reviewed"),
-                                })
+                                });
                             }
                             "spaces" => {
                                 table.spaces = match value {

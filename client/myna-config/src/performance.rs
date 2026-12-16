@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 /// How long one core is loaded for. Long enough for any governor to ramp
-/// (amd-pstate and intel_pstate both settle within tens of milliseconds),
+/// (amd-pstate and `intel_pstate` both settle within tens of milliseconds),
 /// short enough that a diagnostics refresh with several classes stays well
 /// under a second.
 pub const PROBE_DURATION: Duration = Duration::from_millis(300);
@@ -491,7 +491,7 @@ mod tests {
     #[test]
     fn pressure_thresholds() {
         let quiet = Pressure::default();
-        assert!(assess_pressure(quiet).is_empty());
+        assert_eq!(assess_pressure(quiet), <[PressureWarning; 0]>::default());
         let swapping = Pressure {
             cpu_some: 2_00,
             memory_some: 25_50,
@@ -505,6 +505,6 @@ mod tests {
             cpu_some: 79_99,
             ..Pressure::default()
         };
-        assert!(assess_pressure(busy).is_empty());
+        assert_eq!(assess_pressure(busy), <[PressureWarning; 0]>::default());
     }
 }

@@ -362,13 +362,13 @@ mod tests {
 
     #[tokio::test]
     async fn read_aloud_uses_the_language_it_is_given() {
-        let said = Said(Default::default(), false);
+        let said = Said(std::sync::Mutex::default(), false);
         let graph = setup(vec![Sink::Speak]);
-        assert!(
+        assert_eq!(
             speak(&said, &setup(vec![Sink::Type]), None, "Hi.")
                 .await
-                .delivered
-                .is_empty()
+                .delivered,
+            <[Delivered; 0]>::default()
         );
         let mut voiced = graph.clone();
         voiced.voice = Some("fr-one".into());
@@ -398,7 +398,7 @@ mod tests {
 
     #[tokio::test]
     async fn read_aloud_that_fails_is_noted() {
-        let said = Said(Default::default(), true);
+        let said = Said(std::sync::Mutex::default(), true);
         let report = speak(&said, &setup(vec![Sink::Speak]), None, "Hi.").await;
         assert!(report.notice.unwrap().starts_with("Not spoken"));
         assert!(!report.delivered[0].ok);
@@ -455,7 +455,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_clipboard_output_copies_the_trimmed_text_and_is_recorded() {
-        let held = Held(Default::default(), false);
+        let held = Held(std::sync::Mutex::default(), false);
         let graph = setup(vec![Sink::Clipboard]);
         assert_eq!(
             copy(&held, &setup(vec![Sink::Type]), "Hi.").await,
@@ -476,7 +476,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_clipboard_that_fails_is_noted() {
-        let held = Held(Default::default(), true);
+        let held = Held(std::sync::Mutex::default(), true);
         let report = copy(&held, &setup(vec![Sink::Clipboard]), "Hi.").await;
         assert!(report.notice.unwrap().starts_with("Not copied"));
         assert!(!report.delivered[0].ok);

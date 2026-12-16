@@ -129,7 +129,7 @@ impl Shared {
 
     /// The `(State, StatusMessage, rms, peak)` to publish right now, from the
     /// current controls and session flag. Public so the lab's slider→bus
-    /// wiring can be pinned without a bus (tests/serve_levels.rs).
+    /// wiring can be pinned without a bus (`tests/serve_levels.rs`).
     pub fn snapshot(&self) -> (String, String, f64, f64) {
         let controls = self
             .controls

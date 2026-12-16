@@ -873,7 +873,7 @@ fn turn_on_button(
                         "Turned on. Copying starts the next time you log in.",
                     ))),
                     (Err(_), _) => {
-                        ui.toast(adw::Toast::new(&gettextrs::gettext("Could not turn it on")))
+                        ui.toast(adw::Toast::new(&gettextrs::gettext("Could not turn it on")));
                     }
                 }
                 popover.set_child(Some(&sink_menu_with(
@@ -1478,8 +1478,7 @@ fn model_menu(
         let shared_name = choices
             .iter()
             .find(|c| c.in_use)
-            .map(|c| c.name.clone())
-            .unwrap_or_else(|| gettextrs::gettext("No speech model"));
+            .map_or_else(|| gettextrs::gettext("No speech model"), |c| c.name.clone());
         // TRANSLATORS: A model menu row; {model} is the speech model that every setup without its own uses.
         let frame = gettextrs::gettext("Same as everyone ({model})");
         let radio = gtk::CheckButton::builder()
@@ -1910,7 +1909,7 @@ mod tests {
                     grant: None,
                 },
             ]));
-            assert!(chips(&card, "add").is_empty());
+            assert_eq!(chips(&card, "add"), <[gtk4::Widget; 0]>::default());
         });
     }
 
@@ -1939,7 +1938,7 @@ mod tests {
             .iter()
             .filter(|w| w.has_css_class("heading"))
             .filter(|w| {
-                std::iter::successors(w.parent(), |p| p.parent())
+                std::iter::successors(w.parent(), WidgetExt::parent)
                     .any(|p| p.has_css_class("graph-card"))
             })
             .filter_map(|w| {
@@ -2050,7 +2049,7 @@ mod tests {
             let card = card_of(&graph);
             let mut widgets = Vec::new();
             all(card.upcast_ref(), &mut widgets);
-            assert!(widgets.iter().any(|w| w.is::<gtk::Switch>()));
+            assert!(widgets.iter().any(ObjectExt::is::<gtk::Switch>));
             assert!(
                 !texts(card.upcast_ref())
                     .iter()
@@ -2569,7 +2568,7 @@ mod tests {
             assert_eq!(says, ["Writes only after a pause"]);
             let (rows, says) = shown("clean-and-tidy");
             assert_eq!(rows.last(), Some(&("myna-whisper".to_owned(), true)));
-            assert!(says.is_empty());
+            assert_eq!(says, <[String; 0]>::default());
         });
     }
 

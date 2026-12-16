@@ -270,7 +270,7 @@ pub enum FailedStep {
     /// A method call on the session bus, such as
     /// `org.gnome.Shell.Extensions.EnableExtension("myna-shell@canonical.com")`.
     DBus { call: String },
-    /// A write to the user's GSettings, named as schema and key, such as
+    /// A write to the user's `GSettings`, named as schema and key, such as
     /// `org.gnome.shell enabled-extensions`.
     Setting { key: String },
 }

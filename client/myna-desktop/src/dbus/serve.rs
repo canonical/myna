@@ -387,7 +387,7 @@ impl DictationObject {
     /// monitors `NameOwnerChanged` so a crashed client is pruned without an
     /// explicit `UnregisterClient`. Returns the current client count.
     async fn register_client(&self, #[zbus(header)] header: Header<'_>) -> u32 {
-        let sender = header.sender().map(|s| s.to_string()).unwrap_or_default();
+        let sender = header.sender().map(ToString::to_string).unwrap_or_default();
         if sender.is_empty() {
             return u32::try_from(self.clients.len()).unwrap_or(u32::MAX);
         }
@@ -398,7 +398,7 @@ impl DictationObject {
 
     /// `UnregisterClient`: the HUD is going away. Idempotent.
     async fn unregister_client(&self, #[zbus(header)] header: Header<'_>) -> u32 {
-        let sender = header.sender().map(|s| s.to_string()).unwrap_or_default();
+        let sender = header.sender().map(ToString::to_string).unwrap_or_default();
         if sender.is_empty() {
             return u32::try_from(self.clients.len()).unwrap_or(u32::MAX);
         }
@@ -953,13 +953,13 @@ impl ZbusBus {
         let clients = Arc::clone(&self.clients);
         let lost = self.lost.clone();
         tokio::spawn(async move {
+            use futures_util::StreamExt;
             let Ok(proxy) = DBusProxy::new(&conn).await else {
                 return;
             };
             let Ok(mut stream) = proxy.receive_name_owner_changed().await else {
                 return;
             };
-            use futures_util::StreamExt;
             while let Some(change) = stream.next().await {
                 let Ok(args) = change.args() else { continue };
                 // Only care when a unique name loses its owner (client vanished without UnregisterClient).
@@ -1078,37 +1078,39 @@ impl Bus for ZbusBus {
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
                 match (name, &value) {
-                    ("State", PropertyValue::Str(s)) => served.state = s.clone(),
-                    ("StatusMessage", PropertyValue::Str(s)) => served.status_message = s.clone(),
+                    ("State", PropertyValue::Str(s)) => served.state.clone_from(s),
+                    ("StatusMessage", PropertyValue::Str(s)) => served.status_message.clone_from(s),
                     ("AudioRms", PropertyValue::F64(d)) => served.audio_rms = *d,
                     ("AudioPeak", PropertyValue::F64(d)) => served.audio_peak = *d,
-                    ("HudStyle", PropertyValue::Str(s)) => served.hud_style = s.clone(),
-                    ("Activation", PropertyValue::Str(s)) => served.activation = s.clone(),
+                    ("HudStyle", PropertyValue::Str(s)) => served.hud_style.clone_from(s),
+                    ("Activation", PropertyValue::Str(s)) => served.activation.clone_from(s),
                     ("AudioDroppedNotActive", PropertyValue::U64(v)) => {
-                        served.audio_dropped_not_active = *v
+                        served.audio_dropped_not_active = *v;
                     }
                     ("InputOffset", PropertyValue::F64(v)) => served.input_offset = *v,
                     ("InputNoiseFloor", PropertyValue::F64(v)) => served.input_noise_floor = *v,
                     ("InputSpeechLevel", PropertyValue::F64(v)) => served.input_speech_level = *v,
                     ("InputSnr", PropertyValue::F64(v)) => served.input_snr = *v,
-                    ("LastError", PropertyValue::Str(s)) => served.last_error = s.clone(),
+                    ("LastError", PropertyValue::Str(s)) => served.last_error.clone_from(s),
                     ("LastErrorDetail", PropertyValue::Str(s)) => {
-                        served.last_error_detail = s.clone()
+                        served.last_error_detail.clone_from(s);
                     }
                     ("LastErrorTime", PropertyValue::I64(v)) => served.last_error_time = *v,
-                    ("BackendWarning", PropertyValue::Str(s)) => served.backend_warning = s.clone(),
+                    ("BackendWarning", PropertyValue::Str(s)) => {
+                        served.backend_warning.clone_from(s);
+                    }
 
-                    ("DraftText", PropertyValue::Str(s)) => served.draft_text = s.clone(),
-                    ("DraftTail", PropertyValue::Str(s)) => served.draft_tail = s.clone(),
-                    ("ActiveChain", PropertyValue::Str(s)) => served.active_chain = s.clone(),
-                    ("TextModels", PropertyValue::Str(s)) => served.text_models = s.clone(),
-                    ("Voices", PropertyValue::Str(s)) => served.voices = s.clone(),
-                    ("ModelEngines", PropertyValue::Str(s)) => served.model_engines = s.clone(),
-                    ("Features", PropertyValue::Str(s)) => served.features = s.clone(),
-                    ("Activity", PropertyValue::Str(s)) => served.activity = s.clone(),
-                    ("Announcement", PropertyValue::Str(s)) => served.announcement = s.clone(),
+                    ("DraftText", PropertyValue::Str(s)) => served.draft_text.clone_from(s),
+                    ("DraftTail", PropertyValue::Str(s)) => served.draft_tail.clone_from(s),
+                    ("ActiveChain", PropertyValue::Str(s)) => served.active_chain.clone_from(s),
+                    ("TextModels", PropertyValue::Str(s)) => served.text_models.clone_from(s),
+                    ("Voices", PropertyValue::Str(s)) => served.voices.clone_from(s),
+                    ("ModelEngines", PropertyValue::Str(s)) => served.model_engines.clone_from(s),
+                    ("Features", PropertyValue::Str(s)) => served.features.clone_from(s),
+                    ("Activity", PropertyValue::Str(s)) => served.activity.clone_from(s),
+                    ("Announcement", PropertyValue::Str(s)) => served.announcement.clone_from(s),
                     ("CaptionsAnnounce", PropertyValue::Bool(b)) => served.captions_announce = *b,
-                    ("CaptionsLook", PropertyValue::Str(s)) => served.captions_look = s.clone(),
+                    ("CaptionsLook", PropertyValue::Str(s)) => served.captions_look.clone_from(s),
                     _ => {
                         myna_core::dbg_log!("dbus", "ignoring unknown property set: {name}");
                         return Ok(());

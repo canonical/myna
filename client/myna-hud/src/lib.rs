@@ -21,7 +21,7 @@
 //!   [`accent`] (accent-color resolution rules, R26),
 //!   [`simulator`] (lab-controls ↔ wire-state mapping),
 //!   [`draft`] (what the draft bubble says).
-//! - **Application half** (Phase C): the window/pill UI, GLArea renderer,
+//! - **Application half** (Phase C): the window/pill UI, `GLArea` renderer,
 //!   D-Bus consumer, lab and simulator modes.
 //!
 //! Privacy invariant: state and level, plus the text a processing graph

@@ -496,7 +496,7 @@ impl Drop for RowBinding {
 impl RowBinding {
     /// `pending` is deliberately not wired to sensitivity. Desensitizing a row
     /// while its own write is in flight yanks focus out of the entry the user
-    /// is still typing in (and GTK warns that the GtkText never got a
+    /// is still typing in (and GTK warns that the `GtkText` never got a
     /// focus-out). The write is already ordered by the controller's revision
     /// gate, so nothing needed the lockout.
     fn apply(&self, value: &ClientSettingValue, _pending: bool) {

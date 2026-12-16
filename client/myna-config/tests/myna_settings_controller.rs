@@ -48,7 +48,7 @@ impl FakeSettings {
         let fake = Self::with_rows(rows);
         fake.user_keys
             .borrow_mut()
-            .extend(keys.iter().map(|key| key.to_string()));
+            .extend(keys.iter().map(ToString::to_string));
         fake
     }
 
@@ -762,7 +762,7 @@ fn a_string_list_key_plans_a_list_editor() {
     let plan = widget_plan(&words);
 
     assert_eq!(plan.kind, WidgetKind::List);
-    assert!(plan.choices.is_empty());
+    assert_eq!(plan.choices, <[String; 0]>::default());
     assert_eq!(plan.bounds, None);
     assert_eq!(plan.limits, None);
 }
@@ -842,7 +842,7 @@ fn a_list_entry_past_a_limit_is_refused_rather_than_clamped() {
 
 #[test]
 fn list_entry_errors_say_what_to_do_and_name_the_limit() {
-    assert!(!ListEntryError::Empty.message().is_empty());
+    assert_ne!(ListEntryError::Empty.message(), "");
     assert!(ListEntryError::Duplicate.message().contains("already"));
     assert!(
         ListEntryError::TooLong { limit: 64 }

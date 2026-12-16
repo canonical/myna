@@ -1,4 +1,4 @@
-//! dbus_consumer — the `com.canonical.Myna.Dictation` consumer (feature 004; contracts
+//! `dbus_consumer` — the `com.canonical.Myna.Dictation` consumer (feature 004; contracts
 //! `dbus-interface.md` C8/C9 + `extension.md` RC7–RC8 (formerly X7–X8,
 //! re-homed to the renderer by the 2026-08-26 architecture revision). Ported
 //! from `extensions/myna-shell/dbus.js`.
@@ -88,18 +88,21 @@ impl DictationServiceBuilder {
     /// Called with `(state, status_message)` on every transition, on
     /// name-appeared (reflecting the current State), and with `("idle", "")`
     /// on name-vanished.
+    #[must_use]
     pub fn on_state_changed(mut self, f: impl Fn(&str, &str) + 'static) -> Self {
         self.on_state_changed = Some(Box::new(f));
         self
     }
 
     /// Called for every level arrival — never deduplicated (R16a).
+    #[must_use]
     pub fn on_level(mut self, f: impl Fn(f64, f64) + 'static) -> Self {
         self.on_level = Some(Box::new(f));
         self
     }
 
     /// Called when the name gains/loses an owner.
+    #[must_use]
     pub fn on_availability_changed(mut self, f: impl Fn(bool) + 'static) -> Self {
         self.on_availability_changed = Some(Box::new(f));
         self
@@ -109,6 +112,7 @@ impl DictationServiceBuilder {
     /// and once on name-appeared. Deduplicated: switching the meter tears
     /// down and rebuilds a widget, so re-asserting an unchanged style on
     /// every level tick would be a visible cost at ~20 Hz.
+    #[must_use]
     pub fn on_hud_style_changed(mut self, f: impl Fn(&str) + 'static) -> Self {
         self.on_hud_style_changed = Some(Box::new(f));
         self
@@ -116,6 +120,7 @@ impl DictationServiceBuilder {
 
     /// Called with what the daemon is doing whenever that changes, and with
     /// none when it stops or the publisher goes.
+    #[must_use]
     pub fn on_activity_changed(mut self, f: impl Fn(Option<Activity>) + 'static) -> Self {
         self.on_activity_changed = Some(Box::new(f));
         self
@@ -123,6 +128,7 @@ impl DictationServiceBuilder {
 
     /// Called once per announcement the publisher makes after the HUD saw
     /// the name; one already there when it appeared is not replayed.
+    #[must_use]
     pub fn on_announcement(mut self, f: impl Fn(&Announcement) + 'static) -> Self {
         self.on_announcement = Some(Box::new(f));
         self
@@ -130,6 +136,7 @@ impl DictationServiceBuilder {
 
     /// Called with `(text, tail)` whenever the held draft changes, and with
     /// two empty strings when the publisher goes.
+    #[must_use]
     pub fn on_draft_changed(mut self, f: impl Fn(&str, &str) + 'static) -> Self {
         self.on_draft_changed = Some(Box::new(f));
         self

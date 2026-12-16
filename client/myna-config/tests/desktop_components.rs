@@ -44,7 +44,7 @@ struct Session {
 }
 
 impl Session {
-    /// IBus installed, the session set up for it, its daemon running.
+    /// `IBus` installed, the session set up for it, its daemon running.
     fn ibus(tag: &str) -> Self {
         let session = Self {
             scratch: Scratch::new(tag),
@@ -200,7 +200,10 @@ fn xubuntu_without_ibus_is_unavailable_and_nothing_is_installed() {
     let runner = FakeCommandRunner::default();
     let error = block_on(session.components(&runner).enable(IBUS)).unwrap_err();
     assert!(matches!(error, ComponentError::Failed { .. }), "{error:?}");
-    assert!(runner.calls().is_empty());
+    assert_eq!(
+        runner.calls(),
+        <[myna_config::command::CommandRequest; 0]>::default()
+    );
 }
 
 #[test]
@@ -217,7 +220,10 @@ fn ibus_installed_since_login_waits_for_a_relogin_once_chosen() {
     // Nothing more to do.
     let runner = FakeCommandRunner::default();
     block_on(session.components(&runner).enable(IBUS)).unwrap();
-    assert!(runner.calls().is_empty());
+    assert_eq!(
+        runner.calls(),
+        <[myna_config::command::CommandRequest; 0]>::default()
+    );
 }
 
 #[test]
@@ -276,7 +282,10 @@ fn another_input_method_is_left_alone() {
     );
     let runner = FakeCommandRunner::default();
     assert!(block_on(session.components(&runner).enable(IBUS)).is_err());
-    assert!(runner.calls().is_empty());
+    assert_eq!(
+        runner.calls(),
+        <[myna_config::command::CommandRequest; 0]>::default()
+    );
 }
 
 #[test]
@@ -397,7 +406,10 @@ fn a_running_or_turned_off_host_is_not_started() {
         block_on(session.kde(&runner).enable(HUD_HOST_AUTOSTART)),
         Ok(())
     );
-    assert!(runner.calls().is_empty());
+    assert_eq!(
+        runner.calls(),
+        <[myna_config::command::CommandRequest; 0]>::default()
+    );
 
     std::fs::remove_dir_all(session.scratch.path("proc").join("myna-hud-host")).unwrap();
     session.autostart("user", "[Desktop Entry]\nHidden=true\n");
@@ -412,7 +424,10 @@ fn a_running_or_turned_off_host_is_not_started() {
         ),
         "{error:?}"
     );
-    assert!(runner.calls().is_empty());
+    assert_eq!(
+        runner.calls(),
+        <[myna_config::command::CommandRequest; 0]>::default()
+    );
 }
 
 #[test]
@@ -467,7 +482,10 @@ fn ibus_run_by_kwin_is_active() {
     std::fs::remove_dir_all(session.scratch.path("proc").join("ibus-daemon")).unwrap();
     assert_eq!(kde_status(&session), ComponentStatus::Failed);
     assert!(block_on(session.kde(&runner).enable(IBUS)).is_err());
-    assert!(runner.calls().is_empty());
+    assert_eq!(
+        runner.calls(),
+        <[myna_config::command::CommandRequest; 0]>::default()
+    );
 }
 
 #[test]
@@ -530,7 +548,10 @@ fn fcitx5_on_plasma_is_left_alone() {
     );
     let runner = FakeCommandRunner::default();
     assert!(block_on(session.kde(&runner).enable(IBUS)).is_err());
-    assert!(runner.calls().is_empty());
+    assert_eq!(
+        runner.calls(),
+        <[myna_config::command::CommandRequest; 0]>::default()
+    );
 
     // Running, though not KWin's choice.
     let session = Session::ibus("kde-fcitx-running").without_session_env();
@@ -548,7 +569,10 @@ fn plasma_without_ibus_is_unavailable_and_nothing_is_run() {
     assert_eq!(kde_status(&session), ComponentStatus::Unavailable);
     let runner = FakeCommandRunner::default();
     assert!(block_on(session.kde(&runner).enable(IBUS)).is_err());
-    assert!(runner.calls().is_empty());
+    assert_eq!(
+        runner.calls(),
+        <[myna_config::command::CommandRequest; 0]>::default()
+    );
     assert_eq!(
         block_on(session.kde(&runner).enable("myna-shell@canonical.com")),
         Err(ComponentError::Unknown("myna-shell@canonical.com".into()))

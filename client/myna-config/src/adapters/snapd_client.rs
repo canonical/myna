@@ -498,7 +498,7 @@ pub trait SnapdReads {
         &self,
         _cancellation: CancellationToken,
     ) -> Result<std::collections::BTreeSet<String>, SnapdError> {
-        Ok(Default::default())
+        Ok(std::collections::BTreeSet::default())
     }
 }
 
@@ -534,6 +534,7 @@ impl UnixSocketSnapdClient {
         }
     }
 
+    #[must_use]
     pub fn with_timeouts(mut self, timeouts: SnapdTimeouts) -> Self {
         self.timeouts = timeouts;
         self
@@ -1239,6 +1240,7 @@ fn do_request(
     start: Instant,
     deadline: Instant,
 ) -> Result<String, SnapdError> {
+    use std::fmt::Write as _;
     if cancellation.is_cancelled() {
         return Err(SnapdError::Cancelled);
     }
@@ -1265,10 +1267,11 @@ fn do_request(
         "{method} {path} HTTP/1.1\r\nHost: snapd\r\nAccept: application/json\r\nX-Allow-Interaction: true\r\nConnection: close\r\n"
     );
     if let Some(body) = body {
-        request.push_str(&format!(
+        let _written = write!(
+            request,
             "Content-Type: application/json\r\nContent-Length: {}\r\n\r\n",
             body.len()
-        ));
+        );
         request.push_str(body);
     } else {
         request.push_str("\r\n");

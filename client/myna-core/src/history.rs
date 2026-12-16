@@ -411,7 +411,7 @@ mod tests {
             (Outcome::FocusLost, Outcome::Typed)
         );
         clear(&path).unwrap();
-        assert!(super::read(&path).is_empty());
+        assert_eq!(super::read(&path), <[Entry; 0]>::default());
         clear(&path).unwrap();
     }
 
@@ -451,7 +451,7 @@ mod tests {
         drop(std::fs::remove_dir_all(&dir));
         let path = dir.join("history.jsonl");
         let format = AudioFormat::default();
-        let pcm: Vec<u8> = (0..3200u16).flat_map(|n| n.to_le_bytes()).collect();
+        let pcm: Vec<u8> = (0..3200u16).flat_map(u16::to_le_bytes).collect();
         let day = 24 * 3600;
         let old = save_audio(&path, day, &format, &pcm).unwrap();
         let again = save_audio(&path, day, &format, &pcm).unwrap();

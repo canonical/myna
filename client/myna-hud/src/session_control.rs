@@ -1,4 +1,4 @@
-//! session_control — the `--serve-dbus` simulator's session-control state
+//! `session_control` — the `--serve-dbus` simulator's session-control state
 //! machine (feature 004, T132; contract `dbus-interface.md` C6/C7).
 //!
 //! This is the pure half of the served `com.canonical.Myna.Dictation` interface's

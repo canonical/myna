@@ -932,7 +932,7 @@ mod tests {
         let Body::Group { rows, .. } = &row(&hidden, "adv").body else {
             panic!()
         };
-        assert!(rows.is_empty());
+        assert_eq!(rows.as_slice(), []);
         let shown = view(&values(&[("url", "http://localhost:8080")]));
         let Body::Group { rows, .. } = &row(&shown, "adv").body else {
             panic!()
@@ -1103,7 +1103,7 @@ mod tests {
         let Body::Table(ungrouped) = &row(&flat, "cmds").body else {
             panic!()
         };
-        assert!(ungrouped.groups.is_empty());
+        assert_eq!(ungrouped.groups, <[GroupView; 0]>::default());
     }
 
     #[test]
@@ -1137,12 +1137,12 @@ mod tests {
         };
         assert_eq!(yours(&both, "en"), ["smiley"]);
         assert_eq!(yours(&both, "fr"), ["sourire"]);
-        assert!(yours(&both, "de").is_empty());
+        assert_eq!(yours(&both, "de"), <[String; 0]>::default());
         assert!(changed(&t, &english));
         let reset = apply(&t, "fr", &both, Change::ResetAll).unwrap();
         assert_eq!(reset.values, values(&[("cmds.en", "smiley = x\n")]));
         let stale = values(&[("cmds", "old = x\n")]);
-        assert!(yours(&stale, "en").is_empty());
+        assert_eq!(yours(&stale, "en"), <[String; 0]>::default());
         assert_eq!(add(&stale, "en", "a"), values(&[("cmds.en", "a = x\n")]));
     }
 

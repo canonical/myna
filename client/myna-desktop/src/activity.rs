@@ -307,7 +307,7 @@ impl Tracker {
         let (out, rx) = mpsc::unbounded_channel();
         let tracker = Self {
             inner: Mutex::new(Inner {
-                skipped: Default::default(),
+                skipped: std::collections::BTreeSet::default(),
                 taps: Taps::new(timing.escape_window_ms),
                 policy: Policy::new(timing),
                 timing,
@@ -786,7 +786,7 @@ mod tests {
             },
             &[5, 30, 600],
         );
-        assert!(heard.is_empty());
+        assert_eq!(heard, <[(u64, String); 0]>::default());
     }
 
     #[test]

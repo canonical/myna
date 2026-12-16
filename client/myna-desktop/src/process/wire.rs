@@ -134,8 +134,8 @@ mod tests {
             let call = Call::Run {
                 model: "t".into(),
                 task: "text.cleanup".into(),
-                params: Default::default(),
-                options: Default::default(),
+                params: std::collections::BTreeMap::default(),
+                options: std::collections::BTreeMap::default(),
                 text: "um hi".into(),
                 deadline_ms: 100,
                 progress: false,
@@ -158,8 +158,8 @@ mod tests {
         let call = Call::Run {
             model: "t".into(),
             task: "text.cleanup".into(),
-            params: Default::default(),
-            options: Default::default(),
+            params: std::collections::BTreeMap::default(),
+            options: std::collections::BTreeMap::default(),
             text: "um hi".into(),
             deadline_ms: 100,
             progress: true,

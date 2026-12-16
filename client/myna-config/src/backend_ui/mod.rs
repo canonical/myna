@@ -154,7 +154,7 @@ impl FollowsModel {
     }
 }
 
-/// General's GSettings rows that follow the connected backend.
+/// General's `GSettings` rows that follow the connected backend.
 #[derive(Debug)]
 pub struct GeneralSettings {
     pub spoken_language: adw::PreferencesGroup,

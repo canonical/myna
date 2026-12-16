@@ -38,10 +38,10 @@ pub enum NodeKind {
     Mic,
 }
 
-/// One node of the PipeWire graph that could be captured.
+/// One node of the `PipeWire` graph that could be captured.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AudioNode {
-    /// `object.serial`: unique for the life of the PipeWire daemon, unlike
+    /// `object.serial`: unique for the life of the `PipeWire` daemon, unlike
     /// the registry id, which is reused.
     pub serial: u64,
     pub kind: NodeKind,
@@ -87,7 +87,7 @@ const OWN: [&str; 4] = ["myna-dictate", "myna-captions", "myna-cue", "myna-speec
 /// Live enumeration of the audio nodes a caption source can be: the same
 /// shape as [`crate::InputDevices`], with applications and outputs added.
 ///
-/// A PipeWire loop thread watches the registry and publishes the full list on
+/// A `PipeWire` loop thread watches the registry and publishes the full list on
 /// a [`watch`] channel on every change, including a node starting or stopping
 /// to run. Dropping the handle stops the thread. Read-only: no audio is
 /// captured and nothing is persisted.
@@ -295,7 +295,7 @@ fn run_registry(
 
 /// Map a registry node's properties to an [`AudioNode`], or `None` if it is
 /// not something a caption source can be. `lookup` returns a property by key,
-/// so this stays pure and testable without a PipeWire connection.
+/// so this stays pure and testable without a `PipeWire` connection.
 pub(crate) fn map_node<'a>(lookup: impl Fn(&str) -> Option<&'a str>) -> Option<AudioNode> {
     let prop = |k: &str| lookup(k).filter(|s| !s.is_empty());
     let serial = prop("object.serial")?.parse().ok()?;

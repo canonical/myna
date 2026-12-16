@@ -129,12 +129,15 @@ mod tests {
     use serde_json::Value;
 
     fn list(models: &[&str]) -> Vec<String> {
-        models.iter().map(|m| m.to_string()).collect()
+        models.iter().map(ToString::to_string).collect()
     }
 
     #[test]
     fn a_bare_model_offers_no_engine_to_choose() {
-        assert!(engines_offered(&list(&["whisper-model-base"])).is_empty());
+        assert_eq!(
+            engines_offered(&list(&["whisper-model-base"])),
+            <[String; 0]>::default()
+        );
         assert_eq!(pair_for_engine(&list(&["whisper-model-base"]), "gpu"), None);
     }
 
@@ -151,7 +154,10 @@ mod tests {
 
     #[test]
     fn an_at_sign_inside_a_model_id_is_no_engine() {
-        assert!(engines_offered(&list(&["org@rev/model", "x@tpu"])).is_empty());
+        assert_eq!(
+            engines_offered(&list(&["org@rev/model", "x@tpu"])),
+            <[String; 0]>::default()
+        );
     }
 
     fn golden(s: &str) -> Value {

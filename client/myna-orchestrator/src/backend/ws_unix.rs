@@ -290,7 +290,7 @@ mod tests {
         TranscriptionEvent::from_wire(&frame).unwrap().unwrap()
     }
 
-    /// The MYNA_DEBUG line names each event with what it carried.
+    /// The `MYNA_DEBUG` line names each event with what it carried.
     #[test]
     fn a_debug_summary_names_the_event_and_what_it_carried() {
         let long = "x".repeat(70);

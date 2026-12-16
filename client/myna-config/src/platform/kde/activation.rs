@@ -2,7 +2,7 @@
 //! Plasma's Shortcuts settings make under "Add Command".
 //!
 //! A command shortcut is a desktop entry with
-//! `X-KDE-GlobalAccel-CommandShortcut=true`; kglobalaccel (inside KWin on
+//! `X-KDE-GlobalAccel-CommandShortcut=true`; kglobalaccel (inside `KWin` on
 //! Plasma 6) launches it on the `_launch` action of the component named by the
 //! entry's file name. Myna's binding is the component whose entry runs a
 //! command Myna recognises as its own ([`crate::shortcut::is_toggle_command`]),
@@ -11,7 +11,7 @@
 //! kglobalaccel keeps the entry it loaded until the session ends, so an edited
 //! `Exec` would never run: Myna's file name is derived from its command, and a
 //! new command is a new entry. It refuses a key another shortcut holds, and
-//! aborts KWin on a key sequence of fewer than four ints, so every key is sent
+//! aborts `KWin` on a key sequence of fewer than four ints, so every key is sent
 //! as four.
 
 use std::path::PathBuf;
@@ -32,7 +32,7 @@ const PATH: &str = "/kglobalaccel";
 const INTERFACE: &str = "org.kde.KGlobalAccel";
 const LAUNCH: &str = "_launch";
 const PREFIX: &str = "com.canonical.Myna.Toggle-";
-/// Twice KSycoca's 1.5 s between looks at the disk.
+/// Twice `KSycoca`'s 1.5 s between looks at the disk.
 const REGISTER_PATIENCE: Duration = Duration::from_secs(3);
 const REGISTER_POLL: Duration = Duration::from_millis(100);
 
@@ -210,7 +210,7 @@ impl KglobalaccelActivation {
     /// Give `component` a grabbed `_launch`. Registering `_launch` directly
     /// would shadow the one the entry gives a new component, and only that
     /// one is grabbed: Plasma's Shortcuts settings register a placeholder and
-    /// drop it, so do the same. kglobalaccel finds an entry through KSycoca,
+    /// drop it, so do the same. kglobalaccel finds an entry through `KSycoca`,
     /// which looks at the disk at most every 1.5 s, so a new one may take
     /// that long to be found.
     fn register(&self, component: &str, name: &str) -> Result<(), ActivationError> {
@@ -360,7 +360,7 @@ impl Activation for KglobalaccelActivation {
         Ok(())
     }
 
-    /// Nothing is reserved: kglobalaccel gives up any key, KWin's included.
+    /// Nothing is reserved: kglobalaccel gives up any key, `KWin`'s included.
     fn conflicts(&self, accelerator: &Accelerator) -> Result<Vec<Conflict>, ActivationError> {
         let Some(key) = keys::to_qt(accelerator) else {
             return Ok(Vec::new());

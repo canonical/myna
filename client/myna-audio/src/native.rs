@@ -1,7 +1,7 @@
 //! [`PipeWireBackend`] (plan T52) — native live capture via `pipewire-rs`,
 //! behind the [`CaptureBackend`] seam. No subprocess: a dedicated capture loop
-//! thread owns the PipeWire loop and a capture `Stream` connected with
-//! `RT_PROCESS`, so `process` runs on PipeWire's realtime data thread. There
+//! thread owns the `PipeWire` loop and a capture `Stream` connected with
+//! `RT_PROCESS`, so `process` runs on `PipeWire`'s realtime data thread. There
 //! it only copies or downmixes samples into a preallocated lock-free ring and
 //! latches losses in atomics ([`DataPath`]). The loop thread drains that ring
 //! into [`Producer::push`] and owns everything else: chunking, stats, health,
@@ -12,7 +12,7 @@
 //! in-process: node selection by stable `node.name` (T021), channel
 //! pick/downmix on multi-channel interfaces (T025), and graph-side
 //! resample/downmix to the negotiated format. Real
-//! DSP stays in the PipeWire graph upstream of our node (§10) — this backend
+//! DSP stays in the `PipeWire` graph upstream of our node (§10) — this backend
 //! only selects, converts, observes.
 //!
 //! The module is named `native` (not `pipewire`) to avoid colliding with the
@@ -102,7 +102,7 @@ impl Ending {
     }
 }
 
-/// The lifecycle decisions, kept free of PipeWire and the wall clock so they
+/// The lifecycle decisions, kept free of `PipeWire` and the wall clock so they
 /// can be driven from tests. The loop's poll timer asks [`Supervisor::tick`]
 /// whether to quit.
 struct Supervisor {
@@ -190,7 +190,7 @@ const GAPS_TOLERATED_TOTAL: Duration = Duration::from_secs(1);
 /// way). Quanta move by factors of two.
 const CYCLE_CHANGE: f64 = 1.25;
 
-/// Audio the graph produced for this stream but never handed over. PipeWire
+/// Audio the graph produced for this stream but never handed over. `PipeWire`
 /// overwrites the buffer of each graph cycle the data thread misses (an xrun)
 /// without reporting it, but the stream clock still advances for every cycle,
 /// so clock minus delivered frames is the loss.
@@ -885,7 +885,7 @@ fn graph_has_source(
     Ok(found.get())
 }
 
-/// Native PipeWire capture backend. Construct with [`PipeWireBackend::new`];
+/// Native `PipeWire` capture backend. Construct with [`PipeWireBackend::new`];
 /// use through `CaptureSource::builder(fmt).backend(Box::new(...))`.
 #[derive(Debug, Default)]
 pub struct PipeWireBackend {
@@ -920,11 +920,7 @@ impl CaptureBackend for PipeWireBackend {
         // Validate channel-index selection up front (T026): indices must be
         // non-empty and downmix to the negotiated channel count. The actual
         // pick/downmix happens graph-side + in the process callback (T025).
-        if spec
-            .channels
-            .as_ref()
-            .is_some_and(|indices| indices.is_empty())
-        {
+        if spec.channels.as_ref().is_some_and(Vec::is_empty) {
             producer.finish(Some(CaptureError::Backend(
                 "channel selection is empty; give at least one channel index".into(),
             )));
@@ -942,10 +938,10 @@ impl CaptureBackend for PipeWireBackend {
     }
 }
 
-/// The capture thread body. Every PipeWire object lives inside
+/// The capture thread body. Every `PipeWire` object lives inside
 /// [`capture_session`] and is released when it returns; only then does the
 /// producer deliver the one terminal outcome, so the producer's release (the
-/// end of the health stream) means PipeWire is released too.
+/// end of the health stream) means `PipeWire` is released too.
 fn run_capture(spec: CaptureSpec, producer: Producer, remote: Option<String>) {
     ON_CAPTURE_LOOP.with(|on| on.set(true));
     let producer = Rc::new(RefCell::new(Some(producer)));
@@ -1177,7 +1173,7 @@ struct LegCtx {
     channels: Option<Vec<u8>>,
 }
 
-/// One PipeWire capture stream of a capture.
+/// One `PipeWire` capture stream of a capture.
 struct Leg {
     stream: StreamRc,
     listeners: (StreamListener<()>, StreamListener<()>),
@@ -1549,7 +1545,7 @@ mod tests {
     }
 
     /// T008 (hermetic, no audio server): a non-S16 width is rejected up front
-    /// as the stream's single `Err`, before any PipeWire connection (C12).
+    /// as the stream's single `Err`, before any `PipeWire` connection (C12).
     #[tokio::test]
     async fn non_s16_width_is_unsupported() {
         let odd = CoreFormat {
@@ -2205,7 +2201,7 @@ mod tests {
         let first = shared.loss();
         match first {
             Some(Loss::Missed(lost)) => {
-                assert!(lost > Duration::from_secs(1), "{lost:?}")
+                assert!(lost > Duration::from_secs(1), "{lost:?}");
             }
             other => panic!("expected missed audio, got {other:?}"),
         }

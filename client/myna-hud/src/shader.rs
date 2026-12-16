@@ -28,7 +28,7 @@
 //!
 //! # Profile
 //!
-//! GTK4 GLArea on Linux gives an OpenGL ES 3.2 context (T101), so the
+//! GTK4 `GLArea` on Linux gives an OpenGL ES 3.2 context (T101), so the
 //! shader targets GLSL ES 3.00. [`standalone_shader`] wraps the generated
 //! fragment body in the preamble required by that profile.
 
@@ -53,7 +53,7 @@ pub const VOICE_THICKNESS_FRACTION: f64 = 0.85;
 pub const BASE_CENTRELINE_FRACTION: f64 = 0.82;
 /// `body_thickness`'s ceiling (activity = 1).
 pub const MAX_BODY_BILLOW: f64 = 1.0 + 0.12 + 0.32;
-/// The wisp thickness (scales with safe_scale; not part of its budget).
+/// The wisp thickness (scales with `safe_scale`; not part of its budget).
 pub const WISP_THICKNESS_FRACTION: f64 = 0.5;
 
 /// Per-role body thickness, as a fraction of the canvas height.
@@ -463,8 +463,7 @@ pub fn resolve_ribbon_palette(model: &RibbonModel, palette: &RibbonPalette) -> R
         .iter()
         .find(|s| s.role == StrandRole::Voice)
         .map(|voice| voice.points.iter().map(|p| p.y.abs()).fold(0.0, f64::max))
-        .map(clamp01)
-        .unwrap_or(1.0);
+        .map_or(1.0, clamp01);
     ResolvedPalette {
         main_rgb,
         highlight_rgb,
@@ -515,7 +514,7 @@ pub struct UniformSpec {
 }
 
 /// Every uniform the generated shader declares, with its component count
-/// and array length (1 for non-arrays). The GLArea renderer uploads exactly
+/// and array length (1 for non-arrays). The `GLArea` renderer uploads exactly
 /// this set; `tests/shader.rs` asserts the two agree, so a uniform cannot
 /// be added to the shader and forgotten in the uploader.
 pub fn ribbon_uniforms() -> &'static [UniformSpec] {
@@ -597,7 +596,7 @@ pub fn ribbon_uniforms() -> &'static [UniformSpec] {
 }
 
 /// Pack a ribbon model into the shader's uniform values. Pure — no GL — so
-/// the GLArea renderer, the headless render test and the lab all upload the
+/// the `GLArea` renderer, the headless render test and the lab all upload the
 /// *same* numbers rather than three hand-copied packings. That matters more
 /// than it looks: the packing encodes the paint order and the role tags, so
 /// a second copy is exactly where the renderers would silently diverge.
@@ -691,36 +690,36 @@ pub fn pack_ribbon_uniforms(
     let voice = model.strands.iter().find(|s| s.role == StrandRole::Voice);
     values.insert(
         "uVoice".into(),
-        voice
-            .map(|s| {
+        voice.map_or_else(
+            || vec![0.0; 4],
+            |s| {
                 vec![
                     ins(s.amplitude),
                     ins(s.phase_offset),
                     ins(s.delay_ms),
                     ins(s.speed_scale),
                 ]
-            })
-            .unwrap_or_else(|| vec![0.0; 4]),
+            },
+        ),
     );
 
     let dot_list = model.dots.as_deref().unwrap_or(&[]);
     values.insert(
         "uDotX".into(),
         (0..MAX_DOTS)
-            .map(|i| dot_list.get(i).map(|d| ins(d.x)).unwrap_or(0.0))
+            .map(|i| dot_list.get(i).map_or(0.0, |d| ins(d.x)))
             .collect(),
     );
     values.insert(
         "uDotAlpha".into(),
-        vec![dot_list.first().map(|d| ins(d.alpha)).unwrap_or(0.0)],
+        vec![dot_list.first().map_or(0.0, |d| ins(d.alpha))],
     );
 
     values.insert(
         "uConvergence".into(),
         model
             .convergence
-            .map(|c| vec![ins(c.x), ins(c.y), ins(c.alpha)])
-            .unwrap_or_else(|| vec![0.0; 3]),
+            .map_or_else(|| vec![0.0; 3], |c| vec![ins(c.x), ins(c.y), ins(c.alpha)]),
     );
 
     values
@@ -1158,7 +1157,7 @@ pub enum GlProfile {
     Gl120,
     /// GLSL ES 1.00.
     Es100,
-    /// GLSL ES 3.00 — GLArea's context profile on Wayland/GLES.
+    /// GLSL ES 3.00 — `GLArea`'s context profile on Wayland/GLES.
     Es300,
 }
 

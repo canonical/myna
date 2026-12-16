@@ -334,7 +334,7 @@ mod tests {
                 "close 1"
             ]
         );
-        assert!(open(&server).is_empty());
+        assert_eq!(open(&server), <[String; 0]>::default());
     }
 
     /// #70: the controller publishes `Recording` again on `Loading` and
@@ -355,7 +355,7 @@ mod tests {
                 "close 1"
             ]
         );
-        assert!(open(&server).is_empty());
+        assert_eq!(open(&server), <[String; 0]>::default());
     }
 
     #[tokio::test]
@@ -365,7 +365,7 @@ mod tests {
         server.0.lock().unwrap().refuse_next = true;
         indicator.set_state(IndicatorState::Finalizing).await;
         indicator.set_state(IndicatorState::Hidden).await;
-        assert!(open(&server).is_empty());
+        assert_eq!(open(&server), <[String; 0]>::default());
     }
 
     /// The user may have closed it since: a press that fails the same way
@@ -394,7 +394,7 @@ mod tests {
         indicator.set_state(IndicatorState::Hidden).await;
         assert_eq!(open(&server), ["⚠️ Dictation error"], "held past idle");
         indicator.pending_hide.take().unwrap().await.unwrap();
-        assert!(open(&server).is_empty());
+        assert_eq!(open(&server), <[String; 0]>::default());
     }
 
     #[test]
@@ -470,7 +470,7 @@ mod tests {
         ] {
             let (summary, body) = toast_text(&s).unwrap();
             assert!(summary.starts_with(char::is_alphabetic) || summary.contains("Dictation"));
-            assert!(!body.is_empty());
+            assert_ne!(body, "");
         }
     }
 }

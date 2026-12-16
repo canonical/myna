@@ -41,15 +41,16 @@ impl Drop for ServerGuard {
 /// is how cargo-mutants builds; without it the venv server is never found and
 /// `spawn_fake_server` panics.
 fn repo_root() -> PathBuf {
-    std::env::var_os("MYNA_REPO_ROOT")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
+    std::env::var_os("MYNA_REPO_ROOT").map_or_else(
+        || {
             PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                 .ancestors()
                 .nth(2)
                 .expect("repo root is two levels up")
                 .to_path_buf()
-        })
+        },
+        PathBuf::from,
+    )
 }
 
 /// Tests run in parallel in this process, so a clock reading is not an

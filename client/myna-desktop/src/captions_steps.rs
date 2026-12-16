@@ -303,11 +303,14 @@ async fn run_worker(
                 Job::Language(language) => processor.heard_language(&language),
                 Job::Text(seq, text) => {
                     let text = processor.process(text).await;
-                    *shared.problem.lock().unwrap_or_else(|p| p.into_inner()) = processor.problem();
+                    *shared
+                        .problem
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner) = processor.problem();
                     shared
                         .done
                         .lock()
-                        .unwrap_or_else(|p| p.into_inner())
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
                         .push_back(Done { seq, text });
                     tick.send_modify(|n| *n += 1);
                 }
@@ -317,7 +320,7 @@ async fn run_worker(
         let draft = shared
             .draft
             .lock()
-            .unwrap_or_else(|p| p.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .take();
         if let Some((at, input)) = draft {
             if at != epoch {
@@ -340,8 +343,14 @@ async fn run_worker(
                     over = 0;
                     shared.slow.store(false, Ordering::Relaxed);
                 }
-                *shared.problem.lock().unwrap_or_else(|p| p.into_inner()) = processor.problem();
-                *shared.drafted.lock().unwrap_or_else(|p| p.into_inner()) = Some((input, out));
+                *shared
+                    .problem
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = processor.problem();
+                *shared
+                    .drafted
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((input, out));
                 shared.ran.fetch_add(1, Ordering::Relaxed);
                 tick.send_modify(|n| *n += 1);
             }
@@ -353,8 +362,8 @@ async fn run_worker(
                 Some(Job::Language(language)) => processor.heard_language(&language),
                 Some(Job::Text(seq, text)) => {
                     let text = processor.process(text).await;
-                    *shared.problem.lock().unwrap_or_else(|p| p.into_inner()) = processor.problem();
-                    shared.done.lock().unwrap_or_else(|p| p.into_inner()).push_back(Done { seq, text });
+                    *shared.problem.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = processor.problem();
+                    shared.done.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push_back(Done { seq, text });
                     tick.send_modify(|n| *n += 1);
                 }
                 None => return,
@@ -363,11 +372,11 @@ async fn run_worker(
             () = processor.loaded(), if unloaded.is_some() => {
                 // Run again, unless a newer draft is waiting or the caption
                 // was cleared since.
-                let shown = shared.drafted.lock().unwrap_or_else(|p| p.into_inner()).clone();
+                let shown = shared.drafted.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
                 let again = unloaded
                     .take()
                     .filter(|(_, input)| shown.is_some_and(|(asked, _)| asked == *input));
-                let mut draft = shared.draft.lock().unwrap_or_else(|p| p.into_inner());
+                let mut draft = shared.draft.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 if draft.is_none() {
                     *draft = again;
                 }
@@ -426,13 +435,13 @@ impl Steps {
         self.shared
             .done
             .lock()
-            .unwrap_or_else(|p| p.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clear();
         *self
             .shared
             .drafted
             .lock()
-            .unwrap_or_else(|p| p.into_inner()) = None;
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
     }
 
     /// Woken whenever an answer is waiting to be [`apply`](Self::apply)'d.
@@ -445,7 +454,7 @@ impl Steps {
         self.shared
             .problem
             .lock()
-            .unwrap_or_else(|p| p.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
     }
 
@@ -496,7 +505,7 @@ impl Steps {
             .shared
             .done
             .lock()
-            .unwrap_or_else(|p| p.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .drain(..)
             .collect();
         for answer in answers {
@@ -581,7 +590,7 @@ impl Steps {
             .shared
             .drafted
             .lock()
-            .unwrap_or_else(|p| p.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .as_ref()
             .is_some_and(|(input, _)| *input == ahead);
         if same {
@@ -611,7 +620,11 @@ impl Steps {
         }
         self.asked = (ahead.clone(), Some(Instant::now()));
         self.unanswered.get_or_insert_with(Instant::now);
-        *self.shared.draft.lock().unwrap_or_else(|p| p.into_inner()) = Some((self.next, ahead));
+        *self
+            .shared
+            .draft
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((self.next, ahead));
         self.wake.notify_one();
     }
 
@@ -626,7 +639,7 @@ impl Steps {
             .shared
             .drafted
             .lock()
-            .unwrap_or_else(|p| p.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();
         let ran = self.shared.ran.load(Ordering::Relaxed);
         if ran != self.answers_seen {
@@ -713,7 +726,7 @@ mod tests {
     fn a_sentence_that_never_ends_is_cut_at_a_space() {
         let long = "word ".repeat(100);
         let (done, rest) = cut(&long);
-        assert!(!done.is_empty());
+        assert_ne!(done, <[String; 0]>::default());
         assert!(done.iter().all(|s| s.chars().count() <= LONGEST));
         assert!(rest.chars().count() <= LONGEST);
         assert_eq!(

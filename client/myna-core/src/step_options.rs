@@ -672,7 +672,7 @@ mod tests {
         };
         table.rows.insert("en".into(), vec![row("a")]);
         assert_eq!(table.rows_for("en-GB")[0].cells[0], "a");
-        assert!(table.rows_for("fr").is_empty());
+        assert_eq!(table.rows_for("fr"), []);
     }
 
     #[test]

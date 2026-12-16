@@ -73,7 +73,7 @@ mod tests {
     }
 
     async fn answer(listener: UnixListener, models: Vec<&'static str>) {
-        answer_with(listener, models, json!({})).await
+        answer_with(listener, models, json!({})).await;
     }
 
     /// Answers `capabilities.query` with `models` plus the keys in `extra`.
@@ -126,11 +126,9 @@ mod tests {
         let (dir, listener) = share("myna-funasr");
         tokio::spawn(answer(listener, models));
 
-        assert!(
-            scan(&BackendSocket::Search(dir.clone()))
-                .await
-                .engines
-                .is_empty()
+        assert_eq!(
+            scan(&BackendSocket::Search(dir.clone())).await.engines,
+            <[ModelEngines; 0]>::default()
         );
         drop(std::fs::remove_dir_all(dir));
     }
@@ -139,8 +137,8 @@ mod tests {
     async fn a_socket_with_no_known_snap_is_left_out() {
         let dir = std::env::temp_dir().join(format!("myna-engines-none-{}", std::process::id()));
         let found = scan(&BackendSocket::Fixed(dir)).await;
-        assert!(found.engines.is_empty());
-        assert!(found.features.speech.is_empty());
+        assert_eq!(found.engines, <[ModelEngines; 0]>::default());
+        assert_eq!(found.features.speech, <[SpeechFeatures; 0]>::default());
     }
 
     /// Every connected model is listed with what it says it does, one engine

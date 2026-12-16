@@ -569,7 +569,7 @@ impl Follow {
             notice: self
                 .steps
                 .as_ref()
-                .and_then(|s| s.problem())
+                .and_then(Steps::problem)
                 .into_iter()
                 .chain(self.speech.as_ref().and_then(Reader::problem))
                 .chain((!self.notice.is_empty()).then(|| self.notice.clone()))
@@ -610,7 +610,8 @@ impl Follow {
             self.sessions
                 .start_diarized(&self.graph, target.clone(), events, turns_tx);
         tokio::pin!(run);
-        let mut stats = stats.unwrap_or_else(|| watch::channel(Default::default()).1);
+        let mut stats =
+            stats.unwrap_or_else(|| watch::channel(myna_audio::AudioStats::default()).1);
         // A failure stays said while its retry opens.
         if let Some(steps) = &self.steps {
             steps.prepare();
@@ -1210,7 +1211,7 @@ mod tests {
         let on = |ids: &[&str]| -> Vec<String> {
             enabled_graphs(
                 &graphs,
-                &ids.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
+                &ids.iter().map(ToString::to_string).collect::<Vec<_>>(),
             )
             .into_iter()
             .map(|g| g.id)
@@ -1226,7 +1227,7 @@ mod tests {
         let rig = rig(vec![app(7, "Firefox")], vec![]);
         settle().await;
         assert!(rig.fake.started.lock().unwrap().is_empty());
-        assert!(rig.board.snapshot().is_empty());
+        assert_eq!(rig.board.snapshot(), <[Caption; 0]>::default());
     }
 
     #[tokio::test(start_paused = true)]
@@ -1411,7 +1412,7 @@ mod tests {
         rig.wanted.send(vec![]).unwrap();
         settle().await;
         assert_eq!(rig.fake.live.load(Ordering::SeqCst), 0);
-        assert!(rig.board.snapshot().is_empty());
+        assert_eq!(rig.board.snapshot(), <[Caption; 0]>::default());
     }
 
     #[tokio::test(start_paused = true)]
@@ -1425,7 +1426,7 @@ mod tests {
             assert!(rig.fake.started.lock().unwrap().is_empty());
             let caption = status(&rig, "mic").unwrap();
             assert_eq!(caption.status, Status::Unavailable);
-            assert!(!caption.message.is_empty());
+            assert_ne!(caption.message, "");
         }
     }
 
@@ -2614,7 +2615,7 @@ mod tests {
     }
 
     /// The installed myna-translation provider, not a stand-in: set
-    /// MYNA_TEXT_SOCKET to its socket and run with --ignored.
+    /// `MYNA_TEXT_SOCKET` to its socket and run with --ignored.
     #[tokio::test]
     #[ignore = "needs the real myna-translation provider"]
     async fn the_real_translation_provider_turns_a_sentence_into_spanish() {
@@ -3021,7 +3022,7 @@ mod tests {
         assert!(!seen.has_changed().unwrap(), "nothing of that id to remove");
         board.remove("talk");
         assert!(seen.has_changed().unwrap());
-        assert!(board.snapshot().is_empty());
+        assert_eq!(board.snapshot(), <[Caption; 0]>::default());
     }
 
     #[test]

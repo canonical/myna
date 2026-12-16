@@ -1,13 +1,13 @@
-//! Env-gated integration suite for the native PipeWire backend and live device
+//! Env-gated integration suite for the native `PipeWire` backend and live device
 //! enumeration (feature 002-native-pipewire-backend). Runs against a real
-//! PipeWire graph — a virtual-audio VM profile (null-sink / `pw-loopback`
+//! `PipeWire` graph — a virtual-audio VM profile (null-sink / `pw-loopback`
 //! source) in CI, or real hardware — the *identical* code on both.
 //!
 //! Gate: set `MYNA_PIPEWIRE_TESTS=1` to run. Unset (the default, and CI without
 //! an audio server) → every test returns early as a no-op and says so, so the
-//! suite is always compilable and green offline without touching PipeWire.
+//! suite is always compilable and green offline without touching `PipeWire`.
 //! Set, with no graph answering → every test FAILS. The gate is a claim that
-//! the service is there; honouring it with a skip is how a PipeWire regression
+//! the service is there; honouring it with a skip is how a `PipeWire` regression
 //! ships green.
 //!
 //! Run: `MYNA_PIPEWIRE_TESTS=1 cargo test -p myna-audio --test pipewire_hw`
@@ -61,7 +61,7 @@ fn scratch_dir(tag: &str) -> PathBuf {
 /// silence and a test can assert which format arrived but never which
 /// channels did - which is how a downmix bug lived here undetected.
 ///
-/// Panics when `pw-loopback` cannot be spawned: it ships with PipeWire, so its
+/// Panics when `pw-loopback` cannot be spawned: it ships with `PipeWire`, so its
 /// absence means the gate was set against a graph that is not really there,
 /// and the cases below would otherwise pass having selected nothing.
 struct VirtualSource {
@@ -316,9 +316,9 @@ const HOW_TO_RUN: &str = "dev/gated-tests.sh stands a private graph up (pipewire
      under a scratch XDG_RUNTIME_DIR) and only then sets the gate; run `make test-client-gated`";
 
 /// The graph the gate promises. `MYNA_PIPEWIRE_TESTS=1` is a claim that a
-/// PipeWire graph is reachable, so an unreachable one is a failure of this
+/// `PipeWire` graph is reachable, so an unreachable one is a failure of this
 /// suite, not a reason to skip it: a case that runs against no graph asserts
-/// nothing and reports green, which is how a PipeWire regression ships.
+/// nothing and reports green, which is how a `PipeWire` regression ships.
 ///
 /// Checked once per process; every case goes through it.
 fn require_graph() {
@@ -423,7 +423,7 @@ async fn no_session_manager_faults_loudly() {
             assert!(
                 msg.contains("session manager"),
                 "message should name the cause: {msg}"
-            )
+            );
         }
         other => panic!("expected NoSource, got {other:?}"),
     }
@@ -700,8 +700,8 @@ async fn stalled_source_faults_mid_capture() {
 /// the unlinked interval is neither a fault nor counted as lost audio.
 #[tokio::test]
 async fn relinked_source_resumes_without_a_fault() {
-    skip_unless_enabled!();
     const RELINK_TAKES: Duration = Duration::from_secs(1);
+    skip_unless_enabled!();
     let vsrc = VirtualSource::spawn("myna-test-src-relink");
     let source = CaptureSource::builder(AudioFormat::default())
         .target(vsrc.node_name.clone())
@@ -836,7 +836,7 @@ async fn graph_side_conversion_delivers_negotiated_format() {
 /// where the harness can do that (quickstart step 2).
 ///
 /// PLATFORM NOTE (finding 2026-07-15): a *bogus* target does NOT fault — with
-/// the default WirePlumber policy the session manager falls back to the default
+/// the default `WirePlumber` policy the session manager falls back to the default
 /// source and captures, exactly as `pw-record --target <bogus>` does (verified:
 /// pw-record captures 93 KB from a nonexistent node). So FR-004/C4's
 /// "absent target → clear fault" is not achievable under the default
@@ -1126,7 +1126,7 @@ async fn enumerated_name_is_a_usable_target() {
 
 /// Hold the stats tap's read guard for `stall` on a thread of its own: the
 /// loop thread parks in its next publish, as if starved of CPU, while
-/// PipeWire keeps delivering. Returns once the guard is held, so the caller
+/// `PipeWire` keeps delivering. Returns once the guard is held, so the caller
 /// can watch the tap for as long as it is, and hands back the holder.
 fn stall_capture_loop(
     stats: &tokio::sync::watch::Receiver<myna_audio::AudioStats>,
@@ -1159,8 +1159,8 @@ fn default_capture_source() -> CaptureSource {
 /// keeps buffering, and the loop catches up once it runs again.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn capture_loop_stall_within_the_realtime_buffer_loses_nothing() {
-    skip_unless_enabled!();
     const STALL: Duration = Duration::from_millis(500);
+    skip_unless_enabled!();
     let source = default_capture_source();
     let mut stats = source.stats();
     let stop = source.stop_handle();
@@ -1220,7 +1220,7 @@ async fn capture_loop_stall_past_the_realtime_buffer_faults() {
     holder.join().expect("the thread holding the stats tap");
     match states.last() {
         Some(CaptureHealth::Faulted(CaptureError::Backend(msg))) => {
-            assert!(msg.contains("overflowed"), "got: {msg}")
+            assert!(msg.contains("overflowed"), "got: {msg}");
         }
         other => panic!("expected an overflow fault, got {other:?}"),
     }
@@ -1267,8 +1267,8 @@ async fn stopped_process_child() {
 /// enough to be unambiguous.
 #[tokio::test]
 async fn stopped_process_faults_as_lost_audio() {
-    skip_unless_enabled!();
     use std::io::{BufRead, BufReader};
+    skip_unless_enabled!();
     let mut child = Command::new(std::env::current_exe().expect("test binary"))
         .args(["--exact", "stopped_process_child", "--nocapture"])
         .env("MYNA_STOPPED_PROCESS_CHILD", "1")
@@ -1365,10 +1365,10 @@ mod watermarks {
     /// callback thread never starves the stream into dropped cycles.
     #[tokio::test]
     async fn perf_capture_keeps_pace_with_wall_clock() {
-        skip_unless_enabled!();
         // Stats move in 100 ms chunks: baseline deficit ~100 ms, ceiling 3 chunks.
         const WINDOW: Duration = Duration::from_secs(3);
         const MAX_DEFICIT: Duration = Duration::from_millis(300);
+        skip_unless_enabled!();
         let mut builder = CaptureSource::builder(AudioFormat::default());
         if let Some(t) = target() {
             builder = builder.target(t);

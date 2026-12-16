@@ -42,6 +42,7 @@ impl XfconfActivation {
     }
 
     /// Name the commands that hold a key by the desktop entries in `dirs`.
+    #[must_use]
     pub fn with_applications(mut self, dirs: Vec<std::path::PathBuf>) -> Self {
         self.applications = dirs;
         self

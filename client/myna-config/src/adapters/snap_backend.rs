@@ -60,6 +60,7 @@ impl SnapBackendRepository {
     }
 
     /// Discoveries mark `preferred`'s answer active among several connected.
+    #[must_use]
     pub fn preferring(mut self, preferred: impl Fn() -> Option<String> + 'static) -> Self {
         self.preferred = Some(Box::new(preferred));
         self
@@ -220,7 +221,7 @@ impl SnapBackendRepository {
             Ok(output) => match parse_modelctl_config(output.stdout()) {
                 Ok(config) => snapshot.set_modelctl_config(config),
                 Err(error) => {
-                    snapshot.add_error(parse_error(BackendSurface::ModelctlConfig, error))
+                    snapshot.add_error(parse_error(BackendSurface::ModelctlConfig, error));
                 }
             },
             Err(error) => snapshot.add_error(error),

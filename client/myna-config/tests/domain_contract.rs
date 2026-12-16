@@ -82,7 +82,7 @@ fn connections_read_snapd_as_it_answers() {
         snapshot.active_state(),
         ActiveBackendState::Connected(BackendIdentity::new("myna-parakeet", "provider"))
     );
-    assert!(snapshot.strays().is_empty());
+    assert_eq!(snapshot.strays(), []);
 }
 
 #[test]
@@ -106,9 +106,9 @@ fn connections_express_every_honest_active_backend_state() {
         ActiveBackendState::MultiplyConnected(backends) if backends.len() == 2
     ));
 
-    assert!(snapshot_of(json!([])).backends().is_empty());
+    assert_eq!(snapshot_of(json!([])).backends(), []);
     let nothing: ContentConnections = serde_json::from_str("{}").unwrap();
-    assert!(connection_snapshot(&nothing).backends().is_empty());
+    assert_eq!(connection_snapshot(&nothing).backends(), []);
 }
 
 /// Several models run side by side; Myna's, the one a setup naming none
@@ -251,9 +251,9 @@ fn connections_ignore_content_slots_with_another_content_id() {
             "connections": [{ "snap": "myna", "plug": "gnome-46-2404" }],
         }),
     ]));
-    assert!(snapshot.backends().is_empty());
+    assert_eq!(snapshot.backends(), []);
     assert_eq!(snapshot.active_state(), ActiveBackendState::Disconnected);
-    assert!(snapshot.strays().is_empty());
+    assert_eq!(snapshot.strays(), []);
 }
 
 #[test]
@@ -278,7 +278,7 @@ fn status_exposes_service_health_only_as_diagnostics() {
     assert!(status.services()[0].is_active());
 
     let partial = parse_status(include_str!("fixtures/modelctl-status-partial.json")).unwrap();
-    assert!(partial.services().is_empty());
+    assert_eq!(partial.services(), []);
     assert!(parse_status("{}").is_err());
     assert!(parse_status(r#"{"unrelated":"json"}"#).is_err());
     assert!(parse_status(include_str!("fixtures/malformed.json")).is_err());
@@ -299,12 +299,12 @@ fn option_lists_handle_partial_and_empty_payloads_and_reject_malformed_json() {
     let models =
         parse_model_options(include_str!("fixtures/modelctl-list-models-partial.json")).unwrap();
     assert_eq!(models.options()[0].name(), "tiny");
-    assert!(parse_model_options("{}").unwrap().options().is_empty());
+    assert_eq!(parse_model_options("{}").unwrap().options(), []);
 
     let engines =
         parse_engine_options(include_str!("fixtures/modelctl-list-engines-partial.json")).unwrap();
     assert!(!engines.options()[0].compatible());
-    assert!(parse_engine_options("{}").unwrap().options().is_empty());
+    assert_eq!(parse_engine_options("{}").unwrap().options(), []);
 
     assert!(parse_model_options(include_str!("fixtures/malformed.json")).is_err());
     assert!(parse_engine_options(include_str!("fixtures/malformed.json")).is_err());

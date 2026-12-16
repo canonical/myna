@@ -148,7 +148,10 @@ fn it_lists_what_is_installed_now_and_speaks_sentence_by_sentence() {
     let root = scratch("voices");
     let server = Server::new(vec![root.clone()], Box::new(Echo), Box::new(Loader));
     let socket = start("speak", server);
-    assert!(voices(&socket).voices.is_empty());
+    assert_eq!(
+        voices(&socket).voices,
+        <[myna_core::voice_wire::Voice; 0]>::default()
+    );
 
     voice(&root, "en_US-a");
     let listed = voices(&socket);

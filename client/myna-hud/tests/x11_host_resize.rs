@@ -45,7 +45,7 @@ const CYCLES: usize = 25;
 
 /// A window manager that grants every request late, as xfwm4 does: a managed
 /// window's size held within its `WM_NORMAL_HINTS` limits, and every request
-/// for it, and its map, answered with a synthetic ConfigureNotify of its
+/// for it, and its map, answered with a synthetic `ConfigureNotify` of its
 /// geometry then.
 fn window_manager(display: &str) {
     let (conn, screen) = x11rb::connect(Some(display)).expect("wm connection");
@@ -198,6 +198,7 @@ fn centred(conn: &RustConnection, root: Window, window: Window) -> bool {
 
 #[test]
 fn the_pill_is_never_laid_out_under_its_content() {
+    const LONG: &str = "Password field skipped (focused field is secure)";
     if std::env::var_os("MYNA_HUD_GTK_TESTS").is_none() {
         eprintln!("skipped: set MYNA_HUD_GTK_TESTS=1");
         return;
@@ -240,7 +241,6 @@ fn the_pill_is_never_laid_out_under_its_content() {
 
     // Every size change a dictation makes, mapped and across a remap: the
     // one-line pill, a headline that widens it and adds a line, and back.
-    const LONG: &str = "Password field skipped (focused field is secure)";
     let steps: [(&str, &str); 8] = [
         ("recording", "Listening"),
         ("idle", ""),
@@ -420,11 +420,11 @@ fn the_draft_grows_out_of_the_pill_and_back() {
 /// A screen narrower than the widest bubble keeps all of it on screen.
 #[test]
 fn a_long_draft_wraps_within_a_narrow_screen() {
+    const SCREEN: i32 = 480;
     if std::env::var_os("MYNA_HUD_GTK_TESTS").is_none() {
         eprintln!("skipped: set MYNA_HUD_GTK_TESTS=1");
         return;
     }
-    const SCREEN: i32 = 480;
     let mut rig = DraftRig::spawn("480x800x24");
     let (conn, root, publisher) = (&rig.conn, rig.root, &rig.publisher);
     let (_, pill_height) = settled(conn, root, "the pill alone", |_, _| true);

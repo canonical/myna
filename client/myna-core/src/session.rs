@@ -157,7 +157,7 @@ mod tests {
     }
 
     fn strings(words: &[&str]) -> Vec<String> {
-        words.iter().map(|w| w.to_string()).collect()
+        words.iter().map(ToString::to_string).collect()
     }
 
     #[test]
@@ -191,6 +191,6 @@ mod tests {
 
     #[test]
     fn normalize_keywords_of_an_empty_list_is_empty() {
-        assert!(normalize_keywords(&[]).is_empty());
+        assert_eq!(normalize_keywords(&[]), <[String; 0]>::default());
     }
 }

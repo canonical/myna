@@ -724,7 +724,7 @@ mod tests {
         assert_eq!(world.label("text.shout"), "text.shout");
         assert_eq!(world.targets("text.translate"), ["de", "fr"]);
         assert_eq!(world.targets("text.script"), ["zh-Hans", "zh-Hant"]);
-        assert!(world.targets("text.cleanup").is_empty());
+        assert_eq!(world.targets("text.cleanup"), <[String; 0]>::default());
     }
 
     fn offered(steps: Vec<GraphStep>, dictated: &str) -> Vec<(String, String)> {

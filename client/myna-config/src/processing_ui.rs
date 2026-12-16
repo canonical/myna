@@ -452,7 +452,7 @@ impl ProcessingUi {
         label.add_tick_callback(|label, _| {
             let room = label
                 .ancestor(adw::Clamp::static_type())
-                .or_else(|| label.root().map(|root| root.upcast()))
+                .or_else(|| label.root().map(Cast::upcast))
                 .map_or(0, |widget| widget.width());
             if room > 0 {
                 label.set_wrap(room < crate::ui::narrow::NARROW_ROW);
@@ -1315,7 +1315,7 @@ fn wrap_suffixes(from: &adw::ActionRow, to: &adw::ActionRow) {
         all.iter()
             .find(|w| w.is::<gtk::Button>() && w.parent().is_some_and(|p| p.is::<gtk::Box>()))
     });
-    let Some(suffixes) = control.and_then(|c| c.parent()) else {
+    let Some(suffixes) = control.and_then(WidgetExt::parent) else {
         return;
     };
     let mut controls = Vec::new();
@@ -1439,7 +1439,7 @@ pub fn describe(widget: &gtk::Accessible, description: &str) {
 }
 
 /// The name the code gave `widget`, none for GTK's default (its type name,
-/// which every entry's inner text shares: refocusing "GtkText" after a
+/// which every entry's inner text shares: refocusing "`GtkText`" after a
 /// rebuild finds the first one, in a hidden popover, and takes the focus
 /// from whatever was being typed in).
 fn explicit_name(widget: &gtk::Widget) -> Option<String> {

@@ -20,8 +20,8 @@ fn the_pill_icons_resolve_without_the_desktop_theme() {
     // SAFETY: this binary has one test, with no other environment readers;
     // GTK and its worker threads have not been initialized yet.
     unsafe {
-        std::env::set_var("GSETTINGS_BACKEND", "memory")
-    };
+        std::env::set_var("GSETTINGS_BACKEND", "memory");
+    }
     gtk::test_synced(|| {
         gtk::init().expect("display");
         adw::init().expect("libadwaita");

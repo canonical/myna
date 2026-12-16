@@ -118,7 +118,7 @@ impl Appearance for GtkAppearance {
                 let theme = std::rc::Rc::clone(&changed);
                 [
                     settings.connect_gtk_enable_animations_notify(move |_| {
-                        animations(Freshness::Current)
+                        animations(Freshness::Current);
                     }),
                     settings.connect_gtk_theme_name_notify(move |_| theme(Freshness::Current)),
                 ]

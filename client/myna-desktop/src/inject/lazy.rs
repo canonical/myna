@@ -1,6 +1,6 @@
 //! `LazyInjector` - hold the injection backend open only while it is there.
 //!
-//! [`ibus::IbusInjector`](super::ibus::IbusInjector) is reached over the IBus
+//! [`ibus::IbusInjector`](super::ibus::IbusInjector) is reached over the `IBus`
 //! daemon's private socket, and that daemon comes and goes: it starts *after*
 //! the session for a user daemon, it is restarted by `ibus restart`, by an
 //! input-source change, and by a GNOME Shell replace. Connecting once at
@@ -60,7 +60,10 @@ impl LazyInjector {
     async fn reconnect(&mut self) -> Result<&mut dyn Injector, InjectError> {
         self.inner = None;
         let inner = self.connect.connect().await?;
-        *self.activation.lock().unwrap_or_else(|e| e.into_inner()) = inner.activation();
+        *self
+            .activation
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = inner.activation();
         Ok(&mut **self.inner.insert(inner))
     }
 
@@ -112,7 +115,10 @@ impl Injector for LazyInjector {
     fn activation(&self) -> Activation {
         let current = Arc::clone(&self.activation);
         Activation::new(move || {
-            let current = current.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            let current = current
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .clone();
             current.signal();
         })
     }
@@ -221,7 +227,7 @@ mod tests {
     }
 
     /// The whole point: constructing the injector connects to nothing, so a
-    /// daemon that starts before IBus starts anyway.
+    /// daemon that starts before `IBus` starts anyway.
     #[tokio::test]
     async fn construction_does_not_connect() {
         let (injector, attempts) = flaky(0);
@@ -231,7 +237,7 @@ mod tests {
 
     /// A backend that is down at the first Press is an error for *that*
     /// utterance, and a later Press reconnects - the daemon does not need
-    /// restarting to notice IBus came back.
+    /// restarting to notice `IBus` came back.
     #[tokio::test]
     async fn a_failed_connect_is_retried_on_the_next_press() {
         let (mut injector, attempts) = flaky(1);
@@ -248,7 +254,7 @@ mod tests {
     }
 
     /// An injector whose first `acquire` after construction reports the
-    /// connection dead, standing in for one whose IBus went away.
+    /// connection dead, standing in for one whose `IBus` went away.
     struct Stale;
 
     #[async_trait]
@@ -281,7 +287,7 @@ mod tests {
         }
     }
 
-    /// The logout regression (2026-09-06): IBus restarted between two
+    /// The logout regression (2026-09-06): `IBus` restarted between two
     /// utterances, the held connection answered every call with "Broken
     /// pipe", and no later press ever reconnected. A held connection that
     /// reports itself dead is replaced within the *same* press.
@@ -350,7 +356,7 @@ mod tests {
         assert!(!injector.inner.is_some());
     }
 
-    /// A connection held across utterances is reused: re-registering the IBus
+    /// A connection held across utterances is reused: re-registering the `IBus`
     /// component per Press would be both slow and visible to the user.
     #[tokio::test]
     async fn a_live_connection_is_reused() {

@@ -73,6 +73,7 @@ impl SessionEnv {
 
     /// Drop `WAYLAND_DISPLAY` when `exists` says its socket is gone. A
     /// relative name with no runtime directory is kept: it cannot be checked.
+    #[must_use]
     pub fn without_dead_wayland(
         mut self,
         runtime_dir: Option<&Path>,

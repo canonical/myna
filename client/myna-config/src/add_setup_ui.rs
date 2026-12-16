@@ -158,7 +158,10 @@ mod tests {
             let made = of_kind(&ui, Kind::Captions);
             assert_eq!(made.len(), 1);
             assert_eq!(made[0].id, "captions-call");
-            assert!(crate::captions_live::enabled(&ui.settings).is_empty());
+            assert_eq!(
+                crate::captions_live::enabled(&ui.settings),
+                <[String; 0]>::default()
+            );
         });
     }
 
@@ -170,7 +173,10 @@ mod tests {
             add.emit_clicked();
             let first = of_kind(&ui, Kind::Captions).remove(0);
             ui.delete(&first.id);
-            assert!(of_kind(&ui, Kind::Captions).is_empty());
+            assert_eq!(
+                of_kind(&ui, Kind::Captions),
+                <[graphs::Graph; 0]>::default()
+            );
             add.emit_clicked();
             assert_eq!(of_kind(&ui, Kind::Captions)[0].id, first.id);
 

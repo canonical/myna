@@ -243,6 +243,7 @@ impl StepSettings {
 
     /// Redraw from what is stored, then give focus back.
     fn rebuild(self: &Rc<Self>, focus: Option<String>) {
+        use std::fmt::Write as _;
         let page = self.view();
         let selection = self
             .page
@@ -262,11 +263,12 @@ impl StepSettings {
         let head = adw::PreferencesGroup::new();
         let mut description = crate::markup::escape_markup(&page.description);
         if let Some((before, after)) = &page.example {
-            description.push_str(&format!(
+            let _written = write!(
+                description,
                 "\n\u{201c}{}\u{201d} \u{2192} {}",
                 crate::markup::escape_markup(&before.replace('\n', " \u{23ce} ")),
                 crate::markup::escape_markup(&after.replace('\n', " \u{23ce} ")),
-            ));
+            );
         }
         head.set_description(Some(&description));
         let options = adw::PreferencesGroup::new();
@@ -542,7 +544,9 @@ impl StepSettings {
     fn params_value(&self, key: &str) -> String {
         let options = &self.task.options;
         let spec = myna_core::step_options::find(options, key);
-        let default = spec.map(|s| s.default_value()).unwrap_or_default();
+        let default = spec
+            .map(myna_core::step_options::OptionSpec::default_value)
+            .unwrap_or_default();
         self.params().get(key).cloned().unwrap_or(default)
     }
 
@@ -1408,7 +1412,7 @@ impl OutputCell {
             if switches.is_empty() {
                 return (text, true);
             }
-            let on = |at: usize| switches.get(at).is_some_and(|b| b.is_active());
+            let on = |at: usize| switches.get(at).is_some_and(CheckButtonExt::is_active);
             let marks = myna_core::command_output::Marks {
                 before: on(0),
                 after: on(1),

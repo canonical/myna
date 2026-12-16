@@ -118,6 +118,7 @@ impl DbusIndicator {
     }
 
     /// Report the session's phases to `activity` too.
+    #[must_use]
     pub fn activity(mut self, activity: Arc<crate::activity::Tracker>) -> Self {
         self.activity = Some(activity);
         self
@@ -300,6 +301,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_session_phase_follows_the_state_and_clears_when_it_ends() {
+        use myna_core::activity::Kind;
         let fake = FakeBus::new();
         let service = crate::dbus::DictationService::new(fake.clone());
         let (tracker, mut rx) =
@@ -320,7 +322,6 @@ mod tests {
         while let Ok(crate::activity::Out::Activity(json)) = rx.try_recv() {
             kinds.push(myna_core::activity::Activity::parse(&json).map(|a| a.kind));
         }
-        use myna_core::activity::Kind;
         assert_eq!(
             kinds,
             [Some(Kind::Listening), Some(Kind::Transcribing), None]
@@ -369,7 +370,7 @@ mod tests {
         );
     }
 
-    /// Contract publisher.md P1 / data-model E1: every IndicatorState maps to
+    /// Contract publisher.md P1 / data-model E1: every `IndicatorState` maps to
     /// the com.canonical.Myna.Dictation State string of the E1 table.
     #[test]
     fn indicator_state_maps_to_wire_state() {

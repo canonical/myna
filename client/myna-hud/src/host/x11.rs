@@ -328,7 +328,7 @@ impl X11Host {
 
     /// Set the empty input region again once the window manager has framed
     /// the window: xfwm4 copies a client's input shape to its frame only on
-    /// a ShapeNotify, so the frame would otherwise take every click.
+    /// a `ShapeNotify`, so the frame would otherwise take every click.
     fn refuse_pointer(&self) -> XResult<()> {
         self.conn.shape_rectangles(
             SO::SET,
@@ -483,7 +483,7 @@ impl X11Host {
         let primary = self
             .display
             .downcast_ref::<gdkx11::X11Display>()
-            .map(|display| display.primary_monitor());
+            .map(gdkx11::X11Display::primary_monitor);
         let list = self.display.monitors();
         let monitors: Vec<gdk::Monitor> = (0..list.n_items())
             .filter_map(|i| list.item(i).and_downcast::<gdk::Monitor>())

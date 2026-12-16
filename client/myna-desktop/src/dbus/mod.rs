@@ -55,8 +55,7 @@ pub enum PropertyValue {
 pub async fn publish_last_error(bus: &mut dyn Bus, headline: &str, detail: &str) {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| i64::try_from(d.as_micros()).unwrap_or(i64::MAX))
-        .unwrap_or(0);
+        .map_or(0, |d| i64::try_from(d.as_micros()).unwrap_or(i64::MAX));
     bus.set_property("LastErrorDetail", PropertyValue::Str(detail.to_string()))
         .await;
     bus.set_property("LastErrorTime", PropertyValue::I64(now))

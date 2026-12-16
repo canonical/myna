@@ -207,8 +207,8 @@ impl BackendUi {
                 None,
                 None,
                 None,
-                Default::default(),
-                Default::default(),
+                crate::platform::DesktopDiagnostics::default(),
+                diagnostics::Uses::default(),
                 None,
             ),
         };

@@ -374,7 +374,7 @@ fn runs_on_rows(
                     return;
                 };
                 popover.popdown();
-                graphs_ui::change(&ui, &id, |g| g.model.engine = value.clone());
+                graphs_ui::change(&ui, &id, |g| g.model.engine.clone_from(&value));
             }
         });
         choices.append(&radio);

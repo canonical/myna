@@ -92,7 +92,7 @@ impl CaptureRole {
 pub struct CaptureSpec {
     /// Produce EXACTLY this; the backend owns any conversion (§7).
     pub format: AudioFormat,
-    /// PipeWire node to capture from; `None` = default. A plain `node.name`
+    /// `PipeWire` node to capture from; `None` = default. A plain `node.name`
     /// unless [`CaptureSpec::kind`] says otherwise.
     pub target: Option<String>,
     /// How `target` names its node.
@@ -626,7 +626,10 @@ mod tests {
                 ..AudioFormat::default()
             },
         );
-        assert!(frame_levels(&chunk, &mut voice_filter()).is_empty());
+        assert_eq!(
+            frame_levels(&chunk, &mut voice_filter()),
+            <[(f32, Duration); 0]>::default()
+        );
         assert_eq!(sample_sum(&chunk), (0.0, 0));
     }
 }

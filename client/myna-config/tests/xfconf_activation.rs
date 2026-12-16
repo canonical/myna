@@ -225,12 +225,9 @@ fn other_commands_and_window_manager_keys_hold_a_key() {
         let close = desktop.activation.conflicts(&key("<Mod1>f4")).unwrap();
         assert_eq!(close.len(), 1);
         assert_eq!(close[0].action, "close window");
-        assert!(
-            desktop
-                .activation
-                .conflicts(&key("<Super>e"))
-                .unwrap()
-                .is_empty()
+        assert_eq!(
+            desktop.activation.conflicts(&key("<Super>e")).unwrap(),
+            <[myna_platform::activation::Conflict; 0]>::default()
         );
     });
 }

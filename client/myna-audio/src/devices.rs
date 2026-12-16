@@ -1,5 +1,5 @@
 //! Live input-device enumeration (plan T52, feature
-//! 002-native-pipewire-backend, FR-008/FR-008a). Lists current PipeWire input
+//! 002-native-pipewire-backend, FR-008/FR-008a). Lists current `PipeWire` input
 //! sources and notifies an observer as devices appear/disappear, so a settings
 //! chooser stays current without polling. Read-only: no audio, nothing
 //! persisted.
@@ -18,7 +18,7 @@ use tokio::sync::watch;
 /// A discoverable input device.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InputDevice {
-    /// Stable PipeWire `node.name` — the selector used as `CaptureSpec.target`.
+    /// Stable `PipeWire` `node.name` — the selector used as `CaptureSpec.target`.
     pub node_name: String,
     /// Human-readable `node.description` — for display only, never a selector.
     pub label: String,
@@ -26,7 +26,7 @@ pub struct InputDevice {
 
 /// Live input-device enumerator (FR-008/FR-008a).
 ///
-/// A dedicated PipeWire main-loop thread watches the registry and maintains the
+/// A dedicated `PipeWire` main-loop thread watches the registry and maintains the
 /// current set of input sources. The latest full list is published on a
 /// [`watch`] channel — a settings chooser subscribes and re-renders on change,
 /// no polling. Dropping the handle stops the listener and releases the thread.
@@ -53,7 +53,7 @@ impl Drop for QuitOnDrop {
 
 impl InputDevices {
     /// Start watching the registry. Returns `Err(DeviceUnavailable)` if the
-    /// PipeWire loop/context/registry can't be established (contract E5).
+    /// `PipeWire` loop/context/registry can't be established (contract E5).
     pub fn new() -> Result<Self, CaptureError> {
         let (dev_tx, dev_rx) = watch::channel(Vec::<InputDevice>::new());
         let (quit_tx, quit_rx) = mpsc::channel::<()>();
@@ -93,7 +93,7 @@ impl InputDevices {
     }
 }
 
-/// The registry-watch body, on its own PipeWire loop thread. Publishes the full
+/// The registry-watch body, on its own `PipeWire` loop thread. Publishes the full
 /// input-device list to `dev_tx` on every add/remove; quits when `quit_rx`
 /// receives (or its sender drops).
 fn run_registry(
@@ -199,11 +199,11 @@ fn run_registry(
     drop(timer);
 }
 
-/// Map a registry node's PipeWire properties to an [`InputDevice`], or `None`
+/// Map a registry node's `PipeWire` properties to an [`InputDevice`], or `None`
 /// if the node is not a selectable input source (data-model `InputDevice`,
 /// contract device-enumeration E-mapping). `lookup` returns a property value by
 /// key (e.g. from `pipewire::spa::utils::dict::DictRef::get`), so this stays a
-/// pure function testable without a PipeWire connection.
+/// pure function testable without a `PipeWire` connection.
 ///
 /// Rules: keep only `media.class == "Audio/Source"` (a real capture source —
 /// sink monitors are `Audio/Source/Virtual` or carry a monitor marker and are
@@ -240,7 +240,7 @@ mod tests {
     use super::*;
     use std::collections::HashMap;
 
-    /// Build a `lookup` closure over a fixed set of PipeWire props.
+    /// Build a `lookup` closure over a fixed set of `PipeWire` props.
     fn props(pairs: &[(&'static str, &'static str)]) -> HashMap<&'static str, &'static str> {
         pairs.iter().copied().collect()
     }

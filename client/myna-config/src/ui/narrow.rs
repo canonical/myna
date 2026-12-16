@@ -72,7 +72,7 @@ fn schedule(widget: &gtk::Widget) {
             WATCHED.with(|watched| {
                 watched
                     .borrow_mut()
-                    .retain(|_, (weak, _)| weak.upgrade().is_some())
+                    .retain(|_, (weak, _)| weak.upgrade().is_some());
             });
             let pending = PENDING.with(|pending| std::mem::take(&mut *pending.borrow_mut()));
             for widget in pending.iter().filter_map(glib::WeakRef::upgrade) {
@@ -162,7 +162,7 @@ pub fn set_verbatim(widget: &impl IsA<gtk::Widget>, verbatim: bool) {
 /// Whether `label` holds verbatim text.
 pub fn is_verbatim(label: &gtk::Label) -> bool {
     label.has_css_class(VERBATIM)
-        || std::iter::successors(label.parent(), |widget| widget.parent()).any(|widget| {
+        || std::iter::successors(label.parent(), WidgetExt::parent).any(|widget| {
             widget.has_css_class(VERBATIM)
                 && (label.has_css_class("subtitle") || widget.is::<adw::Banner>())
         })
@@ -170,7 +170,7 @@ pub fn is_verbatim(label: &gtk::Label) -> bool {
 
 /// Whether `label` is the text of a button, which GTK never wraps.
 fn in_button(label: &gtk::Label) -> bool {
-    std::iter::successors(label.parent(), |widget| widget.parent())
+    std::iter::successors(label.parent(), WidgetExt::parent)
         .any(|widget| widget.is::<gtk::Button>())
 }
 

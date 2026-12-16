@@ -360,8 +360,7 @@ impl PersistenceRequest {
         self.gate
             .persisted
             .lock()
-            .map(|value| value.clone())
-            .unwrap_or_else(|_| self.original.clone())
+            .map_or_else(|_| self.original.clone(), |value| value.clone())
     }
 }
 
@@ -631,7 +630,7 @@ impl MynaSettingsController {
         }
         match result {
             Ok(PersistenceCompletion::Written(value)) => {
-                self.update_row(&request.key, value, false)
+                self.update_row(&request.key, value, false);
             }
             Ok(PersistenceCompletion::Superseded) => {}
             Err(error) => {
@@ -695,8 +694,7 @@ impl MynaSettingsController {
     fn next_revision(&self, key: &str) -> (u64, Arc<PersistenceGate>) {
         let initial = self
             .row(key)
-            .map(|row| row.value)
-            .unwrap_or_else(|| ClientSettingValue::Text(String::new()));
+            .map_or_else(|| ClientSettingValue::Text(String::new()), |row| row.value);
         let gate = Arc::clone(
             self.persistence_gates
                 .borrow_mut()

@@ -334,7 +334,7 @@ fn a_watch_hears_both_sides_as_each_reports_until_dropped() {
             move |freshness| {
                 heard
                     .borrow_mut()
-                    .push((freshness, appearance.read().reduced_motion))
+                    .push((freshness, appearance.read().reduced_motion));
             }
         }));
         rig.set("reduced-motion", 1);

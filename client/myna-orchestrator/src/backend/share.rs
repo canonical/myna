@@ -850,7 +850,7 @@ mod tests {
     /// down beats one that cannot serve, and the detail keeps every cause.
     #[test]
     fn unusable_shares_are_headlined_by_the_most_fixable_cause() {
-        let names = |n: &[&str]| n.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let names = |n: &[&str]| n.iter().map(ToString::to_string).collect::<Vec<_>>();
         let cases = [
             (names(&["a"]), names(&[]), 0, "Model not compatible"),
             (names(&[]), names(&["b"]), 0, "Model not running"),

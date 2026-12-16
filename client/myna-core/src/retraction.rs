@@ -54,7 +54,7 @@ impl Table {
             match line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
                 Some(name) => section = name,
                 None if section == "cues" => {
-                    table.cues.push(line.split_whitespace().map(bare).collect())
+                    table.cues.push(line.split_whitespace().map(bare).collect());
                 }
                 None if section == "lead-ins" => table.lead_ins.push(bare(line)),
                 None if section == "abbreviations" => table.abbreviations.push(line.to_owned()),

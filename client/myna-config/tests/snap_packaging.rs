@@ -83,7 +83,7 @@ impl TestSnap {
         command.output().unwrap()
     }
 
-    /// snapd's variables, as snapd would expand them. $SNAP_USER_COMMON first:
+    /// snapd's variables, as snapd would expand them. $`SNAP_USER_COMMON` first:
     /// it has $SNAP as a prefix.
     fn expand(&self, value: &str) -> String {
         let root = self.0.to_string_lossy();
@@ -117,9 +117,10 @@ const SCHEMA_FILE: &str = "com.canonical.Myna.Dictation.gschema.xml";
 /// The checkout. `MYNA_REPO_ROOT` names it when `client/` runs as a copy of
 /// its own, which is how cargo-mutants builds.
 fn repository_root() -> PathBuf {
-    std::env::var_os("MYNA_REPO_ROOT")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+    std::env::var_os("MYNA_REPO_ROOT").map_or_else(
+        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
+        PathBuf::from,
+    )
 }
 
 fn schema_source() -> PathBuf {

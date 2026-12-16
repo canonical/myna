@@ -305,7 +305,7 @@ fn a_disappearing_selection_is_blocked_without_privilege() {
         outcome,
         SwitchOutcome::StaleDiscovery { final_snapshot } if final_snapshot == current
     ));
-    assert!(configurator.calls().is_empty());
+    assert_eq!(configurator.calls(), <[Vec<CommandRequest>; 0]>::default());
     assert_eq!(repository.calls(), 1);
 }
 
@@ -351,7 +351,7 @@ fn a_noop_plan_whose_model_was_disconnected_meanwhile_connects_it() {
     assert_eq!(configurator.calls(), [fresh.operations()]);
 }
 
-/// Charles' laptop, 2026-12-05: FunASR and Parakeet connected beside the
+/// Charles' laptop, 2026-12-05: `FunASR` and Parakeet connected beside the
 /// curated text snaps, Parakeet Myna's model. The window's snapshot kept
 /// only the active one, so every switch read the wiring as changed.
 #[test]
@@ -391,7 +391,7 @@ fn verified_noop_returns_the_final_reread_state_without_authorization() {
         SwitchOutcome::Noop { final_snapshot } if final_snapshot == cached
     ));
     assert_eq!(repository.calls(), 1);
-    assert!(configurator.calls().is_empty());
+    assert_eq!(configurator.calls(), <[Vec<CommandRequest>; 0]>::default());
 }
 
 #[test]
@@ -459,7 +459,7 @@ fn cancellation_rediscovers_without_false_rollback() {
             ..
         } if actual == final_state
     ));
-    assert!(configurator.calls().is_empty());
+    assert_eq!(configurator.calls(), <[Vec<CommandRequest>; 0]>::default());
 }
 
 #[test]
@@ -633,7 +633,7 @@ fn controller_serializes_operations_ignores_stale_tokens_and_applies_final_disco
     assert!(controller.complete(third.operation_token(), outcome));
     assert!(!controller.verified());
     assert_eq!(controller.snapshot(), actual);
-    assert!(configurator.calls().is_empty());
+    assert_eq!(configurator.calls(), <[Vec<CommandRequest>; 0]>::default());
     assert!(controller.set_snapshot(controller.snapshot()));
     assert!(controller.verified());
 }
@@ -812,7 +812,7 @@ fn an_auto_connected_backend_is_only_restarted() {
     .unwrap();
 
     assert_eq!(settled, Settled::Restarted);
-    assert!(configurator.calls().is_empty());
+    assert_eq!(configurator.calls(), <[Vec<CommandRequest>; 0]>::default());
     assert_eq!(*configurator.restarts.borrow(), 1);
 }
 
@@ -899,7 +899,7 @@ fn no_backend_and_failed_discovery_are_errors_without_privilege() {
             ))
             .is_err()
         );
-        assert!(configurator.calls().is_empty());
+        assert_eq!(configurator.calls(), <[Vec<CommandRequest>; 0]>::default());
         assert_eq!(*configurator.restarts.borrow(), 0);
     }
 }
@@ -1135,7 +1135,7 @@ fn a_cancelled_wait_changes_nothing() {
 
     assert_eq!(error, SetupError::Cancelled);
     assert_eq!(*configurator.restarts.borrow(), 0);
-    assert!(configurator.calls().is_empty());
+    assert_eq!(configurator.calls(), <[Vec<CommandRequest>; 0]>::default());
     assert_eq!(configurator.changes.borrow().len(), 1);
 }
 
@@ -1158,7 +1158,7 @@ fn a_connection_its_change_makes_meanwhile_is_not_made_again() {
     ))
     .unwrap();
 
-    assert!(configurator.calls().is_empty());
+    assert_eq!(configurator.calls(), <[Vec<CommandRequest>; 0]>::default());
     assert_eq!(*configurator.restarts.borrow(), 1);
 }
 
@@ -1261,7 +1261,7 @@ fn a_model_snapd_is_still_installing_is_never_switched_to() {
         }
     );
     assert_eq!(outcome.notice(), SwitchNotice::Failed);
-    assert!(configurator.calls().is_empty());
+    assert_eq!(configurator.calls(), <[Vec<CommandRequest>; 0]>::default());
     assert_eq!(repository.calls(), 1);
 }
 
@@ -1484,5 +1484,5 @@ fn setting_up_reports_a_change_that_starts_after_its_wait() {
         error,
         SetupError::Busy("Install \"myna-parakeet\" snap from \"edge\" channel".to_owned())
     );
-    assert!(configurator.calls().is_empty());
+    assert_eq!(configurator.calls(), <[Vec<CommandRequest>; 0]>::default());
 }

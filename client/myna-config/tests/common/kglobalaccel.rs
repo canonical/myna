@@ -6,7 +6,7 @@
 //!   registering `_launch` itself in the same call adds a second, ungrabbed
 //!   one in its place, so the key never fires;
 //! - a key another action holds is dropped from a new key list;
-//! - a key sequence is four ints; KWin aborts on fewer.
+//! - a key sequence is four ints; `KWin` aborts on fewer.
 //!
 //! What the stand-in holds is shared with the test through [`State`].
 
@@ -71,7 +71,7 @@ pub(crate) struct Component {
 pub(crate) struct State {
     pub components: Vec<Component>,
     /// How many registrations of a new desktop entry's component go unseen,
-    /// as while KSycoca has not looked at the disk since the entry was written.
+    /// as while `KSycoca` has not looked at the disk since the entry was written.
     pub unseen: u32,
 }
 
@@ -137,7 +137,7 @@ pub(crate) fn sequences(keys: &[i32]) -> Variant {
     sequences.to_variant()
 }
 
-/// The key of a sequence, or why KWin would abort.
+/// The key of a sequence, or why `KWin` would abort.
 fn key_of(sequence: &Variant) -> Result<i32, String> {
     match sequence
         .child_value(0)
@@ -223,7 +223,11 @@ pub(crate) fn serve(address: &str, ready: std::sync::mpsc::Sender<()>, state: Ar
                             .into_iter()
                             .filter(|key| *key != 0 && state.holder(*key).is_none())
                             .collect();
-                        state.action_mut(&id[0], &id[1]).unwrap().keys = free.clone();
+                        state
+                            .action_mut(&id[0], &id[1])
+                            .unwrap()
+                            .keys
+                            .clone_from(&free);
                         drop(state);
                         let changed = Variant::tuple_from_iter([id.to_variant(), sequences(&free)]);
                         emitter

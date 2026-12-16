@@ -1,5 +1,5 @@
 //! Synchronous calls to a desktop's services on the session bus, each bounded:
-//! a service that hangs (KWin hosts kglobalaccel) must not freeze the caller.
+//! a service that hangs (`KWin` hosts kglobalaccel) must not freeze the caller.
 
 use std::time::Duration;
 

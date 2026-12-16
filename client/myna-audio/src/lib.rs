@@ -28,7 +28,7 @@
 //! [`PipeWireBackend`] (native `pipewire-rs`, T52 — node/channel selection +
 //! live device enumeration, no fork; the sole live-capture backend since the
 //! `pw-record` subprocess was retired, FR-016). Real DSP (noise suppression
-//! etc.) is PipeWire
+//! etc.) is `PipeWire`
 //! filter-chain territory upstream of the capture node — this crate observes,
 //! it never transforms (§10).
 //!

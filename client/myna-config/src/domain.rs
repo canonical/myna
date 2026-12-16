@@ -20,6 +20,7 @@ impl BackendIdentity {
         }
     }
 
+    #[must_use]
     pub fn with_modelctl_app(mut self, modelctl_app: impl Into<String>) -> Self {
         self.modelctl_app = Some(modelctl_app.into());
         self
@@ -59,7 +60,7 @@ impl ClientSettingKey {
 pub enum ClientSettingValue {
     Choice(String),
     Text(String),
-    /// An integer-typed key (any GVariant integer width); the schema range
+    /// An integer-typed key (any `GVariant` integer width); the schema range
     /// bounds it.
     Integer(i64),
     Boolean(bool),
@@ -252,6 +253,7 @@ impl ConnectionSnapshot {
 
     /// With several connected, `preferred` (Myna's model, by snap) is the
     /// active one when it is among them; otherwise nothing changes.
+    #[must_use]
     pub fn prefer(mut self, preferred: Option<&str>) -> Self {
         if let ActiveBackendState::MultiplyConnected(backends) = &self.active_state {
             if let Some(backend) = backends

@@ -105,7 +105,7 @@ mod tests {
         PreviewRefusal::of(&gio::DBusError::new_for_dbus_error(name, "message"))
     }
 
-    /// The same bus errors once GLib maps them to `GDBusError` codes.
+    /// The same bus errors once `GLib` maps them to `GDBusError` codes.
     #[test]
     fn bus_error_codes_read_like_their_names() {
         let coded = |code| PreviewRefusal::of(&glib::Error::new(code, "message"));
@@ -184,7 +184,7 @@ mod tests {
         .map(PreviewRefusal::message)
         .collect();
         for (i, message) in messages.iter().enumerate() {
-            assert!(!message.is_empty());
+            assert_ne!(message, "");
             assert!(!messages[i + 1..].contains(message), "{message}");
         }
     }

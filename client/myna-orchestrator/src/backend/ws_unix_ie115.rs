@@ -16,7 +16,7 @@
 //! (→ `final`), the utterance's `…transcription.completed` (→ `done`, the
 //! terminal), and `error`.
 //!
-//! The server keeps the connection open across commits (OpenAI multi-commit
+//! The server keeps the connection open across commits (`OpenAI` multi-commit
 //! shape, decided 2026-07-06); this client uses one commit per connection and
 //! closes after its `completed` arrives. A close *before* the terminal ends the
 //! event stream without one, which the FSM maps to a `connection_closed`
@@ -545,15 +545,21 @@ mod tests {
 
     #[test]
     fn decoder_ignores_control_frames() {
-        assert!(decode_frame(&json!({"type": "session.created", "session": {}})).is_empty());
-        assert!(decode_frame(&json!({"type": "session.updated", "session": {}})).is_empty());
+        assert_eq!(
+            decode_frame(&json!({"type": "session.created", "session": {}})),
+            <[TranscriptionEvent; 0]>::default()
+        );
+        assert_eq!(
+            decode_frame(&json!({"type": "session.updated", "session": {}})),
+            <[TranscriptionEvent; 0]>::default()
+        );
         // The commit acknowledgement (server-side conformance, 2026-09-13)
         // names the item, but carries no transcript: still a control frame.
-        assert!(
+        assert_eq!(
             decode_frame(
                 &json!({"type": "input_audio_buffer.committed", "event_id": "e", "item_id": "i1"})
-            )
-            .is_empty()
+            ),
+            <[TranscriptionEvent; 0]>::default()
         );
     }
 }

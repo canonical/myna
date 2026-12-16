@@ -483,7 +483,7 @@ async fn retirement(retire: &mut Option<watch::Receiver<bool>>) {
             }
         }
     }
-    std::future::pending().await
+    std::future::pending::<()>().await;
 }
 
 /// This session's accept-gate drop count, published as it changes.
@@ -519,21 +519,25 @@ impl std::fmt::Debug for DesktopControllerBuilder {
 }
 
 impl DesktopControllerBuilder {
+    #[must_use]
     pub fn trigger(mut self, trigger: impl Trigger + 'static) -> Self {
         self.trigger = Some(Box::new(trigger));
         self
     }
 
+    #[must_use]
     pub fn injector(mut self, injector: impl Injector + 'static) -> Self {
         self.injector = Some(Box::new(injector));
         self
     }
 
+    #[must_use]
     pub fn indicator(mut self, indicator: impl Indicator + 'static) -> Self {
         self.indicator = Some(Box::new(indicator));
         self
     }
 
+    #[must_use]
     pub fn session(mut self, session: impl SessionFactory + 'static) -> Self {
         self.session = Some(Box::new(session));
         self
@@ -546,6 +550,7 @@ impl DesktopControllerBuilder {
     ///
     /// Takes a plain `bool` where the answer is fixed (every test), or a
     /// [`Live<bool>`] where it can change under a running daemon.
+    #[must_use]
     pub fn preedit(mut self, on: impl Into<Live<bool>>) -> Self {
         self.preedit = on.into();
         self
@@ -553,12 +558,14 @@ impl DesktopControllerBuilder {
 
     /// End sessions by policy (the silence timeout). Off by default,
     /// which is hold-to-talk's contract and what every existing test expects.
+    #[must_use]
     pub fn auto_stop(mut self, policy: impl Into<Live<AutoStop>>) -> Self {
         self.auto_stop = policy.into();
         self
     }
 
     /// Process text on its way to the field. By default it is typed as heard.
+    #[must_use]
     pub fn processor(mut self, processor: impl Processor + 'static) -> Self {
         self.processor = Some(Box::new(processor));
         self
@@ -566,12 +573,14 @@ impl DesktopControllerBuilder {
 
     /// End [`DesktopController::run`] once `retire` has held true while
     /// idle. Never by default.
+    #[must_use]
     pub fn retire_when(mut self, retire: watch::Receiver<bool>) -> Self {
         self.retire = Some(retire);
         self
     }
 
     /// Where text held back for processing is shown. Nowhere by default.
+    #[must_use]
     pub fn draft(mut self, view: impl DraftView + 'static) -> Self {
         self.draft = Some(Box::new(view));
         self
@@ -1044,7 +1053,7 @@ impl DesktopController {
 }
 
 /// D4: whether to dictate where the backend cannot tell a secure field from
-/// any other. Yes, as into an IBus field that sends no content type; refusing
+/// any other. Yes, as into an `IBus` field that sends no content type; refusing
 /// would refuse every field such a backend sees. The one place to change it.
 fn dictates_into(detection: Support) -> bool {
     match detection {
@@ -1141,7 +1150,7 @@ fn finalize_state(state: &mut DictationState, terminal: DictationState) {
 /// Committed text is buffered in [`CommitBuffer`] rather than inserted immediately:
 /// consecutive `Final`s (a commit-on-finalize adapter emits the whole utterance
 /// as a back-to-back burst) are joined and flushed as ONE `CommitText`. This is
-/// essential because rapid successive IBus commits race and only the last one
+/// essential because rapid successive `IBus` commits race and only the last one
 /// lands in the target — the "only the last bit gets inserted" bug. Any
 /// non-`Final` event (a `done`, a liveness ping between spaced streaming finals)
 /// first flushes the buffer, so spaced finals still insert promptly and in
@@ -1306,7 +1315,7 @@ struct PendingWarning {
 /// Committed text buffered for coalesced insertion, for one utterance.
 ///
 /// Consecutive `Final`s are joined here and inserted as ONE `CommitText`:
-/// rapid successive IBus commits race and only the last one lands in the
+/// rapid successive `IBus` commits race and only the last one lands in the
 /// target (the "only the last bit gets inserted" bug).
 #[derive(Default)]
 struct CommitBuffer {
@@ -1911,6 +1920,6 @@ mod tests {
             Ending::None,
             "the discarded text is not insertable later"
         );
-        assert!(target.commits.is_empty());
+        assert_eq!(target.commits, <[String; 0]>::default());
     }
 }

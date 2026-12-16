@@ -84,7 +84,7 @@ pub fn enabled(settings: &gio::Settings) -> Vec<String> {
     settings
         .strv(KEY_ENABLED_CAPTIONS)
         .iter()
-        .map(|s| s.to_string())
+        .map(ToString::to_string)
         .collect()
 }
 

@@ -91,7 +91,7 @@ impl Transcript {
             closing.len() - after.len()
         });
         self.early.clear();
-        self.item = closing.to_owned();
+        closing.clone_into(&mut self.item);
         self.tentative.clear();
         self.previous.clear();
         self.send_item();
@@ -236,7 +236,7 @@ impl Transcript {
     fn enter(&mut self, item_id: &str) {
         if self.item_id != item_id {
             self.close_item();
-            self.item_id = item_id.to_owned();
+            item_id.clone_into(&mut self.item_id);
         }
     }
 

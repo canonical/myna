@@ -6,7 +6,7 @@
 //! client observes `PropertiesChanged` for `State`, reads
 //! `State`/`AudioRms`/`AudioPeak`, and sees name-appeared/vanished on
 //! start/shutdown. Run under an isolated
-//! session bus (exactly like the IBus suite):
+//! session bus (exactly like the `IBus` suite):
 //!
 //! ```sh
 //! MYNA_DBUS_TESTS=1 dbus-run-session -- cargo test -p myna-desktop --test dbus_hw
@@ -117,6 +117,7 @@ async fn the_bus_the_gate_promises_answers() {
 /// session bus, and `cargo test` runs test fns concurrently in one process.
 #[tokio::test]
 async fn the_name_is_a_singleton_lock() {
+    use zbus::fdo::RequestNameFlags;
     skip_unless_dbus!();
     let _serial = exclusive().await;
     name_is_free().await;
@@ -134,7 +135,6 @@ async fn the_name_is_a_singleton_lock() {
     // And an owner that never allows replacement cannot be stolen from,
     // however hard the second asks. zbus surfaces the bus's `Exists` reply
     // as `Error::NameTaken`.
-    use zbus::fdo::RequestNameFlags;
     let steal = RequestNameFlags::AllowReplacement
         | RequestNameFlags::ReplaceExisting
         | RequestNameFlags::DoNotQueue;

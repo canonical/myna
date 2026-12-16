@@ -75,6 +75,7 @@ impl GraphStep {
         }
     }
 
+    #[must_use]
     pub fn with(mut self, param: &str, value: &str) -> Self {
         self.params.insert(param.to_owned(), value.to_owned());
         self
@@ -542,7 +543,7 @@ pub fn on_change_event(
     callback: impl Fn(&gio::Settings) + 'static,
 ) -> glib::SignalHandlerId {
     settings.connect_local("change-event", false, move |args| {
-        if let Some(Ok(settings)) = args.first().map(|value| value.get::<gio::Settings>()) {
+        if let Some(Ok(settings)) = args.first().map(glib::Value::get::<gio::Settings>) {
             callback(&settings);
         }
         // Not handled: `changed` still fires for each key.
@@ -576,7 +577,7 @@ mod tests {
         }
         assert_eq!(ready_made(Kind::Captions), made);
         assert_eq!(ready_made(Kind::Dictation), presets());
-        assert!(ready_made(Kind::File).is_empty());
+        assert_eq!(ready_made(Kind::File), <[Graph; 0]>::default());
     }
 
     #[test]
@@ -642,7 +643,7 @@ mod tests {
     fn the_interpreter_types_the_words_and_translates_only_what_it_says() {
         let interpreter = presets().remove(3);
         assert_eq!(interpreter.id, "interpreter");
-        assert!(interpreter.steps.is_empty());
+        assert_eq!(interpreter.steps, <[GraphStep; 0]>::default());
         assert_eq!(interpreter.outputs[0], Output::default());
         assert_eq!(interpreter.outputs[1].sink, Sink::Speak);
         assert_eq!(interpreter.outputs[1].steps[0].task, "text.translate");

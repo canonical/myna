@@ -1,7 +1,7 @@
 //! The daemon's composition root: the [`Profile`] of the session, resolved
 //! once when a decision first needs it.
 //!
-//! The daemon needs none at startup. Its text input is IBus and its fallback
+//! The daemon needs none at startup. Its text input is `IBus` and its fallback
 //! indicator is the freedesktop notification service on every profile, so
 //! only `--install-shortcut` varies, and that is run by the user from a
 //! terminal in the session.

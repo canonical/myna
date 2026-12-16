@@ -1,8 +1,8 @@
-//! `IbusInjector` — the shipped IBus text-injection backend (plan T22, T018).
+//! `IbusInjector` — the shipped `IBus` text-injection backend (plan T22, T018).
 //!
-//! Speaks the IBus wire protocol (D-Bus / GVariant) directly over `zbus`
+//! Speaks the `IBus` wire protocol (D-Bus / `GVariant`) directly over `zbus`
 //! (research R1): no FFI, no GObject-introspection, no subprocess. It registers
-//! an IBus component + engine, is made the active (global) engine per session,
+//! an `IBus` component + engine, is made the active (global) engine per session,
 //! commits committed segments via the engine's `CommitText` signal, and restores
 //! the prior engine on release. Focus arrives through the engine's
 //! `FocusInId`/`FocusOutId` methods, which bind each utterance's lease to one
@@ -17,9 +17,9 @@
 //! ## Verification
 //!
 //! The connection layer (address discovery + `zbus` bus handshake) and the
-//! GVariant serialization (`IBusText`/`IBusEngineDesc`/`IBusComponent` shapes)
+//! `GVariant` serialization (`IBusText`/`IBusEngineDesc`/`IBusComponent` shapes)
 //! are validated here; end-to-end injection into a focused field only exists
-//! against a live IBus daemon with a focused input context, so it is proven by
+//! against a live `IBus` daemon with a focused input context, so it is proven by
 //! the env-gated suite (`MYNA_IBUS_TESTS=1`, `tests/ibus_hw.rs`, T017) and the
 //! manual spoken run (T021) — on the desktop VM and on hardware unchanged
 //! Activating the engine must never be done casually: it becomes
@@ -75,7 +75,7 @@ const XIM_CLIENT: &str = "xim";
 const XIM_COMMIT_UNITS: usize = 255;
 
 /// How far apart a `FocusOut` and an activation may be to belong together. A
-/// global key grab on X11 sends the focused window FocusOut on the key's
+/// global key grab on X11 sends the focused window `FocusOut` on the key's
 /// press, and the key's command reaches the daemon after it: 5-9 ms through
 /// gdbus, about 80 ms through `myna.toggle` (Xubuntu noble). A `FocusOut`
 /// with no activation this close is a loss, reported once the window is over.
@@ -83,7 +83,7 @@ const ACTIVATION_WINDOW: Duration = Duration::from_millis(500);
 
 /// How long focus may stay off the field after a `FocusOut` that came with an
 /// activation, or after the last activation since: the grab ends, and
-/// FocusIn returns, when the key is released, and a held key repeats its
+/// `FocusIn` returns, when the key is released, and a held key repeats its
 /// activation until then.
 const FOCUS_BLIP_GRACE: Duration = Duration::from_millis(1000);
 
@@ -131,7 +131,7 @@ impl ContentType {
 
 /// How long `acquire` waits for the daemon to focus our engine before checking
 /// the content type. A slow or absent `FocusIn` is the ordinary-field case and
-/// we proceed: a hard-fail here breaks dictation into fields IBus focuses
+/// we proceed: a hard-fail here breaks dictation into fields `IBus` focuses
 /// differently. The lease then cannot name its context, so the next focus call
 /// ends it.
 const FOCUS_WAIT: Duration = Duration::from_millis(400);
@@ -166,10 +166,10 @@ fn ibus_attr_list(attrs: Vec<Value<'static>>) -> Value<'static> {
     )
 }
 
-/// Wrap a serialized field in a variant (`v`): IBusText's attribute list is a
+/// Wrap a serialized field in a variant (`v`): `IBusText`'s attribute list is a
 /// variant-wrapped `IBusAttrList`, not an inline structure. (The inline shape
-/// `(sa{sv}s(sa{sv}av))` is *tolerated* by the daemon's CommitText path but
-/// its UpdatePreeditText handler fails to deserialize it and forwards an
+/// `(sa{sv}s(sa{sv}av))` is *tolerated* by the daemon's `CommitText` path but
+/// its `UpdatePreeditText` handler fails to deserialize it and forwards an
 /// empty preedit with visible=false — root-caused 2026-07-28 by diffing our
 /// signal bytes against libibus-serialized canonical bytes.)
 fn variant_wrap(v: Value<'static>) -> Value<'static> {
@@ -304,7 +304,7 @@ fn candidate_dirs(env: &dyn Fn(&str) -> Option<String>) -> Vec<PathBuf> {
     dirs
 }
 
-/// Locate the IBus private-bus address: `$IBUS_ADDRESS` while its socket
+/// Locate the `IBus` private-bus address: `$IBUS_ADDRESS` while its socket
 /// exists, else the socket file
 /// under `~/.config/ibus/bus/` (the file the daemon writes — every candidate
 /// dir from [`candidate_dirs`] is searched). We pick the entry matching the
@@ -997,7 +997,7 @@ impl EngineState {
     }
 
     /// Another engine is global while lease `id` writes: on GNOME, the Shell
-    /// re-applying its input source after IBus restarts, or the user picking
+    /// re-applying its input source after `IBus` restarts, or the user picking
     /// another. The daemon tells our engine no more than a focus blip would,
     /// so this is found by asking it. The lease ends, and so does the restore
     /// the connection owed, which would undo that choice.
@@ -1009,7 +1009,10 @@ impl EngineState {
             }
             held
         });
-        *self.displaced.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        *self
+            .displaced
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
     }
 
     /// Record the engine an activation displaces, `current` being what
@@ -1018,7 +1021,10 @@ impl EngineState {
     /// owed, so it is kept. `myna-stt` is never something to restore.
     fn displace(&self, current: Option<String>) {
         if let Some(name) = current.filter(|n| !n.is_empty() && n != ENGINE_NAME) {
-            *self.displaced.lock().unwrap_or_else(|e| e.into_inner()) = Some(name);
+            *self
+                .displaced
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(name);
         }
     }
 
@@ -1031,7 +1037,7 @@ impl EngineState {
             .then(|| {
                 self.displaced
                     .lock()
-                    .unwrap_or_else(|e| e.into_inner())
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .take()
             })
             .flatten()
@@ -1306,8 +1312,8 @@ impl FactoryObject {
 
 // ── The injector ────────────────────────────────────────────────────────────
 
-/// Map a failed IBus call to the [`InjectError`] arm that says the right thing
-/// about the *connection*. A transport failure (the socket is closed: IBus
+/// Map a failed `IBus` call to the [`InjectError`] arm that says the right thing
+/// about the *connection*. A transport failure (the socket is closed: `IBus`
 /// restarted under us, which every input-source change and GNOME Shell
 /// replace does) is `Unavailable`, so `LazyInjector` drops this connection
 /// and opens a fresh one. Anything the daemon answered - an unknown engine,
@@ -1353,7 +1359,7 @@ async fn global_engine_of(conn: &Connection) -> Result<Option<String>, InjectErr
     })
 }
 
-/// IBus engine-over-`zbus` injector (the shipped backend).
+/// `IBus` engine-over-`zbus` injector (the shipped backend).
 pub struct IbusInjector {
     conn: Connection,
     state: Arc<EngineState>,
@@ -1366,13 +1372,13 @@ impl std::fmt::Debug for IbusInjector {
 }
 
 impl IbusInjector {
-    /// Connect to the IBus daemon's private bus. `Err(Unavailable)` if IBus is
+    /// Connect to the `IBus` daemon's private bus. `Err(Unavailable)` if `IBus` is
     /// not reachable.
     pub async fn connect() -> Result<Self, InjectError> {
         Self::connect_to(discover_address()?).await
     }
 
-    /// Connect to the IBus daemon at `address`, as `connect` does to the
+    /// Connect to the `IBus` daemon at `address`, as `connect` does to the
     /// session's.
     pub async fn connect_to(address: Address) -> Result<Self, InjectError> {
         let state = Arc::new(EngineState::new());
@@ -1403,7 +1409,7 @@ impl IbusInjector {
     }
 }
 
-/// IBus has a replacement-safe preedit region (R9); whether it is used is the
+/// `IBus` has a replacement-safe preedit region (R9); whether it is used is the
 /// controller's call. The daemon asks every field for its surrounding text
 /// (`ActiveSurroundingText`) and delivers its content type (`ContentType`).
 pub const CAPABILITIES: TextInputCapabilities = TextInputCapabilities {
@@ -1478,7 +1484,7 @@ enum Switched<'a> {
 
 /// Whether an acquire switches to our engine again, its `switch`th switch
 /// (from 1) having left `now` global. Before capture starts the taker is
-/// nearly always GNOME Shell re-applying its source to a new IBus daemon, so
+/// nearly always GNOME Shell re-applying its source to a new `IBus` daemon, so
 /// the engine is claimed back, once: an engine that keeps taking it wins. A
 /// failed switch counts only when another engine became global since, which
 /// is how the daemon cancels a switch for a newer one.
@@ -1832,7 +1838,7 @@ mod tests {
     use super::*;
     use futures_util::FutureExt;
 
-    /// The transport dying under a held connection (IBus restarted: an
+    /// The transport dying under a held connection (`IBus` restarted: an
     /// input-source change, `ibus restart`, a GNOME Shell replace, logout)
     /// must read as `Unavailable`, or `LazyInjector` keeps the corpse and
     /// every later press fails the same way.
@@ -2218,7 +2224,7 @@ mod tests {
     }
 
     /// The first activation after ibus-daemon starts, with focus on a window
-    /// that has no input context (an X11 app without an IBus module): the
+    /// that has no input context (an X11 app without an `IBus` module): the
     /// plain `FocusIn` turns out to be the fake context and no field follows.
     /// That is no field, as the fake context focused by name is, not focus
     /// that moved on.
@@ -2614,7 +2620,7 @@ mod tests {
     }
 
     const APP: &str = "gtk4-im:mousepad";
-    /// When the key's command reaches the daemon after its grab's FocusOut.
+    /// When the key's command reaches the daemon after its grab's `FocusOut`.
     const EDGE_AFTER: Duration = Duration::from_millis(20);
     const TICK: Duration = Duration::from_millis(1);
 
@@ -2690,7 +2696,7 @@ mod tests {
         );
     }
 
-    /// The Toggle reaches the daemon after the grab's FocusOut, and the key
+    /// The Toggle reaches the daemon after the grab's `FocusOut`, and the key
     /// may be released before or after it.
     #[tokio::test(start_paused = true)]
     async fn a_blip_around_an_activation_keeps_the_lease() {
@@ -2715,7 +2721,7 @@ mod tests {
         }
     }
 
-    /// An activation just before the FocusOut counts as well.
+    /// An activation just before the `FocusOut` counts as well.
     #[tokio::test(start_paused = true)]
     async fn an_activation_just_before_the_focus_out_counts() {
         let (state, engine, lease) = focused().await;
@@ -3204,7 +3210,7 @@ mod tests {
         assert_eq!(state.content_type(), ContentType::default());
     }
 
-    /// Write a fake IBus address file (+ its socket path, so liveness passes)
+    /// Write a fake `IBus` address file (+ its socket path, so liveness passes)
     /// into `dir`; returns the file path. Uses *this* test process's PID so
     /// the daemon-alive check holds.
     fn fake_address_file(dir: &Path, name: &str, addr_suffix: &str) -> PathBuf {
@@ -3292,7 +3298,7 @@ mod tests {
 
     /// A service's environment is frozen at its start, so an inherited
     /// `IBUS_ADDRESS` outlives the daemon it named: every later press got
-    /// "cannot connect to IBus: I/O error" though a live daemon was listed.
+    /// "cannot connect to `IBus`: I/O error" though a live daemon was listed.
     #[test]
     fn dead_ibus_address_falls_back_to_address_file() {
         let home = temp_dir("dead-env");
@@ -3457,7 +3463,7 @@ mod tests {
             &PathBuf::from("/home/didier.roche@canonical.com/.cache/ibus/dbus-E7P10tya")
         );
         assert_eq!(
-            addr.guid().map(|g| g.to_string()),
+            addr.guid().map(ToString::to_string),
             Some("c13b8599eb3c6db4e1e4a9006a9a78ca".to_owned())
         );
     }

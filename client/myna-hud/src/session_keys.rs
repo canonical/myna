@@ -24,7 +24,7 @@ use x11rb::protocol::xproto::{
 };
 use x11rb::rust_connection::RustConnection;
 
-/// XK_Escape.
+/// `XK_Escape`.
 const KEYSYM_ESCAPE: u32 = 0xff1b;
 
 /// Takes keys with `XGrabKey` on the root window of the X display.

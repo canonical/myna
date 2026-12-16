@@ -10,7 +10,11 @@ use libadwaita::AccentColor;
 #[test]
 fn the_accent_enum_yields_the_expected_names() {
     let class = EnumClass::new::<AccentColor>();
-    let nicks: Vec<&str> = class.values().iter().map(|v| v.nick()).collect();
+    let nicks: Vec<&str> = class
+        .values()
+        .iter()
+        .map(gtk::glib::EnumValue::nick)
+        .collect();
     for expected in [
         "blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "slate",
     ] {
@@ -24,7 +28,11 @@ fn the_accent_enum_yields_the_expected_names() {
 #[test]
 fn the_enum_has_no_duplicate_nicks() {
     let class = EnumClass::new::<AccentColor>();
-    let nicks: Vec<&str> = class.values().iter().map(|v| v.nick()).collect();
+    let nicks: Vec<&str> = class
+        .values()
+        .iter()
+        .map(gtk::glib::EnumValue::nick)
+        .collect();
     let unique: std::collections::HashSet<&str> = nicks.iter().copied().collect();
     assert_eq!(
         nicks.len(),

@@ -83,6 +83,7 @@ impl Rgb {
     }
 
     /// `self` moved `t` of the way to `other`.
+    #[must_use]
     pub fn mix(self, other: Rgb, t: f64) -> Rgb {
         let part = |a: u8, b: u8| {
             #[expect(

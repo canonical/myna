@@ -268,9 +268,9 @@ mod tests {
 
     #[test]
     fn nothing_published_is_no_captions() {
-        assert!(parse("").is_empty());
-        assert!(parse("not json").is_empty());
-        assert!(parse(r#"{"captions":[]}"#).is_empty());
+        assert_eq!(parse(""), <[Caption; 0]>::default());
+        assert_eq!(parse("not json"), <[Caption; 0]>::default());
+        assert_eq!(parse(r#"{"captions":[]}"#), <[Caption; 0]>::default());
     }
 
     #[test]

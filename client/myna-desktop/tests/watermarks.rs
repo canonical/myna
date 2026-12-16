@@ -5,7 +5,7 @@
 //! on the controller's own per-segment overhead. The **hardware** SLOs
 //! (activation→indicator-visible ≤200 ms — SC-005; press→capture-start <100 ms;
 //! per-segment commit <50 ms on reference hardware) require a real display /
-//! capture / IBus and are measured under the env-gated suites on the desktop VM
+//! capture / `IBus` and are measured under the env-gated suites on the desktop VM
 //! and on hardware; the capture-path baselines are inherited from feature 002.
 //!
 //! Baselines (reference environment; regressions beyond tolerance are a Principle

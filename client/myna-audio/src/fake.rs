@@ -2,7 +2,7 @@
 //! fixture** in the same spirit as the Python `FakeAdapter` and the
 //! orchestrator's `FakeBackend`: deterministic, model- and hardware-free, it
 //! pins the `CaptureBackend` contract so adapter behavior (ring, stats,
-//! lifecycle) is testable with no PipeWire anywhere. It is also the mock
+//! lifecycle) is testable with no `PipeWire` anywhere. It is also the mock
 //! audio adapter for orchestrator work: `CaptureSource` over a script stands
 //! in for a live microphone.
 

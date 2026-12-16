@@ -4,7 +4,7 @@
 //! The voice providers share the speech models' content plug. The daemon
 //! asks them for their voices at each read-aloud, so one installed since
 //! the last dictation is there, and plays what comes back through its own
-//! PipeWire stream: nothing is queued with the screen reader's speech.
+//! `PipeWire` stream: nothing is queued with the screen reader's speech.
 //! Speech Dispatcher is not used.
 
 use std::path::{Path, PathBuf};

@@ -58,7 +58,7 @@ fn until(seen: &RefCell<Vec<Vec<String>>>, snaps: &[&str]) {
     let context = glib::MainContext::ref_thread_default();
     let deadline = Instant::now() + Duration::from_secs(5);
     while seen.borrow().last().map(Vec::as_slice)
-        != Some(&snaps.iter().map(|s| s.to_string()).collect::<Vec<_>>()[..])
+        != Some(&snaps.iter().map(ToString::to_string).collect::<Vec<_>>()[..])
     {
         assert!(
             Instant::now() < deadline,

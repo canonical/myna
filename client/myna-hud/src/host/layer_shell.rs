@@ -1,6 +1,6 @@
 //! The layer-shell status surface host (`myna-hud --host layer-shell`): the
 //! HUD as a `zwlr_layer_shell_v1` surface on compositors that offer it, such
-//! as KWin.
+//! as `KWin`.
 //!
 //! The compositor does the placement `myna_platform::status_surface`
 //! describes: anchored to the bottom edge alone, the surface is centred

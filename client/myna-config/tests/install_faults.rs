@@ -402,10 +402,10 @@ fn reopened_with_nothing_to_report(
 #[test]
 #[expect(clippy::too_many_lines, reason = "integration test scenario")]
 fn a_stalled_or_failing_install_says_so_and_offers_a_way_on() {
+    type Scenario = (&'static str, Box<dyn Fn()>);
     if !gated() {
         return;
     }
-    type Scenario = (&'static str, Box<dyn Fn()>);
     let scenarios: Vec<Scenario> = vec![
         (
             "a download that never moves",

@@ -101,7 +101,7 @@ impl GnomeActivation {
                     .strv(name.as_str())
                     .iter()
                     .find(|held| accelerator.same_keys(held))
-                    .map(|held| held.to_string())
+                    .map(ToString::to_string)
                 else {
                     continue;
                 };
@@ -185,7 +185,7 @@ impl Activation for GnomeActivation {
                 .list
                 .strv(LIST_KEY)
                 .iter()
-                .map(|path| path.to_string())
+                .map(ToString::to_string)
                 .collect();
             paths.push(PATH.to_owned());
             self.set_list(paths)?;
@@ -200,7 +200,7 @@ impl Activation for GnomeActivation {
                 .strv(LIST_KEY)
                 .iter()
                 .filter(|path| *path != PATH)
-                .map(|path| path.to_string())
+                .map(ToString::to_string)
                 .collect();
             self.set_list(kept)?;
         }
@@ -245,7 +245,7 @@ impl Activation for GnomeActivation {
             .list
             .strv(LIST_KEY)
             .iter()
-            .map(|p| p.to_string())
+            .map(ToString::to_string)
             .collect();
         if !paths.contains(&path) {
             paths.push(path);
@@ -260,7 +260,7 @@ impl Activation for GnomeActivation {
             .list
             .strv(LIST_KEY)
             .iter()
-            .map(|p| p.to_string())
+            .map(ToString::to_string)
             .collect();
         if paths.contains(&path) {
             self.set_list(paths.into_iter().filter(|p| *p != path).collect())?;
@@ -306,7 +306,7 @@ impl Activation for GnomeActivation {
             .strv(key)
             .iter()
             .filter(|other| !held.same_keys(other))
-            .map(|other| other.to_string())
+            .map(ToString::to_string)
             .collect();
         settings.set_strv(key, kept).map_err(refused)
     }

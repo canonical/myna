@@ -43,7 +43,7 @@ pub fn follow_property(property: &'static str, changed: impl Fn(Option<String>) 
 /// [`follow`] on `connection`; never returns once it is following.
 pub async fn follow_on(connection: &gio::DBusConnection, changed: impl Fn(Vec<Served>) + 'static) {
     follow_property_on(connection, PROPERTY, move |json| {
-        changed(parse(json.as_deref()))
+        changed(parse(json.as_deref()));
     })
     .await;
 }
@@ -140,7 +140,7 @@ mod tests {
         assert_eq!(served[0].snap, "myna-text");
         assert_eq!(served[0].models[0].install.as_deref(), Some("model-t"));
         assert_eq!(served[0].tasks[0].label, "Tidy up speech");
-        assert!(parse(Some("[")).is_empty());
-        assert!(parse(None).is_empty());
+        assert_eq!(parse(Some("[")), <[Served; 0]>::default());
+        assert_eq!(parse(None), <[Served; 0]>::default());
     }
 }

@@ -1,4 +1,4 @@
-//! The glue: a GLib main loop, the bus name watch, the HUD subprocess and the
+//! The glue: a `GLib` main loop, the bus name watch, the HUD subprocess and the
 //! timers, driving [`Machine`].
 
 use std::cell::RefCell;
@@ -99,7 +99,7 @@ fn perform(shared: &Shared, action: Action) {
             "the HUD exited {EXIT_CANNOT_HOST}: this session cannot host it; not starting it again"
         )),
         Action::Log(Note::Dormant) => {
-            log("the HUD keeps failing; giving up until the daemon restarts")
+            log("the HUD keeps failing; giving up until the daemon restarts");
         }
     }
 }
@@ -148,7 +148,7 @@ fn spawn(shared: &Shared) {
                     let code = sup
                         .child
                         .take()
-                        .filter(|child| child.has_exited())
+                        .filter(gio::Subprocess::has_exited)
                         .map(|child| child.exit_status());
                     (code, now_ms(&sup))
                 };

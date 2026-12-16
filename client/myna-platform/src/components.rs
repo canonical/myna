@@ -1,7 +1,7 @@
 //! Components: the desktop pieces Myna needs, outside its own processes.
 //!
 //! On GNOME that is the shell extension hosting the status surface; on Xfce
-//! an autostart entry for the same job and IBus as the active input method.
+//! an autostart entry for the same job and `IBus` as the active input method.
 //! A backend says where each stands and how far it can bring it.
 
 use async_trait::async_trait;

@@ -23,10 +23,10 @@ use crate::dbus_consumer::{BUS_NAME, OBJECT_PATH, Snapshot};
 /// The interface whose properties carry the whole UI state (E1–E3).
 const INTERFACE: &str = "com.canonical.Myna.Dictation";
 
-/// Best-effort RegisterClient on the Dictation bus name. Idempotent —
+/// Best-effort `RegisterClient` on the Dictation bus name. Idempotent —
 /// the server keys by the sender's unique name and monitors
-/// NameOwnerChanged, so a vanished client is pruned without an explicit
-/// UnregisterClient.
+/// `NameOwnerChanged`, so a vanished client is pruned without an explicit
+/// `UnregisterClient`.
 fn try_register(connection: &Connection) {
     let Ok(proxy) = zbus::blocking::Proxy::new(connection, BUS_NAME, OBJECT_PATH, INTERFACE) else {
         return;

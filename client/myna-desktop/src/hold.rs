@@ -1,6 +1,6 @@
 //! Text heard but not yet in the field.
 //!
-//! IBus can add text to a field and never take it back, so text a graph may
+//! `IBus` can add text to a field and never take it back, so text a graph may
 //! still change is held until it is settled: everything but the last
 //! finished sentence and the one being said, so a long dictation reaches
 //! the field as it goes and each piece is processed on its own.
@@ -19,6 +19,7 @@ pub use myna_core::join::{append, continues_after};
 /// Sentences of lead-ins alone ("Sorry.") go with the cue, and while they are
 /// the last finished ones a cue may still follow, so they are held too.
 pub fn settled(pending: &str) -> usize {
+    use myna_core::retraction::{lead_in_only, takes_back_previous};
     let ends = sentence_ends(pending);
     let Some(last) = ends.len().checked_sub(1) else {
         return 0;
@@ -32,7 +33,6 @@ pub fn settled(pending: &str) -> usize {
         let range = start(i)..ends.get(i).copied().unwrap_or(0);
         pending.get(range).unwrap_or("")
     };
-    use myna_core::retraction::{lead_in_only, takes_back_previous};
     let mut keep = last;
     while keep > 0 && lead_in_only(sentence(keep)) {
         keep -= 1;
@@ -111,12 +111,12 @@ impl DraftView for BusDraftView {
         // The tail first: a reader that redraws on `DraftText` then sees
         // the pair that belongs together.
         if self.shown.1 != tail {
-            self.shown.1 = tail.to_owned();
+            tail.clone_into(&mut self.shown.1);
             bus.set_property("DraftTail", PropertyValue::Str(tail.into()))
                 .await;
         }
         if self.shown.0 != stable {
-            self.shown.0 = stable.to_owned();
+            stable.clone_into(&mut self.shown.0);
             bus.set_property("DraftText", PropertyValue::Str(stable.into()))
                 .await;
         }

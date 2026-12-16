@@ -351,20 +351,20 @@ impl Fsm {
                             self.emitted_segments = true;
                             out.push(Action::Emit(OrchestratorEvent::Segments(f.segments)));
                         }
-                        out.push(Action::Emit(OrchestratorEvent::Final(f.text)))
+                        out.push(Action::Emit(OrchestratorEvent::Final(f.text)));
                     }
                     myna_core::Disposition::Unstable => {
                         // A word or two is too little to tell a language by.
                         if f.text.trim().chars().count() >= DRAFT_LANGUAGE_MIN_CHARS {
                             self.on_language(f.language, out);
                         }
-                        out.push(Action::Emit(OrchestratorEvent::Unstable(f.text)))
+                        out.push(Action::Emit(OrchestratorEvent::Unstable(f.text)));
                     }
                 }
             }
             TranscriptionEvent::Done(d) => {
                 self.on_language(d.language, out);
-                self.transcript = d.text.clone();
+                self.transcript.clone_from(&d.text);
                 if !d.segments.is_empty() && !self.emitted_segments {
                     out.push(Action::Emit(OrchestratorEvent::Segments(d.segments)));
                 }
@@ -610,7 +610,10 @@ mod tests {
         assert_eq!(fsm.state().residency, Residency::Resident);
 
         // Ready is emitted exactly once — a redundant ready is a no-op.
-        assert!(emitted(&fsm.on_input(Input::Backend(progress(PHASE_READY)))).is_empty());
+        assert_eq!(
+            emitted(&fsm.on_input(Input::Backend(progress(PHASE_READY)))),
+            <[OrchestratorEvent; 0]>::default()
+        );
     }
 
     #[test]
@@ -694,7 +697,7 @@ mod tests {
         assert!(fsm.accepts_audio(), "resident");
         let a = fsm.on_input(Input::Audio(chunk()));
         assert!(a.iter().any(is_forward));
-        assert!(emitted(&a).is_empty());
+        assert_eq!(emitted(&a), <[OrchestratorEvent; 0]>::default());
 
         fsm.on_input(Input::EndOfAudio);
         assert!(!fsm.accepts_audio(), "finalizing");
@@ -716,18 +719,24 @@ mod tests {
         fsm.on_input(Input::Backend(progress(PHASE_READY)));
         assert!(fsm.on_input(Input::Audio(chunk())).iter().any(is_forward));
 
-        assert!(emitted(&fsm.on_input(Input::Backend(progress(PHASE_PREPARING)))).is_empty());
+        assert_eq!(
+            emitted(&fsm.on_input(Input::Backend(progress(PHASE_PREPARING)))),
+            <[OrchestratorEvent; 0]>::default()
+        );
         assert_eq!(fsm.state().residency, Residency::Resident);
         let a = fsm.on_input(Input::Audio(chunk()));
         assert!(a.iter().any(is_forward));
-        assert!(emitted(&a).is_empty());
+        assert_eq!(emitted(&a), <[OrchestratorEvent; 0]>::default());
     }
 
     #[test]
     fn a_repeated_preparing_reports_loading_once() {
         let mut fsm = Fsm::new();
         fsm.on_input(Input::Backend(progress(PHASE_PREPARING)));
-        assert!(emitted(&fsm.on_input(Input::Backend(progress(PHASE_PREPARING)))).is_empty());
+        assert_eq!(
+            emitted(&fsm.on_input(Input::Backend(progress(PHASE_PREPARING)))),
+            <[OrchestratorEvent; 0]>::default()
+        );
         assert_eq!(fsm.state().residency, Residency::Loading);
     }
 

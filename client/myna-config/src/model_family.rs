@@ -627,7 +627,7 @@ mod tests {
         );
         let unknown = recommendation_label(Family::Whisper, Some("xx"));
         assert_eq!(unknown.text, "Recommended", "no language to name");
-        assert!(unknown.names.is_empty());
+        assert_eq!(unknown.names, <[(Range<usize>, Endonym); 0]>::default());
         assert_eq!(
             recommendation_label(Family::Whisper, None).text,
             "Recommended"
@@ -684,7 +684,7 @@ mod tests {
         );
         let unknown = better_model_hint(Family::Whisper, Some("xx"));
         assert_eq!(unknown.text, "A recommended model is available");
-        assert!(unknown.names.is_empty());
+        assert_eq!(unknown.names, <[(Range<usize>, Endonym); 0]>::default());
         assert_eq!(
             better_model_hint(Family::Whisper, None).text,
             "A recommended model is available"

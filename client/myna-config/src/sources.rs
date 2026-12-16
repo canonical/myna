@@ -1,6 +1,6 @@
 //! What a setup's audio can come from, as the source chip's menu lists it.
 //!
-//! Settings is unconfined, so it asks PipeWire itself (through
+//! Settings is unconfined, so it asks `PipeWire` itself (through
 //! [`SourceCatalog`]) rather than the daemon. Nothing here touches GTK: the
 //! menu is built from [`sections`], and tests use a fake catalog.
 
@@ -14,7 +14,7 @@ pub trait SourceCatalog {
     fn nodes(&self) -> Option<Vec<AudioNode>>;
 }
 
-/// The live PipeWire registry.
+/// The live `PipeWire` registry.
 #[derive(Debug)]
 pub struct PipeWireCatalog(AudioNodes);
 
@@ -107,10 +107,6 @@ pub struct Section {
 /// The stored source is always there, flagged when gone, so an application
 /// that is not running stays pickable by name.
 pub fn sections(kind: Kind, nodes: Option<&[AudioNode]>, stored: &Source) -> Vec<Section> {
-    if kind == Kind::File {
-        return Vec::new();
-    }
-    let mut out: Vec<Section> = Vec::new();
     fn add(out: &mut Vec<Section>, group: Group, entry: Entry) {
         match out.iter_mut().find(|s| s.group == group) {
             Some(section) => section.entries.push(entry),
@@ -120,6 +116,10 @@ pub fn sections(kind: Kind, nodes: Option<&[AudioNode]>, stored: &Source) -> Vec
             }),
         }
     }
+    if kind == Kind::File {
+        return Vec::new();
+    }
+    let mut out: Vec<Section> = Vec::new();
     if kind != Kind::Captions {
         add(
             &mut out,
@@ -299,7 +299,10 @@ mod tests {
 
     #[test]
     fn a_file_setup_has_no_sources() {
-        assert!(sections(Kind::File, Some(&graph()), &Source::File).is_empty());
+        assert_eq!(
+            sections(Kind::File, Some(&graph()), &Source::File),
+            <[Section; 0]>::default()
+        );
     }
 
     #[test]

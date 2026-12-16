@@ -68,7 +68,7 @@ pub struct Player {
 }
 
 impl Player {
-    /// Start the player thread, playing through PipeWire from whichever set
+    /// Start the player thread, playing through `PipeWire` from whichever set
     /// `set` holds at each cue.
     pub fn spawn(set: Live<SoundSet>) -> std::io::Result<Self> {
         Self::spawn_with(
@@ -78,7 +78,7 @@ impl Player {
         )
     }
 
-    /// A player with `output` in place of PipeWire and no real pauses, for
+    /// A player with `output` in place of `PipeWire` and no real pauses, for
     /// tests of what drives it.
     #[cfg(test)]
     pub(crate) fn spawn_with_output(

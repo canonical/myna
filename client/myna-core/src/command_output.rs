@@ -99,6 +99,7 @@ pub fn parse_raw(raw: &str) -> Option<Vec<Part>> {
 
 /// `parts` as the data file writes them.
 pub fn to_raw(parts: &[Part]) -> String {
+    use std::fmt::Write as _;
     let mut out = String::new();
     for part in parts {
         match part {
@@ -109,7 +110,9 @@ pub fn to_raw(parts: &[Part]) -> String {
                             out.push('\\');
                             out.push(c);
                         }
-                        c if c.is_control() => out.push_str(&format!("\\u{:04x}", u32::from(c))),
+                        c if c.is_control() => {
+                            let _written = write!(out, "\\u{:04x}", u32::from(c));
+                        }
                         c => out.push(c),
                     }
                 }

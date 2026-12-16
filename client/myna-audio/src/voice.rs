@@ -114,7 +114,7 @@ impl VoiceTracker {
 }
 
 /// One-pole high-pass for the measurement path, one state per interleaved
-/// channel. The PCM itself is never filtered: DSP belongs in the PipeWire
+/// channel. The PCM itself is never filtered: DSP belongs in the `PipeWire`
 /// graph. Each channel starts from its first sample, so an offset present
 /// from the start never rings through as a step.
 #[derive(Clone, Debug)]

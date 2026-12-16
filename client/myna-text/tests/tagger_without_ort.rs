@@ -30,7 +30,7 @@ fn a_missing_onnx_runtime_is_a_refusal_and_a_model_missing_files_is_none() {
     // SAFETY: this binary has one test, with no other environment readers;
     // no library worker threads have been started yet.
     unsafe {
-        std::env::set_var("ORT_DYLIB_PATH", dir.join("libonnxruntime.so"))
+        std::env::set_var("ORT_DYLIB_PATH", dir.join("libonnxruntime.so"));
     };
     let mut model = build(r#","tau":0.9"#).unwrap();
     let ran = model.run("um hi", &Params::new(), Instant::now());

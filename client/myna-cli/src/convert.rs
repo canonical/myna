@@ -1,5 +1,5 @@
 //! Converts a clip's PCM to the format a backend takes. The daemon never needs
-//! this, because PipeWire's graph resamples and downmixes capture, but a WAV
+//! this, because `PipeWire`'s graph resamples and downmixes capture, but a WAV
 //! file arrives at whatever rate, channel count and width it was recorded in.
 
 use audioadapter_buffers::direct::InterleavedSlice;

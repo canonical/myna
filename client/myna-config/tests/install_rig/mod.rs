@@ -276,8 +276,8 @@ pub(crate) struct Shown {
     pub(crate) bar: Option<f64>,
 }
 
-/// With MYNA_PROGRESS_SHOTS=<dir>, a picture of the wizard at each point:
-/// MYNA_PROGRESS_WIDTH sets its width (the window is read off the display), MYNA_PROGRESS_TEXT the text scale.
+/// With `MYNA_PROGRESS_SHOTS`=<dir>, a picture of the wizard at each point:
+/// `MYNA_PROGRESS_WIDTH` sets its width (the window is read off the display), `MYNA_PROGRESS_TEXT` the text scale.
 pub(crate) fn shoot(ui: &OnboardingUi, index: usize, name: &str) {
     let Some(dir) = std::env::var_os("MYNA_PROGRESS_SHOTS") else {
         return;
@@ -334,8 +334,8 @@ pub(crate) fn gated() -> bool {
 }
 
 /// Open the wizard over a machine with Myna installed and no model, with
-/// `running` as the changes snapd already lists. MYNA_PROGRESS_WIDTH and
-/// MYNA_PROGRESS_TEXT set the window's width and the text scale for shots.
+/// `running` as the changes snapd already lists. `MYNA_PROGRESS_WIDTH` and
+/// `MYNA_PROGRESS_TEXT` set the window's width and the text scale for shots.
 pub(crate) fn open(running: Vec<ChangeInProgress>) -> Rig {
     open_after(running, Vec::new())
 }
@@ -343,10 +343,10 @@ pub(crate) fn open(running: Vec<ChangeInProgress>) -> Rig {
 /// Like [`open`], over a snapd that remembers `history`: its changes,
 /// finished ones too, oldest first.
 pub(crate) fn open_after(running: Vec<ChangeInProgress>, history: Vec<ChangeInProgress>) -> Rig {
-    gtk::init().expect("display");
-    adw::init().expect("libadwaita");
     // One process runs several wizards in turn; each is its own application.
     static OPENED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    gtk::init().expect("display");
+    adw::init().expect("libadwaita");
     let number = OPENED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let application = adw::Application::builder()
         .application_id(format!("com.canonical.Myna.Config.ProgressTest{number}"))

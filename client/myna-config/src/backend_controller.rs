@@ -504,7 +504,7 @@ fn apply_discovery(
         }
     }
 
-    inner.order = discovered_names.clone();
+    inner.order.clone_from(&discovered_names);
 
     for (name, entry) in inner.pages.iter_mut() {
         let previous = entry.connection;
@@ -686,7 +686,7 @@ mod tests {
         );
 
         assert!(!controller.discovery_loading());
-        assert!(controller.pages().is_empty());
+        assert_eq!(controller.pages(), <[BackendPage; 0]>::default());
         assert!(
             events
                 .borrow()
@@ -745,7 +745,11 @@ mod tests {
         .prefer(Some("myna-parakeet"));
         controller.complete_discovery(request, Ok(three));
 
-        let kinds: Vec<_> = controller.pages().iter().map(|p| p.connection()).collect();
+        let kinds: Vec<_> = controller
+            .pages()
+            .iter()
+            .map(BackendPage::connection)
+            .collect();
         assert_eq!(kinds, vec![ConnectionKind::Connected; 3]);
     }
 

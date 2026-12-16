@@ -89,7 +89,7 @@ mod tests {
 
     fn has_header_bar(widget: &gtk::Widget) -> bool {
         widget.is::<adw::HeaderBar>()
-            || std::iter::successors(widget.first_child(), |child| child.next_sibling())
+            || std::iter::successors(widget.first_child(), WidgetExt::next_sibling)
                 .any(|child| has_header_bar(&child))
     }
 

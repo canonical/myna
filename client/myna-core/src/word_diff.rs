@@ -232,8 +232,8 @@ mod tests {
     #[test]
     fn equal_texts_are_one_unchanged_piece() {
         assert_eq!(ops("a b.", "a b."), [(Op::Same, "a b.".into())]);
-        assert!(diff("", "").is_empty());
-        assert!(changes(&diff("a b.", "a b.")).is_empty());
+        assert_eq!(diff("", ""), <[Piece; 0]>::default());
+        assert_eq!(changes(&diff("a b.", "a b.")), <[Change; 0]>::default());
     }
 
     #[test]

@@ -112,7 +112,7 @@ impl Fixture for Desk {
 fn the_reference_passes() {
     let report = run(&mut Desk::new(Flaw::None));
     assert_eq!(report.passed.len(), 6);
-    assert!(report.not_applicable.is_empty());
+    assert_eq!(report.not_applicable, <[&str; 0]>::default());
 }
 
 #[test]

@@ -33,23 +33,27 @@ impl CommandRequest {
         }
     }
 
+    #[must_use]
     pub fn with_environment(mut self, environment: BTreeMap<String, String>) -> Self {
         self.environment = environment;
         self
     }
 
     /// Keep `name` out of the environment the process inherits from this one.
+    #[must_use]
     pub fn without_inherited(mut self, name: &str) -> Self {
         self.removed.insert(name.to_owned());
         self
     }
 
+    #[must_use]
     pub fn with_timeout(mut self, timeout: Duration) -> Self {
         self.timeout = Some(timeout);
         self
     }
 
     /// Run until the process exits or is cancelled, however long that takes.
+    #[must_use]
     pub fn without_timeout(mut self) -> Self {
         self.timeout = None;
         self

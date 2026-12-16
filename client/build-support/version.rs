@@ -72,9 +72,8 @@ pub(crate) fn emit() {
     // cargo-mutants builds a copy of client/ alone; MYNA_REPO_ROOT names the
     // checkout it was copied from.
     println!("cargo:rerun-if-env-changed=MYNA_REPO_ROOT");
-    let checkout = std::env::var_os("MYNA_REPO_ROOT")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| workspace.join(".."));
+    let checkout =
+        std::env::var_os("MYNA_REPO_ROOT").map_or_else(|| workspace.join(".."), PathBuf::from);
     #[expect(
         clippy::panic,
         reason = "build script aborts compilation when version cannot be resolved"

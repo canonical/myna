@@ -1,7 +1,7 @@
-//! The disfluency tagger: a MiniLM word tagger on ONNX Runtime.
+//! The disfluency tagger: a `MiniLM` word tagger on ONNX Runtime.
 //!
-//! It labels every whitespace-separated word KEEP, DELETE, KEEP_STRIP_COMMA
-//! or KEEP_CAPITALIZE. The daemon checks what this returns (an edit only
+//! It labels every whitespace-separated word KEEP, DELETE, `KEEP_STRIP_COMMA`
+//! or `KEEP_CAPITALIZE`. The daemon checks what this returns (an edit only
 //! drops, recases and repunctuates), so this only tags and applies the tags.
 //! The model's inputs and the windowing are what its training run fixed.
 //! The stutter and pause rule runs first, in English only where the text

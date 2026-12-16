@@ -3,7 +3,7 @@
 //! Scripts `acquire` outcomes and focus loss, models the field it writes into
 //! (text, preedit, whether it is secure), and records every `commit` /
 //! `set_preedit` / `release` so controller tests can assert commit order and
-//! count, teardown, and the commit-only invariant - with no IBus, D-Bus, or
+//! count, teardown, and the commit-only invariant - with no `IBus`, D-Bus, or
 //! display. Its targets hold a lease like `IbusInjector`'s: focus loss is
 //! retained, and output after it is refused (recorded as refused, so a test
 //! sees the controller attempt it). A loss scripted with
@@ -194,13 +194,15 @@ impl MockInjector {
     }
 
     /// `acquire` takes `delay`, as one waiting for a key grab to end does.
+    #[must_use]
     pub fn with_acquire_delay(mut self, delay: std::time::Duration) -> Self {
         self.acquire_delay = delay;
         self
     }
 
     /// Report a replacement-safe preedit region and show what `set_preedit`
-    /// draws (the IBus backend's behavior; default is commit-only).
+    /// draws (the `IBus` backend's behavior; default is commit-only).
+    #[must_use]
     pub fn with_preedit_support(mut self) -> Self {
         self.capabilities.preedit = true;
         self
@@ -208,12 +210,14 @@ impl MockInjector {
 
     /// Whether secure fields are recognised. Where `Unknown`, a secure field
     /// is written into like any other.
+    #[must_use]
     pub fn with_secure_field_detection(mut self, detection: Support) -> Self {
         self.capabilities.secure_field_detection = detection;
         self
     }
 
     /// Script what every `acquire` yields.
+    #[must_use]
     pub fn with_acquire(mut self, outcome: AcquireOutcome) -> Self {
         self.acquire = outcome;
         self
@@ -224,6 +228,7 @@ impl MockInjector {
     /// reaches the controller (a single-consumer stream once hid a focus-loss
     /// safety bug for utterances 2+). Until the event is read the target still
     /// owns the field, so only the controller's reaction to it stops a write.
+    #[must_use]
     pub fn with_focus_event(mut self, event: FocusEvent) -> Self {
         self.focus = Some(event);
         self
@@ -235,6 +240,7 @@ impl MockInjector {
     }
 
     /// Lose focus while `acquire` runs, which then fails like `IbusInjector`'s.
+    #[must_use]
     pub fn with_focus_event_during_acquire(mut self, event: FocusEvent) -> Self {
         self.focus_during_acquire = Some(event);
         self
@@ -244,6 +250,7 @@ impl MockInjector {
     /// backend does when focus moves during the round trip: that write is
     /// refused, and no focus event can have reached the controller ahead of
     /// the refusal.
+    #[must_use]
     pub fn with_focus_event_during_commit(mut self, event: FocusEvent) -> Self {
         self.focus_during_commit = Some(event);
         self

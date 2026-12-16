@@ -788,7 +788,7 @@ impl Pill {
     /// injected high-priority CSS rule.
     #[cfg(dev_lab)]
     pub fn set_accent_override(&self, hex: Option<String>) {
-        self.state.borrow_mut().accent_override = hex.clone();
+        self.state.borrow_mut().accent_override.clone_from(&hex);
         self.sync_accent_override_css(hex.as_deref());
         self.sync_palette();
     }
@@ -827,7 +827,7 @@ impl Pill {
     }
 
     /// Force high-contrast on/off for the lab; `None` returns to the desktop
-    /// preference (GtkSettings `gtk-interface-contrast` with libadwaita
+    /// preference (`GtkSettings` `gtk-interface-contrast` with libadwaita
     /// `high-contrast` fallback). Works on any libadwaita 1.x — the
     /// `high-contrast` property existed before `gtk-interface-contrast`.
     #[cfg(dev_lab)]

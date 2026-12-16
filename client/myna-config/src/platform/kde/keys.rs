@@ -1,6 +1,6 @@
 //! GTK accelerators as the Qt key codes kglobalaccel stores, and back.
 //!
-//! A Qt key is one `int`: a `Qt::Key` ORed with `Qt::KeyboardModifier`
+//! A Qt key is one `int`: a `Qt::Key` `ORed` with `Qt::KeyboardModifier`
 //! bits. A printable key is its character, upper case for a letter; other
 //! keys have codes of their own. Qt's Meta is the Super key.
 

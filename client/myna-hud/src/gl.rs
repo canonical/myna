@@ -260,7 +260,7 @@ impl RibbonRenderer {
     }
 
     /// Draw one frame. `width`/`height` are the framebuffer's pixel size
-    /// (i.e. already scaled for HiDPI by the caller). The animation clock
+    /// (i.e. already scaled for `HiDPI` by the caller). The animation clock
     /// travels inside the model (`model.elapsed_ms`).
     #[expect(unsafe_code, reason = "OpenGL frame rendering via libepoxy FFI")]
     #[expect(

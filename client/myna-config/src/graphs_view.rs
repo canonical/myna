@@ -647,7 +647,7 @@ mod tests {
             ClipboardWhy::Extension,
             ClipboardWhy::StatusSurface,
         ] {
-            assert!(!clipboard_why(why).is_empty());
+            assert_ne!(clipboard_why(why), "");
         }
     }
 

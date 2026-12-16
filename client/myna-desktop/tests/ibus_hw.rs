@@ -1,6 +1,6 @@
-//! Env-gated IBus integration suite (`MYNA_IBUS_TESTS=1`).
+//! Env-gated `IBus` integration suite (`MYNA_IBUS_TESTS=1`).
 //!
-//! The suite is a real IBus input-context client. `Field` creates and focuses
+//! The suite is a real `IBus` input-context client. `Field` creates and focuses
 //! a context and observes what the daemon actually delivers to it, while
 //! `IbusInjector` drives the engine side, so a case asserts the text that
 //! reaches a field rather than that a signal was sent.
@@ -74,7 +74,7 @@ const PURPOSE_PASSWORD: u32 = 8;
 const HINT_PRIVATE: u32 = 1 << 11;
 const HINT_HIDDEN_TEXT: u32 = 1 << 12;
 
-/// True when the IBus integration suite is enabled. Unset gate → skip.
+/// True when the `IBus` integration suite is enabled. Unset gate → skip.
 fn ibus_enabled() -> bool {
     std::env::var("MYNA_IBUS_TESTS").as_deref() == Ok("1")
 }
@@ -84,7 +84,7 @@ fn ibus_enabled() -> bool {
 const HOW_TO_RUN: &str = "dev/gated-tests.sh starts a private ibus-daemon on its own IBUS_ADDRESS \
      and only then sets the gate; run `make test-client-gated`";
 
-/// The daemon the gate promises. `MYNA_IBUS_TESTS=1` is a claim that an IBus
+/// The daemon the gate promises. `MYNA_IBUS_TESTS=1` is a claim that an `IBus`
 /// daemon is serving on `IBUS_ADDRESS`; if none is, the cases below must fail
 /// rather than skip — several of them are written to tolerate a field that
 /// stays quiet, so an absent daemon would report green having asserted
@@ -180,7 +180,7 @@ impl Head {
     }
 }
 
-/// A focused IBus input context, as a text field in an application holds one.
+/// A focused `IBus` input context, as a text field in an application holds one.
 struct Field {
     conn: Connection,
     stream: MessageStream,
@@ -557,7 +557,7 @@ impl suite::Field for SuiteField {
     }
 }
 
-/// One focused IBus field and a fresh `IbusInjector` per check; the field of
+/// One focused `IBus` field and a fresh `IbusInjector` per check; the field of
 /// the check before is closed first, so no content type outlives it.
 #[derive(Default)]
 struct IbusFixture {
@@ -734,7 +734,7 @@ async fn ordinary_field_receives_preedit_and_commit() {
 }
 
 /// 600 characters of numbered words, more than two XIM pieces' worth.
-/// IBus's Wayland input method, Plasma's, types every key an engine declines
+/// `IBus`'s Wayland input method, Plasma's, types every key an engine declines
 /// through the global engine's layout, so a named one replaced the user's for
 /// as long as a dictation ran.
 #[tokio::test]
@@ -893,11 +893,11 @@ async fn focus_leaving_the_field_ends_the_session() {
 /// How long an X11 key grab holds focus off the field: a key tap.
 const BLIP: Duration = Duration::from_millis(150);
 
-/// When the key's command reaches the daemon after the FocusOut its grab
+/// When the key's command reaches the daemon after the `FocusOut` its grab
 /// caused: 5-9 ms through gdbus, about 80 ms through `myna.toggle` (Xubuntu).
 const EDGE_AFTER: Duration = Duration::from_millis(20);
 
-/// A global key grab on X11 sends the focused window FocusOut, then FocusIn
+/// A global key grab on X11 sends the focused window `FocusOut`, then `FocusIn`
 /// once the key is released, and the toolkit relays both to the same input
 /// context; the key's Toggle arrives in between. Text written before the
 /// Toggle is held, text after it waits, and both land once focus is back.
@@ -1599,7 +1599,7 @@ async fn the_first_acquire_on_a_fresh_daemon_is_answered() {
 }
 
 /// Make `engine` global from a connection of the field's own, as GNOME Shell
-/// does when it re-applies the user's input source after IBus restarts, or
+/// does when it re-applies the user's input source after `IBus` restarts, or
 /// when the user picks another source.
 async fn shell_sets_global_engine(conn: &Connection, engine: &str) -> zbus::Result<()> {
     conn.call_method(
@@ -1614,7 +1614,7 @@ async fn shell_sets_global_engine(conn: &Connection, engine: &str) -> zbus::Resu
 }
 
 /// The Shell re-applying the input source just after the first press on a
-/// fresh daemon, as it does after every IBus restart. Whichever switch wins,
+/// fresh daemon, as it does after every `IBus` restart. Whichever switch wins,
 /// the press acquires and its text reaches the field: the acquire claims the
 /// engine back once rather than failing the press, or committing into
 /// nowhere. The release hands the Shell's source back, unless the Shell's

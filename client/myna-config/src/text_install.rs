@@ -297,7 +297,10 @@ mod tests {
             set_up_plan("myna-text", &components, standing)
         };
         assert_eq!(plan(&[], standing(false, false)).installs, ["myna-text"]);
-        assert!(plan(&[], standing(true, false)).installs.is_empty());
+        assert_eq!(
+            plan(&[], standing(true, false)).installs,
+            <[String; 0]>::default()
+        );
         assert_eq!(
             plan(&["m1"], standing(false, false)).installs,
             ["myna-text+m1"]

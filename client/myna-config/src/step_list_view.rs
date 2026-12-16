@@ -52,7 +52,7 @@ fn step_row(
                 },
                 None => change,
             };
-            edit(&ui, &id, change)
+            edit(&ui, &id, change);
         }
     };
     let scope = output.map_or(String::new(), |o| format!("output-{o}-"));
@@ -115,7 +115,7 @@ fn step_row(
             send(Edit::Switch {
                 step: index,
                 on: switch.is_active(),
-            })
+            });
         }
     });
     if step.cannot_run {

@@ -176,13 +176,14 @@ fn http_body(status: u16, reason: &str, body: &str) -> String {
 }
 
 fn http_chunked(status: u16, reason: &str, body: &str) -> String {
+    use std::fmt::Write as _;
     let mut out = format!(
         "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n"
     );
     // Send in two chunks.
     let (a, b) = body.split_at(body.len() / 2);
-    out.push_str(&format!("{:x}\r\n{a}\r\n", a.len()));
-    out.push_str(&format!("{:x}\r\n{b}\r\n", b.len()));
+    let _written = write!(out, "{:x}\r\n{a}\r\n", a.len());
+    let _written = write!(out, "{:x}\r\n{b}\r\n", b.len());
     out.push_str("0\r\n\r\n");
     out
 }

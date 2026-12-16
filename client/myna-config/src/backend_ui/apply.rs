@@ -527,6 +527,7 @@ fn partial_execution_details(
     commands: &[crate::domain::CommandResult],
     snapshot: &crate::domain::BackendSnapshot,
 ) -> String {
+    use std::fmt::Write as _;
     let mut out = String::new();
     out.push_str(&gettextrs::gettext(
         "Some operations completed before the apply failed.\n",
@@ -543,20 +544,21 @@ fn partial_execution_details(
                 out.push(' ');
                 out.push_str(&diagnostics::redact_text(arg));
             }
-            out.push_str(&format!(
-                "\n    {} {}\n",
+            let _written = writeln!(
+                out,
+                "\n    {} {}",
                 gettextrs::gettext("Exit status:"),
                 result
                     .exit_status()
-                    .map(|code| code.to_string())
-                    .unwrap_or_else(|| "-".to_owned()),
-            ));
+                    .map_or_else(|| "-".to_owned(), |code| code.to_string()),
+            );
             if !result.stderr().trim().is_empty() {
-                out.push_str(&format!(
-                    "    {}\n    {}\n",
+                let _written = writeln!(
+                    out,
+                    "    {}\n    {}",
                     gettextrs::gettext("Standard error:"),
                     diagnostics::redact_text(result.stderr()).replace('\n', "\n    "),
-                ));
+                );
             }
         }
     }
@@ -574,44 +576,46 @@ fn partial_execution_details(
 /// and the surface errors that survived post-failure discovery. Every value
 /// is redacted with [`diagnostics::redact_text`].
 fn backend_snapshot_reconciliation_summary(snapshot: &crate::domain::BackendSnapshot) -> String {
+    use std::fmt::Write as _;
     let mut out = String::new();
-    out.push_str(&format!(
-        "  {} {}\n",
+    let _written = writeln!(
+        out,
+        "  {} {}",
         gettextrs::gettext("Model:"),
         diagnostics::redact_text(snapshot.identity().snap_name()),
-    ));
+    );
     if let Some(status) = snapshot.status() {
         let services = status.services();
         if services.is_empty() {
-            out.push_str(&format!("  {}\n", gettextrs::gettext("Services: none"),));
+            let _written = writeln!(out, "  {}", gettextrs::gettext("Services: none"));
         } else {
-            out.push_str(&format!("  {}\n", gettextrs::gettext("Services:")));
+            let _written = writeln!(out, "  {}", gettextrs::gettext("Services:"));
             for service in services {
-                out.push_str(&format!(
-                    "    {} {}\n",
+                let _written = writeln!(
+                    out,
+                    "    {} {}",
                     diagnostics::redact_text(service.name()),
                     diagnostics::redact_text(&service_state_label(service.state())),
-                ));
+                );
             }
         }
     } else {
-        out.push_str(&format!(
-            "  {}\n",
-            gettextrs::gettext("Status: unavailable"),
-        ));
+        let _written = writeln!(out, "  {}", gettextrs::gettext("Status: unavailable"));
     }
     let errors = snapshot.errors();
     if !errors.is_empty() {
-        out.push_str(&format!(
-            "  {}\n",
+        let _written = writeln!(
+            out,
+            "  {}",
             gettextrs::gettext("Post-failure surface errors:"),
-        ));
+        );
         for (surface, error) in errors {
-            out.push_str(&format!(
-                "    {}: {}\n",
+            let _written = writeln!(
+                out,
+                "    {}: {}",
                 diagnostic_surface_label(*surface),
                 diagnostics::redact_text(error.message()),
-            ));
+            );
         }
     }
     out
@@ -656,8 +660,7 @@ fn mismatch_summary(mismatches: &[crate::backend_apply::ReadBackMismatch]) -> St
         .map(|mismatch| {
             let actual = mismatch
                 .actual()
-                .map(config_value_display)
-                .unwrap_or_else(|| gettextrs::gettext("missing"));
+                .map_or_else(|| gettextrs::gettext("missing"), config_value_display);
             // TRANSLATORS: {key} is a setting's key, such as "streaming"; {requested} and {actual} are its values.
             let frame = gettextrs::gettext("{key}: asked for {requested}, read back {actual}");
             frame
@@ -1082,7 +1085,7 @@ pub(super) mod tests {
             .filter(|widget| widget.type_().name() == "AdwToastWidget")
             .flat_map(|toast| descendants(&toast))
             .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
-            .filter(|label| label.is_visible())
+            .filter(WidgetExt::is_visible)
             .map(|label| label.label().to_string())
             .collect()
     }
@@ -1142,7 +1145,7 @@ pub(super) mod tests {
             assert!(
                 descendants(row.upcast_ref())
                     .iter()
-                    .any(|widget| widget.is::<gtk::Spinner>())
+                    .any(ObjectExt::is::<gtk::Spinner>)
             );
             let other = setting::<adw::EntryRow>(&ui, "sleep-idle-seconds").expect("idle row");
             assert!(!other.is_sensitive(), "one change at a time");
@@ -1286,7 +1289,7 @@ pub(super) mod tests {
             entry.emit_by_name::<()>("apply", &[]);
             settle(|| !toasts(&ui).is_empty());
 
-            assert!(machine.plans().is_empty());
+            assert_eq!(machine.plans(), <[Vec<Vec<String>>; 0]>::default());
             assert_eq!(
                 toasts(&ui),
                 ["Unload when idle (seconds): value must be a non-negative whole number"]

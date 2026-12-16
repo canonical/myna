@@ -206,6 +206,6 @@ mod tests {
             })
             .collect();
         assert_eq!(ids, ["clear gone", "bind moved", "bind new"]);
-        assert!(plan(&[], &[]).is_empty());
+        assert_eq!(plan(&[], &[]), <[Op; 0]>::default());
     }
 }

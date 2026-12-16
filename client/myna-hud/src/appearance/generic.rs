@@ -1,4 +1,4 @@
-//! Appearance as GTK itself sees it, with no GSettings: the fallback for
+//! Appearance as GTK itself sees it, with no `GSettings`: the fallback for
 //! whatever the settings portal does not state, and the whole answer on Xfce,
 //! whose portal has no Settings interface.
 //!
@@ -95,7 +95,7 @@ impl Appearance for GtkAppearance {
         let accent_handle = {
             let cb = Rc::clone(&changed);
             manager.connect_notify_local(Some(ADW_ACCENT_RGBA_PROPERTY), move |_, _| {
-                cb(Freshness::Current)
+                cb(Freshness::Current);
             })
         };
         let contrast_handle = manager.find_property("high-contrast").map(|_| {

@@ -213,7 +213,7 @@ impl SpeakerRenameState {
             wrote_any = true;
         }
         if wrote_any {
-            self.last_written = rendered.clone();
+            self.last_written.clone_from(&rendered);
         }
         if !skipped.is_empty() {
             return RenameOutcome::EditedExternally {
@@ -285,7 +285,7 @@ impl FileResult {
 pub fn at_path(mut result: FileResult, grant: &str, path: &str) -> FileResult {
     let named = |s: &mut String| {
         if s == grant {
-            *s = path.to_owned();
+            path.clone_into(s);
         }
     };
     named(&mut result.name);

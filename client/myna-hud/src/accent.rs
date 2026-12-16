@@ -15,7 +15,7 @@
 //!    accent whatsoever.
 //!
 //! **Removed (R18, 2026-08-26)**: the `accent-color` *name* table and the
-//! GSettings read that fed it. Both existed to map a settings name onto a
+//! `GSettings` read that fed it. Both existed to map a settings name onto a
 //! colour ourselves, and the theme already answers that question — better,
 //! since it also covers Yaru variants and `wartybrown`, which has no
 //! upstream enum member. The associated "untouched default is not a

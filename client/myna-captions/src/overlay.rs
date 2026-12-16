@@ -676,9 +676,9 @@ impl Reveal {
         self.shown.set(shown);
         if let Some(window) = self.window.upgrade() {
             if shown {
-                window.add_css_class("revealed")
+                window.add_css_class("revealed");
             } else {
-                window.remove_css_class("revealed")
+                window.remove_css_class("revealed");
             }
         }
         for f in self.listeners.borrow().iter() {

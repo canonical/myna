@@ -1,6 +1,6 @@
 //! Children laid out left to right at their natural widths, wrapping onto
-//! a new line when the next one does not fit: a graph's chips. GtkFlowBox
-//! aligns its children into columns, and libadwaita's WrapBox is 1.7,
+//! a new line when the next one does not fit: a graph's chips. `GtkFlowBox`
+//! aligns its children into columns, and libadwaita's `WrapBox` is 1.7,
 //! newer than noble's 1.5.
 
 use gtk::glib;
@@ -167,6 +167,6 @@ mod tests {
         assert_eq!(wrap(&[40, 40, 40], 100, 8), [(0, 0), (48, 0), (0, 1)]);
         assert_eq!(wrap(&[200, 10], 100, 8), [(0, 0), (0, 1)]);
         assert_eq!(wrap(&[10, 200], 100, 8), [(0, 0), (0, 1)]);
-        assert!(wrap(&[], 100, 8).is_empty());
+        assert_eq!(wrap(&[], 100, 8), <[(i32, usize); 0]>::default());
     }
 }

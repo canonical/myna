@@ -245,7 +245,7 @@ pub(crate) fn spoken_language_group() -> adw::PreferencesGroup {
         .build()
 }
 
-/// Widget name of a row General builds from GSettings and Model Settings
+/// Widget name of a row General builds from `GSettings` and Model Settings
 /// shows, so a page rebuild hands focus back to it.
 pub(crate) fn client_setting_widget_name(key: &str) -> String {
     setting_widget_name(&format!("client-{key}"))

@@ -1,4 +1,4 @@
-//! Compile the GSettings schema into `OUT_DIR` for the settings tests.
+//! Compile the `GSettings` schema into `OUT_DIR` for the settings tests.
 //!
 //! `Settings` reads `com.canonical.Myna.Dictation` out of whatever schema source the
 //! machine has installed; the tests must not depend on that, so they build

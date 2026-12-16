@@ -256,6 +256,8 @@ mod tests {
     use std::path::PathBuf;
 
     pub(super) fn wav_file(seconds_of_silence: usize) -> PathBuf {
+        // Tests share this process; a clock reading is not a unique name.
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let fmt = AudioFormat::default();
         let data = vec![0u8; usize::try_from(fmt.bytes_per_second()).unwrap() * seconds_of_silence];
         let data_len = u32::try_from(data.len()).unwrap();
@@ -277,8 +279,6 @@ mod tests {
         out.extend_from_slice(&data_len.to_le_bytes());
         out.extend_from_slice(&data);
 
-        // Tests share this process; a clock reading is not a unique name.
-        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!("myna-runner-{}-{n}.wav", std::process::id()));
         std::fs::write(&path, out).unwrap();

@@ -60,12 +60,14 @@ impl WavFileSource {
     }
 
     /// Set the chunk size in seconds (default 0.1 s ≈ the prototype's ~100 ms).
+    #[must_use]
     pub fn with_chunk_seconds(mut self, seconds: f64) -> Self {
         self.chunk_seconds = seconds;
         self
     }
 
     /// Pace chunks at real time (default off).
+    #[must_use]
     pub fn realtime(mut self, realtime: bool) -> Self {
         self.realtime = realtime;
         self

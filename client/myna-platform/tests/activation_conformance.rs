@@ -244,7 +244,7 @@ fn suite(flaw: Flaw, reserved_keys: bool) -> Report {
 fn a_desktop_with_reserved_keys_passes_every_check() {
     let report = suite(Flaw::None, true);
     assert_eq!(report.passed.len(), 10, "{report:?}");
-    assert!(report.not_applicable.is_empty());
+    assert_eq!(report.not_applicable, <[&str; 0]>::default());
 }
 
 #[test]

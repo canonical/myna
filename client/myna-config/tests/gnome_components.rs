@@ -378,7 +378,7 @@ fn unscanned(
 }
 
 fn strv(settings: &gio::Settings, key: &str) -> Vec<String> {
-    settings.strv(key).iter().map(|s| s.to_string()).collect()
+    settings.strv(key).iter().map(ToString::to_string).collect()
 }
 
 #[test]
@@ -571,7 +571,7 @@ fn enabling_with_no_shell_fails_with_the_bus_error() {
     });
     let (call, message) = failure(outcome);
     assert_eq!(call, ENABLE_CALL);
-    assert!(!message.is_empty());
+    assert_ne!(message, "");
 }
 
 #[test]

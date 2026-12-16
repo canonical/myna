@@ -304,7 +304,10 @@ fn conflicts_ignore_spelling_and_myna(fixture: &mut dyn Fixture) {
             "conflicts_ignore_spelling_and_myna: describes the holder"
         );
     }
-    assert!(activation.conflicts(&key("<Super>x")).unwrap().is_empty());
+    assert_eq!(
+        activation.conflicts(&key("<Super>x")).unwrap(),
+        <[crate::activation::Conflict; 0]>::default()
+    );
     // Myna's own key is not a conflict with itself.
     activation.bind(&key("<Super>j"), &toggle(fixture)).unwrap();
     assert!(

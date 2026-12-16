@@ -202,18 +202,21 @@ impl CaptureSourceBuilder {
     /// is the finite limit past which a service that can't keep up faults
     /// ([`myna_core::CaptureError::Overloaded`]) rather than growing without
     /// bound. Keep it generous (see [`DEFAULT_RING_DEPTH`]).
+    #[must_use]
     pub fn ring_depth(mut self, depth: Duration) -> Self {
         self.ring_depth = depth;
         self
     }
 
     /// Chunk duration (whole frames; default ~100 ms).
+    #[must_use]
     pub fn chunk(mut self, chunk: Duration) -> Self {
         self.chunk = chunk;
         self
     }
 
-    /// Capture from this PipeWire node (stable `node.name`, §9).
+    /// Capture from this `PipeWire` node (stable `node.name`, §9).
+    #[must_use]
     pub fn target(mut self, node: impl Into<String>) -> Self {
         self.target = Some(node.into());
         self.kind = TargetKind::Name;
@@ -222,6 +225,7 @@ impl CaptureSourceBuilder {
 
     /// Capture from this node, named as its kind says: a microphone, an
     /// application's stream.
+    #[must_use]
     pub fn capture_target(mut self, target: Target) -> Self {
         self.target = Some(target.value);
         self.kind = target.kind;
@@ -229,18 +233,21 @@ impl CaptureSourceBuilder {
     }
 
     /// What the stream announces itself as (default: dictation's).
+    #[must_use]
     pub fn role(mut self, role: CaptureRole) -> Self {
         self.role = role;
         self
     }
 
     /// Pick/downmix these channel indices on a multi-channel device (§9).
+    #[must_use]
     pub fn channels(mut self, indices: Vec<u8>) -> Self {
         self.channels = Some(indices);
         self
     }
 
     /// The capture backend (§5) — required.
+    #[must_use]
     pub fn backend(mut self, backend: Box<dyn CaptureBackend>) -> Self {
         self.backend = Some(backend);
         self

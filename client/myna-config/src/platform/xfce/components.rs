@@ -1,8 +1,8 @@
-//! IBus on Xfce: the active input method when the session's environment
+//! `IBus` on Xfce: the active input method when the session's environment
 //! selects it, which `im-config` arranges for the next login.
 //!
-//! Xubuntu does not install IBus, and Myna Settings is an unconfined deb app,
-//! so it never installs a package: a missing IBus is reported as such. What it
+//! Xubuntu does not install `IBus`, and Myna Settings is an unconfined deb app,
+//! so it never installs a package: a missing `IBus` is reported as such. What it
 //! may do is `im-config`, for the user, which takes effect at the next login.
 
 use async_trait::async_trait;
@@ -25,7 +25,7 @@ impl IbusSetup for ImConfig {
         if !host.ibus_installed() {
             return ComponentStatus::Unavailable;
         }
-        let env = |name: &str| host.env.get(name).map(String::as_str).unwrap_or("");
+        let env = |name: &str| host.env.get(name).map_or("", String::as_str);
         let session_uses_ibus = env("GTK_IM_MODULE") == "ibus" && env("XMODIFIERS") == "@im=ibus";
         if session_uses_ibus {
             return if host.running("ibus-daemon") {

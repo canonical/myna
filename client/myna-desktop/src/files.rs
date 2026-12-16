@@ -88,12 +88,18 @@ pub struct FileJobs {
 impl FileJobs {
     /// Results are published on `tx` once the bus serves them.
     pub fn announce_on(&self, tx: mpsc::UnboundedSender<FileResult>) {
-        *self.announce.lock().unwrap_or_else(|e| e.into_inner()) = Some(tx);
+        *self
+            .announce
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(tx);
     }
 
     /// Queue `job`. False while another is queued or running.
     pub fn submit(&self, job: FileJob) -> bool {
-        let mut jobs = self.jobs.lock().unwrap_or_else(|e| e.into_inner());
+        let mut jobs = self
+            .jobs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if jobs.queued.is_some() || jobs.running.is_some() {
             return false;
         }
@@ -109,7 +115,10 @@ impl FileJobs {
 
     /// Take a queued job as its run begins.
     pub fn begin(&self) -> bool {
-        let mut jobs = self.jobs.lock().unwrap_or_else(|e| e.into_inner());
+        let mut jobs = self
+            .jobs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let Some(job) = jobs.queued.take() else {
             return false;
         };
@@ -120,7 +129,10 @@ impl FileJobs {
 
     /// The setup the queued or running job names.
     pub fn setup(&self) -> Option<String> {
-        let jobs = self.jobs.lock().unwrap_or_else(|e| e.into_inner());
+        let jobs = self
+            .jobs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         jobs.queued
             .as_ref()
             .map(|job| job.setup.clone())
@@ -129,7 +141,10 @@ impl FileJobs {
 
     /// The text file of the running job.
     pub fn running(&self) -> Option<String> {
-        let jobs = self.jobs.lock().unwrap_or_else(|e| e.into_inner());
+        let jobs = self
+            .jobs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         jobs.running.as_ref().map(|(_, name)| name.clone())
     }
 
@@ -137,7 +152,7 @@ impl FileJobs {
     pub fn take_pcm(&self) -> Option<OwnedFd> {
         self.jobs
             .lock()
-            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .pcm
             .take()
     }
@@ -146,19 +161,22 @@ impl FileJobs {
     pub fn set_backend_dir(&self, dir: Option<PathBuf>) {
         self.jobs
             .lock()
-            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .backend_dir = dir;
     }
 
     /// Attach a PCM tee buffer for the running job when speaker labels are on.
     pub fn set_pcm_tee(&self, tee: Arc<Mutex<Vec<u8>>>) {
-        self.jobs.lock().unwrap_or_else(|e| e.into_inner()).pcm_tee = Some(tee);
+        self.jobs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .pcm_tee = Some(tee);
     }
 
     fn take_pcm_tee(&self) -> Option<Arc<Mutex<Vec<u8>>>> {
         self.jobs
             .lock()
-            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .pcm_tee
             .take()
     }
@@ -166,19 +184,22 @@ impl FileJobs {
     fn backend_dir(&self) -> Option<PathBuf> {
         self.jobs
             .lock()
-            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .backend_dir
             .clone()
     }
 
     fn set_speakers(&self, speakers: Option<SpeakerTranscript>) {
-        self.jobs.lock().unwrap_or_else(|e| e.into_inner()).speakers = speakers;
+        self.jobs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .speakers = speakers;
     }
 
     fn set_unlabelled(&self, why: String) {
         self.jobs
             .lock()
-            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .unlabelled = Some(why);
     }
 
@@ -187,7 +208,10 @@ impl FileJobs {
     /// were not labelled, if they were not.
     pub fn finish(&self, mut result: FileResult) {
         let (name, speakers, unlabelled) = {
-            let mut jobs = self.jobs.lock().unwrap_or_else(|e| e.into_inner());
+            let mut jobs = self
+                .jobs
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             jobs.pcm = None;
             jobs.pcm_tee = None;
             let speakers = jobs.speakers.take();
@@ -205,7 +229,10 @@ impl FileJobs {
         if let Some(why) = unlabelled.filter(|_| result.message.is_empty()) {
             result.message = why;
         }
-        let announce = self.announce.lock().unwrap_or_else(|e| e.into_inner());
+        let announce = self
+            .announce
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(tx) = announce.as_ref() {
             if tx.send(FileResult { name, ..result }).is_err() {
                 myna_core::dbg_log!("files", "file result listener dropped");
@@ -313,7 +340,11 @@ pub async fn run_queued(
         return;
     }
     if let Some(tee) = files.take_pcm_tee() {
-        let pcm = std::mem::take(&mut *tee.lock().unwrap_or_else(|e| e.into_inner()));
+        let pcm = std::mem::take(
+            &mut *tee
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        );
         let dir = files.backend_dir();
         let said = !text.trim().is_empty() && !pcm.is_empty();
         let sock = said
@@ -470,7 +501,7 @@ impl AudioSource for PcmPipe {
                 buf.truncate(filled);
                 if let Some(tee) = tee {
                     tee.lock()
-                        .unwrap_or_else(|e| e.into_inner())
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
                         .extend_from_slice(&buf);
                 }
                 let next = (filled == CHUNK).then_some(pipe);

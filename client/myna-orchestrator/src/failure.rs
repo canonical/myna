@@ -150,8 +150,8 @@ mod tests {
         use crate::backend::share::{ResolveError, Unusable};
         let unusable = |no_unix_socket: &[&str], not_serving: &[&str], malformed| {
             ResolveError::NotConnected(Unusable {
-                no_unix_socket: no_unix_socket.iter().map(|s| s.to_string()).collect(),
-                not_serving: not_serving.iter().map(|s| s.to_string()).collect(),
+                no_unix_socket: no_unix_socket.iter().map(ToString::to_string).collect(),
+                not_serving: not_serving.iter().map(ToString::to_string).collect(),
                 malformed,
                 unmounted: 0,
             })
@@ -208,7 +208,7 @@ mod tests {
             headlines.push(error.headline());
         }
         for headline in headlines {
-            assert!(!headline.is_empty());
+            assert_ne!(headline, "");
             for banned in ["snap ", "`", "backend", "Backend", "\u{2014}"] {
                 assert!(!headline.contains(banned), "{headline:?} has {banned:?}");
             }

@@ -112,19 +112,21 @@ pub(crate) async fn grant(file: &Path, empty: bool) -> Result<PathBuf, GrantErro
         .ok()
         .flatten()
         .map(|b| b.into_iter().take_while(|c| *c != 0).collect::<Vec<u8>>())
-        .map(|b| {
-            use std::os::unix::ffi::OsStringExt;
-            PathBuf::from(std::ffi::OsString::from_vec(b))
-        })
-        .unwrap_or_else(|| {
-            #[expect(
-                unsafe_code,
-                reason = "query effective uid for fallback document portal path"
-            )]
-            // SAFETY: getuid(2) has no preconditions and cannot fail.
-            let uid = unsafe { libc::getuid() };
-            PathBuf::from(format!("/run/user/{uid}/doc"))
-        });
+        .map_or_else(
+            || {
+                #[expect(
+                    unsafe_code,
+                    reason = "query effective uid for fallback document portal path"
+                )]
+                // SAFETY: getuid(2) has no preconditions and cannot fail.
+                let uid = unsafe { libc::getuid() };
+                PathBuf::from(format!("/run/user/{uid}/doc"))
+            },
+            |b| {
+                use std::os::unix::ffi::OsStringExt;
+                PathBuf::from(std::ffi::OsString::from_vec(b))
+            },
+        );
     shared(doc_path(&mountpoint, id, &name))
 }
 

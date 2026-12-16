@@ -1,4 +1,4 @@
-//! IBus on Plasma Wayland: KWin's input method. On Wayland KWin, not the
+//! `IBus` on Plasma Wayland: `KWin`'s input method. On Wayland `KWin`, not the
 //! session's environment, runs the input method: the `.desktop` file kwinrc's
 //! `[Wayland] InputMethod` names, at once when it changes and at every login.
 
@@ -18,8 +18,8 @@ pub struct KwinInputMethod;
 
 #[async_trait(?Send)]
 impl IbusSetup for KwinInputMethod {
-    /// IBus's own way to become KWin's input method: it writes kwinrc, tells
-    /// KWin, and returns once KWin has started it.
+    /// `IBus`'s own way to become `KWin`'s input method: it writes kwinrc, tells
+    /// `KWin`, and returns once `KWin` has started it.
     const STEP: &'static str = "ibus start --type kde-wayland";
     const SETTINGS: &'static str = "System Settings";
 
@@ -53,8 +53,8 @@ impl IbusSetup for KwinInputMethod {
     }
 }
 
-/// The `.desktop` file KWin runs as the input method: the user's kwinrc over
-/// the system's, as KConfig cascades them.
+/// The `.desktop` file `KWin` runs as the input method: the user's kwinrc over
+/// the system's, as `KConfig` cascades them.
 fn input_method(host: &Host) -> Option<String> {
     std::iter::once(&host.config_home)
         .chain(&host.config_dirs)
@@ -65,7 +65,7 @@ fn input_method(host: &Host) -> Option<String> {
         .filter(|entry| !entry.is_empty())
 }
 
-/// `[Wayland] InputMethod` in one kwinrc, whatever its KConfig flags
+/// `[Wayland] InputMethod` in one kwinrc, whatever its `KConfig` flags
 /// (`InputMethod[$e]`).
 fn wayland_input_method(rc: &str) -> Option<&str> {
     let mut wayland = false;

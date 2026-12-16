@@ -251,10 +251,10 @@ pub fn prepare_change(
     metadata.validation().validate(&value).map_err(invalid)?;
     let change = StagedChange::new(key, row.value().clone(), value)
         .map_err(|error| invalid(error.message().to_owned()))?;
-    let identity = page
-        .snapshot()
-        .map(|snapshot| snapshot.identity().clone())
-        .unwrap_or_else(|| page.identity().clone());
+    let identity = page.snapshot().map_or_else(
+        || page.identity().clone(),
+        |snapshot| snapshot.identity().clone(),
+    );
     ApplyPreview::new(identity, vec![change])
 }
 
@@ -1013,7 +1013,10 @@ mod tests {
         .unwrap();
         let snapshot = snapshot_with_configuration("");
 
-        assert!(read_back_mismatches(&preview, &snapshot).is_empty());
+        assert_eq!(
+            read_back_mismatches(&preview, &snapshot),
+            <[ReadBackMismatch; 0]>::default()
+        );
     }
 
     #[test]
@@ -1032,7 +1035,10 @@ mod tests {
         .unwrap();
         let snapshot = snapshot_with_configuration("");
 
-        assert!(read_back_mismatches(&preview, &snapshot).is_empty());
+        assert_eq!(
+            read_back_mismatches(&preview, &snapshot),
+            <[ReadBackMismatch; 0]>::default()
+        );
     }
 
     #[test]

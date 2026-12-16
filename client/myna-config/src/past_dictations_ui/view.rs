@@ -17,6 +17,7 @@ pub(super) struct Block {
 
 /// `to`, marked up against `from`.
 pub(super) fn block(from: &str, to: &str) -> Block {
+    use std::fmt::Write as _;
     let pieces = word_diff::diff(from, to);
     let changes = word_diff::changes(&pieces);
     let mut markup = String::new();
@@ -38,8 +39,12 @@ pub(super) fn block(from: &str, to: &str) -> Block {
         let body = crate::markup::escape_markup(body);
         match piece.op {
             Op::Same => markup.push_str(&body),
-            Op::Removed => markup.push_str(&format!("<s><span alpha=\"55%\">{body}</span></s>")),
-            Op::Added => markup.push_str(&format!("<u>{body}</u>")),
+            Op::Removed => {
+                let _written = write!(markup, "<s><span alpha=\"55%\">{body}</span></s>");
+            }
+            Op::Added => {
+                let _written = write!(markup, "<u>{body}</u>");
+            }
         }
     }
     Block {

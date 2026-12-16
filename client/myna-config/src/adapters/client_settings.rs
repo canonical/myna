@@ -212,8 +212,7 @@ fn setting_range(key: &gio::SettingsSchemaKey) -> SettingRange {
     match (kind.as_deref(), detail) {
         (Some("enum"), Some(detail)) => detail
             .get::<Vec<String>>()
-            .map(SettingRange::Choices)
-            .unwrap_or(SettingRange::Unrestricted),
+            .map_or(SettingRange::Unrestricted, SettingRange::Choices),
         (Some("range"), Some(detail)) if detail.n_children() == 2 => {
             let minimum = value_from_variant(
                 &detail.child_value(0),
@@ -273,7 +272,7 @@ fn holds(kind: &glib::VariantTy) -> bool {
     .contains(&kind)
 }
 
-/// The integer widths a settings row holds (`i` and `u`, the two GSettings
+/// The integer widths a settings row holds (`i` and `u`, the two `GSettings`
 /// schemas use), widened to `i64`. Any other width stays a string to the
 /// page, which then refuses it the way it refuses any unknown type.
 fn integer_from_variant(value: &glib::Variant) -> Option<i64> {

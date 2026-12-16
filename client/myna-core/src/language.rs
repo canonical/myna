@@ -52,7 +52,7 @@ impl ModelFamily {
     }
 
     /// Whether the backend decodes in the spoken-language setting. Parakeet
-    /// and SenseVoice detect the language themselves and ignore it; the
+    /// and `SenseVoice` detect the language themselves and ignore it; the
     /// multilingual Nemotron takes it as its language prompt.
     pub fn takes_spoken_language(self) -> bool {
         matches!(self, Self::Whisper | Self::Nemotron)
@@ -296,9 +296,9 @@ const fn measured(language: &'static str, family: ModelFamily, error_rate: f32) 
 use ModelFamily::{FunAsr, IndicConformer, Parakeet, Whisper};
 
 /// Parakeet: nvidia/parakeet-tdt-0.6b-v3 card, FLEURS WER, its full language
-/// list. FunASR: SenseVoice-Small against Whisper-small, Common Voice, from
-/// the SenseVoice paper (arXiv 2407.04051) table 6. Hindi: Myna's own runs
-/// on the whole FLEURS hi_in test split, IndicConformer as myna-indicconformer
+/// list. `FunASR`: SenseVoice-Small against Whisper-small, Common Voice, from
+/// the `SenseVoice` paper (arXiv 2407.04051) table 6. Hindi: Myna's own runs
+/// on the whole FLEURS `hi_in` test split, `IndicConformer` as myna-indicconformer
 /// ships it against myna-whisper's large-v3-turbo, its most accurate model
 /// (server/.kb/model-evaluation.md). Whisper covers every other language
 /// unmeasured. Nemotron has no rows: it is offered, never recommended,
@@ -617,7 +617,7 @@ mod tests {
                 "{language}"
             );
             assert_eq!(name.trim(), *name);
-            assert!(!name.is_empty());
+            assert_ne!(*name, "");
         }
     }
 

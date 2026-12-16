@@ -921,7 +921,7 @@ impl OnboardingUi {
                     change,
                 ),
                 Err(SetupError::Step(error)) => {
-                    ui.announce_failure(gettextrs::gettext("Could not set up Dictation"), &error)
+                    ui.announce_failure(gettextrs::gettext("Could not set up Dictation"), &error);
                 }
             }
         });
@@ -1576,14 +1576,13 @@ async fn read_machine(
             problems.push(reason(&error));
             Vec::new()
         });
-    let backends = repository
-        .discover(cancellation)
-        .await
-        .map(|snapshot| snapshot.backends().len())
-        .unwrap_or_else(|error| {
+    let backends = repository.discover(cancellation).await.map_or_else(
+        |error| {
             problems.push(reason(&error));
             0
-        });
+        },
+        |snapshot| snapshot.backends().len(),
+    );
     problems.dedup();
     // snapd's own words, for the log; the step shows a plain sentence.
     let problem = (!problems.is_empty()).then(|| problems.join("; "));

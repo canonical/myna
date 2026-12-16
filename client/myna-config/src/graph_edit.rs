@@ -80,7 +80,7 @@ pub fn apply(processing: &mut Graphs, id: &str, edit: Edit) -> bool {
     match edit {
         Edit::Rename(name) => {
             if !name.trim().is_empty() {
-                graph.name = name.trim().to_owned();
+                name.trim().clone_into(&mut graph.name);
             }
         }
         Edit::Add { at, step } => graph.steps.insert(at.min(count), step),
@@ -501,7 +501,7 @@ mod tests {
         };
         assert!(apply(&mut processing, &id, aim(1, target.clone())));
         assert_eq!(to(&processing), "es");
-        assert!(processing.graphs[0].steps.is_empty());
+        assert_eq!(processing.graphs[0].steps, <[GraphStep; 0]>::default());
         assert!(apply(
             &mut processing,
             &id,
@@ -545,13 +545,13 @@ mod tests {
             .insert("to".into(), "de".into());
         let shown = spoken_steps(&graph, &Tongue::parse("en"), &world());
         assert_eq!(shown[0].install, None, "German is served");
-        assert!(
+        assert_eq!(
             spoken_steps(
                 &Graph::new("c", "C", vec![]),
                 &Tongue::parse("en"),
                 &world()
-            )
-            .is_empty()
+            ),
+            <[ShownStep; 0]>::default()
         );
     }
 
@@ -629,7 +629,7 @@ mod tests {
         french.step = GraphStep::new("text.translate").with("to", "fr");
         french.line.state = of("text.cleanup").line.state;
         let french = offer_install(&french, |_| false).unwrap();
-        assert!(french.components.is_empty());
+        assert_eq!(french.components, <[String; 0]>::default());
     }
 
     #[test]
@@ -790,7 +790,7 @@ mod tests {
             },
             Edit::Params {
                 step: end,
-                params: Default::default(),
+                params: std::collections::BTreeMap::default(),
             },
             Edit::Move { from: end, to: 0 },
             Edit::Move { from: 0, to: end },

@@ -12,8 +12,8 @@ use gtk4 as gtk;
 
 /// Route the first `SIGINT`/`SIGTERM` to [`gio::Application::quit`].
 ///
-/// The watch is a GLib main-loop source, so the quit runs on the main thread
-/// between frames rather than inside a signal handler. GLib restores the
+/// The watch is a `GLib` main-loop source, so the quit runs on the main thread
+/// between frames rather than inside a signal handler. `GLib` restores the
 /// default disposition once its last watch for a signal is gone, and these
 /// watches are one-shot: a second signal after the first has been dispatched
 /// terminates the process, so a shutdown that hangs is still interruptible.

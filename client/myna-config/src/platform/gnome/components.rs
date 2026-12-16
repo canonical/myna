@@ -121,12 +121,14 @@ impl GnomeComponents {
 
     /// gnome-shell's `org.gnome.shell` settings, or none for a machine
     /// without gnome-shell.
+    #[must_use]
     pub fn with_shell_settings(mut self, settings: Option<gio::Settings>) -> Self {
         self.shell_settings = settings;
         self
     }
 
     /// How long enabling waits for gnome-shell to run the extension.
+    #[must_use]
     pub fn with_settle_timeout(mut self, timeout: Duration) -> Self {
         self.settle_timeout = timeout;
         self
@@ -259,11 +261,8 @@ impl GnomeComponents {
     /// `enabled-extensions`, out of `disabled-extensions`.
     fn list_for_login(&self, settings: &gio::Settings, uuid: &str) -> Result<(), ComponentError> {
         let write = |key: &str, edit: &dyn Fn(&mut Vec<String>)| {
-            let mut listed: Vec<String> = settings
-                .strv(key)
-                .iter()
-                .map(|listed| listed.to_string())
-                .collect();
+            let mut listed: Vec<String> =
+                settings.strv(key).iter().map(ToString::to_string).collect();
             let before = listed.clone();
             edit(&mut listed);
             if listed == before {
@@ -285,7 +284,7 @@ impl GnomeComponents {
             }
         })?;
         write(DISABLED_KEY, &|listed| {
-            listed.retain(|listed| listed != uuid)
+            listed.retain(|listed| listed != uuid);
         })?;
         gio::Settings::sync();
         Ok(())

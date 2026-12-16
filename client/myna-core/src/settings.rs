@@ -1,9 +1,9 @@
-//! Client settings: the persisted dictation preferences under one GSettings
+//! Client settings: the persisted dictation preferences under one `GSettings`
 //! schema.
 //!
 //! ## Where it lives
 //!
-//! The API is **GSettings**, schema `com.canonical.Myna.Dictation`
+//! The API is **`GSettings`**, schema `com.canonical.Myna.Dictation`
 //! (`client/data/glib-2.0/schemas/`); the *backend* is chosen by the
 //! environment: `GSETTINGS_BACKEND=keyfile` plus `XDG_CONFIG_HOME`. In the
 //! snap both are set per app (`myna-snap/snap/snapcraft.yaml`), so the store
@@ -132,7 +132,7 @@ pub struct Settings {
     /// backend's default.
     pub streaming_mode: Option<StreamingMode>,
     /// `None` where the key is empty - "unset" and "" are the same intent, and
-    /// GSettings has no null.
+    /// `GSettings` has no null.
     pub language: Option<String>,
     /// The HUD indicator style nick (`bar` | `ribbon` | `vumeter`), or `None` when
     /// unset (the schema default applies).
@@ -240,10 +240,10 @@ impl Settings {
 
 /// A live handle on the settings store.
 ///
-/// Every read answers `None` for a key the installed schema lacks, where GLib
+/// Every read answers `None` for a key the installed schema lacks, where `GLib`
 /// would abort: a binary can be newer than the schema it runs against.
 ///
-/// Deliberately not `Send`: `gio::Settings` is a GObject bound to the thread
+/// Deliberately not `Send`: `gio::Settings` is a `GObject` bound to the thread
 /// that made it. Read it where you need it (both binaries do so once, at
 /// startup) rather than passing it around.
 #[derive(Debug)]
@@ -272,7 +272,7 @@ impl Store {
         &self.settings
     }
 
-    /// Wrap the `gio::Settings` a signal handed back. The same GObject, one
+    /// Wrap the `gio::Settings` a signal handed back. The same `GObject`, one
     /// reference further on, so it stays on the thread that made it.
     fn from_settings(settings: &gio::Settings) -> Self {
         Self {
@@ -337,7 +337,7 @@ impl Store {
             self.settings
                 .strv(key)
                 .iter()
-                .map(|s| s.to_string())
+                .map(ToString::to_string)
                 .collect(),
         )
     }
@@ -395,7 +395,7 @@ pub fn store_path() -> Option<PathBuf> {
 ///
 /// Reading the settings once at startup made a *restart* the only way to be
 /// heard, for every writer there is - `gsettings`, `myna-testbed`, a Settings
-/// page, another snap growing a configuration API (T54). GSettings already
+/// page, another snap growing a configuration API (T54). `GSettings` already
 /// broadcasts its changes, so the subscription belongs next to the store
 /// rather than in each writer, which would otherwise need the daemon's unit
 /// name and the right to restart it.
@@ -438,10 +438,10 @@ pub fn watch(on_change: impl Fn(Settings) + Send + 'static) -> Option<SettingsWa
 /// The watcher proper, over an injectable store so the tests can drive a
 /// memory backend instead of the machine's dconf.
 ///
-/// The thread exists because of what the notification needs: GSettings
-/// delivers `changed` into the GLib main context that was thread-default when
+/// The thread exists because of what the notification needs: `GSettings`
+/// delivers `changed` into the `GLib` main context that was thread-default when
 /// the object was made, and the daemon's main thread is a tokio runtime with
-/// no GLib loop on it. [`Store`] is not `Send`, so the thread opens its own
+/// no `GLib` loop on it. [`Store`] is not `Send`, so the thread opens its own
 /// rather than being handed one.
 fn watch_with(
     open: impl FnOnce() -> Option<Store> + Send + 'static,
@@ -553,7 +553,7 @@ mod tests {
 
     /// A store over a keyfile at `path`, which is how the watcher test gets
     /// *two* stores over one set of values: a memory backend is private to the
-    /// object that made it, and a `SettingsBackend` is a GObject that cannot
+    /// object that made it, and a `SettingsBackend` is a `GObject` that cannot
     /// cross to the watcher thread anyway. Two independent backends over one
     /// file is also the shape production has - two processes over one
     /// keyfile - rather than one object shared behind a mutex.
@@ -797,7 +797,7 @@ mod tests {
     }
 
     /// A binary newer than the installed schema asks for keys it lacks, and
-    /// GLib aborts on any such read. Each missing key reads its default; a key
+    /// `GLib` aborts on any such read. Each missing key reads its default; a key
     /// the schema has still reads the store.
     #[test]
     fn a_key_the_installed_schema_lacks_reads_the_default() {
@@ -925,7 +925,10 @@ mod tests {
     #[test]
     fn no_captions_graph_is_enabled_until_one_is_stored() {
         let store = test_store();
-        assert!(Settings::from_store(&store).enabled_captions.is_empty());
+        assert_eq!(
+            Settings::from_store(&store).enabled_captions,
+            <[String; 0]>::default()
+        );
         store
             .settings
             .set_strv(crate::graphs::KEY_ENABLED_CAPTIONS, ["talk", "radio"])

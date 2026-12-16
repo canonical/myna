@@ -110,10 +110,10 @@ fn read(model: PathBuf) -> Option<Installed> {
         }
     };
     let mut name = config.dataset.chars();
-    let name = name
-        .next()
-        .map(|first| first.to_uppercase().chain(name).collect())
-        .unwrap_or_else(|| id.clone());
+    let name = name.next().map_or_else(
+        || id.clone(),
+        |first| first.to_uppercase().chain(name).collect(),
+    );
     Some(Installed {
         voice: Voice {
             language: config.language.code.replace('_', "-"),

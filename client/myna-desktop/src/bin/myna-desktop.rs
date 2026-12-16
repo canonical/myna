@@ -6,8 +6,8 @@
 
 //! `myna-desktop` — the push-to-talk dictation app (plan T21/T22).
 //!
-//! Composes activation, the IBus text injector, and an activity indicator over a
-//! live `myna-audio` PipeWire capture source and the `myna-orchestrator` session
+//! Composes activation, the `IBus` text injector, and an activity indicator over a
+//! live `myna-audio` `PipeWire` capture source and the `myna-orchestrator` session
 //! into a [`DesktopController`].
 //!
 //! ## Activation
@@ -288,12 +288,14 @@ impl LiveSettings {
             )),
             graph: Arc::new(tokio::sync::watch::Sender::new(resolved.graph.clone())),
             processing: Arc::new(std::sync::Mutex::new(resolved.processing.clone())),
-            requested: Default::default(),
-            files: Default::default(),
+            requested: myna_desktop::shortcut::control::Requested::default(),
+            files: Arc::default(),
             captions: Arc::new(tokio::sync::watch::Sender::new(resolved.captions.clone())),
             speech_model: Live::new(resolved.speech_model.clone()),
             captions_announce: Arc::new(tokio::sync::watch::Sender::new(false)),
-            captions_look: Arc::new(tokio::sync::watch::Sender::new(Default::default())),
+            captions_look: Arc::new(tokio::sync::watch::Sender::new(
+                myna_core::captions_look::Look::default(),
+            )),
         }
     }
 
@@ -316,7 +318,10 @@ impl LiveSettings {
     /// the one in use. Read as the session starts.
     fn press_graph(&self) -> Option<myna_core::graphs::Graph> {
         let requested = self.requested.get();
-        let processing = self.processing.lock().unwrap_or_else(|p| p.into_inner());
+        let processing = self
+            .processing
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         processing.for_press(requested.as_deref()).cloned()
     }
 
@@ -333,7 +338,10 @@ impl LiveSettings {
     /// its kind.
     fn file_graph(&self) -> Option<myna_core::graphs::Graph> {
         let setup = self.files.setup()?;
-        let processing = self.processing.lock().unwrap_or_else(|p| p.into_inner());
+        let processing = self
+            .processing
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         processing.graph(&setup).cloned()
     }
 
@@ -379,7 +387,10 @@ impl LiveSettings {
     }
 
     fn settings_changed(&self, args: &Args, settings: &myna_core::Settings) {
-        let mut mode = self.mode.lock().unwrap_or_else(|p| p.into_inner());
+        let mut mode = self
+            .mode
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let now = Resolved::new(args, settings, mode.backend_streams);
         *mode = now.mode;
         self.apply(&now, &preedit_reason(args.preedit, now.mode.effective()));
@@ -398,7 +409,10 @@ impl LiveSettings {
     /// Asked per press because a backend swap or an engine setting can change
     /// the answer behind the same socket.
     fn backend_learned(&self, forced: Option<bool>, backend_streams: Option<bool>) {
-        let mut mode = self.mode.lock().unwrap_or_else(|p| p.into_inner());
+        let mut mode = self
+            .mode
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if mode.backend_streams == backend_streams {
             return;
         }
@@ -432,7 +446,7 @@ impl LiveSettings {
     }
 
     /// Write the new resolution through, logging only what actually moved -
-    /// GSettings notifies per key, so most changes touch neither of these.
+    /// `GSettings` notifies per key, so most changes touch neither of these.
     ///
     /// A change that resolves to the value already in force is the interesting
     /// *silent* case (a flag outranks it), so it is logged too - at the debug
@@ -475,7 +489,10 @@ impl LiveSettings {
             );
             self.speech_model.set(resolved.speech_model.clone());
         }
-        *self.processing.lock().unwrap_or_else(|p| p.into_inner()) = resolved.processing.clone();
+        *self
+            .processing
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = resolved.processing.clone();
         self.captions.send_if_modified(|on| {
             let changed = *on != resolved.captions;
             if changed {
@@ -564,7 +581,7 @@ fn parse_args_from(
             "--language" => a.language = Some(next(&mut it, "--language")?),
             "--target" => a.target = Some(next(&mut it, "--target")?),
             "--control-socket" => {
-                a.control = Some(PathBuf::from(next(&mut it, "--control-socket")?))
+                a.control = Some(PathBuf::from(next(&mut it, "--control-socket")?));
             }
             "--toggle" => a.toggle = true,
             "--status" => a.status = true,
@@ -989,7 +1006,7 @@ impl myna_desktop::captions::CaptionSessions for CaptionBackend {
     }
 }
 
-/// Follow the captions graphs that are switched on. Without PipeWire there
+/// Follow the captions graphs that are switched on. Without `PipeWire` there
 /// is nothing to listen to: said once, and dictation goes on.
 fn spawn_captions(
     args: &Args,
@@ -1102,10 +1119,10 @@ impl Handles {
             activity_out: Some(activity_out),
             trigger: ControlTrigger::new(),
             sounds: Sounds::spawn(resolved),
-            rescan: Default::default(),
-            clipboard: Default::default(),
-            files: Default::default(),
-            captions: Default::default(),
+            rescan: Arc::default(),
+            clipboard: Arc::default(),
+            files: Arc::default(),
+            captions: myna_desktop::captions::Board::default(),
         }
     }
 }
@@ -1125,8 +1142,8 @@ fn with_sounds(
 /// Build and run the controller with the given indicator (tokio side).
 ///
 /// Nothing here is allowed to end the process. Every boundary this composes -
-/// IBus, the control socket, the backend - is a thing that comes and goes
-/// independently of the daemon: IBus restarts on an input-source change, the
+/// `IBus`, the control socket, the backend - is a thing that comes and goes
+/// independently of the daemon: `IBus` restarts on an input-source change, the
 /// backend socket is re-created by
 /// `snap refresh`, and at PAM login none of them exist yet. Treating any of
 /// them as a startup precondition turned "start before the compositor" into
@@ -1438,7 +1455,7 @@ fn banner(args: &Args, resolved: &Resolved) {
     let sock = args
         .backend
         .as_ref()
-        .map(|b| b.describe())
+        .map(BackendSocket::describe)
         .unwrap_or_default();
     match resolved.activation {
         Activation::Stdin => println!(
@@ -1494,10 +1511,10 @@ fn install_shortcut(accel: &str) -> ExitCode {
 
     let config = std::env::var_os("XDG_CONFIG_HOME")
         .filter(|dir| !dir.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config")
-        });
+        .map_or_else(
+            || PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config"),
+            PathBuf::from,
+        );
     let database = config.join("dconf/user");
     if let Err(e) = std::fs::File::open(&database) {
         eprintln!(
@@ -1555,7 +1572,7 @@ fn custom_keybindings_with(current: &str, entry: &str) -> String {
     }
 }
 
-/// `text` as a GVariant string literal, as `dconf write` takes it.
+/// `text` as a `GVariant` string literal, as `dconf write` takes it.
 fn gvariant_string(text: &str) -> String {
     format!("'{}'", text.replace('\\', "\\\\").replace('\'', "\\'"))
 }
@@ -1842,11 +1859,11 @@ fn cli_runtime() -> std::io::Result<tokio::runtime::Runtime> {
 ///
 /// Left unset, tokio takes `available_parallelism()`, which on Linux probes
 /// the cgroup v2 CPU quota by walking `cpu.max` up the hierarchy - and snapd's
-/// base template only covers cgroup v1, so confined that is four AppArmor
+/// base template only covers cgroup v1, so confined that is four `AppArmor`
 /// denials per process before falling back to the affinity mask it wanted
 /// anyway. Naming the number removes the probe, and two is the right number on
 /// its own terms: everything here waits on something else (the
-/// backend socket, IBus, PipeWire), and blocking work has its own pool.
+/// backend socket, `IBus`, `PipeWire`), and blocking work has its own pool.
 fn daemon_runtime() -> std::io::Result<tokio::runtime::Runtime> {
     tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -2010,6 +2027,7 @@ mod tests {
         domain: &str,
         translations: &[(&str, &str)],
     ) -> bool {
+        use std::fmt::Write as _;
         let po = po_dir.join(format!("{domain}.po"));
         let mut content = String::from(
             "msgid \"\"\nmsgstr \"\"\n\"Content-Type: text/plain; charset=UTF-8\\n\"\n\n",
@@ -2017,7 +2035,7 @@ mod tests {
         for (id, s) in translations {
             let id_esc = id.replace('\\', "\\\\").replace('"', "\\\"");
             let s_esc = s.replace('\\', "\\\\").replace('"', "\\\"");
-            content.push_str(&format!("msgid \"{id_esc}\"\nmsgstr \"{s_esc}\"\n\n"));
+            let _written = write!(content, "msgid \"{id_esc}\"\nmsgstr \"{s_esc}\"\n\n");
         }
         std::fs::create_dir_all(po_dir).expect("create po dir");
         std::fs::write(&po, content).expect("write po");
@@ -2035,8 +2053,7 @@ mod tests {
             .arg("-o")
             .arg(&mo)
             .status()
-            .map(|status| status.success())
-            .unwrap_or(false)
+            .is_ok_and(|status| status.success())
     }
 
     /// Build a `it_IT.UTF-8` locale into `dir` without touching the system
@@ -2048,11 +2065,10 @@ mod tests {
             .args(["--no-archive", "-i", "it_IT", "-f", "UTF-8"])
             .arg(dir.join("it_IT.UTF-8"))
             .status()
-            .map(|status| status.success())
-            .unwrap_or(false)
+            .is_ok_and(|status| status.success())
     }
 
-    /// The regression: the snap sets no MYNA_DESKTOP_LOCALEDIR, so both
+    /// The regression: the snap sets no `MYNA_DESKTOP_LOCALEDIR`, so both
     /// catalogs must be found by real gettext through the default data dirs
     /// (`XDG_DATA_DIRS`) — the same way the desktop catalog already works.
     #[test]
@@ -2128,7 +2144,7 @@ mod tests {
 
     fn args(v: &[&str]) -> std::iter::Peekable<impl Iterator<Item = String> + use<>> {
         v.iter()
-            .map(|s| s.to_string())
+            .map(ToString::to_string)
             .collect::<Vec<_>>()
             .into_iter()
             .peekable()
@@ -2233,7 +2249,7 @@ mod tests {
     #[test]
     fn a_vocabulary_change_reaches_the_live_cell() {
         let live = LiveSettings::new(&resolved(&Args::default(), &unset()), Live::default());
-        assert!(live.vocabulary.get().is_empty());
+        assert_eq!(live.vocabulary.get(), <[String; 0]>::default());
         let changed = myna_core::Settings {
             vocabulary: vec!["Siobhan".into()],
             ..Default::default()

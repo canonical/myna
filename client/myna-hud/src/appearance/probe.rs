@@ -5,14 +5,14 @@
 //!
 //! Only *host* preferences are read here. Myna's own settings are not: the
 //! HUD is told what to draw by the publisher (`HudStyle`), because this
-//! process runs on the desktop's GSettings backend while the rest of the
+//! process runs on the desktop's `GSettings` backend while the rest of the
 //! client runs on the snap's keyfile store, and a reader on the wrong side of
 //! that line silently returns the schema default. See
 //! `myna_desktop::dbus::hud_style`.
 //!
 //! ## No compile-time version features
 //!
-//! Both newer sources are looked up by *runtime GObject property name*
+//! Both newer sources are looked up by *runtime `GObject` property name*
 //! rather than a `gtk4/v4_22` or `libadwaita/v1_7` cargo feature, because a
 //! single binary must serve a runtime matrix that spans the 24.04 workshop
 //! (GTK 4.14 / libadwaita 1.5), the snap's gnome-46-2404 SDK (GTK 4.18 /

@@ -1,5 +1,5 @@
 //! The machine as the desktops' component statuses read it, and the
-//! components the desktops without a shell extension share: IBus as the input
+//! components the desktops without a shell extension share: `IBus` as the input
 //! method Myna types through, set up each desktop's way, and the autostart
 //! entry that hosts the dictation indicator.
 
@@ -15,7 +15,7 @@ use myna_platform::components::{
 
 use crate::command::{CancellationToken, CommandError, CommandRequest, CommandRunner};
 
-/// IBus as the active input method.
+/// `IBus` as the active input method.
 pub const IBUS: &str = "ibus";
 
 /// The XDG autostart entry that starts the HUD host with the session. The
@@ -25,7 +25,7 @@ pub const HUD_HOST_AUTOSTART: &str = "com.canonical.Myna.HudHost.desktop";
 const HUD_HOST_PROCESS: &str = "myna-hud-host";
 const SYSTEMD_RUN: &str = "systemd-run";
 
-/// How a desktop makes IBus the input method.
+/// How a desktop makes `IBus` the input method.
 #[async_trait(?Send)]
 pub trait IbusSetup: Default {
     /// The step that sets it up, as a failure names it.
@@ -38,7 +38,7 @@ pub trait IbusSetup: Default {
     async fn set_up(&self, runner: &dyn CommandRunner) -> Result<(), ComponentError>;
 }
 
-/// IBus set up `S`'s way, and the HUD host's autostart entry.
+/// `IBus` set up `S`'s way, and the HUD host's autostart entry.
 pub struct HostComponents<S> {
     host: Host,
     runner: Arc<dyn CommandRunner>,

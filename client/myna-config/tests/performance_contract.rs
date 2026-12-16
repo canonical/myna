@@ -173,7 +173,10 @@ fn a_host_without_cpufreq_is_unknown_never_an_alarm() {
         Some(1)
     });
     assert!(!probed.get(), "nothing to probe on a tree without cpufreq");
-    assert!(facts.classes.is_empty());
+    assert_eq!(
+        facts.classes,
+        <[myna_config::performance::ClockClass; 0]>::default()
+    );
     assert_eq!(facts.power.on_mains, None);
     assert_eq!(assess_clock(&facts), ClockVerdict::Unknown);
 
@@ -219,7 +222,7 @@ fn pressure_is_read_in_hundredths_of_a_percent() {
     );
 }
 
-/// `cpuinfo_max_freq` is not a ceiling everywhere: cppc_cpufreq and
+/// `cpuinfo_max_freq` is not a ceiling everywhere: `cppc_cpufreq` and
 /// acpi-cpufreq report the nominal clock while `scaling_cur_freq` includes
 /// boost. A GitHub runner reported 2.3 GHz and reached 3.6 GHz.
 #[test]

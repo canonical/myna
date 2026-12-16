@@ -314,7 +314,7 @@ mod tests {
             latency_ms: 0,
             quality: 0,
         };
-        assert!(speak.outputs_when(false).is_empty());
+        assert_eq!(speak.outputs_when(false), []);
         assert_eq!(speak.outputs_when(true).len(), 1);
         let only_text = NodeSpec {
             outputs: vec![vec![text("en")]],
@@ -363,7 +363,7 @@ mod tests {
     fn a_chain_links_each_node_to_the_next() {
         let chain = Topology::chain(nodes(&["a", "b", "c"])).unwrap();
         assert_eq!(chain.links(), [link("a", "b"), link("b", "c")]);
-        assert!(Topology::chain(Vec::new()).unwrap().nodes().is_empty());
+        assert_eq!(Topology::chain(Vec::new()).unwrap().nodes(), []);
         assert_eq!(
             Topology::chain(nodes(&["a", "a"])),
             Err(Invalid::DuplicateNode("a".into()))

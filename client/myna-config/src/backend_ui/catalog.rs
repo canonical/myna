@@ -58,6 +58,7 @@ pub(super) fn set_named(label: &gtk::Label, named: &Named) {
 
 /// `named` as Pango markup, each language name tagged with its language.
 fn named_markup(named: &Named) -> String {
+    use std::fmt::Write as _;
     let escape = |text: &str| glib::markup_escape_text(text).to_string();
     let mut markup = String::new();
     let mut at = 0;
@@ -65,7 +66,9 @@ fn named_markup(named: &Named) -> String {
         markup.push_str(&escape(named.text.get(at..range.start).unwrap_or_default()));
         let name = escape(named.text.get(range.clone()).unwrap_or_default());
         match endonym.pango_language() {
-            Some(code) => markup.push_str(&format!("<span lang=\"{code}\">{name}</span>")),
+            Some(code) => {
+                let _written = write!(markup, "<span lang=\"{code}\">{name}</span>");
+            }
             None => markup.push_str(&name),
         }
         at = range.end;
@@ -534,7 +537,7 @@ impl BackendUi {
                 Some(ModelInstall::Confirming) => offered.control.show_installing(None),
                 None if removing => offered.control.show_busy(&gettextrs::gettext("Removing…")),
                 None if backend.is_some() && backend == in_use.as_ref() => {
-                    offered.control.show_in_use()
+                    offered.control.show_in_use();
                 }
                 None if backend.is_some() => offered.control.show_installed(),
                 None => {
@@ -862,7 +865,7 @@ pub(super) mod tests {
 
     fn two_models_for(languages: &[&str]) -> Rc<BackendUi> {
         let ui = general_ui(PARAKEET_CONNECTED_WHISPER_INSTALLED);
-        ui.set_preferred_languages(languages.iter().map(|l| l.to_string()).collect());
+        ui.set_preferred_languages(languages.iter().map(ToString::to_string).collect());
         ui
     }
 
@@ -1488,10 +1491,10 @@ pub(super) mod tests {
         width: i32,
         text_scale: f64,
     ) -> (gtk::Window, ui::SpeechModels, Vec<OfferedRow>) {
+        use myna_core::language::ModelFamily;
         #[expect(clippy::as_conversions, reason = "test Xft DPI f64 to GTK i32")]
         let dpi = (96.0 * text_scale * 1024.0) as i32;
         gtk::Settings::default().unwrap().set_gtk_xft_dpi(dpi);
-        use myna_core::language::ModelFamily;
         let list = ui::SpeechModels::new();
         let offer = InstallOffer {
             families: ModelFamily::ALL.to_vec(),
@@ -1616,7 +1619,7 @@ pub(super) mod tests {
                 let labels: Vec<gtk::Label> = descendants(offered.row.upcast_ref())
                     .into_iter()
                     .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
-                    .filter(|label| label.is_mapped())
+                    .filter(WidgetExt::is_mapped)
                     .collect();
                 let title_label = labels
                     .iter()
@@ -1759,7 +1762,7 @@ pub(super) mod tests {
                     ("Nemotron", "Install")
                 ])
             );
-            assert!(toasts(&ui).is_empty());
+            assert_eq!(toasts(&ui), <[String; 0]>::default());
             window.destroy();
         });
     }

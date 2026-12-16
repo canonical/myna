@@ -211,23 +211,18 @@ fn a_command_shortcut_made_in_plasmas_settings_is_mynas() {
             desktop.activation.command().unwrap().as_deref(),
             Some(LEGACY)
         );
-        assert!(
-            desktop
-                .activation
-                .conflicts(&key("<Super>k"))
-                .unwrap()
-                .is_empty()
+        assert_eq!(
+            desktop.activation.conflicts(&key("<Super>k")).unwrap(),
+            <[myna_platform::activation::Conflict; 0]>::default()
         );
         // Binding Myna's own key takes the place of the hand-made one.
         desktop
             .activation
             .bind(&key("<Super>k"), &action(TOGGLE_COMMAND))
             .unwrap();
-        assert!(
-            desktop
-                .launch("net.local.myna.toggle.desktop")
-                .keys
-                .is_empty()
+        assert_eq!(
+            desktop.launch("net.local.myna.toggle.desktop").keys,
+            <[i32; 0]>::default()
         );
         let entries = desktop.entries();
         assert_eq!(entries.len(), 1);
@@ -251,7 +246,7 @@ fn a_new_command_is_a_new_entry_because_kglobalaccel_keeps_the_old_one() {
         let entries = desktop.entries();
         assert_eq!(entries.len(), 1);
         assert_ne!(entries[0].0, old);
-        assert!(desktop.launch(&old).keys.is_empty());
+        assert_eq!(desktop.launch(&old).keys, <[i32; 0]>::default());
         assert_eq!(desktop.launch(&entries[0].0).keys, [SUPER_J]);
         // The same command again rewrites nothing kglobalaccel has loaded.
         desktop
@@ -317,13 +312,10 @@ fn a_key_qt_cannot_name_is_refused_and_held_by_nothing() {
             matches!(bound, Err(ActivationError::Refused(_))),
             "{bound:?}"
         );
-        assert!(desktop.entries().is_empty());
-        assert!(
-            desktop
-                .activation
-                .conflicts(&key("<Hyper>j"))
-                .unwrap()
-                .is_empty()
+        assert_eq!(desktop.entries(), <[(String, String); 0]>::default());
+        assert_eq!(
+            desktop.activation.conflicts(&key("<Hyper>j")).unwrap(),
+            <[myna_platform::activation::Conflict; 0]>::default()
         );
     });
 }
@@ -338,8 +330,8 @@ fn clearing_frees_the_key_and_removes_the_entry() {
             .unwrap();
         let id = desktop.entries().remove(0).0;
         desktop.activation.clear().unwrap();
-        assert!(desktop.launch(&id).keys.is_empty());
-        assert!(desktop.entries().is_empty());
+        assert_eq!(desktop.launch(&id).keys, <[i32; 0]>::default());
+        assert_eq!(desktop.entries(), <[(String, String); 0]>::default());
     });
 }
 

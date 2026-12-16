@@ -59,8 +59,7 @@ pub fn system_facts(shell: Option<String>, languages: Vec<String>) -> SystemFact
     SystemFacts {
         os: os_name(&os_release).unwrap_or_else(|| "unknown".into()),
         kernel: std::fs::read_to_string("/proc/sys/kernel/osrelease")
-            .map(|kernel| kernel.trim().to_owned())
-            .unwrap_or_else(|_| "unknown".into()),
+            .map_or_else(|_| "unknown".into(), |kernel| kernel.trim().to_owned()),
         desktop: desktop_summary(env("XDG_CURRENT_DESKTOP"), env("XDG_SESSION_TYPE")),
         shell,
         languages,

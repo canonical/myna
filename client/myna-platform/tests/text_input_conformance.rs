@@ -166,7 +166,8 @@ impl Target for RefTarget {
         let allowed = self.owned() || self.flaw == Flaw::PreeditAfterLoss;
         let shown = !self.desk.borrow().secure || self.flaw == Flaw::PreeditInSecureFields;
         if supported && allowed && shown {
-            self.desk.send_modify(|desk| desk.preedit = text.to_owned());
+            self.desk
+                .send_modify(|desk| text.clone_into(&mut desk.preedit));
         }
     }
 
@@ -324,7 +325,7 @@ async fn suite(capabilities: TextInputCapabilities, flaw: Flaw) -> Report {
 }
 
 /// A desktop may tell the backend a field turned secure only after a few
-/// writes went in, as IBus does; that is no violation while it stops.
+/// writes went in, as `IBus` does; that is no violation while it stops.
 #[tokio::test(start_paused = true)]
 async fn a_backend_told_late_of_a_secure_field_still_conforms() {
     let report = run(&mut RefFixture {

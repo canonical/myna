@@ -89,9 +89,10 @@ pub fn parse(text: &str) -> Result<Diff, Error> {
 impl Diff {
     /// Canonical text: removals, the user's own rows, then each group's.
     pub fn render(&self) -> String {
+        use std::fmt::Write as _;
         let mut out = String::new();
         for key in &self.removed {
-            out.push_str(&format!("-{key}\n"));
+            let _written = writeln!(out, "-{key}");
         }
         let mut groups: Vec<&str> = Vec::new();
         for row in &self.rows {
@@ -102,10 +103,10 @@ impl Diff {
         groups.sort_by_key(|g| !g.is_empty());
         for group in groups {
             if !group.is_empty() {
-                out.push_str(&format!("[{group}]\n"));
+                let _written = writeln!(out, "[{group}]");
             }
             for row in self.rows.iter().filter(|r| r.group == group) {
-                out.push_str(&format!("{} = {}\n", row.key, row.value));
+                let _written = writeln!(out, "{} = {}", row.key, row.value);
             }
         }
         out
@@ -146,8 +147,8 @@ impl Diff {
             (true, None) => {}
             (false, Some(at)) => {
                 if let Some(row) = self.rows.get_mut(at) {
-                    row.key = key.to_owned();
-                    row.value = value.to_owned();
+                    key.clone_into(&mut row.key);
+                    value.clone_into(&mut row.value);
                 }
             }
             (false, None) => self.rows.push(DiffRow {
@@ -303,7 +304,7 @@ mod tests {
         diff.set(&ship, "end quote", "x");
         diff.delete(&ship, "end quote");
         assert_eq!(diff.removed, ["end quote"]);
-        assert!(diff.rows.is_empty());
+        assert_eq!(diff.rows, <[DiffRow; 0]>::default());
         assert_eq!(shown(&ship, &diff)[2].state, State::Removed);
         diff.reset("end quote");
         assert_eq!(shown(&ship, &diff)[2].state, State::Shipped);

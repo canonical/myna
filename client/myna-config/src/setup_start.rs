@@ -86,8 +86,8 @@ pub fn add_ready_made(
 ) -> String {
     let mut graph = shipped;
     if processing.graph(&graph.id).is_some() {
-        graph.id = new_id.to_owned();
-        graph.name = copy_name.to_owned();
+        new_id.clone_into(&mut graph.id);
+        copy_name.clone_into(&mut graph.name);
     }
     let id = graph.id.clone();
     processing.graphs.push(graph);

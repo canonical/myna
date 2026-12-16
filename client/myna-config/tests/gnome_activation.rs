@@ -96,7 +96,7 @@ fn install_binds_the_toggle_and_keeps_other_shortcuts() {
     let paths: Vec<String> = list(&source, &backend)
         .strv("custom-keybindings")
         .iter()
-        .map(|path| path.to_string())
+        .map(ToString::to_string)
         .collect();
     assert_eq!(paths, [THEIRS, OURS]);
     let entry = gio::Settings::new_full(
@@ -206,7 +206,7 @@ fn releasing_a_conflict_removes_only_that_key() {
         Some(&backend),
         None,
     );
-    let close: Vec<String> = wm.strv("close").iter().map(|a| a.to_string()).collect();
+    let close: Vec<String> = wm.strv("close").iter().map(ToString::to_string).collect();
     assert_eq!(close, ["<Alt>F4"]);
     assert!(conflict(&shortcut, "<Control><Alt>w").is_none());
 }
@@ -248,7 +248,7 @@ fn clearing_unlists_the_entry_and_keeps_other_shortcuts() {
     let paths: Vec<String> = list(&source, &backend)
         .strv("custom-keybindings")
         .iter()
-        .map(|path| path.to_string())
+        .map(ToString::to_string)
         .collect();
     assert_eq!(paths, [THEIRS]);
     assert_eq!(binding(&shortcut), None);
@@ -305,7 +305,7 @@ mod conformance {
             let mut paths: Vec<String> = settings
                 .strv("custom-keybindings")
                 .iter()
-                .map(|path| path.to_string())
+                .map(ToString::to_string)
                 .collect();
             paths.push(path);
             settings.set_strv("custom-keybindings", paths).unwrap();
@@ -329,7 +329,7 @@ mod conformance {
             let mut paths: Vec<String> = settings
                 .strv("custom-keybindings")
                 .iter()
-                .map(|path| path.to_string())
+                .map(ToString::to_string)
                 .filter(|path| path != OURS)
                 .collect();
             if binding.is_some() {

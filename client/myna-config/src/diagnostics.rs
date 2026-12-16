@@ -8,6 +8,7 @@
 //! privacy contract holds by construction; error text only goes through
 //! [`redact_text`] for secrets and the user's home directory.
 
+use std::fmt::Write as _;
 use std::time::Duration;
 
 use crate::machine::{
@@ -191,7 +192,7 @@ pub enum OnboardingState {
     /// A model is installed but none is connected to `myna:backend`, so
     /// dictation fails with "Model not connected".
     NoModelConnected,
-    /// Everything is set up but the desktop's IBus cannot be typed through:
+    /// Everything is set up but the desktop's `IBus` cannot be typed through:
     /// not set up, not installed, or another input method in its place.
     NoInputMethod,
     /// Nothing to onboard; at least one discovered model is connected.
@@ -271,10 +272,12 @@ fn form_encode(value: &str) -> String {
     for byte in value.bytes() {
         match byte {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
-                out.push(char::from(byte))
+                out.push(char::from(byte));
             }
             b' ' => out.push('+'),
-            _ => out.push_str(&format!("%{byte:02X}")),
+            _ => {
+                let _written = write!(out, "%{byte:02X}");
+            }
         }
     }
     out
@@ -982,7 +985,7 @@ fn render_body(
         out.push('\n');
     }
     for snap in providers {
-        out.push_str(&format!("  {} {}", snap.name, snap.build()));
+        let _written = write!(out, "  {} {}", snap.name, snap.build());
         if input
             .feeding
             .as_ref()
@@ -1119,8 +1122,7 @@ fn features_summary(speech: &SpeechFeatures) -> String {
 fn clock_summary(class: &ClockClass) -> String {
     let achieved = class
         .achieved_khz
-        .map(ghz)
-        .unwrap_or_else(|| gettextrs::gettext("not probed"));
+        .map_or_else(|| gettextrs::gettext("not probed"), ghz);
     let mut summary = format!(
         "cpu{} {} {} {} {}",
         class.cpu,
@@ -1131,17 +1133,19 @@ fn clock_summary(class: &ClockClass) -> String {
     );
     if class.policy_max_khz < class.hardware_max_khz {
         // The knob is named here, in the report, not in the warning.
-        summary.push_str(&format!(
+        let _written = write!(
+            summary,
             " ({} {}, scaling_max_freq)",
             gettextrs::gettext("policy allows"),
             ghz(class.policy_max_khz)
-        ));
+        );
     }
-    summary.push_str(&format!(
+    let _written = write!(
+        summary,
         ", {} {}",
         class.cores,
         gettextrs::gettext("cores in this class")
-    ));
+    );
     summary
 }
 
@@ -1165,7 +1169,7 @@ fn power_summary(power: &crate::performance::PowerFacts) -> Option<String> {
 const FIELD_SEPARATOR: char = '\u{1f}';
 
 fn field(out: &mut String, label: &str, value: &str) {
-    out.push_str(&format!("    {label}{FIELD_SEPARATOR}{value}\n"));
+    let _written = writeln!(out, "    {label}{FIELD_SEPARATOR}{value}");
 }
 
 /// Pads every field label to the widest one, so the values form one column
@@ -1183,7 +1187,7 @@ fn align_fields(body: &str) -> (String, Vec<usize>) {
     for line in body.lines() {
         match line.split_once(FIELD_SEPARATOR) {
             Some((label, value)) => {
-                out.push_str(&format!("{label:<width$} {value}"));
+                let _written = write!(out, "{label:<width$} {value}");
                 hanging.push(width + 1);
             }
             None => {
@@ -1296,7 +1300,7 @@ fn extension_summary(report: &ExtensionReport) -> String {
                 summary.push_str(&gettextrs::gettext("replaced at the next login"));
             }
             if let Some(error) = error {
-                summary.push_str(&format!(" ({})", redact_text(error)));
+                let _written = write!(summary, " ({})", redact_text(error));
             }
             summary
         }
@@ -1311,10 +1315,10 @@ fn last_error_summary(last: Option<&LastError>) -> String {
     };
     let mut summary = redact_text(&last.headline);
     if !last.detail.is_empty() {
-        summary.push_str(&format!(" ({})", redact_text(&last.detail)));
+        let _written = write!(summary, " ({})", redact_text(&last.detail));
     }
     if !last.at.is_empty() {
-        summary.push_str(&format!(", {}", last.at));
+        let _written = write!(summary, ", {}", last.at);
     }
     summary
 }
@@ -1926,7 +1930,7 @@ mod tests {
             report.warnings()
         );
         assert_eq!(with_input(levels(-40)).warnings().len(), 1);
-        assert!(with_input(levels(-41)).warnings().is_empty());
+        assert_eq!(with_input(levels(-41)).warnings(), []);
     }
 
     #[test]
@@ -1951,10 +1955,10 @@ mod tests {
             report.warnings()
         );
         assert_eq!(with_input(levels(Some(9))).warnings().len(), 1);
-        assert!(with_input(levels(Some(10))).warnings().is_empty());
+        assert_eq!(with_input(levels(Some(10))).warnings(), []);
         // A loud floor under loud speech, an AGC headset's, is not noise.
-        assert!(with_input(levels(Some(37))).warnings().is_empty());
-        assert!(with_input(levels(None)).warnings().is_empty());
+        assert_eq!(with_input(levels(Some(37))).warnings(), []);
+        assert_eq!(with_input(levels(None)).warnings(), []);
     }
 
     #[test]
@@ -1964,7 +1968,7 @@ mod tests {
             field_value(&report.copy_text(), "Input"),
             Some("no dictation yet")
         );
-        assert!(report.warnings().is_empty());
+        assert_eq!(report.warnings(), []);
         // An older daemon publishes nothing, and the line is left out.
         let text = present_diagnostics(running_daemon(None)).copy_text();
         assert_eq!(field_value(&text, "Input"), None, "{text}");
@@ -2216,7 +2220,7 @@ mod tests {
         // A setup on another model labels speakers: not this one's concern.
         let mut input = labelling(parakeet(Some(says(Some(false), true))));
         input.uses.setups[0].model = Some("myna-whisper".into());
-        assert!(present_diagnostics(input).warnings().is_empty());
+        assert_eq!(present_diagnostics(input).warnings(), []);
     }
 
     #[test]
@@ -2291,17 +2295,9 @@ mod tests {
                 .cause
                 .contains("does not take the vocabulary")
         );
-        assert!(
-            present_diagnostics(input(false, true))
-                .warnings()
-                .is_empty()
-        );
+        assert_eq!(present_diagnostics(input(false, true)).warnings(), []);
         // Only dictation sends the vocabulary.
-        assert!(
-            present_diagnostics(input(true, false))
-                .warnings()
-                .is_empty()
-        );
+        assert_eq!(present_diagnostics(input(true, false)).warnings(), []);
     }
 
     /// A model that did not answer, or a daemon that does not publish what

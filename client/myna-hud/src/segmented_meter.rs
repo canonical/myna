@@ -1,8 +1,8 @@
-//! segmented_meter — the classic segmented bar meter HUD view (feature 004).
+//! `segmented_meter` — the classic segmented bar meter HUD view (feature 004).
 //!
 //! This is the `vumeter` alternative to the GPU wave ribbon
 //! ([`crate::ribbon`]) and the accent bar ([`crate::bar::BarView`]),
-//! selectable through the `hud-style` GSettings key. It is a direct port of
+//! selectable through the `hud-style` `GSettings` key. It is a direct port of
 //! the pre-ribbon GJS `BarMeterActor`: fixed-height segments illuminate
 //! left-to-right as the calibrated level rises, with conventional
 //! green → yellow → red zones and a slight per-segment taper.

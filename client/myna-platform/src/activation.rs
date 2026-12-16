@@ -10,7 +10,7 @@ use std::fmt;
 use crate::Subscription;
 
 /// A key chord in GTK accelerator syntax (`<Super>j`, `<Primary><Alt>d`),
-/// which GSettings and xfconf both store.
+/// which `GSettings` and xfconf both store.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Accelerator(String);
 

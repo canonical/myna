@@ -1,4 +1,4 @@
-//! Chinese script conversion: OpenCC dictionaries with Jieba segmentation,
+//! Chinese script conversion: `OpenCC` dictionaries with Jieba segmentation,
 //! so a character that reads two ways (`发` in `头发` and `出发`) and a
 //! word that differs by region (`软件`, Taiwan `軟體`) come out right. The
 //! dictionaries are built into the binary; the manifest only offers them.

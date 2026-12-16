@@ -1,5 +1,5 @@
 //! `build/install-translations.sh`, which the deb build runs to ship the
-//! catalogs and translate the desktop entry and AppStream metainfo.
+//! catalogs and translate the desktop entry and `AppStream` metainfo.
 
 #![expect(clippy::expect_used, reason = "integration test helpers")]
 use std::path::{Path, PathBuf};

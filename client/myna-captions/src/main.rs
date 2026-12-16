@@ -73,6 +73,7 @@ fn follow_look(caption: &overlay::Caption, last: &RefCell<Option<Look>>, wire: &
     reason = "pre-existing long function; kept intact in lint-enablement pass"
 )]
 fn activate(app: &adw::Application) {
+    type RenderSlot = Rc<RefCell<Option<Rc<dyn Fn(&str)>>>>;
     if let Some(window) = app.active_window() {
         window.present();
         return;
@@ -96,7 +97,6 @@ fn activate(app: &adw::Application) {
     let look: Rc<RefCell<Option<Look>>> = Rc::default();
     let last = Rc::new(RefCell::new(String::new()));
     let presence = Rc::new(RefCell::new(model::Presence::default()));
-    type RenderSlot = Rc<RefCell<Option<Rc<dyn Fn(&str)>>>>;
     let show: RenderSlot = Rc::default();
     let render = {
         let (window, caption, look) = (window.clone(), caption.clone(), Rc::clone(&look));
@@ -148,7 +148,7 @@ fn activate(app: &adw::Application) {
                                 .build();
                             let pop = gtk::Popover::new();
                             let entry = gtk::Entry::builder()
-                                .text(names_snap.get(&id).map(String::as_str).unwrap_or(""))
+                                .text(names_snap.get(&id).map_or("", String::as_str))
                                 .placeholder_text(format!("Speaker {id}"))
                                 .build();
                             pop.set_child(Some(&entry));

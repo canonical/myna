@@ -1,8 +1,8 @@
-//! One-shot playback of a short sound through PipeWire: the dictation cues.
+//! One-shot playback of a short sound through `PipeWire`: the dictation cues.
 //!
 //! A [`Clip`] is decoded whole, up front, from Ogg Vorbis (what sound themes
 //! ship). [`play`] then opens its own loop and output stream, hands the graph
-//! the clip at its own rate and layout (PipeWire converts), and returns once
+//! the clip at its own rate and layout (`PipeWire` converts), and returns once
 //! the stream reports it drained. The caller owns the thread: playing blocks
 //! for the clip's length.
 
@@ -157,13 +157,13 @@ impl Clip {
 /// How often playing speech looks whether it is to stop.
 const STOP_EVERY: Duration = Duration::from_millis(20);
 
-/// Play `clip` of read-aloud speech and block until PipeWire has played it,
+/// Play `clip` of read-aloud speech and block until `PipeWire` has played it,
 /// or until `stop` is set, which cuts it there.
 pub fn speak(clip: &Clip, stop: Arc<AtomicBool>) -> Result<(), PlaybackError> {
     play_as(clip, None, "myna-speech", "Accessibility", stop)
 }
 
-/// Play `clip` on the default output and block until PipeWire has played it.
+/// Play `clip` on the default output and block until `PipeWire` has played it.
 pub fn play(clip: &Clip) -> Result<(), PlaybackError> {
     play_on(clip, None)
 }
@@ -212,7 +212,7 @@ fn play_as(
         move |_| {
             finish(Err(PlaybackError(
                 "the graph never played the sound".into(),
-            )))
+            )));
         }
     });
     drop(

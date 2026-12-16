@@ -388,7 +388,7 @@ fn an_install_whose_follow_is_cancelled_is_cancelled() {
     let cancel = cancellation.clone();
 
     let outcome = block_on(install(&snapd, "myna", 100, &follow(cancellation), &|_| {
-        cancel.cancel()
+        cancel.cancel();
     }));
 
     assert_eq!(outcome, Err(SystemConfiguratorError::Cancelled));

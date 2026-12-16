@@ -1,4 +1,4 @@
-//! Hermetic controller tests (no D-Bus / IBus / display).
+//! Hermetic controller tests (no D-Bus / `IBus` / display).
 //!
 //! US1 (T011–T016) + T011a: the [`DesktopController`] drives committed
 //! transcripts into the injector (commit-only, in order, each once), shows the
@@ -843,7 +843,7 @@ async fn a_noisy_input_raises_the_noise_notice_when_the_session_completes() {
     )
     .await;
 
-    assert!(!inject_log.lock().unwrap().commits.is_empty());
+    assert_ne!(inject_log.lock().unwrap().commits, <[String; 0]>::default());
     assert_eq!(
         states.lock().unwrap().last(),
         Some(&IndicatorState::recoverable("Background noise is high"))
@@ -1408,7 +1408,7 @@ fn a_cancel_types_nothing_records_a_cancel_and_says_so() {
         .build()
         .unwrap();
     rt.block_on(controller.run());
-    assert!(inject_log.lock().unwrap().commits.is_empty());
+    assert_eq!(inject_log.lock().unwrap().commits, <[String; 0]>::default());
     let endings = endings.lock().unwrap().clone();
     assert_eq!(endings.len(), 1, "{endings:?}");
     assert_eq!(endings[0].0, Outcome::Cancelled);

@@ -113,7 +113,7 @@ impl AddStep {
 /// The desktop's own language, such as `de`.
 fn desktop_language() -> String {
     let names = glib::language_names();
-    let first = names.first().map(|name| name.as_str()).unwrap_or_default();
+    let first = names.first().map(glib::GString::as_str).unwrap_or_default();
     let language = first.split(['_', '.', '@']).next().unwrap_or_default();
     language.to_owned()
 }

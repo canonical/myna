@@ -147,7 +147,7 @@ fn rejects(flaw: Flaw, check: &str) {
     let message = failure
         .downcast_ref::<String>()
         .cloned()
-        .or_else(|| failure.downcast_ref::<&str>().map(|s| s.to_string()))
+        .or_else(|| failure.downcast_ref::<&str>().map(ToString::to_string))
         .unwrap_or_default();
     assert!(
         message.contains(check),
@@ -159,7 +159,7 @@ fn rejects(flaw: Flaw, check: &str) {
 fn the_reference_desktop_passes_every_check() {
     let report = run(&mut rig(Flaw::None));
     assert_eq!(report.passed.len(), 7);
-    assert!(report.not_applicable.is_empty());
+    assert_eq!(report.not_applicable, <[&str; 0]>::default());
 }
 
 #[test]

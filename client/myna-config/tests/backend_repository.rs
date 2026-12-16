@@ -235,7 +235,7 @@ fn no_installed_backends_is_a_successful_empty_discovery() {
 
     let discovered = block_on(repository.discover(CancellationToken::new())).unwrap();
 
-    assert!(discovered.backends().is_empty());
+    assert_eq!(discovered.backends(), []);
     assert_eq!(discovered.active_state(), ActiveBackendState::Disconnected);
 }
 

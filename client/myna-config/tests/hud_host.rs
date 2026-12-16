@@ -141,6 +141,7 @@ struct Rig {
 impl Rig {
     /// `body` is the fake HUD's script; it gets the log path as `$LOG`.
     fn new(tag: &str, body: &str, grace_ms: &str) -> Self {
+        use std::os::unix::fs::PermissionsExt;
         let dir = std::env::temp_dir().join(format!("hud-host-{tag}-{}", std::process::id()));
         drop(std::fs::remove_dir_all(&dir));
         std::fs::create_dir_all(&dir).unwrap();
@@ -153,7 +154,6 @@ impl Rig {
             ),
         )
         .unwrap();
-        use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
 
         let mut bus = Command::new("dbus-daemon")
@@ -470,7 +470,7 @@ fn the_host_and_its_hud_end_with_the_display() {
 
 /// On Wayland the compositor's socket is the session's display: the HUD is
 /// a layer surface on it, and the host ends when the compositor goes. Only
-/// the socket matters to the host, so a listener stands in for KWin.
+/// the socket matters to the host, so a listener stands in for `KWin`.
 #[test]
 fn on_wayland_the_hud_is_a_layer_surface_and_ends_with_the_compositor() {
     let mut rig = Rig::new("wayland", WELL_BEHAVED, "3000");

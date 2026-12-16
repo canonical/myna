@@ -105,6 +105,7 @@ impl Machine {
     }
 
     /// How long a terminated HUD may take before it is killed.
+    #[must_use]
     pub fn with_grace(mut self, grace_ms: u64) -> Self {
         self.grace_ms = grace_ms;
         self
@@ -277,7 +278,7 @@ mod tests {
     #[test]
     fn nothing_runs_without_the_name() {
         let mut m = Machine::new();
-        assert!(m.step(Event::NameLost).is_empty());
+        assert_eq!(m.step(Event::NameLost), <[Action; 0]>::default());
         assert!(!m.has_child());
     }
 
@@ -285,7 +286,7 @@ mod tests {
     fn the_name_appearing_starts_the_hud_once() {
         let mut m = Machine::new();
         assert_eq!(m.step(Event::NameOwned), [Action::Register, Action::Spawn]);
-        assert!(m.step(Event::NameOwned).is_empty());
+        assert_eq!(m.step(Event::NameOwned), <[Action; 0]>::default());
     }
 
     #[test]
@@ -331,7 +332,7 @@ mod tests {
     #[test]
     fn a_late_kill_timer_is_ignored() {
         let mut m = running();
-        assert!(m.step(Event::KillDue).is_empty());
+        assert_eq!(m.step(Event::KillDue), <[Action; 0]>::default());
     }
 
     #[test]
@@ -387,7 +388,7 @@ mod tests {
             [Action::Unregister, Action::Log(Note::Dormant)]
         );
         // The name flapping does not restart a dormant HUD...
-        assert!(m.step(Event::NameOwned).is_empty());
+        assert_eq!(m.step(Event::NameOwned), <[Action; 0]>::default());
         assert!(!m.has_child());
     }
 
@@ -443,7 +444,7 @@ mod tests {
         });
         assert_eq!(actions, [Action::Unregister, Action::Log(Note::CannotHost)]);
         m.step(Event::NameLost);
-        assert!(m.step(Event::NameOwned).is_empty());
+        assert_eq!(m.step(Event::NameOwned), <[Action; 0]>::default());
         assert!(!m.has_child());
     }
 
@@ -464,7 +465,7 @@ mod tests {
         let mut m = running();
         crash(&mut m, 1);
         assert_eq!(m.step(Event::NameLost), [Action::CancelRestart]);
-        assert!(m.step(Event::RestartDue).is_empty());
+        assert_eq!(m.step(Event::RestartDue), <[Action; 0]>::default());
     }
 
     #[test]
@@ -474,7 +475,7 @@ mod tests {
         m.step(Event::NameLost);
         m.step(Event::NameOwned);
         // NameOwned spawned afresh (Child::None); a late RestartDue is moot.
-        assert!(m.step(Event::RestartDue).is_empty());
+        assert_eq!(m.step(Event::RestartDue), <[Action; 0]>::default());
     }
 
     #[test]
@@ -494,7 +495,7 @@ mod tests {
         let mut m = running();
         m.step(Event::NameLost);
         m.step(Event::NameOwned);
-        assert!(m.step(Event::NameLost).is_empty());
+        assert_eq!(m.step(Event::NameLost), <[Action; 0]>::default());
         let actions = m.step(Event::Exited {
             code: Some(0),
             now_ms: 7,
@@ -533,12 +534,12 @@ mod tests {
     #[test]
     fn a_stray_exit_with_no_child_is_ignored() {
         let mut m = Machine::new();
-        assert!(
+        assert_eq!(
             m.step(Event::Exited {
                 code: Some(1),
                 now_ms: 0
-            })
-            .is_empty()
+            }),
+            <[Action; 0]>::default()
         );
     }
 
@@ -546,7 +547,7 @@ mod tests {
     fn losing_the_name_twice_is_idempotent() {
         let mut m = running();
         m.step(Event::NameLost);
-        assert!(m.step(Event::NameLost).is_empty());
+        assert_eq!(m.step(Event::NameLost), <[Action; 0]>::default());
     }
 
     #[test]
@@ -563,8 +564,8 @@ mod tests {
             now_ms: 5,
         });
         assert_eq!(actions, [Action::Unregister, Action::Log(Note::CannotHost)]);
-        assert!(m.step(Event::NameLost).is_empty());
-        assert!(m.step(Event::NameOwned).is_empty());
+        assert_eq!(m.step(Event::NameLost), <[Action; 0]>::default());
+        assert_eq!(m.step(Event::NameOwned), <[Action; 0]>::default());
     }
 
     #[test]
@@ -580,7 +581,7 @@ mod tests {
             [Action::Unregister, Action::Log(Note::Dormant)]
         );
         // The registry died with the daemon; the next one is registered afresh.
-        assert!(m.step(Event::NameLost).is_empty());
+        assert_eq!(m.step(Event::NameLost), <[Action; 0]>::default());
         assert_eq!(m.step(Event::NameOwned), [Action::Register, Action::Spawn]);
     }
 
@@ -618,6 +619,6 @@ mod tests {
             ]
         );
         let mut idle = Machine::new();
-        assert!(idle.step(Event::Shutdown).is_empty());
+        assert_eq!(idle.step(Event::Shutdown), <[Action; 0]>::default());
     }
 }

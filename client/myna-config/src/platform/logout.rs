@@ -74,6 +74,7 @@ impl SessionLogout {
     }
 
     /// On `connection`, a peer-to-peer one in tests.
+    #[must_use]
     pub fn on(mut self, connection: gio::DBusConnection) -> Self {
         self.connection = Some(connection);
         self

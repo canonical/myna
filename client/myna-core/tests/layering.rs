@@ -28,7 +28,7 @@ const DESKTOP_ENV_VARS: &[&str] = &[
 
 /// Files allowed to reference desktop/session environment variable names in
 /// production code (composition roots, session detection, diagnostics summary,
-/// and IBus bus-address file lookup).
+/// and `IBus` bus-address file lookup).
 const DESKTOP_ENV_ALLOWLIST: &[&str] = &[
     "myna-platform/src/session.rs",
     "myna-config/src/platform/mod.rs",
@@ -221,7 +221,7 @@ fn platform_crate_never_imports_toolkits_or_dbus() {
     let dir = client_dir().join("myna-platform/src");
     let mut files = Vec::new();
     rust_files_under(&dir, &mut files).unwrap();
-    assert!(!files.is_empty());
+    assert_ne!(files, <[PathBuf; 0]>::default());
     let forbidden = ["gtk4", "gtk", "libadwaita", "adw", "gio", "zbus", "x11rb"];
     let mut violations = Vec::new();
     for file in files {

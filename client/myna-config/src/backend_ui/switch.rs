@@ -254,17 +254,24 @@ fn push_final_connections(
     final_snapshot: Option<&ConnectionSnapshot>,
     discovery_error: Option<&crate::domain::BackendSurfaceError>,
 ) {
+    use std::fmt::Write as _;
     match (final_snapshot, discovery_error) {
-        (Some(snapshot), _) => out.push_str(&format!(
-            "{} {}\n",
-            gettextrs::gettext("Final connections:"),
-            connection_state_summary(snapshot)
-        )),
-        (None, Some(discovery_error)) => out.push_str(&format!(
-            "{} {}\n",
-            gettextrs::gettext("Final connections could not be verified:"),
-            diagnostics::redact_text(discovery_error.message())
-        )),
+        (Some(snapshot), _) => {
+            let _written = writeln!(
+                out,
+                "{} {}",
+                gettextrs::gettext("Final connections:"),
+                connection_state_summary(snapshot)
+            );
+        }
+        (None, Some(discovery_error)) => {
+            let _written = writeln!(
+                out,
+                "{} {}",
+                gettextrs::gettext("Final connections could not be verified:"),
+                diagnostics::redact_text(discovery_error.message())
+            );
+        }
         (None, None) => out.push_str(&gettextrs::gettext(
             "Final connections could not be verified.\n",
         )),
@@ -273,6 +280,7 @@ fn push_final_connections(
 }
 
 fn push_completed_operations(out: &mut String, completed: &[crate::domain::CommandResult]) {
+    use std::fmt::Write as _;
     if completed.is_empty() {
         out.push_str(&gettextrs::gettext("No snapd operations completed.\n"));
         out.push('\n');
@@ -286,20 +294,21 @@ fn push_completed_operations(out: &mut String, completed: &[crate::domain::Comma
             out.push(' ');
             out.push_str(&diagnostics::redact_text(arg));
         }
-        out.push_str(&format!(
-            "\n    {} {}\n",
+        let _written = writeln!(
+            out,
+            "\n    {} {}",
             gettextrs::gettext("Exit status:"),
             result
                 .exit_status()
-                .map(|code| code.to_string())
-                .unwrap_or_else(|| "-".to_owned()),
-        ));
+                .map_or_else(|| "-".to_owned(), |code| code.to_string()),
+        );
         if !result.stderr().trim().is_empty() {
-            out.push_str(&format!(
-                "    {}\n    {}\n",
+            let _written = writeln!(
+                out,
+                "    {}\n    {}",
                 gettextrs::gettext("Standard error:"),
                 diagnostics::redact_text(result.stderr()).replace('\n', "\n    "),
-            ));
+            );
         }
     }
     out.push('\n');
@@ -868,12 +877,6 @@ mod tests {
     #[test]
     fn several_models_and_none_chosen_ask_for_a_choice() {
         on_gtk_thread(|| {
-            let (ui, machine) = side_by_side();
-            machine.connected.borrow_mut().push("myna-whisper");
-            ui.trigger_discovery();
-            settle(|| ui.active_backend.chosen().is_none());
-            ui.sync_backend_tab();
-            let mut labels = Vec::new();
             fn walk(widget: &gtk::Widget, out: &mut Vec<String>) {
                 if let Some(page) = widget.downcast_ref::<adw::StatusPage>() {
                     out.push(page.title().to_string());
@@ -887,6 +890,12 @@ mod tests {
                     child = c.next_sibling();
                 }
             }
+            let (ui, machine) = side_by_side();
+            machine.connected.borrow_mut().push("myna-whisper");
+            ui.trigger_discovery();
+            settle(|| ui.active_backend.chosen().is_none());
+            ui.sync_backend_tab();
+            let mut labels = Vec::new();
             walk(ui.backend_slot.upcast_ref(), &mut labels);
             assert!(
                 labels.iter().any(|l| l == "No model chosen for dictation"),

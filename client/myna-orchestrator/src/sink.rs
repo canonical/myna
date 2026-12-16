@@ -1,6 +1,6 @@
 //! The text-output boundary (plan T41, stands in for T22) — a [`TextSink`]
 //! consumes the orchestrator's [`OrchestratorEvent`]s and renders them. The real
-//! IBus injector (T22) implements the same trait; the demo mock prints to
+//! `IBus` injector (T22) implements the same trait; the demo mock prints to
 //! stdout, and a collecting mock captures events for tests.
 
 use async_trait::async_trait;

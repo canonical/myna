@@ -4,19 +4,19 @@
 //! (`LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LANG`): the same list that picks
 //! the translation Settings is shown in. The `LC_*` format categories are
 //! never read, since they carry the Formats region, not the language. Only
-//! a session with no language at all (`LANG=C`) asks AccountsService for the
+//! a session with no language at all (`LANG=C`) asks `AccountsService` for the
 //! account's language, and failing that assumes English.
 
 use gio::glib;
 use gio::prelude::*;
 
 /// Where the preferred languages come from; the system reads the
-/// environment and AccountsService, tests stand in for both.
+/// environment and `AccountsService`, tests stand in for both.
 pub trait LocaleSource {
     /// Locale names in preference order, as `g_get_language_names()` lists
     /// them: variants expanded, `C` last.
     fn language_names(&self) -> Vec<String>;
-    /// AccountsService's `User.Language` for this user, if set.
+    /// `AccountsService`'s `User.Language` for this user, if set.
     fn account_language(&self) -> Option<String>;
 }
 
@@ -69,7 +69,7 @@ pub fn language_code(locale: &str) -> Option<String> {
     Some(language)
 }
 
-/// The running session's locale and the account's AccountsService record.
+/// The running session's locale and the account's `AccountsService` record.
 /// Under `LANG=C` it makes blocking system-bus calls (up to ~2 s), so keep it
 /// off the GTK main thread.
 pub struct SystemLocale {
@@ -170,7 +170,7 @@ mod tests {
 
     impl LocaleSource for Session {
         fn language_names(&self) -> Vec<String> {
-            self.names.iter().map(|name| name.to_string()).collect()
+            self.names.iter().map(ToString::to_string).collect()
         }
 
         fn account_language(&self) -> Option<String> {
@@ -282,7 +282,7 @@ mod tests {
   </interface>\
 </node>";
 
-    /// A connection to a stand-in AccountsService over a socket pair, no
+    /// A connection to a stand-in `AccountsService` over a socket pair, no
     /// bus involved. It knows one user, whose language is `language`;
     /// `None` serves nothing at all.
     fn accounts_service(user: &str, language: Option<&'static str>) -> gio::DBusConnection {

@@ -1,7 +1,7 @@
 //! Behavioral suite for the adapter over the fake backend: the whole capture
 //! lifecycle — press → hold →
 //! drain-at-ready, graceful stop, abort, overflow policy, faults — with no
-//! PipeWire anywhere.
+//! `PipeWire` anywhere.
 
 #![expect(clippy::expect_used, reason = "integration test helpers")]
 use std::sync::atomic::Ordering;

@@ -436,7 +436,7 @@ mod tests {
                 .iter()
                 .filter_map(|w| w.downcast_ref::<gtk::Label>())
                 .collect();
-            assert!(!names.is_empty());
+            assert_ne!(names, <[&gtk4::Label; 0]>::default());
             for label in names {
                 assert_ne!(
                     label.ellipsize(),
@@ -557,7 +557,7 @@ mod tests {
             )]
             // SAFETY: test owns the widget exclusively and does not use it after dispose.
             unsafe {
-                group.run_dispose()
+                group.run_dispose();
             };
             assert_eq!(ui.settings.int(KEY_OPACITY), 40);
         });

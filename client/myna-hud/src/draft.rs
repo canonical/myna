@@ -27,6 +27,7 @@ pub fn draft_end(text: &str, limit: usize) -> String {
 /// Pango markup for a draft: the settled text, then the recogniser's
 /// current guess dimmed. Empty when there is nothing to show.
 pub fn draft_markup(stable: &str, tail: &str, limit: usize) -> String {
+    use std::fmt::Write as _;
     let joined = if stable.is_empty() || tail.is_empty() {
         format!("{stable}{tail}")
     } else {
@@ -40,7 +41,7 @@ pub fn draft_markup(stable: &str, tail: &str, limit: usize) -> String {
     let (settled, dimmed) = shown.split_at(shown.len() - guess);
     let mut markup = escape(settled);
     if !dimmed.is_empty() {
-        markup.push_str(&format!("<span alpha=\"55%\">{}</span>", escape(dimmed)));
+        let _written = write!(markup, "<span alpha=\"55%\">{}</span>", escape(dimmed));
     }
     markup
 }

@@ -1,9 +1,9 @@
 //! A value the daemon re-reads while it is running.
 //!
 //! Settings are resolved once at startup ([`Resolved`] in the binary), which is
-//! the right place for the *precedence* - flag, then the user's GSettings, then
+//! the right place for the *precedence* - flag, then the user's `GSettings`, then
 //! `snap set`, then the built-in - but the wrong place to stop: the user can
-//! change their GSettings while the daemon runs, and hearing that must not cost
+//! change their `GSettings` while the daemon runs, and hearing that must not cost
 //! a restart. So the resolution stays where it is and lands in one of these
 //! instead of in a plain field, and the daemon's settings watch re-runs it and
 //! writes the answer back.
@@ -38,7 +38,7 @@ impl<T> Live<T> {
     {
         self.0
             .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
     }
 
@@ -46,7 +46,7 @@ impl<T> Live<T> {
         *self
             .0
             .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = value;
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = value;
     }
 }
 

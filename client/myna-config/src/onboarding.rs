@@ -28,8 +28,8 @@ pub enum ComponentId {
     Myna,
     /// A speech-to-text backend with its model.
     Model,
-    /// The desktop's input method, where Myna needs it set up (IBus: on Xfce
-    /// through im-config, on Plasma as KWin's input method).
+    /// The desktop's input method, where Myna needs it set up (`IBus`: on Xfce
+    /// through im-config, on Plasma as `KWin`'s input method).
     /// Not listed on a desktop that brings its own.
     InputMethod,
     /// What hosts the dictation indicator: GNOME's Shell extension, Xfce's
@@ -401,7 +401,7 @@ pub fn seed_spoken_language(
 /// `family`, sized for the engine its install hook will pick: with an
 /// NVIDIA GPU, Parakeet fetches the CUDA runtime and the fp32 model instead
 /// of int8, and Whisper its CUDA runtime and the small model instead of base.
-/// FunASR, IndicConformer and Nemotron have one CPU engine; Nemotron
+/// `FunASR`, `IndicConformer` and Nemotron have one CPU engine; Nemotron
 /// installs its English model.
 pub fn family_offer(family: ModelFamily, nvidia_gpu: bool) -> ModelOffer {
     let (snap, cpu, gpu) = match family {
@@ -920,7 +920,10 @@ mod tests {
             user_daemons: true,
             ..Machine::new(&[snap("myna")], 1)
         });
-        assert!(set_up_steps(&components, &[]).is_empty());
+        assert_eq!(
+            set_up_steps(&components, &[]),
+            <[ComponentId; 0]>::default()
+        );
         let components = assess(Machine {
             input_method: Some(ComponentStatus::NeedsRelogin),
             ..ready()
@@ -929,7 +932,10 @@ mod tests {
             next_install(&components, &[]),
             Some(ComponentId::InputMethod)
         );
-        assert!(set_up_steps(&components, &[]).is_empty());
+        assert_eq!(
+            set_up_steps(&components, &[]),
+            <[ComponentId; 0]>::default()
+        );
         assert_eq!(
             installs(ComponentId::InputMethod, &model_offer(&["en"], false)),
             None
@@ -1005,7 +1011,7 @@ mod tests {
         assert!(needs_onboarding(&components));
         assert!(!can_advance(Step::Components, &components));
         assert!(polls(Step::Components, &components));
-        assert!(install_plan(&components).is_empty());
+        assert_eq!(install_plan(&components), <[ComponentId; 0]>::default());
         assert!(!settled(&components));
         assert_eq!(install_view(&components, None), InstallView::Blocked);
         assert_eq!(
@@ -1018,7 +1024,7 @@ mod tests {
             ..ready()
         });
         assert!(!can_advance(Step::Components, &components));
-        assert!(install_plan(&components).is_empty());
+        assert_eq!(install_plan(&components), <[ComponentId; 0]>::default());
         assert_eq!(
             input_method_blocker(&components),
             Some(Unavailable::Incompatible)
@@ -1269,7 +1275,7 @@ mod tests {
     fn an_extension_listed_for_the_next_login_is_installed() {
         let components = with_extension(ComponentStatus::ActiveAfterRelogin);
         assert!(components[3].satisfied());
-        assert!(install_plan(&components).is_empty());
+        assert_eq!(install_plan(&components), <[ComponentId; 0]>::default());
         assert_eq!(install_view(&components, None), InstallView::Installed);
         assert!(settled(&components));
     }
@@ -1318,7 +1324,10 @@ mod tests {
             ..Machine::new(&[snap("myna")], 0)
         });
         assert_eq!(install_plan(&myna_only), [ComponentId::Model]);
-        assert!(install_plan(&with_extension(ComponentStatus::Active)).is_empty());
+        assert_eq!(
+            install_plan(&with_extension(ComponentStatus::Active)),
+            <[ComponentId; 0]>::default()
+        );
     }
 
     #[test]
@@ -1444,7 +1453,7 @@ mod tests {
             set_up_steps(&bare, &[ComponentId::UserDaemons]),
             [ComponentId::Myna, ComponentId::Model]
         );
-        assert!(
+        assert_eq!(
             set_up_steps(
                 &bare,
                 &[
@@ -1452,8 +1461,8 @@ mod tests {
                     ComponentId::Myna,
                     ComponentId::Model
                 ]
-            )
-            .is_empty()
+            ),
+            <[ComponentId; 0]>::default()
         );
         // The flag alone, with Myna and a model installed.
         let flag_only = assess(Machine {

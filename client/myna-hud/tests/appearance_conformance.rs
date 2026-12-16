@@ -34,8 +34,8 @@ fn set_gtk_enum(settings: &gtk::Settings, name: &str, value: i32) {
     )]
     // SAFETY: the value was just built with the property's enum type.
     unsafe {
-        glib::gobject_ffi::g_value_set_enum(gvalue.to_glib_none_mut().0, value)
-    };
+        glib::gobject_ffi::g_value_set_enum(gvalue.to_glib_none_mut().0, value);
+    }
     settings.set_property_from_value(name, &gvalue);
 }
 

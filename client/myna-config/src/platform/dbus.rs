@@ -1,5 +1,5 @@
 //! The session bus for the activation backends, whose calls are bounded: a
-//! service that hangs (KWin hosts kglobalaccel) must not freeze Settings.
+//! service that hangs (`KWin` hosts kglobalaccel) must not freeze Settings.
 
 use gio::glib;
 use myna_platform::activation::ActivationError;

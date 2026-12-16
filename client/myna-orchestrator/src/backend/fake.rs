@@ -241,6 +241,8 @@ mod tests {
 
     /// Minimal in-memory canonical PCM WAV of `seconds` of silence.
     fn silence_wav(seconds: f64) -> std::path::PathBuf {
+        // Tests share this process; a clock reading is not a unique name.
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let fmt = AudioFormat::default();
         #[expect(clippy::as_conversions, reason = "test silence duration to byte count")]
         let len = (f64::from(fmt.bytes_per_second()) * seconds) as usize;
@@ -261,8 +263,6 @@ mod tests {
         out.extend_from_slice(b"data");
         out.extend_from_slice(&data_len.to_le_bytes());
         out.extend_from_slice(&data);
-        // Tests share this process; a clock reading is not a unique name.
-        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!("myna-gate-{}-{n}.wav", std::process::id()));
         std::fs::write(&path, out).unwrap();

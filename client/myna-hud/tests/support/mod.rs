@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 pub(crate) const WAIT: Duration = Duration::from_secs(20);
 
 pub(crate) fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
-    wait_for(what, || done().then_some(()))
+    wait_for(what, || done().then_some(()));
 }
 
 /// What `found` finds, polled for up to [`WAIT`].

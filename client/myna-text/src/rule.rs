@@ -286,7 +286,7 @@ fn unpause(toks: Vec<Tok>, lang: Lang) -> (Vec<Tok>, bool) {
         edited = true;
         if let Some(prev) = out.last_mut() {
             if tok.closes_sentence() {
-                prev.trail = tok.trail.clone();
+                prev.trail.clone_from(&tok.trail);
             } else if tok.trail.contains(',') && prev.trail == "," {
                 prev.trail.clear();
             }

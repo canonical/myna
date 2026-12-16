@@ -384,7 +384,7 @@ mod tests {
 
     #[test]
     fn the_clipboard_is_turned_on_through_the_status_surface_component() {
-        let components = Enabling(Default::default());
+        let components = Enabling(std::cell::RefCell::default());
         let done = immediately(enable_clipboard_host(&components));
         assert_eq!(done, Some(Ok(())));
         assert_eq!(*components.0.borrow(), ["surface"]);
@@ -408,7 +408,10 @@ mod tests {
         assert!(format!("{platform:?}").contains("Platform"));
         assert_eq!(platform.profile(), Profile::Generic);
         assert!(platform.activation().is_none());
-        assert!(platform.components().required().is_empty());
+        assert_eq!(
+            platform.components().required(),
+            <[Component; 0]>::default()
+        );
         assert_eq!(platform.diagnostics(), DesktopDiagnostics::default());
     }
 

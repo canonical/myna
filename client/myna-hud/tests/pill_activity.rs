@@ -62,8 +62,8 @@ fn a_long_step_takes_the_line_counts_on_and_gives_it_back() {
     // SAFETY: this binary has one test, with no other environment readers;
     // GTK and its worker threads have not been initialized yet.
     unsafe {
-        std::env::set_var("GSETTINGS_BACKEND", "memory")
-    };
+        std::env::set_var("GSETTINGS_BACKEND", "memory");
+    }
     gtk::test_synced(|| {
         gtk::init().expect("display");
         adw::init().expect("libadwaita");
