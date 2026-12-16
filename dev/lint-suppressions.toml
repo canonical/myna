@@ -93,7 +93,7 @@ lint = "unsafe_code"
 why = "gdk::Key::from_glib keysym conversion"
 
 [[rust.approved]]
-path = "client/myna-config/src/adapters/snapd_client.rs"
+path = "client/myna-config/src/adapters/snapd_client/http.rs"
 lint = "unsafe_code"
 why = "unit test installs SIGUSR1 handler via sigaction/pthread_kill for EINTR test"
 
@@ -130,7 +130,7 @@ lint = "clippy::print_stdout"
 why = "CLI testbed prints dictation output, corpus results, and errors"
 
 [[rust.approved]]
-path = "client/myna-config/src/adapters/system_configurator.rs"
+path = "client/myna-config/src/adapters/system_configurator/errors.rs"
 lint = "clippy::print_stderr"
 why = "re-emits STORE_ERROR_PREFIX lines verbatim to stderr for journal evidence"
 
@@ -222,44 +222,14 @@ lint = "clippy::expect_used"
 why = "audio ring mutex poison means a mid-push/pop panic; propagate honestly"
 
 [[rust.approved]]
-path = "client/myna-config/src/adapters/client_settings.rs"
-lint = "clippy::expect_used"
-why = "GSettings schema keys are non-empty; GSettings schema keys and schema-derived values are valid"
-
-[[rust.approved]]
 path = "client/myna-config/src/addons.rs"
 lint = "clippy::expect_used"
 why = "embedded data/addons.json is static and validated by unit tests"
 
 [[rust.approved]]
-path = "client/myna-config/src/app.rs"
-lint = "clippy::expect_used"
-why = "WidgetKind::Number plans are always constructed with bounds"
-
-[[rust.approved]]
-path = "client/myna-config/src/platform/gnome/activation.rs"
-lint = "clippy::expect_used"
-why = "CUSTOM_KEYBINDING schema presence is verified in open()"
-
-[[rust.approved]]
 path = "client/myna-config/src/platform/gnome/components.rs"
 lint = "clippy::expect_used"
 why = "callers pass static D-Bus reply signature literals; static D-Bus signature literal"
-
-[[rust.approved]]
-path = "client/myna-config/src/platform/xfce/components.rs"
-lint = "clippy::expect_used"
-why = "loop over ['-n', '-w'] only reaches here after setting last"
-
-[[rust.approved]]
-path = "client/myna-config/src/step_view.rs"
-lint = "clippy::expect_used"
-why = "Hearing is always constructed with at least one Tongue"
-
-[[rust.approved]]
-path = "client/myna-config/src/transcribe.rs"
-lint = "clippy::expect_used"
-why = "unbounded (2..) iterator searches for an unused filename suffix"
 
 [[rust.approved]]
 path = "client/myna-config/src/ui/mod.rs"
@@ -339,21 +309,6 @@ why = "derived Serialize on Capabilities cannot fail; derived Serialize on Reply
 # Pre-existing >100-line functions tracked for burn-down.
 
 [[rust.approved]]
-path = "client/myna-config/src/adapters/snapd_client.rs"
-lint = "clippy::too_many_lines"
-why = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
-
-[[rust.approved]]
-path = "client/myna-config/src/adapters/system_configurator.rs"
-lint = "clippy::too_many_lines"
-why = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
-
-[[rust.approved]]
-path = "client/myna-config/src/app.rs"
-lint = "clippy::too_many_lines"
-why = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
-
-[[rust.approved]]
 path = "client/myna-config/src/backend_apply.rs"
 lint = "clippy::too_many_lines"
 why = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
@@ -369,22 +324,12 @@ lint = "clippy::too_many_lines"
 why = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
 
 [[rust.approved]]
-path = "client/myna-config/src/diagnostics.rs"
-lint = "clippy::too_many_lines"
-why = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
-
-[[rust.approved]]
 path = "client/myna-config/src/graph_editor_ui.rs"
 lint = "clippy::too_many_lines"
 why = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
 
 [[rust.approved]]
 path = "client/myna-config/src/graphs_ui.rs"
-lint = "clippy::too_many_lines"
-why = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
-
-[[rust.approved]]
-path = "client/myna-config/src/onboarding_ui.rs"
 lint = "clippy::too_many_lines"
 why = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
 
