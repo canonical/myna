@@ -39,7 +39,13 @@ src/ui/install_control.rs
 src/ui/status_page.rs
 src/step_view.rs
 src/graph_edit.rs
-src/graphs_ui.rs
+src/graphs_ui/cards.rs
+src/graphs_ui/chips.rs
+src/graphs_ui/mod.rs
+src/graphs_ui/models.rs
+src/graphs_ui/outputs.rs
+src/graphs_ui/sources.rs
+src/graphs_ui/start.rs
 src/captions_live.rs
 src/captions_look_ui.rs
 src/kind_tabs.rs
@@ -66,5 +72,8 @@ data/com.canonical.Myna.Transcribe.desktop
 src/transcribe.rs
 src/transcribe_ui.rs
 src/step_options.rs
-src/step_options_ui.rs
+src/step_options_ui/command_output.rs
+src/step_options_ui/mod.rs
+src/step_options_ui/renderer.rs
+src/step_options_ui/table.rs
 src/version_skew.rs

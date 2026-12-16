@@ -45,13 +45,26 @@ store JSON or that the current document lacks a version.
    versions, interrupted migration and confined-daemon reads. Only then retire
    graph-definition writes to GSettings.
 
-## Renderer scope prerequisite
+## Renderer boundary
 
-The provider option schema already lives in `myna-graphs/src/step_options.rs`
-(`Kind` and `OptionSpec`), and Settings already renders it generically through
-`step_options.rs` and `step_options_ui.rs`. Boolean, choice, bounded number,
-multiline text and provider-model choices exist. An explicit custom-widget
-escape hatch does not: unknown kinds are omitted, not dispatched to custom
-widgets. Extending that contract requires task scope to include `client/myna-graphs`
-in addition to `client/myna-config`; inventing a second Settings-only schema
-would defeat the shared declarative contract.
+The shared descriptor schema lives in `myna-graphs/src/step_options.rs`
+(`Kind` and `OptionSpec`). Standard boolean, choice, bounded number, multiline
+text and provider-model choices use the same generic Settings renderer.
+`Kind::Custom` with a `widget` identifier is an explicit escape hatch for a
+host-registered editor, not a request to load provider code. Unknown kinds and
+unregistered widgets are omitted without deleting their stored params.
+Custom editors use the same validated immediate-apply callback as standard
+controls; they own their keyboard traversal and narrow layout. No existing
+step requires a new custom registration.
+
+`step_options_ui/mod.rs` owns page lifetime, storage, search and redraws;
+`renderer.rs` dispatches standard bodies, `table.rs` renders descriptor columns,
+`command_output.rs` edits readable command cells, and `focus.rs` restores the
+caret and viewport. `graphs_ui/mod.rs` owns the setups page, with focused card,
+chip, trigger, source, output and model modules. These boundaries preserve the
+existing controls rather than introducing per-step pages. The `mod.rs` layout
+also follows the workspace's `self_named_module_files` rule.
+
+The setup-editor decision calls for removing the Advanced chain cards in a
+separate UX change. This refactor preserves the current editing surfaces and
+their public module facade; it does not pre-empt that approved design.

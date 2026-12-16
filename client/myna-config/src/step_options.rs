@@ -52,6 +52,11 @@ pub enum Body {
         selected: usize,
     },
     Set(Vec<SetItem>),
+    /// Host-registered value editor, not a provider-supplied executable.
+    Custom {
+        widget: String,
+        value: String,
+    },
     Text {
         text: String,
         multiline: bool,
@@ -341,6 +346,7 @@ fn same(spec: &OptionSpec, a: &str, b: &str) -> bool {
         | Kind::Url
         | Kind::Secret
         | Kind::Group
+        | Kind::Custom
         | Kind::Unknown => a == b,
     }
 }
@@ -444,6 +450,19 @@ fn translated(text: &str) -> String {
     }
 }
 
+fn choice_body(spec: &OptionSpec, value: &str) -> Body {
+    let mut choices: Vec<(String, String)> = spec
+        .choices
+        .iter()
+        .map(|c| (c.value.clone(), translated(&c.label)))
+        .collect();
+    if choices.is_empty() && !spec.choices_from.is_empty() {
+        choices.push((String::new(), gettextrs::gettext("None installed")));
+    }
+    let selected = choices.iter().position(|(v, _)| v == value).unwrap_or(0);
+    Body::Choice { choices, selected }
+}
+
 fn row(
     spec: &OptionSpec,
     root: &[OptionSpec],
@@ -463,24 +482,14 @@ fn row(
         | Kind::Number
         | Kind::Url
         | Kind::Table
+        | Kind::Custom
         | Kind::Unknown => stored
             .and_then(|v| spec.check(v).err())
             .map(|e| invalid_text(&e)),
     };
     let body = match spec.kind {
         Kind::Boolean => Body::Switch(value == "true"),
-        Kind::Choice => {
-            let mut choices: Vec<(String, String)> = spec
-                .choices
-                .iter()
-                .map(|c| (c.value.clone(), translated(&c.label)))
-                .collect();
-            if choices.is_empty() && !spec.choices_from.is_empty() {
-                choices.push((String::new(), gettextrs::gettext("None installed")));
-            }
-            let selected = choices.iter().position(|(v, _)| *v == value).unwrap_or(0);
-            Body::Choice { choices, selected }
-        }
+        Kind::Choice => choice_body(spec, &value),
         Kind::Set => {
             let on: Vec<&str> = value.split_whitespace().collect();
             Body::Set(
@@ -521,6 +530,10 @@ fn row(
             collapsed: spec.collapsed,
             rows: rows(&spec.options, root, values, language, secret_set),
         },
+        Kind::Custom => Body::Custom {
+            widget: spec.widget.clone(),
+            value,
+        },
         Kind::Unknown => Body::Switch(false),
     };
     let changed = match spec.kind {
@@ -536,6 +549,7 @@ fn row(
         | Kind::Number
         | Kind::Url
         | Kind::Table
+        | Kind::Custom
         | Kind::Unknown => is_changed(spec, values),
     };
     Row {
@@ -653,7 +667,11 @@ pub fn matches(row: &Row, query: &str) -> bool {
         Body::Set(items) => items.iter().any(|i| says(&i.label) || says(&i.help)),
         Body::Choice { choices, .. } => choices.iter().any(|(_, label)| says(label)),
         Body::Table(table) => table.rows.iter().any(|r| r.matches(&query)),
-        Body::Switch(_) | Body::Text { .. } | Body::Number { .. } | Body::Secret { .. } => false,
+        Body::Switch(_)
+        | Body::Custom { .. }
+        | Body::Text { .. }
+        | Body::Number { .. }
+        | Body::Secret { .. } => false,
     };
     says(&row.title) || says(&row.help) || inside
 }

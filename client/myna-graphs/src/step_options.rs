@@ -35,6 +35,10 @@ pub enum Kind {
     Table,
     /// Nested `options`.
     Group,
+    /// A genuinely custom value editor, selected by `OptionSpec::widget`.
+    /// Hosts dispatch only identifiers they explicitly register, never load
+    /// provider code. Unsupported widgets are omitted without losing params.
+    Custom,
     #[serde(other)]
     Unknown,
 }
@@ -134,6 +138,12 @@ pub struct OptionSpec {
     pub label: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub help: String,
+    /// Host-registered widget identifier for `Custom` (for example,
+    /// `example.template`). The editor reads and writes one string param;
+    /// defaults, validation, visibility and reset follow the standard contract.
+    /// Prefer standard kinds; this is not a forward-compatibility marker.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub widget: String,
     /// The value while the step has none, as a string.
     #[serde(
         default,
@@ -350,6 +360,7 @@ impl OptionSpec {
             | Kind::Url
             | Kind::Secret
             | Kind::Group
+            | Kind::Custom
             | Kind::Unknown => {}
         }
         if let Some(rule) = &self.validate {
@@ -410,6 +421,7 @@ impl Column {
             | Kind::Secret
             | Kind::Table
             | Kind::Group
+            | Kind::Custom
             | Kind::Unknown => {}
         }
         let Some(rule) = &self.validate else {
@@ -584,6 +596,30 @@ mod tests {
     fn spec(kind: &str, extra: &str) -> OptionSpec {
         let json = format!(r#"{{"key":"k","type":"{kind}","label":"L" {extra}}}"#);
         serde_json::from_str(&json).unwrap()
+    }
+
+    #[test]
+    fn custom_widgets_are_explicit_value_options_not_unknown_kinds() {
+        let option = spec(
+            "custom",
+            r#", "widget":"example.template", "required":true,
+            "validate":{"pattern":"^ok", "message":"Start with ok"}"#,
+        );
+        assert_eq!(option.kind, Kind::Custom);
+        assert_eq!(option.widget, "example.template");
+        assert!(option.holds_value());
+        assert_eq!(option.check(""), Err(Invalid::Required));
+        assert_eq!(
+            option.check("bad"),
+            Err(Invalid::Pattern("Start with ok".into()))
+        );
+        assert_eq!(option.check("ok template"), Ok(()));
+        let encoded = serde_json::to_string(&option).unwrap();
+        assert_eq!(
+            serde_json::from_str::<OptionSpec>(&encoded).unwrap(),
+            option
+        );
+        assert_eq!(spec("future-widget", "").kind, Kind::Unknown);
     }
 
     #[test]
