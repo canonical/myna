@@ -207,7 +207,7 @@ why = "CLI entrypoint prints usage and fatal startup errors to stderr"
 # Approved audited expect() invariants (static assets, infallible Serialize, builder contracts).
 
 [[rust.approved]]
-path = "client/myna-audio/src/native.rs"
+path = "client/myna-audio/src/native/stream.rs"
 lint = "clippy::expect_used"
 why = "in-memory SPA pod serialization of fixed AudioInfoRaw is infallible; PodSerializer just produced a valid SPA pod header"
 
@@ -337,11 +337,6 @@ lint = "clippy::expect_used"
 why = "derived Serialize on Capabilities cannot fail; derived Serialize on Reply cannot fail"
 
 # Pre-existing >100-line functions tracked for burn-down.
-
-[[rust.approved]]
-path = "client/myna-audio/src/native.rs"
-lint = "clippy::too_many_lines"
-why = "pre-existing long function; kept intact in lint-enablement pass"
 
 [[rust.approved]]
 path = "client/myna-config/src/adapters/snapd_client.rs"
