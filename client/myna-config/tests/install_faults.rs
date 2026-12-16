@@ -16,8 +16,8 @@ use gtk4::prelude::*;
 
 mod install_rig;
 use install_rig::{
-    change, downloading, failed, gated, numbered, open, open_after, settle, snap_failure,
-    succeeded, undone, Rig, Shown, MODEL, SNAP,
+    MODEL, Rig, SNAP, Shown, change, downloading, failed, gated, numbered, open, open_after,
+    settle, snap_failure, succeeded, undone,
 };
 
 /// A store 503 on an assertions fetch, as CI logged it on 2026-11-12.

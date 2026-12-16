@@ -892,10 +892,7 @@ impl crate::processing_ui::ModelHub for FunAsrInUse {
     }
     fn switch_to(&self, _snap: &str) {}
     fn connect(&self, _snap: &str) {}
-    fn speech_models(
-        &self,
-        _ask: crate::backend_ui::AskRemove,
-    ) -> Option<crate::ui::SpeechModels> {
+    fn speech_models(&self, _ask: crate::backend_ui::AskRemove) -> Option<crate::ui::SpeechModels> {
         None
     }
     fn hint(&self) -> Option<String> {
