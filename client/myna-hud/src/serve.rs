@@ -189,7 +189,7 @@ impl Dictation {
 impl Dictation {
     /// `Start`: begin a session (equivalent to a hotkey Press). The
     /// simulator never fails, so `ok` is always true (C7 shape preserved).
-    async fn start(&mut self) -> (bool, String) {
+    fn start(&mut self) -> (bool, String) {
         let outcome = self
             .shared
             .session
@@ -201,7 +201,7 @@ impl Dictation {
     }
 
     /// `Stop`: end the active session. No-op if idle.
-    async fn stop(&mut self) {
+    fn stop(&mut self) {
         self.shared
             .session
             .lock()
@@ -211,7 +211,7 @@ impl Dictation {
 
     /// `Toggle`: Start if idle, else Stop (dedup via
     /// [`Session`](crate::session_control::Session) — C6).
-    async fn toggle(&mut self) {
+    fn toggle(&mut self) {
         self.shared
             .session
             .lock()

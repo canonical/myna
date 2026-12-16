@@ -185,6 +185,10 @@ impl BackendEvents {
     }
 
     /// Tie `transport`'s lifetime to these events.
+    #[expect(
+        clippy::used_underscore_binding,
+        reason = "transport TaskGuard is held solely for its Drop impl"
+    )]
     pub(crate) fn owning(mut self, transport: TaskGuard) -> Self {
         self._transport = Some(transport);
         self

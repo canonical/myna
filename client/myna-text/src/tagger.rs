@@ -147,6 +147,7 @@ fn tag(
         let end = words.len().min(start + WINDOW);
         #[expect(
             clippy::as_conversions,
+            clippy::cast_precision_loss,
             reason = "word index to f32 for window centrality"
         )]
         let middle = (start + end - 1) as f32 / 2.0;
@@ -154,6 +155,7 @@ fn tag(
         for (k, row) in logits(window)?.into_iter().enumerate() {
             #[expect(
                 clippy::as_conversions,
+                clippy::cast_precision_loss,
                 reason = "word index to f32 for window centrality"
             )]
             let centrality = -((start + k) as f32 - middle).abs();
@@ -305,7 +307,11 @@ pub fn build(dir: &Path, manifest: Manifest) -> Result<Box<dyn Model>, String> {
         .get("tau")
         .and_then(serde_json::Value::as_f64)
         .ok_or("no tau")?;
-    #[expect(clippy::as_conversions, reason = "JSON f64 threshold to ONNX f32")]
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        reason = "JSON f64 threshold to ONNX f32"
+    )]
     let tau = tau as f32;
     Ok(Box::new(Tagger {
         title: Some(manifest.capability.label.clone())

@@ -55,7 +55,7 @@ impl Rig {
         gtk::Settings::default().expect("display")
     }
 
-    fn reset(&self) {
+    fn reset() {
         let settings = Self::settings();
         settings.set_gtk_enable_animations(true);
         settings.set_gtk_theme_name(Some("Adwaita"));
@@ -68,7 +68,7 @@ impl Rig {
 
 impl Fixture for Rig {
     fn setup(&mut self) -> Box<dyn Appearance> {
-        self.reset();
+        Self::reset();
         Box::new(GtkAppearance::new(&self.probe))
     }
 

@@ -58,7 +58,11 @@ impl PcmChunk {
         if bps == 0 {
             return Duration::ZERO;
         }
-        #[expect(clippy::as_conversions, reason = "PCM byte count to f64 seconds")]
+        #[expect(
+            clippy::as_conversions,
+            clippy::cast_precision_loss,
+            reason = "PCM byte count to f64 seconds"
+        )]
         let len = self.data.len() as f64;
         Duration::from_secs_f64(len / f64::from(bps))
     }

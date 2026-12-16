@@ -145,6 +145,10 @@ struct Bound {
     clippy::too_many_lines,
     reason = "pre-existing long function; kept intact in lint-enablement pass"
 )]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "thread entry point takes ownership of moved channels"
+)]
 fn run_registry(
     tx: watch::Sender<Vec<AudioNode>>,
     quit_rx: mpsc::Receiver<()>,

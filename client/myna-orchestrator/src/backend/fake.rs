@@ -244,7 +244,12 @@ mod tests {
         // Tests share this process; a clock reading is not a unique name.
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let fmt = AudioFormat::default();
-        #[expect(clippy::as_conversions, reason = "test silence duration to byte count")]
+        #[expect(
+            clippy::as_conversions,
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "test silence duration to byte count"
+        )]
         let len = (f64::from(fmt.bytes_per_second()) * seconds) as usize;
         let data = vec![0u8; len];
         let data_len = u32::try_from(data.len()).unwrap();

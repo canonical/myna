@@ -550,7 +550,7 @@ mod tests {
                     let rule = table.columns[column].validate.as_ref();
                     rule.is_none_or(|r| regex_ok(&r.pattern, cell))
                 };
-                assert!(ok(&row.cells[1], 1), "{:?}", row);
+                assert!(ok(&row.cells[1], 1), "{row:?}");
             }
         }
     }

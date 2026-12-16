@@ -285,6 +285,7 @@ fn generate_wave_points(
     for i in 0..count {
         #[expect(
             clippy::as_conversions,
+            clippy::cast_precision_loss,
             reason = "point index to normalized 0.0..=1.0 f64 coordinate"
         )]
         let t = i as f64 / (count - 1) as f64;
@@ -367,6 +368,10 @@ fn make_strand(
     clippy::too_many_lines,
     reason = "pre-existing long function; tracked for burn-down in split-hud-long-functions"
 )]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "public API takes named-argument RibbonInput struct by value"
+)]
 pub fn compute_ribbon_model(input: RibbonInput) -> RibbonModel {
     let points = input.point_count.max(2);
     let strands = input.strand_count.max(1);
@@ -376,6 +381,7 @@ pub fn compute_ribbon_model(input: RibbonInput) -> RibbonModel {
             .map(|i| {
                 #[expect(
                     clippy::as_conversions,
+                    clippy::cast_precision_loss,
                     reason = "point index to normalized 0.0..=1.0 f64 coordinate"
                 )]
                 let x = i as f64 / (points - 1) as f64;
@@ -522,6 +528,7 @@ pub fn compute_ribbon_model(input: RibbonInput) -> RibbonModel {
     for extra in 3..strands {
         #[expect(
             clippy::as_conversions,
+            clippy::cast_precision_loss,
             reason = "small strand index (3..=5) to f64 scaling factor"
         )]
         let extra_f64 = extra as f64;

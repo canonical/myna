@@ -81,7 +81,7 @@ impl CaptureBackend for ScriptedBackend {
                 }
                 match step {
                     Step::Silence(duration) => {
-                        if !producer.push(silence(&spec.format, duration)) {
+                        if !producer.push(silence(spec.format, duration)) {
                             break;
                         }
                     }
@@ -115,10 +115,12 @@ impl CaptureBackend for ScriptedBackend {
 }
 
 /// Whole-frame zeroed PCM of `duration` in `format`.
-fn silence(format: &AudioFormat, duration: Duration) -> Bytes {
+fn silence(format: AudioFormat, duration: Duration) -> Bytes {
     let frame = (usize::from(format.channels) * usize::from(format.sample_width_bytes)).max(1);
     #[expect(
         clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
         reason = "duration in seconds to PCM byte length"
     )]
     let mut n = (f64::from(format.bytes_per_second().max(1)) * duration.as_secs_f64()) as usize;

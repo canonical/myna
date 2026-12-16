@@ -64,6 +64,10 @@ struct Frame {
 
 impl Frame {
     /// `(r, g, b, a)` at a pixel, un-premultiplied.
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "pixel coordinates (x, y) and RGBA channels (r, g, b, a)"
+    )]
     fn rgba(&self, x: usize, y: usize) -> (u8, u8, u8, u8) {
         let i = (y * self.width + x) * 4;
         let [b, g, r, a] = [
@@ -96,7 +100,11 @@ fn render(widget: &gtk::Widget) -> Option<Frame> {
     );
     let node = snapshot.to_node()?;
     let renderer = widget.native()?.renderer()?;
-    #[expect(clippy::as_conversions, reason = "widget pixel size to graphene f32")]
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_precision_loss,
+        reason = "widget pixel size to graphene f32"
+    )]
     let bounds = graphene::Rect::new(0.0, 0.0, width as f32, height as f32);
     let texture = renderer.render_texture(node, Some(&bounds));
     let (width, height) = (
@@ -125,7 +133,11 @@ fn check_bar(frame: &Frame, problems: &mut Vec<String>) {
         .map(|x| frame.rgba(x, row).3 > 200)
         .collect();
     let fill = lit.iter().take_while(|&&on| on).count();
-    #[expect(clippy::as_conversions, reason = "pixel fill ratio to f64 fraction")]
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_precision_loss,
+        reason = "pixel fill ratio to f64 fraction"
+    )]
     let fraction = fill as f64 / frame.width as f64;
     println!(
         "render-check: bar {}x{} fill {fill}px = {:.0}%",
@@ -165,11 +177,18 @@ fn check_meter(frame: &Frame, problems: &mut Vec<String>) {
     let row = frame.height / 2;
     #[expect(
         clippy::as_conversions,
+        clippy::cast_precision_loss,
         reason = "segment width and centre pixel index"
     )]
     let gap = frame.width as f64 / BAR_COUNT as f64;
     let centre = |i: usize| {
-        #[expect(clippy::as_conversions, reason = "segment index to centre pixel x")]
+        #[expect(
+            clippy::as_conversions,
+            clippy::cast_possible_truncation,
+            clippy::cast_precision_loss,
+            clippy::cast_sign_loss,
+            reason = "segment index to centre pixel x"
+        )]
         let x = ((i as f64 + 0.5) * gap) as usize;
         x
     };
@@ -210,7 +229,11 @@ fn check_ribbon(frame: &Frame, problems: &mut Vec<String>) {
     };
     let columns: Vec<usize> = (0..frame.width).map(column).collect();
     let covered: usize = columns.iter().sum();
-    #[expect(clippy::as_conversions, reason = "pixel coverage count to f64 ratio")]
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_precision_loss,
+        reason = "pixel coverage count to f64 ratio"
+    )]
     let coverage = covered as f64 / (frame.width * frame.height) as f64;
     let varies = columns.iter().min() != columns.iter().max();
     println!(

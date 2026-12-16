@@ -309,7 +309,7 @@ fn reduced_motion_static() {
     });
     let reduced2 = compute_ribbon_model(RibbonInput {
         envelope: 0.5,
-        elapsed_ms: 999999.0,
+        elapsed_ms: 999_999.0,
         reduced_motion: true,
         ..Default::default()
     });

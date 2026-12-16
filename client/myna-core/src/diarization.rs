@@ -194,7 +194,10 @@ impl SpeakerTranscript {
 
 /// Resolve the display label for 1-based `speaker_id`: trimmed custom name if
 /// non-empty, else `"Speaker {speaker_id}"`.
-pub fn resolved_speaker_name(speaker_id: u32, names: &HashMap<u32, String>) -> String {
+pub fn resolved_speaker_name<S: std::hash::BuildHasher>(
+    speaker_id: u32,
+    names: &HashMap<u32, String, S>,
+) -> String {
     if let Some(custom) = names.get(&speaker_id) {
         let trimmed = custom.trim();
         if !trimmed.is_empty() {
@@ -230,7 +233,7 @@ pub fn speaker_for_span(
     }
 
     // Word fell in a small inter-turn gap: snap to nearest turn within tolerance.
-    let mid = 0.5 * (word_start + word_end);
+    let mid = f64::midpoint(word_start, word_end);
     let mut nearest: Option<(f64, u32)> = None;
     for turn in turns {
         let dist = if mid < turn.start {

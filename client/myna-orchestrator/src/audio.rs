@@ -107,6 +107,8 @@ impl AudioSource for WavFileSource {
             .max(1);
         #[expect(
             clippy::as_conversions,
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
             reason = "chunk duration in seconds to integer frame count"
         )]
         let frames_per_chunk = (f64::from(self.format.sample_rate_hz) * self.chunk_seconds)

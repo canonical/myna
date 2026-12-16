@@ -366,6 +366,9 @@ async fn render_meter(mut stats: watch::Receiver<AudioStats>) {
 
         #[expect(
             clippy::as_conversions,
+            clippy::cast_possible_truncation,
+            clippy::cast_precision_loss,
+            clippy::cast_sign_loss,
             reason = "normalized 0.0..=1.0 meter level to terminal column index"
         )]
         let (filled, peak_col) = (
@@ -390,7 +393,7 @@ async fn render_meter(mut stats: watch::Receiver<AudioStats>) {
             -99.0f32
         };
         let clip = if s.clipped { '!' } else { ' ' };
-        print!("\r   ▐{bar}▌ {:>5.1} dBFS{clip}", db);
+        print!("\r   ▐{bar}▌ {db:>5.1} dBFS{clip}");
         if let Err(err) = std::io::stdout().flush() {
             myna_core::dbg_log!("cli", "stdout flush failed: {err}");
         }
@@ -635,7 +638,7 @@ async fn dictate_mic<B: BackendClient>(backend: B, args: &Args) -> ExitCode {
         let pressed = loop {
             match trigger.next_edge().await {
                 Some(TriggerEdge::Press) => break true,
-                Some(TriggerEdge::Release) => continue,
+                Some(TriggerEdge::Release) => {}
                 None => break false,
             }
         };

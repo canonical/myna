@@ -136,7 +136,7 @@ impl Xfconf {
             PATH,
             INTERFACE,
             method,
-            parameters,
+            &parameters,
             reply,
         )
     }

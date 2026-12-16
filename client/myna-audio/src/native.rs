@@ -264,7 +264,11 @@ impl Continuity {
     /// after it, so it takes two in a row to count. An empty delivery is no
     /// cycle at all.
     fn measure(&mut self, frames: u64) -> bool {
-        #[expect(clippy::as_conversions, reason = "frame count to f64 cycle length")]
+        #[expect(
+            clippy::as_conversions,
+            clippy::cast_precision_loss,
+            reason = "frame count to f64 cycle length"
+        )]
         let frames = frames as f64;
         if frames == 0.0 {
             return false;
@@ -305,6 +309,7 @@ impl Continuity {
         let expected = if ticks > last && denom != 0 {
             #[expect(
                 clippy::as_conversions,
+                clippy::cast_precision_loss,
                 reason = "PipeWire stream clock tick delta to f64 frames"
             )]
             let delta = (ticks - last) as f64;
@@ -316,7 +321,11 @@ impl Continuity {
             self.cycle = expected;
         }
         let tolerance = LOSS_TOLERANCE.as_secs_f64() * self.rate;
-        #[expect(clippy::as_conversions, reason = "delivered frame count to f64")]
+        #[expect(
+            clippy::as_conversions,
+            clippy::cast_precision_loss,
+            reason = "delivered frame count to f64"
+        )]
         let frames_f64 = frames as f64;
         self.owed = (self.owed + expected - frames_f64).max(-self.cycle.max(tolerance));
         if self.owed <= tolerance {
@@ -418,7 +427,7 @@ impl Shared {
     fn latch(&self, loss: Loss) {
         let code = match loss {
             Loss::Overflow => Self::OVERFLOW,
-            Loss::Missed(lost) => micros(lost),
+            Loss::Missed(duration) => micros(duration),
         };
         self.loss.store(code, Ordering::Release);
     }
@@ -579,7 +588,7 @@ thread_local! {
 /// The `process` callback. The `Send` bound proves at compile time that it
 /// shares nothing unsynchronized with the loop thread.
 fn realtime_process(mut path: DataPath) -> impl FnMut(&Stream, &mut ()) + Send + 'static {
-    move |stream, _| {
+    move |stream, ()| {
         debug_assert!(
             !ON_CAPTURE_LOOP.with(Cell::get),
             "process must run on the realtime data thread"
@@ -764,6 +773,8 @@ fn mix_into(mixed: &mut Vec<u8>, more: &[u8]) {
 fn realtime_ring(format: myna_core::AudioFormat) -> (rtrb::Producer<u8>, rtrb::Consumer<u8>) {
     #[expect(
         clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
         reason = "realtime ring buffer duration in seconds to byte capacity"
     )]
     let capacity = (f64::from(format.bytes_per_second()) * REALTIME_BUFFER.as_secs_f64()) as usize;
@@ -942,6 +953,10 @@ impl CaptureBackend for PipeWireBackend {
 /// [`capture_session`] and is released when it returns; only then does the
 /// producer deliver the one terminal outcome, so the producer's release (the
 /// end of the health stream) means `PipeWire` is released too.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "thread entry point takes ownership of moved capture state"
+)]
 fn run_capture(spec: CaptureSpec, producer: Producer, remote: Option<String>) {
     ON_CAPTURE_LOOP.with(|on| on.set(true));
     let producer = Rc::new(RefCell::new(Some(producer)));
@@ -1583,7 +1598,10 @@ mod tests {
     fn discovery_faults_at_its_deadline_naming_the_daemon() {
         let t0 = Instant::now();
         let sup = Supervisor::new(t0, None);
-        assert_eq!(sup.tick(t0 + SILENCE_TIMEOUT - MS, false), None);
+        assert_eq!(
+            sup.tick((t0 + SILENCE_TIMEOUT).checked_sub(MS).unwrap(), false),
+            None
+        );
         let ending = sup.tick(t0 + SILENCE_TIMEOUT, false);
         assert!(
             matches!(
@@ -1600,10 +1618,13 @@ mod tests {
     fn linking_restarts_the_deadline_and_faults_as_no_flow() {
         let t0 = Instant::now();
         let mut sup = Supervisor::new(t0, Some("mic".into()));
-        let connected = t0 + SILENCE_TIMEOUT - MS;
+        let connected = (t0 + SILENCE_TIMEOUT).checked_sub(MS).unwrap();
         sup.linking(connected);
         assert_eq!(sup.tick(t0 + SILENCE_TIMEOUT, false), None);
-        assert_eq!(sup.tick(connected + SILENCE_TIMEOUT - MS, false), None);
+        assert_eq!(
+            sup.tick((connected + SILENCE_TIMEOUT).checked_sub(MS).unwrap(), false),
+            None
+        );
         assert_eq!(
             sup.tick(connected + SILENCE_TIMEOUT, false),
             Some(Ending::Fault(CaptureError::NoFlow(no_flow_message(Some(
@@ -1632,7 +1653,10 @@ mod tests {
         sup.wired();
         assert_eq!(sup.tick(t0 + MS, true), Some(Ending::Clean));
         // Wiring proves nothing about flow: the link deadline still holds.
-        assert_eq!(sup.tick(t0 + SILENCE_TIMEOUT - MS, false), None);
+        assert_eq!(
+            sup.tick((t0 + SILENCE_TIMEOUT).checked_sub(MS).unwrap(), false),
+            None
+        );
         let msg = fault_message(sup.tick(t0 + SILENCE_TIMEOUT, false));
         assert_eq!(msg, no_flow_message(None));
     }
@@ -1645,7 +1669,10 @@ mod tests {
         sup.delivered(t0 + MS);
         let last = t0 + 5 * SILENCE_TIMEOUT;
         sup.delivered(last);
-        assert_eq!(sup.tick(last + SILENCE_TIMEOUT - MS, false), None);
+        assert_eq!(
+            sup.tick((last + SILENCE_TIMEOUT).checked_sub(MS).unwrap(), false),
+            None
+        );
         let msg = fault_message(sup.tick(last + SILENCE_TIMEOUT, false));
         assert_eq!(msg, no_flow_message(None));
     }
@@ -1688,6 +1715,8 @@ mod tests {
         let mut sent = 0;
         #[expect(
             clippy::as_conversions,
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
             reason = "test confirmation window to frame count"
         )]
         let confirm_frames = (LOSS_CONFIRM.as_secs_f64() * 16_000.0) as u64;
@@ -1973,6 +2002,8 @@ mod tests {
         assert_eq!(c.delivered(1_000, same, 1_000), None, "a 1000-frame cycle");
         #[expect(
             clippy::as_conversions,
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
             reason = "test tolerance window to frame count"
         )]
         let tolerance = (LOSS_TOLERANCE.as_secs_f64() * 16_000.0) as u64;
@@ -2090,7 +2121,12 @@ mod tests {
             owed += 1024.0 * 16_000.0 / 44_100.0;
             let frames = owed.floor();
             owed -= frames;
-            #[expect(clippy::as_conversions, reason = "test floored frame count to u64")]
+            #[expect(
+                clippy::as_conversions,
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "test floored frame count to u64"
+            )]
             let delivered = frames as u64;
             assert_eq!(c.delivered(ticks, rate, delivered), None);
         }

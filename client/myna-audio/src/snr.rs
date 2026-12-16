@@ -54,6 +54,8 @@ impl SnrEstimator {
         let rate = f64::from(sample_rate_hz.max(1));
         #[expect(
             clippy::as_conversions,
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
             reason = "frame and minimum-window durations in seconds to sample counts"
         )]
         let (frame_samples, min_samples) = (
@@ -131,6 +133,8 @@ impl Wada {
         }
         #[expect(
             clippy::as_conversions,
+            clippy::cast_possible_truncation,
+            clippy::cast_precision_loss,
             reason = "WADA sample count to f64 and log-ratio statistic to f32"
         )]
         let g = {
@@ -144,6 +148,7 @@ impl Wada {
 /// Linear interpolation of the table, clamped at both ends.
 #[expect(
     clippy::as_conversions,
+    clippy::cast_precision_loss,
     reason = "small WADA lookup table index (0..=70) to f32 dB offset"
 )]
 fn snr_for(g: f32) -> f32 {
@@ -174,6 +179,7 @@ mod tests {
     impl Rng {
         #[expect(
             clippy::as_conversions,
+            clippy::cast_precision_loss,
             reason = "test xorshift64* 53-bit mantissa normalized to (0, 1) f64"
         )]
         fn uniform(&mut self) -> f64 {
@@ -206,6 +212,9 @@ mod tests {
     /// Gamma(0.4) "speech" at unit RMS plus white noise at `snr_db`.
     #[expect(
         clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        clippy::cast_precision_loss,
+        clippy::cast_sign_loss,
         reason = "test synthetic speech length to usize/f64"
     )]
     fn mixture(seconds: f64, snr_db: f64, seed: u64) -> Vec<f64> {
@@ -229,7 +238,11 @@ mod tests {
         let data: Vec<u8> = samples
             .iter()
             .flat_map(|s| {
-                #[expect(clippy::as_conversions, reason = "test f64 sample clamped to i16")]
+                #[expect(
+                    clippy::as_conversions,
+                    clippy::cast_possible_truncation,
+                    reason = "test f64 sample clamped to i16"
+                )]
                 let sample = (s * gain * 32768.0).round().clamp(-32768.0, 32767.0) as i16;
                 sample.to_le_bytes()
             })
@@ -250,7 +263,11 @@ mod tests {
         for (snr, seed) in [(0.0, 1), (10.0, 2), (20.0, 3), (30.0, 4)] {
             let mut wada = Wada::default();
             for s in mixture(4.0, snr, seed) {
-                #[expect(clippy::as_conversions, reason = "test f64 mixture to f32 WADA input")]
+                #[expect(
+                    clippy::as_conversions,
+                    clippy::cast_possible_truncation,
+                    reason = "test f64 mixture to f32 WADA input"
+                )]
                 let sample = s as f32;
                 wada.add(sample);
             }
@@ -306,7 +323,11 @@ mod tests {
             .collect();
         let white: Vec<f64> = speech.iter().map(|_| rng.gauss()).collect();
         let at_unit_power = |noise: &[f64]| {
-            #[expect(clippy::as_conversions, reason = "test noise length to f64 for RMS")]
+            #[expect(
+                clippy::as_conversions,
+                clippy::cast_precision_loss,
+                reason = "test noise length to f64 for RMS"
+            )]
             let len = noise.len() as f64;
             let rms = (noise.iter().map(|b| b * b).sum::<f64>() / len).sqrt();
             let mixed: Vec<f64> = speech.iter().zip(noise).map(|(s, b)| s + b / rms).collect();
@@ -375,7 +396,7 @@ mod tests {
         assert_eq!(snr_for(0.0), -10.0);
         assert_eq!(snr_for(9.0), 60.0);
         assert_eq!(snr_for(WADA_G[20]), 10.0);
-        let midway = snr_for((WADA_G[20] + WADA_G[21]) / 2.0);
+        let midway = snr_for(f32::midpoint(WADA_G[20], WADA_G[21]));
         assert!((midway - 10.5).abs() < 1e-4, "{midway}");
     }
 

@@ -96,7 +96,11 @@ impl Ring {
                 // already-queued audio still drains before the fault, which is
                 // delivered once via the normal `fault` path in `next`.
                 inner.done = true;
-                #[expect(clippy::as_conversions, reason = "buffered byte count to f64 seconds")]
+                #[expect(
+                    clippy::as_conversions,
+                    clippy::cast_precision_loss,
+                    reason = "buffered byte count to f64 seconds"
+                )]
                 let secs =
                     inner.peak_bytes as f64 / f64::from(inner.format.bytes_per_second().max(1));
                 let fault = CaptureError::Overloaded(secs);

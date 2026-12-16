@@ -73,6 +73,10 @@ pub fn connect_to(address: &str) -> gio::DBusConnection {
 
 /// Own `name` on the bus at `address`, with the objects `register` puts on
 /// the connection, until the bus goes.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "matches connect_with closure taking ownership of one-shot Sender"
+)]
 pub fn serve_as(
     address: &str,
     name: &str,

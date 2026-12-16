@@ -4,7 +4,7 @@
 //! killed, and lists the others `--catalog` ships manifests for. `--share-provider` writes `provider.env` beside the socket, as
 //! a snap does on its `inference-provider` slot.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
@@ -41,7 +41,7 @@ fn main() -> ExitCode {
         eprintln!("{USAGE}");
         return ExitCode::from(2);
     };
-    match run(socket, roots, catalog, shared) {
+    match run(&socket, roots, catalog.as_deref(), shared) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("myna-text: {e}");
@@ -51,9 +51,9 @@ fn main() -> ExitCode {
 }
 
 fn run(
-    socket: PathBuf,
+    socket: &Path,
     roots: Vec<PathBuf>,
-    catalog: Option<PathBuf>,
+    catalog: Option<&Path>,
     shared: bool,
 ) -> std::io::Result<()> {
     // Adopt a systemd-activated socket when present; otherwise stage atomically
@@ -63,12 +63,12 @@ fn run(
         reason = "socket activation before starting provider threads"
     )]
     // SAFETY: main has not started threads; provider construction happens below.
-    let bound = unsafe { myna_core::socket::listen_with_mode(&socket, Some(0o666)) }?;
+    let bound = unsafe { myna_core::socket::listen_with_mode(socket, Some(0o666)) }?;
     if shared {
-        share::share(&socket)?;
+        share::share(socket)?;
     }
     myna_core::info_log!("text", "serving {} from {roots:?}", bound);
-    let catalog = catalog.map(|dir| models::catalog(&dir)).unwrap_or_default();
+    let catalog = catalog.map(models::catalog).unwrap_or_default();
     let provider = Provider::new(Box::new(move || models::scan(&roots, KINDS)), catalog);
     provider::serve(bound.listener(), &Arc::new(provider))
 }

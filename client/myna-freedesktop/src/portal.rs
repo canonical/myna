@@ -112,7 +112,7 @@ impl PortalAppearance {
             PATH,
             INTERFACE,
             "ReadAll",
-            Variant::tuple_from_iter([[NAMESPACE].to_variant()]),
+            &Variant::tuple_from_iter([[NAMESPACE].to_variant()]),
             "(a{sa{sv}})",
         );
         let Some(settings) = reply.ok().and_then(|reply| {

@@ -37,6 +37,7 @@ pub(crate) fn convert(from: AudioFormat, pcm: &[u8], to: AudioFormat) -> Result<
         .flat_map(|s| {
             #[expect(
                 clippy::as_conversions,
+                clippy::cast_possible_truncation,
                 reason = "PCM sample clamped to i16 range before little-endian encoding"
             )]
             let sample = (s * 32_768.0).round().clamp(-32_768.0, 32_767.0) as i16;
@@ -49,6 +50,7 @@ pub(crate) fn convert(from: AudioFormat, pcm: &[u8], to: AudioFormat) -> Result<
 /// widths are signed.
 #[expect(
     clippy::as_conversions,
+    clippy::cast_precision_loss,
     reason = "24-bit and 32-bit signed PCM integers scaled to normalized f32"
 )]
 fn decode(bytes: &[u8]) -> f32 {
@@ -114,6 +116,9 @@ mod tests {
 
     #[expect(
         clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        clippy::cast_precision_loss,
+        clippy::cast_sign_loss,
         reason = "test sine-wave synthesis converts frame index and amplitude"
     )]
     fn tone(rate: u32, hz: f64, seconds: f64, channels: usize) -> Vec<u8> {
@@ -127,7 +132,11 @@ mod tests {
 
     fn rms(samples: &[i16]) -> f64 {
         let sum: f64 = samples.iter().map(|&s| f64::from(s).powi(2)).sum();
-        #[expect(clippy::as_conversions, reason = "sample count to f64 for RMS")]
+        #[expect(
+            clippy::as_conversions,
+            clippy::cast_precision_loss,
+            reason = "sample count to f64 for RMS"
+        )]
         let len = samples.len() as f64;
         (sum / len).sqrt()
     }
@@ -186,6 +195,7 @@ mod tests {
         let crossings = body.windows(2).filter(|w| (w[0] < 0) != (w[1] < 0)).count();
         #[expect(
             clippy::as_conversions,
+            clippy::cast_precision_loss,
             reason = "test zero-crossing count and sample length to f64"
         )]
         let (expected, crossings_f64) =

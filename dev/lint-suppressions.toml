@@ -68,11 +68,6 @@ lint = "unsafe_code"
 why = "gtk-rs lacks a typed wrapper for GtkReducedMotion enum GValue"
 
 [[rust.approved]]
-path = "client/myna-hud/src/shader.rs"
-lint = "clippy::panic"
-why = "static GLSL shader generator invariants (tested with #[should_panic])"
-
-[[rust.approved]]
 path = "client/myna-config/src/command.rs"
 lint = "unsafe_code"
 why = "libc::kill(SIGKILL) on unreaped child and g_spawn_error_quark FFI"

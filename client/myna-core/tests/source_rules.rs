@@ -201,26 +201,26 @@ fn f(r: Result<i32, String>) -> Result<i32, &'static str> {
 
 #[test]
 fn flags_drop_of_result_calls_including_awaited() {
-    let src = r#"
+    let src = r"
 async fn f(mut child: Child, tx: Sender) {
     drop(child.wait());
     drop(tx.send(1).await);
 }
-"#;
+";
     let found = dropped_errors(src).unwrap();
     assert_eq!(found.len(), 2, "{found:?}");
 }
 
 #[test]
 fn ignores_cfg_test_modules() {
-    let src = r#"
+    let src = r"
 #[cfg(test)]
 mod tests {
     fn helper(mut child: Child) {
         drop(child.wait());
     }
 }
-"#;
+";
     let found = dropped_errors(src).unwrap();
     assert!(found.is_empty(), "{found:?}");
 }

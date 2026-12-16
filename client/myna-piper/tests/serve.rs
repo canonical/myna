@@ -30,6 +30,7 @@ impl Synth for Paced {
     fn run(&mut self, _ids: &[i64], speed: f32) -> Result<Vec<i16>, Failure> {
         #[expect(
             clippy::as_conversions,
+            clippy::cast_possible_truncation,
             reason = "test speed in hundredths rounded to i16 sample"
         )]
         let sample = (speed * 100.0).round() as i16;
@@ -275,6 +276,7 @@ fn the_real_voices_speak() {
         assert_eq!(sentences.len(), 2, "{}", voice.id);
         #[expect(
             clippy::as_conversions,
+            clippy::cast_precision_loss,
             reason = "sample count and rate to f32 seconds"
         )]
         let seconds = sentences.concat().len() as f32 / rate as f32;

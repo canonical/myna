@@ -159,7 +159,11 @@ pub fn bind_with_mode(path: &Path, explicit_mode: Option<u32>) -> io::Result<Bou
     if let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
         // A root provider's 0666 socket in a 0700 directory is out of the
         // user daemon's reach.
-        let dir_mode = if mode & 0o007 == 0 { 0o700 } else { 0o755 };
+        let dir_mode = if mode.trailing_zeros() >= 3 {
+            0o700
+        } else {
+            0o755
+        };
         DirBuilder::new()
             .recursive(true)
             .mode(dir_mode)

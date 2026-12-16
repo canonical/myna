@@ -29,7 +29,7 @@ fn disposition(signum: libc::c_int) -> libc::sighandler_t {
     // SAFETY: libc::sigaction is a plain C struct where all-zeros is valid before writing.
     let mut current: libc::sigaction = unsafe { std::mem::zeroed() };
     // SAFETY: passing NULL for act queries the current disposition into `current`.
-    let read = unsafe { libc::sigaction(signum, std::ptr::null(), &mut current) };
+    let read = unsafe { libc::sigaction(signum, std::ptr::null(), &raw mut current) };
     assert_eq!(read, 0, "sigaction({signum}) failed");
     current.sa_sigaction
 }

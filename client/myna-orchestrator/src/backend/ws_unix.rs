@@ -134,7 +134,7 @@ async fn query_capabilities_unbounded(
         match read.next().await {
             Some(Ok(Message::Text(_))) => break,
             Some(Ok(Message::Close(_))) | None => return Err(BackendError::Closed),
-            Some(Ok(_)) => continue,
+            Some(Ok(_)) => {}
             Some(Err(e)) => return Err(BackendError::Transport(e.to_string())),
         }
     }
@@ -162,7 +162,7 @@ async fn query_capabilities_unbounded(
                 };
             }
             Some(Ok(Message::Close(_))) | None => return Err(BackendError::Closed),
-            Some(Ok(_)) => continue,
+            Some(Ok(_)) => {}
             Some(Err(e)) => return Err(BackendError::Transport(e.to_string())),
         }
     }
@@ -200,7 +200,7 @@ async fn read_handshake_ack(ws: &mut Ws) -> Result<Option<String>, BackendError>
                 return Err(BackendError::Handshake(format!("unexpected frame: {text}")));
             }
             Some(Ok(Message::Close(_))) | None => return Err(BackendError::Closed),
-            Some(Ok(_)) => continue, // binary/ping/pong before the ack: ignore
+            Some(Ok(_)) => {} // binary/ping/pong before the ack: ignore
             Some(Err(e)) => return Err(BackendError::Transport(e.to_string())),
         }
     }
@@ -285,7 +285,7 @@ fn preview(text: &str) -> String {
 mod tests {
     use super::*;
 
-    fn wire(event: &str, data: Value) -> TranscriptionEvent {
+    fn wire(event: &str, data: &Value) -> TranscriptionEvent {
         let frame = serde_json::json!({ "event": event, "data": data });
         TranscriptionEvent::from_wire(&frame).unwrap().unwrap()
     }
@@ -296,14 +296,14 @@ mod tests {
         let long = "x".repeat(70);
         let progress = wire(
             "transcription.progress",
-            serde_json::json!({ "phase": "loading" }),
+            &serde_json::json!({ "phase": "loading" }),
         );
-        let done = wire("transcription.done", serde_json::json!({ "text": "héllo" }));
+        let done = wire("transcription.done", &serde_json::json!({ "text": "héllo" }));
         let error = wire(
             "transcription.error",
-            serde_json::json!({ "code": "busy", "message": "try later" }),
+            &serde_json::json!({ "code": "busy", "message": "try later" }),
         );
-        let fin = wire("transcription.final", serde_json::json!({ "text": long }));
+        let fin = wire("transcription.final", &serde_json::json!({ "text": long }));
         assert_eq!(event_summary(&progress), "progress(phase=loading)");
         assert_eq!(event_summary(&done), "done(len=5, \"héllo\")");
         assert_eq!(event_summary(&error), "error(code=busy, try later)");
@@ -314,7 +314,7 @@ mod tests {
     }
 
     /// Accepts and upgrades, then never sends the greeting.
-    async fn wedged_backend(tag: &str) -> (std::path::PathBuf, tokio::task::JoinHandle<()>) {
+    fn wedged_backend(tag: &str) -> (std::path::PathBuf, tokio::task::JoinHandle<()>) {
         let path =
             std::env::temp_dir().join(format!("myna-orch-{tag}-{}.sock", std::process::id()));
         drop(std::fs::remove_file(&path));
@@ -330,7 +330,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_wedged_backend_is_an_error_not_a_hang() {
-        let (path, task) = wedged_backend("wedged").await;
+        let (path, task) = wedged_backend("wedged");
         let started = std::time::Instant::now();
         let got = query_capabilities_within(&path, std::time::Duration::from_millis(200)).await;
         task.abort();

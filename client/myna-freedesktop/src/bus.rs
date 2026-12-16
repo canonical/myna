@@ -15,7 +15,7 @@ pub fn call(
     path: &str,
     interface: &str,
     method: &str,
-    parameters: Variant,
+    parameters: &Variant,
     reply: &str,
 ) -> Result<Variant, glib::Error> {
     connection.call_sync(
@@ -27,7 +27,7 @@ pub fn call(
         path,
         interface,
         method,
-        Some(&parameters),
+        Some(parameters),
         Some(
             #[expect(
                 clippy::expect_used,

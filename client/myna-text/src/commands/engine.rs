@@ -97,6 +97,10 @@ fn decompose<'a>(words: &[String], commands: &[&'a Entry]) -> Option<Vec<&'a Ent
 }
 
 /// A run of commands, what it types and how it joins its neighbours.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent token join and casing flags"
+)]
 struct Typed {
     text: String,
     glue_before: bool,

@@ -14,10 +14,10 @@ const SCREEN: Size = Size {
 #[test]
 fn refusing_input_sets_the_flag_and_clears_input() {
     // GDK's own: StateHint | InputHint | WindowGroupHint, input True.
-    let gdk = [1 | 2 | 64, 1, 1, 0, 0, 0, 0, 0, 0x400001];
+    let gdk = [1 | 2 | 64, 1, 1, 0, 0, 0, 0, 0, 0x0040_0001];
     assert_eq!(
         refuse_input(&gdk),
-        vec![1 | 2 | 64, 0, 1, 0, 0, 0, 0, 0, 0x400001]
+        vec![1 | 2 | 64, 0, 1, 0, 0, 0, 0, 0, 0x0040_0001]
     );
 }
 

@@ -106,6 +106,13 @@ const PAD_H: f32 = 24.0;
 const PAD_V: f32 = 14.0;
 const RADIUS: f32 = 14.0;
 
+#[cfg_attr(
+    not(test),
+    expect(
+        clippy::wildcard_imports,
+        reason = "gtk-rs subclass imp module shares parent imports"
+    )
+)]
 mod imp {
     use super::*;
 
@@ -172,6 +179,8 @@ mod imp {
             let line = self.obj().line_height();
             #[expect(
                 clippy::as_conversions,
+                clippy::cast_possible_truncation,
+                clippy::cast_precision_loss,
                 reason = "GTK widget measure converts pixel floats to i32"
             )]
             let (minimum, natural) = (
@@ -185,6 +194,7 @@ mod imp {
             let widget = self.obj();
             #[expect(
                 clippy::as_conversions,
+                clippy::cast_precision_loss,
                 reason = "GTK widget pixel dimensions to graphene f32"
             )]
             let (w, h) = (widget.width() as f32, widget.height() as f32);
@@ -203,6 +213,8 @@ mod imp {
             layout.set_font_description(Some(&style.font));
             #[expect(
                 clippy::as_conversions,
+                clippy::cast_possible_truncation,
+                clippy::cast_precision_loss,
                 reason = "pixel width scaled by pango::SCALE into Pango units"
             )]
             let pango_width = ((w - 2.0 * PAD_H).max(1.0) * pango::SCALE as f32) as i32;
@@ -215,6 +227,8 @@ mod imp {
                 let scale = |v: f32| {
                     #[expect(
                         clippy::as_conversions,
+                        clippy::cast_possible_truncation,
+                        clippy::cast_sign_loss,
                         reason = "normalized 0.0..=1.0 colour channel to Pango u16"
                     )]
                     let scaled = (v * 65535.0) as u16;
@@ -235,7 +249,11 @@ mod imp {
             // last line and older ones scroll up out of the clip.
             let line = widget.line_height();
             let visible = ((h - 2.0 * PAD_V) / line).floor().max(1.0) * line;
-            #[expect(clippy::as_conversions, reason = "Pango pixel height to graphene f32")]
+            #[expect(
+                clippy::as_conversions,
+                clippy::cast_precision_loss,
+                reason = "Pango pixel height to graphene f32"
+            )]
             let text_height = layout.pixel_size().1 as f32;
             let top = h - PAD_V - visible;
             snapshot.push_clip(&graphene::Rect::new(0.0, top, w, visible));
@@ -331,7 +349,11 @@ impl Caption {
     fn line_height(&self) -> f32 {
         let layout = self.create_pango_layout(Some("Ág"));
         layout.set_font_description(Some(&self.imp().style.borrow().font));
-        #[expect(clippy::as_conversions, reason = "Pango pixel height to graphene f32")]
+        #[expect(
+            clippy::as_conversions,
+            clippy::cast_precision_loss,
+            reason = "Pango pixel height to graphene f32"
+        )]
         let height = layout.pixel_size().1 as f32;
         height
     }
@@ -456,6 +478,7 @@ pub(crate) fn window(
             };
             #[expect(
                 clippy::as_conversions,
+                clippy::cast_possible_truncation,
                 reason = "GTK gesture f64 coordinates to graphene f32"
             )]
             let origin = graphene::Point::new(x as f32, y as f32);
@@ -534,6 +557,7 @@ fn pass_clicks_through(window: &gtk::Window, pill: &gtk::Widget, reveal: &Rc<Rev
             }
             #[expect(
                 clippy::as_conversions,
+                clippy::cast_possible_truncation,
                 reason = "graphene widget bounds to Cairo integer pixel rectangle"
             )]
             let rect = gdk::cairo::RectangleInt::new(

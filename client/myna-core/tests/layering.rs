@@ -334,13 +334,13 @@ fn desktop_env_vars_stay_in_designated_roots() {
 
 #[test]
 fn detector_flags_use_qualified_path_and_macro_body() {
-    let src = r#"
+    let src = r"
 use crate::adapters::foo;
 fn f() {
     let _ = crate::adapters::Bar::new();
     let _ = vec![crate::adapters::Baz::new()];
 }
-"#;
+";
     let hits = forbidden_paths(src, &["adapters"]).unwrap();
     assert_eq!(hits.len(), 3, "{hits:?}");
 }

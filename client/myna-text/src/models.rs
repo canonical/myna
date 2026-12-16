@@ -110,6 +110,10 @@ mod tests {
     use super::*;
     use crate::provider::tests::Shout;
 
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "matches model loader fn(&Path, Manifest) signature"
+    )]
     fn shout(_: &Path, manifest: Manifest) -> Result<Box<dyn Model>, String> {
         let id = if manifest.get("loud")? == "yes" {
             "loud"

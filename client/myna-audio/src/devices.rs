@@ -96,6 +96,10 @@ impl InputDevices {
 /// The registry-watch body, on its own `PipeWire` loop thread. Publishes the full
 /// input-device list to `dev_tx` on every add/remove; quits when `quit_rx`
 /// receives (or its sender drops).
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "thread entry point takes ownership of moved channels"
+)]
 fn run_registry(
     dev_tx: watch::Sender<Vec<InputDevice>>,
     quit_rx: mpsc::Receiver<()>,

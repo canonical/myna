@@ -148,7 +148,7 @@ fn build_lab(app: &adw::Application, profile: Profile, publishing: bool) {
 
     // Start the serve loop if launching in publish mode.
     if publishing {
-        start_publish(Rc::clone(&shared), &publisher);
+        start_publish(&shared, &publisher);
     }
 
     let controls = Rc::new(RefCell::new(Controls::default()));
@@ -479,7 +479,7 @@ fn build_lab(app: &adw::Application, profile: Profile, publishing: bool) {
                 publishing,
             );
             if publishing {
-                start_publish(Rc::clone(&shared), &publisher);
+                start_publish(&shared, &publisher);
             } else {
                 stop_publish(&shared, &publisher);
             }
@@ -545,11 +545,11 @@ fn build_lab(app: &adw::Application, profile: Profile, publishing: bool) {
                 if controls.borrow().state != current {
                     if let Some(pos) = wire::ALL.iter().position(|s| *s == current) {
                         let cur_sel = usize::try_from(state_row.selected()).unwrap_or(usize::MAX);
-                        if cur_sel != pos {
+                        if cur_sel == pos {
+                            controls.borrow_mut().state = current;
+                        } else {
                             controls.borrow_mut().state.clone_from(&current);
                             state_row.set_selected(u32::try_from(pos).unwrap_or(0));
-                        } else {
-                            controls.borrow_mut().state = current;
                         }
                     } else {
                         controls.borrow_mut().state = current;
@@ -580,7 +580,7 @@ enum PublisherState {
 /// publishing is gated via `Shared::set_publishing`, which makes the
 /// snapshot force idle when off — the same observable effect as releasing
 /// the name, without the race.
-fn start_publish(shared: Rc<crate::serve::Shared>, publisher: &Rc<RefCell<PublisherState>>) {
+fn start_publish(shared: &crate::serve::Shared, publisher: &Rc<RefCell<PublisherState>>) {
     // The name is claimed exactly once for the process lifetime (the
     // detached publish loop keeps the connection alive). The PUBLISH GATE is
     // separate and must re-enable on EVERY toggle-on — the early return
@@ -589,7 +589,7 @@ fn start_publish(shared: Rc<crate::serve::Shared>, publisher: &Rc<RefCell<Publis
     // back until the lab restarted).
     if matches!(*publisher.borrow(), PublisherState::Unclaimed) {
         *publisher.borrow_mut() = PublisherState::Claimed;
-        let shared = (*shared).clone();
+        let shared = shared.clone();
         glib::spawn_future_local(async move {
             match crate::serve::serve(shared).await {
                 Ok(connection) => {
@@ -726,6 +726,8 @@ fn css_color_hex(variable: &str) -> Option<String> {
     let channel = |v: f32| {
         #[expect(
             clippy::as_conversions,
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
             reason = "GTK RGBA channel in 0.0..=1.0 scaled to u8 hex byte"
         )]
         let byte = (v * 255.0).round() as u8;

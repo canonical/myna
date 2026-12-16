@@ -32,7 +32,9 @@ use crate::shader::{
 };
 
 mod epoxy {
-    use gl::types::*;
+    use gl::types::{
+        GLbitfield, GLboolean, GLenum, GLfloat, GLint, GLsizei, GLsizeiptr, GLubyte, GLuint,
+    };
     use std::os::raw::c_char;
 
     macro_rules! epoxy_fns {
@@ -214,7 +216,7 @@ impl RibbonRenderer {
             (epoxy::epoxy_glDeleteShader)(fragment);
 
             let mut status: gl::types::GLint = 0;
-            (epoxy::epoxy_glGetProgramiv)(program, gl::LINK_STATUS, &mut status);
+            (epoxy::epoxy_glGetProgramiv)(program, gl::LINK_STATUS, &raw mut status);
             if status == 0 {
                 let log = program_log(program);
                 (epoxy::epoxy_glDeleteProgram)(program);
@@ -222,11 +224,11 @@ impl RibbonRenderer {
             }
 
             let mut vao = 0;
-            (epoxy::epoxy_glGenVertexArrays)(1, &mut vao);
+            (epoxy::epoxy_glGenVertexArrays)(1, &raw mut vao);
             (epoxy::epoxy_glBindVertexArray)(vao);
 
             let mut vbo = 0;
-            (epoxy::epoxy_glGenBuffers)(1, &mut vbo);
+            (epoxy::epoxy_glGenBuffers)(1, &raw mut vbo);
             (epoxy::epoxy_glBindBuffer)(gl::ARRAY_BUFFER, vbo);
             (epoxy::epoxy_glBufferData)(
                 gl::ARRAY_BUFFER,
@@ -305,7 +307,7 @@ impl RibbonRenderer {
                     2 => (epoxy::epoxy_glUniform2fv)(location, count, values.as_ptr()),
                     3 => (epoxy::epoxy_glUniform3fv)(location, count, values.as_ptr()),
                     4 => (epoxy::epoxy_glUniform4fv)(location, count, values.as_ptr()),
-                    _ => continue,
+                    _ => {}
                 }
             }
 
@@ -323,12 +325,12 @@ impl RibbonRenderer {
     pub fn unrealize(&mut self) {
         if self.vbo != 0 {
             // SAFETY: GL context is current and vbo was allocated by glGenBuffers.
-            unsafe { (epoxy::epoxy_glDeleteBuffers)(1, &self.vbo) };
+            unsafe { (epoxy::epoxy_glDeleteBuffers)(1, &raw const self.vbo) };
             self.vbo = 0;
         }
         if self.vao != 0 {
             // SAFETY: GL context is current and vao was allocated by glGenVertexArrays.
-            unsafe { (epoxy::epoxy_glDeleteVertexArrays)(1, &self.vao) };
+            unsafe { (epoxy::epoxy_glDeleteVertexArrays)(1, &raw const self.vao) };
             self.vao = 0;
         }
         if self.program != 0 {
@@ -349,14 +351,14 @@ unsafe fn compile(kind: gl::types::GLenum, source: &str) -> Result<gl::types::GL
     let src = CString::new(source).map_err(|e| ShaderError(e.to_string()))?;
     let ptr: *const c_char = src.as_ptr();
     let len = gl::types::GLint::try_from(source.len()).unwrap_or(gl::types::GLint::MAX);
-    (epoxy::epoxy_glShaderSource)(shader, 1, &ptr, &len);
+    (epoxy::epoxy_glShaderSource)(shader, 1, &raw const ptr, &raw const len);
     (epoxy::epoxy_glCompileShader)(shader);
 
     let mut status: gl::types::GLint = 0;
-    (epoxy::epoxy_glGetShaderiv)(shader, gl::COMPILE_STATUS, &mut status);
+    (epoxy::epoxy_glGetShaderiv)(shader, gl::COMPILE_STATUS, &raw mut status);
     if status == 0 {
         let mut length: gl::types::GLint = 0;
-        (epoxy::epoxy_glGetShaderiv)(shader, gl::INFO_LOG_LENGTH, &mut length);
+        (epoxy::epoxy_glGetShaderiv)(shader, gl::INFO_LOG_LENGTH, &raw mut length);
         let mut buffer = vec![0u8; usize::try_from(length.max(1)).unwrap_or(1)];
         (epoxy::epoxy_glGetShaderInfoLog)(
             shader,
@@ -380,7 +382,7 @@ unsafe fn compile(kind: gl::types::GLenum, source: &str) -> Result<gl::types::GL
 )]
 unsafe fn program_log(program: gl::types::GLuint) -> String {
     let mut length: gl::types::GLint = 0;
-    (epoxy::epoxy_glGetProgramiv)(program, gl::INFO_LOG_LENGTH, &mut length);
+    (epoxy::epoxy_glGetProgramiv)(program, gl::INFO_LOG_LENGTH, &raw mut length);
     let mut buffer = vec![0u8; usize::try_from(length.max(1)).unwrap_or(1)];
     (epoxy::epoxy_glGetProgramInfoLog)(
         program,

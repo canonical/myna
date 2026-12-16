@@ -80,7 +80,7 @@ impl Desktop {
             "/kglobalaccel",
             "org.kde.KGlobalAccel",
             method,
-            parameters,
+            &parameters,
             "r",
         )
         .unwrap();

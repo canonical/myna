@@ -117,6 +117,10 @@ fn scalar<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
     })
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "serde deserialize_with signature requires Result"
+)]
 fn number<'de, D: Deserializer<'de>>(d: D) -> Result<Option<f64>, D::Error> {
     Ok(Option::<f64>::deserialize(d).unwrap_or(None))
 }

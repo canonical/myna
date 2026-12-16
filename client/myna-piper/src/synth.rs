@@ -64,6 +64,7 @@ pub fn samples(audio: &[f32]) -> Vec<i16> {
         .map(|s| {
             #[expect(
                 clippy::as_conversions,
+                clippy::cast_possible_truncation,
                 reason = "normalized f32 PCM sample scaled to i16 range"
             )]
             let sample = (s / peak * f32::from(i16::MAX)) as i16;

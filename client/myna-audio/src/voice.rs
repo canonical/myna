@@ -128,6 +128,7 @@ impl HighPass {
     pub(crate) fn new(sample_rate_hz: u32, channels: usize, cutoff_hz: f32) -> Self {
         #[expect(
             clippy::as_conversions,
+            clippy::cast_precision_loss,
             reason = "sample rate Hz to f32 for high-pass filter pole"
         )]
         let pole = (-2.0 * std::f32::consts::PI * cutoff_hz / sample_rate_hz.max(1) as f32).exp();

@@ -249,6 +249,10 @@ impl SilentDaemon {
 
     /// Resolves once capture has connected and is waiting on discovery. The
     /// returned connection must outlive the wait.
+    #[expect(
+        clippy::used_underscore_binding,
+        reason = "_listener is kept alive on SilentDaemon to hold the socket open"
+    )]
     async fn connected(&self) -> std::os::unix::net::UnixStream {
         let listener = self._listener.try_clone().expect("clone listener");
         tokio::time::timeout(
@@ -349,8 +353,7 @@ async fn drain_with_timeout(
     let deadline = tokio::time::Instant::now() + overall;
     loop {
         match tokio::time::timeout_at(deadline, stream.next()).await {
-            Err(_) => break, // overall budget hit; treat as "enough captured"
-            Ok(None) => break,
+            Err(_) | Ok(None) => break, // overall budget hit or stream ended
             Ok(Some(Ok(c))) => chunks.push(c),
             Ok(Some(Err(e))) => {
                 assert!(fault.is_none(), "more than one Err on the stream");
@@ -686,8 +689,8 @@ async fn stalled_source_faults_mid_capture() {
 
     unlink_all_from(&vsrc.node_name);
 
-    let (states, took) = health_to_end(health, Duration::from_secs(8)).await;
-    let msg = device_unavailable(states.last());
+    let (history, took) = health_to_end(health, Duration::from_secs(8)).await;
+    let msg = device_unavailable(history.last());
     assert!(msg.contains("no audio is flowing"), "got: {msg}");
     assert!(
         took >= Duration::from_millis(2_500) && took < Duration::from_secs(5),
@@ -742,8 +745,8 @@ async fn relinked_source_resumes_without_a_fault() {
     assert!(fault.is_none(), "relinking faulted: {fault:?}");
     assert!(resumed, "capture did not resume after the relink");
     assert!(!chunks.is_empty());
-    let (states, _) = health_to_end(health, Duration::from_secs(2)).await;
-    assert_eq!(states.last(), Some(&CaptureHealth::Ended));
+    let (history, _) = health_to_end(health, Duration::from_secs(2)).await;
+    assert_eq!(history.last(), Some(&CaptureHealth::Ended));
 }
 
 /// T009: default-source capture yields chunks in exactly the negotiated format;
@@ -866,8 +869,8 @@ async fn abort_discards_cleanly() {
         "capture established"
     );
     drop(stream);
-    let (states, _) = health_to_end(health, Duration::from_secs(2)).await;
-    assert_eq!(states.last(), Some(&CaptureHealth::Ended));
+    let (history, _) = health_to_end(health, Duration::from_secs(2)).await;
+    assert_eq!(history.last(), Some(&CaptureHealth::Ended));
 }
 
 /// Await `captured >= at_least` on the stats tap; false if the tap closed or
@@ -933,8 +936,8 @@ async fn repeated_start_stop_drop_with_callbacks_running() {
         } else {
             drop(stream);
         }
-        let (states, _) = health_to_end(health, Duration::from_secs(2)).await;
-        assert_eq!(states.last(), Some(&CaptureHealth::Ended), "cycle {cycle}");
+        let (history, _) = health_to_end(health, Duration::from_secs(2)).await;
+        assert_eq!(history.last(), Some(&CaptureHealth::Ended), "cycle {cycle}");
     }
 }
 
@@ -1216,9 +1219,9 @@ async fn capture_loop_stall_past_the_realtime_buffer_faults() {
 
     let holder = stall_capture_loop(&stats, Duration::from_millis(2_500));
 
-    let (states, _) = health_to_end(health, Duration::from_secs(8)).await;
+    let (history, _) = health_to_end(health, Duration::from_secs(8)).await;
     holder.join().expect("the thread holding the stats tap");
-    match states.last() {
+    match history.last() {
         Some(CaptureHealth::Faulted(CaptureError::Backend(msg))) => {
             assert!(msg.contains("overflowed"), "got: {msg}");
         }
@@ -1230,7 +1233,7 @@ async fn capture_loop_stall_past_the_realtime_buffer_faults() {
         drained >= Duration::from_secs(2),
         "the audio buffered before the overflow drains, got {drained:?}"
     );
-    assert_eq!(fault.map(CaptureHealth::Faulted).as_ref(), states.last());
+    assert_eq!(fault.map(CaptureHealth::Faulted).as_ref(), history.last());
 }
 
 /// Child half of `stopped_process_faults_as_lost_audio`, run in its own
@@ -1257,8 +1260,8 @@ async fn stopped_process_child() {
     )
     .await;
     println!("READY {ready}");
-    let (states, _) = health_to_end(health, Duration::from_secs(8)).await;
-    println!("OUTCOME {:?}", states.last());
+    let (history, _) = health_to_end(health, Duration::from_secs(8)).await;
+    println!("OUTCOME {:?}", history.last());
 }
 
 /// Graph cycles missed while the capture process cannot run (the realtime
@@ -1389,7 +1392,7 @@ mod watermarks {
         let start = stats.borrow().captured;
         let t0 = Instant::now();
         tokio::time::sleep(WINDOW).await;
-        let captured = stats.borrow().captured - start;
+        let captured = stats.borrow().captured.checked_sub(start).unwrap();
         let elapsed = t0.elapsed();
         stop.stop();
         drop(drain_with_timeout(stream, Duration::from_secs(2)).await);
@@ -1498,6 +1501,9 @@ async fn stop_is_prompt() {
 /// frequency of 0 Hz is a silent channel.
 #[expect(
     clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
     reason = "test stereo sine-wave synthesis converts frame index and amplitude"
 )]
 fn write_stereo_probe(path: &std::path::Path, left_hz: f64, right_hz: f64, seconds: f64) {

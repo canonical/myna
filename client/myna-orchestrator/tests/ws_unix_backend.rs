@@ -111,9 +111,11 @@ async fn fake_server_round_trip() {
     let socket = unique_socket_path();
     let _server = spawn_fake_server(&socket);
 
-    if !wait_for_socket(&socket).await {
-        panic!("server did not bind {} within timeout", socket.display());
-    }
+    assert!(
+        wait_for_socket(&socket).await,
+        "server did not bind {} within timeout",
+        socket.display()
+    );
 
     let backend = WsUnixBackend::new(&socket);
     let handle = tokio::time::timeout(HANG_GUARD, backend.open_session(SessionConfig::default()))

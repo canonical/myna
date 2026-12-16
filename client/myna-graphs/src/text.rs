@@ -145,6 +145,8 @@ pub fn implementations(cap: &Capability) -> Option<Vec<(Implementation, Params)>
             }
             #[expect(
                 clippy::as_conversions,
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
                 reason = "quality clamped to 0.0..=1.0 scaled by 1000 fits in u32"
             )]
             let quality = (cap.quality.unwrap_or(0.0).clamp(0.0, 1.0) * 1000.0) as u32;

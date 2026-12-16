@@ -388,18 +388,15 @@ pub(super) fn apply(text: &str) -> String {
     let mut changes = Vec::new();
     let mut at = 0;
     while at < toks.len() {
-        match change(&toks, at) {
-            Some(change) => {
-                at += change.len;
-                changes.push(change);
-            }
+        if let Some(change) = change(&toks, at) {
+            at += change.len;
+            changes.push(change);
+        } else {
             // Past the whole of a number left as words, so that no part of
             // it is read as another one.
-            None => {
-                let run = Run::at(&toks, at);
-                let whole = cardinal(&run.words).and_then(|(_, used)| run.tokens(used));
-                at += whole.unwrap_or(1);
-            }
+            let run = Run::at(&toks, at);
+            let whole = cardinal(&run.words).and_then(|(_, used)| run.tokens(used));
+            at += whole.unwrap_or(1);
         }
     }
     splice(text, &toks, changes)

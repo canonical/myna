@@ -177,8 +177,7 @@ impl Profile {
             (Desktop::Xfce, SessionKind::Wayland) => Self::Generic,
             (Desktop::Xfce, _) => Self::Xfce,
             (Desktop::Kde, SessionKind::Wayland) => Self::Kde,
-            (Desktop::Kde, _) => Self::Generic,
-            (Desktop::Other(_), _) => Self::Generic,
+            (Desktop::Kde | Desktop::Other(_), _) => Self::Generic,
         }
     }
 

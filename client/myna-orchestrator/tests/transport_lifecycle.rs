@@ -290,7 +290,7 @@ fn socket_send_buffer() -> usize {
             libc::SOL_SOCKET,
             libc::SO_SNDBUF,
             std::ptr::from_mut(&mut size).cast(),
-            &mut len,
+            &raw mut len,
         )
     };
     assert_eq!(rc, 0, "SO_SNDBUF failed");
@@ -310,6 +310,7 @@ fn congesting_mic() -> (CaptureSource, Arc<AtomicBool>) {
     let format = AudioFormat::default();
     #[expect(
         clippy::as_conversions,
+        clippy::cast_precision_loss,
         reason = "test socket buffer size to f64 seconds"
     )]
     let bytes = (4 * socket_send_buffer()) as f64;

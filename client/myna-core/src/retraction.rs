@@ -129,15 +129,12 @@ fn keep_in(tables: &[Table], tokens: &[&str]) -> Vec<bool> {
             let length = table.cue(rest)?;
             Some((length, retracted_from(tables, table, tokens, &kept)?))
         });
-        match retraction {
-            Some((length, from)) => {
-                kept.truncate(from);
-                at += length;
-            }
-            None => {
-                kept.push(at);
-                at += 1;
-            }
+        if let Some((length, from)) = retraction {
+            kept.truncate(from);
+            at += length;
+        } else {
+            kept.push(at);
+            at += 1;
         }
     }
     let mut mask = vec![false; tokens.len()];

@@ -205,7 +205,7 @@ fn loading_pulse_is_semi_transparent() {
         "loading uses a semi-transparent accent"
     );
     assert!(
-        transcribing.pulse.unwrap().alpha == 1.0,
+        (transcribing.pulse.unwrap().alpha - 1.0).abs() < f64::EPSILON,
         "transcribing is a full solid accent"
     );
 }

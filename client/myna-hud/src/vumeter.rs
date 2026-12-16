@@ -84,6 +84,9 @@ pub fn intensity_to_active_segments(intensity: f64, segment_count: usize) -> usi
     let count = segment_count.max(1);
     #[expect(
         clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        clippy::cast_precision_loss,
+        clippy::cast_sign_loss,
         reason = "normalized intensity multiplied by segment count rounded up to active bars"
     )]
     let active = (clamp01(intensity) * count as f64).ceil() as usize;

@@ -247,7 +247,7 @@ fn reply(
 
 /// What the HUD does with the daemon's clipboard requests.
 pub mod hosted {
-    use super::*;
+    use super::X11Clipboard;
     use zbus::blocking::{Connection, fdo::PropertiesProxy};
 
     use crate::dbus_consumer::{BUS_NAME, OBJECT_PATH};

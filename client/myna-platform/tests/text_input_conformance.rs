@@ -46,6 +46,10 @@ enum Flaw {
 const GRACE: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent mock field state flags"
+)]
 struct Desk {
     lease: u64,
     lost: bool,

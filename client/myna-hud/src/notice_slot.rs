@@ -23,6 +23,7 @@ pub fn hold_ms_for(reason: &str) -> f64 {
     const MAX_MS: f64 = 15_000.0;
     #[expect(
         clippy::as_conversions,
+        clippy::cast_precision_loss,
         reason = "char count to f64 for notice hold ms"
     )]
     let len = reason.chars().count() as f64;

@@ -39,12 +39,20 @@ const TRACK_COLOR: gtk::gdk::RGBA = gtk::gdk::RGBA::new(1.0, 1.0, 1.0, TRACK_ALP
 fn to_f32(value: f64) -> f32 {
     #[expect(
         clippy::as_conversions,
+        clippy::cast_possible_truncation,
         reason = "HUD layout coordinates and alpha narrowed to graphene/GDK f32"
     )]
     let narrowed = value as f32;
     narrowed
 }
 
+#[cfg_attr(
+    not(test),
+    expect(
+        clippy::wildcard_imports,
+        reason = "gtk-rs subclass imp module shares parent imports"
+    )
+)]
 mod imp {
     use super::*;
     use gtk::subclass::prelude::*;
@@ -91,47 +99,41 @@ mod imp {
             let track = graphene::Rect::new(0.0, to_f32(bar_y), to_f32(w), to_f32(bar_h));
             snapshot.append_color(&TRACK_COLOR, &track);
 
-            match frame.state.pulse {
+            if let Some(pulse) = frame.state.pulse {
                 // Indeterminate activity: a little block travelling back and
                 // forth (pong), tinted with the accent at the pulse's alpha
                 // (semi-transparent for loading). The block gets its OWN
                 // rounded corners — the track clip alone would leave hard
                 // vertical edges on it.
-                Some(pulse) => {
-                    // A pong back-and-forth; the block gets its OWN rounded
-                    // corners — the track clip alone would leave hard
-                    // vertical edges on it.
-                    let centre = crate::hud_logic::pulse_position(
-                        frame.state_ms % pulse.period_ms.max(1.0),
-                        pulse.period_ms,
-                    );
-                    let half = pulse.width / 2.0;
-                    let x0 = w * (centre - half).clamp(0.0, 1.0);
-                    let x1 = w * (centre + half).clamp(0.0, 1.0);
-                    let block = graphene::Rect::new(
-                        to_f32(x0),
-                        to_f32(bar_y),
-                        to_f32(x1 - x0),
-                        to_f32(bar_h),
-                    );
-                    let block_rounded = gsk::RoundedRect::from_rect(block, radius);
-                    snapshot.push_rounded_clip(&block_rounded);
-                    snapshot.append_color(&color.with_alpha(to_f32(pulse.alpha)), &block);
-                    snapshot.pop();
-                }
+                let centre = crate::hud_logic::pulse_position(
+                    frame.state_ms % pulse.period_ms.max(1.0),
+                    pulse.period_ms,
+                );
+                let half = pulse.width / 2.0;
+                let x0 = w * (centre - half).clamp(0.0, 1.0);
+                let x1 = w * (centre + half).clamp(0.0, 1.0);
+                let block = graphene::Rect::new(
+                    to_f32(x0),
+                    to_f32(bar_y),
+                    to_f32(x1 - x0),
+                    to_f32(bar_h),
+                );
+                let block_rounded = gsk::RoundedRect::from_rect(block, radius);
+                snapshot.push_rounded_clip(&block_rounded);
+                snapshot.append_color(&color.with_alpha(to_f32(pulse.alpha)), &block);
+                snapshot.pop();
+            } else {
                 // A plain level: fraction of the bar.
-                None => {
-                    let fraction = frame.state.fraction.clamp(0.0, 1.0);
-                    if fraction > 0.0 {
-                        // Never narrower than the cap diameter, or a quiet
-                        // moment draws a sliver with no rounded end.
-                        let fill_w = to_f32((w * fraction).max(bar_h));
-                        let fill = graphene::Rect::new(0.0, to_f32(bar_y), fill_w, to_f32(bar_h));
-                        let fill_rounded = gsk::RoundedRect::from_rect(fill, radius);
-                        snapshot.push_rounded_clip(&fill_rounded);
-                        snapshot.append_color(&color.with_alpha(1.0), &fill);
-                        snapshot.pop();
-                    }
+                let fraction = frame.state.fraction.clamp(0.0, 1.0);
+                if fraction > 0.0 {
+                    // Never narrower than the cap diameter, or a quiet
+                    // moment draws a sliver with no rounded end.
+                    let fill_w = to_f32((w * fraction).max(bar_h));
+                    let fill = graphene::Rect::new(0.0, to_f32(bar_y), fill_w, to_f32(bar_h));
+                    let fill_rounded = gsk::RoundedRect::from_rect(fill, radius);
+                    snapshot.push_rounded_clip(&fill_rounded);
+                    snapshot.append_color(&color.with_alpha(1.0), &fill);
+                    snapshot.pop();
                 }
             }
 

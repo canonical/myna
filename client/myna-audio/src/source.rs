@@ -116,6 +116,8 @@ impl AudioSource for CaptureSource {
         let bps = f64::from(self.format.bytes_per_second().max(1));
         #[expect(
             clippy::as_conversions,
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
             reason = "chunk duration in seconds to PCM byte length"
         )]
         let mut chunk_bytes = (bps * self.chunk.as_secs_f64()) as usize;
@@ -127,6 +129,8 @@ impl AudioSource for CaptureSource {
         // faults instead of growing without bound (see `crate::ring`).
         #[expect(
             clippy::as_conversions,
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
             reason = "ring depth in seconds to PCM byte capacity"
         )]
         let max_bytes = ((bps * self.ring_depth.as_secs_f64()) as usize).max(chunk_bytes);

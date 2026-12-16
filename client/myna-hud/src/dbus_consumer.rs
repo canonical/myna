@@ -67,6 +67,10 @@ type DraftCallback = Box<dyn Fn(&str, &str)>;
 /// Builder for [`DictationService`] — the callbacks are all optional, in the
 /// GJS original's spirit.
 #[derive(Default)]
+#[expect(
+    clippy::struct_field_names,
+    reason = "builder callback fields all follow the on_* event naming convention"
+)]
 pub struct DictationServiceBuilder {
     on_state_changed: Option<StateCallback>,
     on_level: Option<LevelCallback>,
@@ -202,6 +206,10 @@ impl DictationService {
 
     /// The name gained an owner: connect and reflect the current State (RC8).
     /// Driven by the bus wiring (or a test).
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "public bus-event API takes owned Snapshot"
+    )]
     pub fn simulate_name_appeared(&mut self, snapshot: Snapshot) {
         if !self.watching {
             return;
@@ -211,7 +219,7 @@ impl DictationService {
             cb(true);
         }
         self.announced_before(&snapshot);
-        self.reflect(snapshot);
+        self.reflect(&snapshot);
     }
 
     /// An announcement already made when the name appeared is old news.
@@ -245,11 +253,15 @@ impl DictationService {
 
     /// A `PropertiesChanged` push: forward the state (deduplicated) and the
     /// levels (never deduplicated).
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "public bus-event API takes owned Snapshot"
+    )]
     pub fn simulate_properties_changed(&mut self, snapshot: Snapshot) {
         if !self.watching || !self.available {
             return;
         }
-        self.reflect(snapshot);
+        self.reflect(&snapshot);
     }
 
     fn reflect_activity(&mut self, json: &str) {
@@ -271,7 +283,7 @@ impl DictationService {
         }
     }
 
-    fn reflect(&mut self, snapshot: Snapshot) {
+    fn reflect(&mut self, snapshot: &Snapshot) {
         if self.last_hud_style.as_deref() != Some(snapshot.hud_style.as_str()) {
             self.last_hud_style = Some(snapshot.hud_style.clone());
             if let Some(cb) = &self.on_hud_style_changed {

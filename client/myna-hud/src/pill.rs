@@ -118,6 +118,10 @@ struct PillState {
 }
 
 /// The HUD pill: a `gtk::Box` styled `.myna-hud-pill`, self-driving.
+#[expect(
+    clippy::struct_field_names,
+    reason = "root gtk::Box widget field is naturally named pill"
+)]
 pub struct Pill {
     pill: gtk::Box,
     icon: gtk::Image,
@@ -314,6 +318,10 @@ impl Pill {
     /// Apply a state descriptor: label, icon, colour class, ribbon phase,
     /// held notice, and visibility. Positioning/input-region are the
     /// window's concern (its opacity is bound to the pill's visibility).
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "public API takes owned Descriptor from state_to_descriptor"
+    )]
     pub fn apply_descriptor(self: &Rc<Self>, descriptor: Descriptor) {
         let now = self.now_ms();
         // Server auto-dismisses `notice` after its own longer hold. Client
@@ -331,6 +339,8 @@ impl Pill {
                     // showing and schedule the idle for the remaining time.
                     #[expect(
                         clippy::as_conversions,
+                        clippy::cast_possible_truncation,
+                        clippy::cast_sign_loss,
                         reason = "non-negative remaining notice hold ms to u64 timer"
                     )]
                     let remaining = (expires_at - now).max(0.0) as u64;
@@ -787,6 +797,10 @@ impl Pill {
     /// ribbon palette directly, and the CSS-driven bar follows through an
     /// injected high-priority CSS rule.
     #[cfg(dev_lab)]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "public dev_lab API takes owned Option<String> override"
+    )]
     pub fn set_accent_override(&self, hex: Option<String>) {
         self.state.borrow_mut().accent_override.clone_from(&hex);
         self.sync_accent_override_css(hex.as_deref());
@@ -798,12 +812,9 @@ impl Pill {
     /// its accent colour; `None` removes it.
     #[cfg(dev_lab)]
     fn sync_accent_override_css(&self, hex: Option<&str>) {
-        let display = match gdk::Display::default() {
-            Some(d) => d,
-            None => {
-                *self.accent_override_css.borrow_mut() = None;
-                return;
-            }
+        let Some(display) = gdk::Display::default() else {
+            *self.accent_override_css.borrow_mut() = None;
+            return;
         };
         let provider = gtk::CssProvider::new();
         match hex {

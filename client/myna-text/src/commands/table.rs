@@ -334,18 +334,16 @@ impl Table {
             let made = entry(&row.key, &row.value, table.spaces, number + 1)?;
             take_away(&mut table, &made.said);
             let named = table.groups.iter().position(|g| g.name == row.group);
-            let at = match named {
-                Some(at) => at,
-                None => match table.groups.iter().position(|g| g.name == CUSTOM) {
-                    Some(at) => at,
-                    None => {
-                        table.groups.push(Group {
-                            name: CUSTOM.into(),
-                            entries: Vec::new(),
-                        });
-                        table.groups.len() - 1
-                    }
-                },
+            let at = if let Some(at) = named {
+                at
+            } else if let Some(at) = table.groups.iter().position(|g| g.name == CUSTOM) {
+                at
+            } else {
+                table.groups.push(Group {
+                    name: CUSTOM.into(),
+                    entries: Vec::new(),
+                });
+                table.groups.len() - 1
             };
             if let Some(group) = table.groups.get_mut(at) {
                 group.entries.push(made);

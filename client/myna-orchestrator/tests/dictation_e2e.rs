@@ -133,9 +133,11 @@ const HANG_GUARD: Duration = Duration::from_secs(30);
 async fn wav_dictation_round_trip_against_real_server() {
     let socket = unique_path("sock");
     let _server = spawn_fake_server(&socket);
-    if !wait_for_socket(&socket).await {
-        panic!("server did not bind {} within timeout", socket.display());
-    }
+    assert!(
+        wait_for_socket(&socket).await,
+        "server did not bind {} within timeout",
+        socket.display()
+    );
 
     let wav = write_silence_wav(1);
     let source = WavFileSource::new(&wav).unwrap(); // not realtime — fast test
@@ -172,9 +174,11 @@ async fn wav_dictation_round_trip_against_real_server() {
 async fn wav_dictation_round_trip_over_ie115_dialect() {
     let socket = unique_path("sock");
     let _server = spawn_fake_server(&socket);
-    if !wait_for_socket(&socket).await {
-        panic!("server did not bind {} within timeout", socket.display());
-    }
+    assert!(
+        wait_for_socket(&socket).await,
+        "server did not bind {} within timeout",
+        socket.display()
+    );
 
     let wav = write_silence_wav(1);
     let source = WavFileSource::new(&wav).unwrap();

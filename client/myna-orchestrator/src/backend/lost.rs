@@ -46,7 +46,7 @@ async fn follow(dir: PathBuf, lost: watch::Sender<bool>) {
     tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
     // The directory each share was when it was last seen filled.
     let mut held: BTreeMap<PathBuf, Id> = BTreeMap::new();
-    let mut last = BTreeMap::new();
+    let mut prev = BTreeMap::new();
     let mut unchanged_since = Instant::now();
     while !lost.is_closed() {
         tick.tick().await;
@@ -61,7 +61,7 @@ async fn follow(dir: PathBuf, lost: watch::Sender<bool>) {
             .filter(|(path, id)| !now.get(*path).is_some_and(|share| share.is_still(**id)))
             .map(|(path, _)| path)
             .collect();
-        let changed = now != last;
+        let changed = now != prev;
         if changed {
             unchanged_since = Instant::now();
         }
@@ -71,7 +71,7 @@ async fn follow(dir: PathBuf, lost: watch::Sender<bool>) {
         }
         // A change takes a loss back until it has settled too.
         lost.send_if_modified(|was| std::mem::replace(was, settled) != settled);
-        last = now;
+        prev = now;
     }
 }
 
@@ -267,7 +267,7 @@ mod tests {
         let mut lost = watch(&backend.dir());
         looked().await;
         backend.detach("provider");
-        tokio::time::sleep(SETTLE - Duration::from_secs(1)).await;
+        tokio::time::sleep(SETTLE.saturating_sub(Duration::from_secs(1))).await;
         backend.detach("provider-2");
         assert!(!lost_within(&mut lost, SETTLE).await);
         assert!(lost_within(&mut lost, INTERVAL * 2).await);

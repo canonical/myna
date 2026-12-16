@@ -258,12 +258,11 @@ impl StoredGraph {
 /// unreadable or newer text, as the version 1 reader does.
 pub fn parse(json: &str) -> Option<Vec<StoredGraph>> {
     let Header { version } = serde_json::from_str(json).ok()?;
-    match version {
-        VERSION_V2 => Some(serde_json::from_str::<Document>(json).ok()?.graphs),
-        _ => {
-            let graphs = crate::graphs::Graphs::parse(json)?;
-            Some(graphs.iter().map(StoredGraph::from_graph).collect())
-        }
+    if version == VERSION_V2 {
+        Some(serde_json::from_str::<Document>(json).ok()?.graphs)
+    } else {
+        let graphs = crate::graphs::Graphs::parse(json)?;
+        Some(graphs.iter().map(StoredGraph::from_graph).collect())
     }
 }
 

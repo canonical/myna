@@ -364,15 +364,12 @@ fn unescape_mountinfo(field: &str) -> PathBuf {
             .get(i + 1..i + 4)
             .filter(|digits| current == b'\\' && digits.iter().all(|d| (b'0'..=b'7').contains(d)))
             .and_then(|digits| u8::from_str_radix(std::str::from_utf8(digits).ok()?, 8).ok());
-        match octal {
-            Some(byte) => {
-                out.push(byte);
-                i += 4;
-            }
-            None => {
-                out.push(current);
-                i += 1;
-            }
+        if let Some(byte) = octal {
+            out.push(byte);
+            i += 4;
+        } else {
+            out.push(current);
+            i += 1;
         }
     }
     PathBuf::from(std::ffi::OsString::from_vec(out))

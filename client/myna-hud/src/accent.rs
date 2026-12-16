@@ -87,6 +87,8 @@ fn hex_to_rgb255(hex: &str) -> (u32, u32, u32) {
 fn to_channel(v: f64) -> u32 {
     #[expect(
         clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
         reason = "colour channel in 0.0..=255.0 rounded to u32"
     )]
     let channel = v.round() as u32;
@@ -98,6 +100,10 @@ fn rgb255_to_hex(r: u32, g: u32, b: u32) -> String {
     format!("#{}{}{}", c(r), c(g), c(b))
 }
 
+#[expect(
+    clippy::many_single_char_names,
+    reason = "standard RGB/HSL colour-space math variables"
+)]
 fn rgb_to_hsl(r: u32, g: u32, b: u32) -> (f64, f64, f64) {
     let (rn, gn, bn) = (
         f64::from(r) / 255.0,
@@ -106,7 +112,7 @@ fn rgb_to_hsl(r: u32, g: u32, b: u32) -> (f64, f64, f64) {
     );
     let max = rn.max(gn).max(bn);
     let min = rn.min(gn).min(bn);
-    let l = (max + min) / 2.0;
+    let l = f64::midpoint(max, min);
     if (max - min).abs() < f64::EPSILON {
         return (0.0, 0.0, l);
     }
@@ -146,6 +152,10 @@ fn hue2rgb(p: f64, q: f64, t: f64) -> f64 {
     p
 }
 
+#[expect(
+    clippy::many_single_char_names,
+    reason = "standard HSL-to-RGB colour-space math variables"
+)]
 fn hsl_to_rgb255(h: f64, s: f64, l: f64) -> (u32, u32, u32) {
     if s == 0.0 {
         let v = to_channel(l * 255.0);
@@ -173,6 +183,10 @@ fn lighten(hex: &str, amount: f64) -> String {
 
 /// True colour-wheel complement (hue rotated 180°), lightness pulled down
 /// slightly.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "standard RGB/HSL colour-space math variables"
+)]
 fn complement(hex: &str) -> String {
     let (r, g, b) = hex_to_rgb255(hex);
     let (h, s, l) = rgb_to_hsl(r, g, b);

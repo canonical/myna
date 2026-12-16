@@ -39,7 +39,7 @@ fn socket() -> (Socket, UnixListener) {
     (Socket(path), listener)
 }
 
-fn greeting(transcription: Value) -> Value {
+fn greeting(transcription: &Value) -> Value {
     json!({
         "type": "session.created",
         "session": {"type": "transcription", "audio": {"input": {"transcription": transcription}}},
@@ -78,13 +78,13 @@ async fn sent_transcription(greeting: Option<Value>, keywords: &[&str]) -> Value
 
 #[tokio::test]
 async fn keywords_go_to_a_server_whose_greeting_lists_them() {
-    let sent = sent_transcription(Some(greeting(json!({"keywords": []}))), &["Myna"]).await;
+    let sent = sent_transcription(Some(greeting(&json!({"keywords": []}))), &["Myna"]).await;
     assert_eq!(sent["keywords"], json!(["Myna"]));
 }
 
 #[tokio::test]
 async fn keywords_stay_home_when_the_greeting_does_not_list_them() {
-    let sent = sent_transcription(Some(greeting(json!({"model": "whisper"}))), &["Myna"]).await;
+    let sent = sent_transcription(Some(greeting(&json!({"model": "whisper"}))), &["Myna"]).await;
     assert!(sent.get("keywords").is_none(), "sent {sent}");
 }
 

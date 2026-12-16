@@ -140,21 +140,18 @@ impl Entry {
                 .enumerate()
                 .filter(|(_, s)| s.task == step.task && s.model == step.model)
                 .nth(nth);
-            match same {
-                Some((i, same)) => {
-                    same.join(step);
-                    at = i + 1;
-                }
-                None => {
-                    let mut first = Step {
-                        task: step.task.clone(),
-                        model: step.model.clone(),
-                        ..Step::default()
-                    };
-                    first.join(step);
-                    self.steps.insert(at, first);
-                    at += 1;
-                }
+            if let Some((i, same)) = same {
+                same.join(step);
+                at = i + 1;
+            } else {
+                let mut first = Step {
+                    task: step.task.clone(),
+                    model: step.model.clone(),
+                    ..Step::default()
+                };
+                first.join(step);
+                self.steps.insert(at, first);
+                at += 1;
             }
         }
     }
@@ -239,7 +236,7 @@ pub fn save_audio(
             .open(dir.join(&name))
         {
             Ok(mut file) => {
-                file.write_all(&wav_header(format, pcm.len()))?;
+                file.write_all(&wav_header(*format, pcm.len()))?;
                 file.write_all(pcm)?;
                 return Ok(name);
             }
@@ -250,7 +247,7 @@ pub fn save_audio(
 }
 
 /// The 44-byte RIFF header of `len` bytes of integer PCM in `format`.
-fn wav_header(format: &myna_core::audio::AudioFormat, len: usize) -> Vec<u8> {
+fn wav_header(format: myna_core::audio::AudioFormat, len: usize) -> Vec<u8> {
     let len = u32::try_from(len).unwrap_or(u32::MAX - 36);
     let block = u16::from(format.channels) * u16::from(format.sample_width_bytes);
     let mut h = Vec::with_capacity(44);

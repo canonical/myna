@@ -315,7 +315,10 @@ fn gradient_chain_covers_0_to_1() {
         positions.iter().any(|(from, _)| *from == 0.0),
         "starts at 0"
     );
-    assert!(positions.iter().any(|(_, to)| *to == 1.0), "ends at 1");
+    assert!(
+        positions.iter().any(|(_, to)| (*to - 1.0).abs() < f64::EPSILON),
+        "ends at 1"
+    );
     assert!(
         positions.len() >= RIBBON_GRADIENT_STOPS.len() - 1,
         "a segment per authored stop pair"
@@ -411,7 +414,11 @@ fn packed_uniforms_are_complete_and_uploadable() {
     for i in 0..MAX_STRANDS {
         let s = &style[i * 3..(i + 1) * 3];
         if s[2] > 0.5 {
-            #[expect(clippy::as_conversions, reason = "test GLSL f32 role tag back to i32")]
+            #[expect(
+                clippy::as_conversions,
+                clippy::cast_possible_truncation,
+                reason = "test GLSL f32 role tag back to i32"
+            )]
             let tag = s[1] as i32;
             tags.push(tag);
         }
@@ -456,7 +463,11 @@ fn shader_strand_y_reproduces_the_models_points() {
     for strand in &m.strands {
         let n = strand.points.len();
         for i in 0..n {
-            #[expect(clippy::as_conversions, reason = "test point index to f64 parameter")]
+            #[expect(
+                clippy::as_conversions,
+                clippy::cast_precision_loss,
+                reason = "test point index to f64 parameter"
+            )]
             let t = i as f64 / (n - 1) as f64;
             worst = worst.max((strand_y_mirror(t, strand, elapsed_ms) - strand.points[i].y).abs());
         }

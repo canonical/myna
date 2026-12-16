@@ -321,6 +321,7 @@ fn distance<'a>(
     };
     #[expect(
         clippy::as_conversions,
+        clippy::cast_precision_loss,
         reason = "word index to f32 edit-distance cost"
     )]
     let mut row: Vec<f32> = (0..=b.len()).map(|j| j as f32).collect();
@@ -328,6 +329,7 @@ fn distance<'a>(
         let mut diag = row.first().copied().unwrap_or_default();
         #[expect(
             clippy::as_conversions,
+            clippy::cast_precision_loss,
             reason = "word index to f32 edit-distance cost"
         )]
         let mut left = (i + 1) as f32;

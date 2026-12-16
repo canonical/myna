@@ -32,12 +32,12 @@ struct Worker {
 const TIMED_OUT: &str = "timed out";
 
 impl Worker {
-    fn start(argv: &[OsString]) -> Result<Self, Refused> {
+    fn start(command: &[OsString]) -> Result<Self, Refused> {
         let failed = |e: std::io::Error| {
             myna_core::info_log!("text", "bergamot: {e}");
             Refused("the translator did not start".into())
         };
-        let Some((program, args)) = argv.split_first() else {
+        let Some((program, args)) = command.split_first() else {
             return Err(Refused("the translator command is empty".into()));
         };
         let mut child = Command::new(program)
@@ -47,8 +47,8 @@ impl Worker {
             .stderr(Stdio::null())
             .spawn()
             .map_err(failed)?;
-        let (stdin, stdout) = (child.stdin.take(), child.stdout.take());
-        let (Some(stdin), Some(stdout)) = (stdin, stdout) else {
+        let (child_stdin, child_stdout) = (child.stdin.take(), child.stdout.take());
+        let (Some(stdin), Some(stdout)) = (child_stdin, child_stdout) else {
             return Err(Refused("the translator did not start".into()));
         };
         let (send, lines) = mpsc::channel();

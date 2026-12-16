@@ -145,7 +145,7 @@ async fn expect_loss(target: &dyn Target, check: &str) {
     match tokio::time::timeout(FOCUS_EVENT_LIMIT, events.next()).await {
         Ok(Some(FocusEvent::FocusOut | FocusEvent::TargetGone)) => {}
         Ok(None) => panic!("{check}: the focus stream ended without reporting the loss"),
-        Err(_) => panic!("{check}: no focus event within {FOCUS_EVENT_LIMIT:?}"),
+        Err(elapsed) => panic!("{check}: no focus event within {FOCUS_EVENT_LIMIT:?} ({elapsed})"),
     }
 }
 
@@ -173,7 +173,7 @@ async fn no_commit_after_focus_loss(fixture: &mut dyn Fixture) -> bool {
     match tokio::time::timeout(FOCUS_EVENT_LIMIT, events.next()).await {
         Ok(Some(_)) => {}
         Ok(None) => panic!("{CHECK}: the live focus stream ended without an event"),
-        Err(_) => panic!("{CHECK}: no focus event within {FOCUS_EVENT_LIMIT:?}"),
+        Err(elapsed) => panic!("{CHECK}: no focus event within {FOCUS_EVENT_LIMIT:?} ({elapsed})"),
     }
     let refused = target.commit("stray").await;
     assert!(
@@ -323,7 +323,7 @@ async fn a_focus_blip_without_an_activation_is_a_loss(fixture: &mut dyn Fixture)
     match tokio::time::timeout(FOCUS_EVENT_LIMIT, events.next()).await {
         Ok(Some(_)) => {}
         Ok(None) => panic!("{CHECK}: the focus stream ended without an event"),
-        Err(_) => panic!("{CHECK}: no focus event within {FOCUS_EVENT_LIMIT:?}"),
+        Err(elapsed) => panic!("{CHECK}: no focus event within {FOCUS_EVENT_LIMIT:?} ({elapsed})"),
     }
     let released = target.release().await;
     assert!(

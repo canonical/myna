@@ -85,7 +85,7 @@ impl KglobalaccelActivation {
             PATH,
             INTERFACE,
             method,
-            parameters,
+            &parameters,
             reply,
         )
         .map_err(|error| unavailable(method, &error))
@@ -242,7 +242,7 @@ impl KglobalaccelActivation {
             PATH,
             INTERFACE,
             "getComponent",
-            (component,).to_variant(),
+            &(component,).to_variant(),
             "(o)",
         ) {
             Ok(_) => Ok(true),

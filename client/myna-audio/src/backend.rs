@@ -168,6 +168,10 @@ impl Producer {
     /// Deliver raw PCM (any buffer size; the adapter re-chunks to whole-frame
     /// ~100 ms chunks). Returns `false` once the consumer is gone or capture
     /// has ended — the backend should stop producing.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "public API accepts Bytes matching PcmChunk"
+    )]
     pub fn push(&mut self, data: Bytes) -> bool {
         if self.ring.is_terminated() {
             return false;
@@ -286,6 +290,8 @@ fn levels(chunk: &PcmChunk) -> (f32, f32, bool) {
     }
     #[expect(
         clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        clippy::cast_precision_loss,
         reason = "PCM sample count and RMS/peak converted to float levels"
     )]
     let (rms, peak_norm) = {
@@ -332,6 +338,9 @@ impl OffsetMedian {
         }
         #[expect(
             clippy::as_conversions,
+            clippy::cast_possible_truncation,
+            clippy::cast_precision_loss,
+            clippy::cast_sign_loss,
             reason = "sample count to f64 mean and mean in [-1, 1] to histogram bin"
         )]
         let bin = {
@@ -352,7 +361,12 @@ impl OffsetMedian {
         for (&weight, &sum) in self.weights.iter().zip(&self.sums) {
             seen += weight;
             if weight > 0 && seen >= half {
-                #[expect(clippy::as_conversions, reason = "weighted DC offset mean to f32")]
+                #[expect(
+                    clippy::as_conversions,
+                    clippy::cast_possible_truncation,
+                    clippy::cast_precision_loss,
+                    reason = "weighted DC offset mean to f32"
+                )]
                 let median = (sum / weight as f64) as f32;
                 return median;
             }
@@ -388,6 +402,8 @@ fn frame_levels(chunk: &PcmChunk, filter: &mut HighPass) -> Vec<(f32, Duration)>
     let frame_bytes = channels * 2;
     #[expect(
         clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
         reason = "frame duration in seconds to integer sample count"
     )]
     let per_frame = (f64::from(chunk.format.sample_rate_hz) * VOICE_FRAME.as_secs_f64()) as usize;
@@ -409,6 +425,8 @@ fn frame_levels(chunk: &PcmChunk, filter: &mut HighPass) -> Vec<(f32, Duration)>
                 .sum();
             #[expect(
                 clippy::as_conversions,
+                clippy::cast_possible_truncation,
+                clippy::cast_precision_loss,
                 reason = "frame byte count to f64 RMS and duration"
             )]
             let (rms, secs) = {
@@ -457,6 +475,9 @@ mod tests {
     /// `seconds` of mono 16 kHz audio, sample `n` of which is `f(n / 16 kHz)`.
     #[expect(
         clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        clippy::cast_precision_loss,
+        clippy::cast_sign_loss,
         reason = "test PCM signal generator converts time and amplitude"
     )]
     fn s16_signal(seconds: f32, mut f: impl FnMut(f32) -> f32) -> PcmChunk {
@@ -523,6 +544,7 @@ mod tests {
             noise = noise.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             #[expect(
                 clippy::as_conversions,
+                clippy::cast_precision_loss,
                 reason = "test PRNG u32 normalized to 0.0..=1.0 f32"
             )]
             let jitter = noise as f32 / u32::MAX as f32 - 0.5;
@@ -560,6 +582,7 @@ mod tests {
         for n in 0..1600_u16 {
             #[expect(
                 clippy::as_conversions,
+                clippy::cast_possible_truncation,
                 reason = "test stereo tone amplitude to i16 PCM"
             )]
             let right = (tone(1_000.0, 0.1)(f32::from(n) / 16_000.0) * 32768.0) as i16;
@@ -584,7 +607,11 @@ mod tests {
     fn the_sample_sum_is_signed_and_counts_every_sample() {
         let (sum, count) = sample_sum(&s16_chunk(-7168, 1600));
         assert_eq!(count, 1600);
-        #[expect(clippy::as_conversions, reason = "test sample count to f64")]
+        #[expect(
+            clippy::as_conversions,
+            clippy::cast_precision_loss,
+            reason = "test sample count to f64"
+        )]
         let mean = sum / count as f64;
         assert!((mean + 0.21875).abs() < 1e-9, "{sum}");
         assert!(sample_sum(&s16_signal(0.1, tone(1_000.0, 0.1))).0.abs() < 0.01);

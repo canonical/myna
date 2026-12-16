@@ -78,6 +78,10 @@ fn tokens(text: &str) -> (Vec<Token<'_>>, &str) {
 }
 
 /// What turns `from` into `to`, as pieces in reading order.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "standard LCS dynamic-programming indices (a, b, n, m, i, j, t)"
+)]
 pub fn diff(from: &str, to: &str) -> Vec<Piece> {
     let (a, _) = tokens(from);
     let (b, tail) = tokens(to);
@@ -444,8 +448,15 @@ mod tests {
 
     #[test]
     fn a_huge_difference_still_returns_in_bounded_time() {
-        let a: String = (0..20_000).map(|i| format!("a{i} ")).collect();
-        let b: String = (0..20_000).map(|i| format!("b{i} ")).collect();
+        use std::fmt::Write as _;
+        let a = (0..20_000).fold(String::new(), |mut s, i| {
+            write!(s, "a{i} ").unwrap();
+            s
+        });
+        let b = (0..20_000).fold(String::new(), |mut s, i| {
+            write!(s, "b{i} ").unwrap();
+            s
+        });
         let started = std::time::Instant::now();
         let pieces = diff(&a, &b);
         assert!(started.elapsed() < std::time::Duration::from_secs(5));

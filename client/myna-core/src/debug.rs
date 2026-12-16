@@ -23,7 +23,7 @@ pub fn enabled() -> bool {
     *ENABLED.get_or_init(|| {
         matches!(
             std::env::var("MYNA_DEBUG").ok().as_deref(),
-            Some("1") | Some("true") | Some("yes") | Some("on")
+            Some("1" | "true" | "yes" | "on")
         )
     })
 }

@@ -37,6 +37,13 @@ pub const METER_HEIGHT: i32 = 32;
 /// The number of segments in the classic meter (the GJS `BAR_COUNT`).
 pub const BAR_COUNT: usize = 24;
 
+#[cfg_attr(
+    not(test),
+    expect(
+        clippy::wildcard_imports,
+        reason = "gtk-rs subclass imp module shares parent imports"
+    )
+)]
 mod imp {
     use super::*;
     use gtk::subclass::prelude::*;
@@ -75,7 +82,11 @@ mod imp {
 
             let frame = self.indicator.frame();
             let state = frame.state;
-            #[expect(clippy::as_conversions, reason = "segment count to f64 layout math")]
+            #[expect(
+                clippy::as_conversions,
+                clippy::cast_precision_loss,
+                reason = "segment count to f64 layout math"
+            )]
             let bar_count_f64 = BAR_COUNT as f64;
             // Which segments are lit: a pulse is a moving cluster around the
             // pong centre; a plain level lights from the left.
@@ -88,6 +99,8 @@ mod imp {
                     );
                     #[expect(
                         clippy::as_conversions,
+                        clippy::cast_possible_truncation,
+                        clippy::cast_sign_loss,
                         reason = "pulse width and centre fraction to segment indices"
                     )]
                     let (count, centre_seg) = (
@@ -117,6 +130,8 @@ mod imp {
                 let bar_h = h * (0.66 + 0.34 * position);
                 #[expect(
                     clippy::as_conversions,
+                    clippy::cast_possible_truncation,
+                    clippy::cast_precision_loss,
                     reason = "segment index and dimensions narrowed to graphene f32"
                 )]
                 let bounds = graphene::Rect::new(
@@ -210,6 +225,7 @@ fn zone_color(style: &gtk::StyleContext, position: f64, alpha: f32) -> gtk::gdk:
 fn bar_positions() -> impl Iterator<Item = f64> {
     #[expect(
         clippy::as_conversions,
+        clippy::cast_precision_loss,
         reason = "segment index to normalized f64 place"
     )]
     (0..BAR_COUNT).map(move |i| (i + 1) as f64 / BAR_COUNT as f64)

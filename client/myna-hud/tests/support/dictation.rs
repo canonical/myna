@@ -25,10 +25,12 @@ impl Dictation {
     fn status_message(&self) -> String {
         self.message.clone()
     }
+    #[expect(clippy::unused_self, reason = "zbus interface property requires &self")]
     #[zbus(property)]
     fn audio_rms(&self) -> f64 {
         0.0
     }
+    #[expect(clippy::unused_self, reason = "zbus interface property requires &self")]
     #[zbus(property)]
     fn audio_peak(&self) -> f64 {
         0.0
@@ -41,10 +43,12 @@ impl Dictation {
     fn draft_tail(&self) -> String {
         self.draft_tail.clone()
     }
+    #[expect(clippy::unused_self, reason = "zbus interface property requires &self")]
     #[zbus(property)]
     fn hud_style(&self) -> String {
         "bar".into()
     }
+    #[expect(clippy::unused_self, reason = "zbus interface method requires &self")]
     fn register_client(&self) -> u32 {
         1
     }

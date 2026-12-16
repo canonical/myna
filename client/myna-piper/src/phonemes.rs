@@ -131,7 +131,7 @@ pub fn phonemes(
         }
     }
     let said: Vec<String> = said.trim_end().nfd().map(String::from).collect();
-    Ok(joined(said, clusters))
+    Ok(joined(&said, clusters))
 }
 
 /// Without the `(en)` espeak-ng puts around words of another language.
@@ -147,10 +147,10 @@ fn without_flags(ipa: &str) -> String {
 }
 
 /// `phonemes` with each of the voice's vowel clusters as one, longest first.
-fn joined(phonemes: Vec<String>, clusters: &[Vec<String>]) -> Vec<String> {
+fn joined(phonemes: &[String], clusters: &[Vec<String>]) -> Vec<String> {
     let longest = clusters.iter().map(Vec::len).max().unwrap_or(0);
     let mut out = Vec::new();
-    let mut rest = phonemes.as_slice();
+    let mut rest = phonemes;
     while let Some(first) = rest.first() {
         let taken = (2..=longest.min(rest.len()))
             .rev()

@@ -365,7 +365,7 @@ pub fn hex_to_rgb(color: &str) -> Rgb {
             b: 1.0,
         };
     }
-    let n = u32::from_str_radix(hex, 16).unwrap_or(0xffffff);
+    let n = u32::from_str_radix(hex, 16).unwrap_or(0x00ff_ffff);
     Rgb {
         r: f64::from((n >> 16) & 0xff) / 255.0,
         g: f64::from((n >> 8) & 0xff) / 255.0,
@@ -614,7 +614,11 @@ pub fn pack_ribbon_uniforms(
     let mut values: BTreeMap<String, Vec<f32>> = BTreeMap::new();
 
     let ins = |v: f64| {
-        #[expect(clippy::as_conversions, reason = "GLSL uniform upload requires f32")]
+        #[expect(
+            clippy::as_conversions,
+            clippy::cast_possible_truncation,
+            reason = "GLSL uniform upload requires f32"
+        )]
         let narrowed = v as f32;
         narrowed
     };
@@ -731,14 +735,11 @@ pub fn pack_ribbon_uniforms(
 /// conversion in expressions like `1 / 2`, so integers need a decimal).
 /// Panics on non-finite input — a generator refusing to emit garbage, the
 /// same contract the GJS `f()` exception enforced.
-#[expect(
-    clippy::panic,
-    reason = "shader generator invariant: refuses non-finite GLSL float literals"
-)]
 fn f(value: f64) -> String {
-    if !value.is_finite() {
-        panic!("ribbon shader: refusing to emit non-finite {value}");
-    }
+    assert!(
+        value.is_finite(),
+        "ribbon shader: refusing to emit non-finite {value}"
+    );
     if value.fract() == 0.0 && value.abs() < 1e15 {
         format!("{value:.1}")
     } else {
@@ -825,13 +826,10 @@ fn emit_gradient(
     for pair in stops.windows(2) {
         let [from, to] = pair else { continue };
         let span = to.pos - from.pos;
-        #[expect(
-            clippy::panic,
-            reason = "shader generator invariant: color stops must strictly increase"
-        )]
-        if span <= 0.0 {
-            panic!("ribbon shader: {fn_name} stops must strictly increase");
-        }
+        assert!(
+            span > 0.0,
+            "ribbon shader: {fn_name} stops must strictly increase"
+        );
         lines.push(format!(
             "    if (t >= {} && t <= {}) {{",
             f(from.pos),
@@ -1098,12 +1096,12 @@ vec4 wispLayer(float t, float py, float centreY, float verticalScale,
         feather_stack = emit_gaussian_stack("featherStack", &FEATHER_PASSES),
     );
 
-    let draw_calls = r#"for (int i = 0; i < MYNA_MAX_STRANDS; ++i) {
+    let draw_calls = r"for (int i = 0; i < MYNA_MAX_STRANDS; ++i) {
     acc = drawStrand(uStrandGeom[i], uStrandStyle[i], t, py, centreY, verticalScale, acc);
-}"#;
+}";
 
     let code = format!(
-        r#"vec2 uv = cogl_tex_coord_in[0].xy;
+        r"vec2 uv = cogl_tex_coord_in[0].xy;
 float t = clamp01(uv.x);
 vec2 p = vec2(uv.x * uSize.x, uv.y * uSize.y);
 float py = p.y;
@@ -1140,7 +1138,7 @@ if (uConvergence.z > 0.0) {{
                          radius, lightenRgb(uMain, 0.5), uConvergence.z));
 }}
 
-cogl_color_out = acc;"#,
+cogl_color_out = acc;",
         draw_calls = draw_calls,
         wisps = emit_wisps(),
     );

@@ -88,6 +88,8 @@ impl Rgb {
         let part = |a: u8, b: u8| {
             #[expect(
                 clippy::as_conversions,
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
                 reason = "interpolated channel in 0.0..=255.0 rounds to u8"
             )]
             let value = (f64::from(a) + (f64::from(b) - f64::from(a)) * t).round() as u8;
@@ -209,6 +211,8 @@ impl Look {
                 .map(|o| {
                     #[expect(
                         clippy::as_conversions,
+                        clippy::cast_possible_truncation,
+                        clippy::cast_sign_loss,
                         reason = "opacity percentage clamped to 0.0..=100.0 fits in u8"
                     )]
                     let value = (o * 100.0).round().clamp(0.0, 100.0) as u8;

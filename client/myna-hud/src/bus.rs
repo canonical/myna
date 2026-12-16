@@ -57,7 +57,7 @@ pub fn spawn(sender: async_channel::Sender<BusEvent>) {
     if let Err(e) = std::thread::Builder::new()
         .name("myna-hud-dbus".into())
         .spawn(move || {
-            if let Err(e) = run(sender) {
+            if let Err(e) = run(&sender) {
                 myna_core::info_log!("hud-dbus", "D-Bus worker stopped: {e}");
             }
         })
@@ -66,7 +66,7 @@ pub fn spawn(sender: async_channel::Sender<BusEvent>) {
     }
 }
 
-fn run(sender: async_channel::Sender<BusEvent>) -> zbus::Result<()> {
+fn run(sender: &async_channel::Sender<BusEvent>) -> zbus::Result<()> {
     let connection = Connection::session()?;
     let dbus = DBusProxy::new(&connection)?;
     let name: BusName = BUS_NAME.try_into()?;
@@ -117,16 +117,13 @@ fn run(sender: async_channel::Sender<BusEvent>) -> zbus::Result<()> {
                     // signal's partial payload: the publisher pushes the
                     // level properties together, and a full read cannot
                     // drift from the peer's actual state.
-                    match read_snapshot(&properties) {
-                        Ok(snapshot) => {
-                            if sender
-                                .send_blocking(BusEvent::Properties(snapshot))
-                                .is_err()
-                            {
-                                return; // the UI is gone
-                            }
+                    if let Ok(snapshot) = read_snapshot(&properties) {
+                        if sender
+                            .send_blocking(BusEvent::Properties(snapshot))
+                            .is_err()
+                        {
+                            return; // the UI is gone
                         }
-                        Err(_) => continue,
                     }
                 }
             })
