@@ -21,7 +21,7 @@ src/backend_ui/switch.rs
 src/backend_apply.rs
 src/install_failure.rs
 src/onboarding_ui.rs
-src/onboarding.rs
+src/onboarding/mod.rs
 src/shortcut_ui.rs
 src/list_editor_ui.rs
 src/sound_preview.rs
