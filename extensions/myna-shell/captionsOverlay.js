@@ -17,9 +17,9 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {
     DEFAULT_LINES, DEFAULT_WIDTH, applyLiveSpeakerRename, bodyOf, boxHeight, clampWidth,
-    finishedSentences, layoutFromRect, markupOf, markupOfWithSpeakers, nearRect, parseCaptions,
+    layoutFromRect, markupOf, markupOfWithSpeakers, nearRect, parseCaptions,
     placeBox, plainWithSpeakers, resizedBox, speakerLabel,
-    speakersInTurns, linesForMessage, splitStable, stackDefault, titleOf, trackPresence, fadeDue,
+    speakersInTurns, linesForMessage, stackDefault, titleOf, trackPresence, fadeDue,
 } from './captionsPlace.js';
 import {loadLayouts, saveLayouts} from './captionsStore.js';
 import {parseLook, stylesOf} from './captionsLook.js';
@@ -470,21 +470,17 @@ export class CaptionsOverlay {
      *   no remembered place appears on.
      * @param {function(): ?object} deps.getPillRect - the HUD pill's frame.
      * @param {function(): ?object} deps.getDraftRect - the draft bubble's.
-     * @param {function(string): void} deps.announce - tell a screen reader.
      */
-    constructor({proxy, targetMonitor, getPillRect = () => null, getDraftRect = () => null,
-        announce = () => {}}) {
+    constructor({proxy, targetMonitor, getPillRect = () => null, getDraftRect = () => null}) {
         this._proxy = proxy;
         this._targetMonitor = targetMonitor;
         this._getPillRect = getPillRect;
         this._getDraftRect = getDraftRect;
-        this._announce = announce;
         this._boxes = new Map();
         this._layouts = {};
         this._presence = new Map();
         this._fade = true;
         this._captions = [];
-        this._told = new Map();
         this._timer = 0;
         this._closed = new Set();
         this._composited = false;
@@ -590,14 +586,12 @@ export class CaptionsOverlay {
             if (!ids.has(id)) {
                 box.destroy();
                 this._boxes.delete(id);
-                this._told.delete(id);
             }
         }
         for (const c of captions) {
             if (!this._boxes.has(c.id))
                 this._boxes.set(c.id, new CaptionBox(c.id, this, this._styles));
         }
-        this._speak(captions);
         this.relayout();
         this._armTimer(now);
     }
@@ -616,20 +610,6 @@ export class CaptionsOverlay {
             this._armTimer(GLib.get_monotonic_time() / 1000);
             return GLib.SOURCE_REMOVE;
         });
-    }
-
-    _speak(captions) {
-        const on = this._property('CaptionsAnnounce') === true;
-        for (const c of captions) {
-            const [stable] = splitStable(c.text, c.stable);
-            // Told from what a setup holds when it first shows, or when the
-            // switch turns on: old words are not news.
-            const from = on ? this._told.get(c.id) ?? stable.length : stable.length;
-            const {sentences, upTo} = finishedSentences(stable, from);
-            this._told.set(c.id, upTo);
-            for (const s of sentences)
-                this._announce(s);
-        }
     }
 
     /** Lay every box out again; the work of each change of words, monitor or size. */

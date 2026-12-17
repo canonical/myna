@@ -13,7 +13,7 @@ use gio::prelude::*;
 use gtk::prelude::*;
 use gtk4 as gtk;
 use libadwaita as adw;
-use myna_graphs::graphs::{Graph, KEY_CAPTIONS_ANNOUNCE, KEY_ENABLED_CAPTIONS};
+use myna_graphs::graphs::{Graph, KEY_ENABLED_CAPTIONS};
 use serde::Deserialize;
 
 use crate::processing_ui::ProcessingUi;
@@ -157,17 +157,6 @@ pub fn show(launcher: &dyn Launch) -> Result<(), String> {
         let frame = gettextrs::gettext("Could not open the captions: {why}");
         frame.replace("{why}", &e)
     })
-}
-
-fn has_key(settings: &gio::Settings, key: &str) -> bool {
-    settings
-        .settings_schema()
-        .is_some_and(|schema| schema.has_key(key))
-}
-
-/// Whether the store can say if finished sentences are read aloud.
-pub fn can_announce(settings: &gio::Settings) -> bool {
-    has_key(settings, KEY_CAPTIONS_ANNOUNCE)
 }
 
 /// The real launcher: detached through GIO, so the window outlives

@@ -159,14 +159,12 @@ switched off and on again.
   still scales it, and the box heights follow the new line height. The tint
   colours the box and the title pill, and the words stay opaque on a halo
   of the shadow colour. A daemon without the property leaves the look alone.
-- With `CaptionsAnnounce` true each finished sentence of the settled words
-  is put into a hidden live region (`announcer.js` `LiveRegion`), politely.
-  Off by default; the box is always readable by flat review.
+- The box says nothing by itself; a screen reader reads it by flat review.
 
 ## Layout
 
 - `captionsPlace.js` / `captionsOverlay.js` - the captions: pure parsing,
-  wording, placement and sentence logic, and the St boxes that draw them.
+  wording and placement logic, and the St boxes that draw them.
 - `captionsStore.js` - where boxes were left, read back at the next login.
 
 - `extension.js` — entry point: wires the host.

@@ -251,10 +251,9 @@ async fn the_published_activation_is_readable_on_the_bus() {
     assert_eq!(read(published), "control");
 }
 
-/// The shell that draws the captions follows a boolean and a look: a
-/// publish reaches a reader as a bool, and the look as a string.
+/// The shell extension reads how the captions look off the bus.
 #[tokio::test]
-async fn the_caption_overlay_switch_is_readable_on_the_bus() {
+async fn the_captions_look_is_readable_on_the_bus() {
     use myna_desktop::dbus::{Bus, OBJECT_PATH, PropertyValue};
 
     skip_unless_dbus!();
@@ -271,12 +270,6 @@ async fn the_caption_overlay_switch_is_readable_on_the_bus() {
         .await
         .expect("properties proxy");
     let interface = zbus::names::InterfaceName::try_from(BUS_NAME).unwrap();
-    let name = "CaptionsAnnounce";
-    let initial = properties.get(interface.clone(), name).await.expect(name);
-    assert!(!bool::try_from(initial).unwrap(), "{name} starts off");
-    owner.set_property(name, PropertyValue::Bool(true)).await;
-    let now = properties.get(interface.clone(), name).await.expect(name);
-    assert!(bool::try_from(now).unwrap(), "{name} after publish");
     let wire = r#"{"opacity":0.3}"#;
     let initial: String = properties
         .get(interface.clone(), "CaptionsLook")

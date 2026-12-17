@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-17 21:15+0000\n"
+"POT-Creation-Date: 2026-12-17 21:20+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -110,12 +110,12 @@ msgstr ""
 msgid "Dictation"
 msgstr ""
 
-#: data/main-window.blp:53 src/kind_tabs.rs:46 src/kind_tabs.rs:96
+#: data/main-window.blp:53 src/kind_tabs.rs:46 src/kind_tabs.rs:90
 #: src/graphs_view.rs:92
 msgid "Captions"
 msgstr ""
 
-#: data/main-window.blp:60 src/kind_tabs.rs:97
+#: data/main-window.blp:60 src/kind_tabs.rs:91
 msgid "Transcribe"
 msgstr ""
 
@@ -1186,7 +1186,7 @@ msgstr ""
 msgid "Connected"
 msgstr ""
 
-#: src/diagnostics/mod.rs:316 src/sources.rs:185
+#: src/diagnostics/mod.rs:316 src/sources.rs:186
 msgid "Not connected"
 msgstr ""
 
@@ -1993,7 +1993,7 @@ msgid "Rewriting"
 msgstr ""
 
 #: src/step_view.rs:503
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:217
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:209
 msgid "Vocabulary"
 msgstr ""
 
@@ -2079,7 +2079,7 @@ msgstr ""
 msgid "Manage Plugins"
 msgstr ""
 
-#: src/graphs_ui/cards.rs:304 src/kind_tabs.rs:248
+#: src/graphs_ui/cards.rs:304 src/kind_tabs.rs:225
 msgid "Choose File…"
 msgstr ""
 
@@ -2104,7 +2104,7 @@ msgid ""
 msgstr ""
 
 #. TRANSLATORS: the switch on a graph's card; {name} is the graph.
-#: src/graphs_ui/cards.rs:374 src/captions_live.rs:198
+#: src/graphs_ui/cards.rs:374 src/captions_live.rs:187
 msgid "Use {name}"
 msgstr ""
 
@@ -2316,7 +2316,7 @@ msgstr ""
 msgid "Could not open the captions: {why}"
 msgstr ""
 
-#: src/captions_live.rs:209 src/processing_ui.rs:751
+#: src/captions_live.rs:198 src/processing_ui.rs:751
 msgid "Could not save the change"
 msgstr ""
 
@@ -2324,50 +2324,50 @@ msgstr ""
 msgid "Captions Font"
 msgstr ""
 
-#: src/captions_look_ui.rs:86
+#: src/captions_look_ui.rs:87
 msgid "Captions Tint"
 msgstr ""
 
-#: src/captions_look_ui.rs:98 src/captions_look_ui.rs:101
+#: src/captions_look_ui.rs:99 src/captions_look_ui.rs:102
 msgid "Fade When Paused"
 msgstr ""
 
-#: src/captions_look_ui.rs:103
+#: src/captions_look_ui.rs:104
 msgid ""
 "The words fade a few seconds after the sound stops. Off, they stay until it "
 "plays again."
 msgstr ""
 
-#: src/captions_look_ui.rs:113 src/step_options_ui/renderer.rs:42
+#: src/captions_look_ui.rs:114 src/step_options_ui/renderer.rs:42
 #: src/step_options_ui/table.rs:440
 msgid "Reset"
 msgstr ""
 
-#: src/captions_look_ui.rs:134
+#: src/captions_look_ui.rs:135
 msgid "Appearance"
 msgstr ""
 
-#: src/captions_look_ui.rs:136
+#: src/captions_look_ui.rs:137
 msgid "How the captions look. The words stay readable on any tint."
 msgstr ""
 
-#: src/captions_look_ui.rs:142 src/captions_look_ui.rs:148
+#: src/captions_look_ui.rs:143 src/captions_look_ui.rs:149
 msgid "Font"
 msgstr ""
 
-#: src/captions_look_ui.rs:145 src/captions_look_ui.rs:151
+#: src/captions_look_ui.rs:146 src/captions_look_ui.rs:152
 msgid "Background Opacity"
 msgstr ""
 
-#: src/captions_look_ui.rs:147 src/captions_look_ui.rs:155
+#: src/captions_look_ui.rs:148 src/captions_look_ui.rs:156
 msgid "Background Tint"
 msgstr ""
 
-#: src/captions_look_ui.rs:163
+#: src/captions_look_ui.rs:164
 msgid "Reset Appearance"
 msgstr ""
 
-#: src/captions_look_ui.rs:164
+#: src/captions_look_ui.rs:165
 msgid "Back to the built-in look"
 msgstr ""
 
@@ -2391,57 +2391,47 @@ msgid "Setups"
 msgstr ""
 
 #. TRANSLATORS: {setup} is a setup's name, such as "Meeting recordings".
-#: src/kind_tabs.rs:112
+#: src/kind_tabs.rs:106
 msgid "A file given on this tab runs through {setup}."
 msgstr ""
 
-#: src/kind_tabs.rs:114
+#: src/kind_tabs.rs:108
 msgid "There is no setup to run a file through."
 msgstr ""
 
-#: src/kind_tabs.rs:137
+#: src/kind_tabs.rs:131
 msgid "Caption Window"
 msgstr ""
 
-#: src/kind_tabs.rs:141
+#: src/kind_tabs.rs:135
 msgid "Show Captions"
 msgstr ""
 
-#: src/kind_tabs.rs:170
+#: src/kind_tabs.rs:164
 msgid "Shows the words of the setups that are on"
 msgstr ""
 
-#: src/kind_tabs.rs:172
+#: src/kind_tabs.rs:166
 msgid "Turn on a setup below to show its words"
 msgstr ""
 
-#: src/kind_tabs.rs:233
-msgid "Announce finished sentences"
-msgstr ""
-
-#: src/kind_tabs.rs:235
-msgid ""
-"A screen reader says each sentence once it ends. Off by default, as it talks "
-"over what is playing"
-msgstr ""
-
-#: src/kind_tabs.rs:249
+#: src/kind_tabs.rs:226
 msgid "Audio or video"
 msgstr ""
 
-#: src/kind_tabs.rs:262
+#: src/kind_tabs.rs:239
 msgid "Edit Setups"
 msgstr ""
 
-#: src/kind_tabs.rs:265
+#: src/kind_tabs.rs:242
 msgid "Choose what captions listen to and do to the words"
 msgstr ""
 
-#: src/kind_tabs.rs:268
+#: src/kind_tabs.rs:245
 msgid "Choose what a file goes through and where the text is saved"
 msgstr ""
 
-#: src/kind_tabs.rs:349
+#: src/kind_tabs.rs:326
 msgid "No setups yet"
 msgstr ""
 
@@ -2496,7 +2486,7 @@ msgstr ""
 msgid "Files"
 msgstr ""
 
-#: src/graphs_view.rs:99 src/sources.rs:129 src/sources.rs:214
+#: src/graphs_view.rs:99 src/sources.rs:130 src/sources.rs:215
 msgid "Default microphone"
 msgstr ""
 
@@ -2689,7 +2679,7 @@ msgid "Applications"
 msgstr ""
 
 #. TRANSLATORS: a source that is stored but not there now; {source} is its name.
-#: src/sources.rs:194
+#: src/sources.rs:195
 msgid "Not connected ({source})"
 msgstr ""
 
@@ -3472,31 +3462,21 @@ msgid ""
 msgstr ""
 
 #: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:109
-msgid "Read finished caption sentences aloud"
-msgstr ""
-
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:110
-msgid ""
-"Whether a screen reader is told each sentence of the captions as it ends. "
-"Off by default: it would talk over the video being captioned."
-msgstr ""
-
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:117
 msgid "Font of the captions"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:118
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:110
 msgid ""
 "A Pango font description, such as \"Serif Italic 30\", for the live "
 "captions. A user value overrides the built-in look; reset the key to get it "
 "back. The desktop's text scaling applies on top."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:127
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:119
 msgid "Background opacity of the captions"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:128
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:120
 msgid ""
 "How opaque the box behind the captions is, in percent. The words themselves "
 "stay fully opaque. A user value overrides the built-in look, which differs "
@@ -3504,92 +3484,92 @@ msgid ""
 "back."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:137
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:129
 msgid "Fade the captions when the source pauses"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:138
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:130
 msgid ""
 "Whether the caption box fades out a few seconds after the video or call it "
 "follows pauses or closes, and comes back when sound flows again. When off, "
 "the last words stay until the source plays again or the box is closed."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:147
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:139
 msgid "Background tint of the captions"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:148
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:140
 msgid ""
 "The colour of the box behind the captions and of its title, as #rrggbb. The "
 "words turn light or dark to stay readable on it. A user value overrides the "
 "built-in look; reset the key to get it back."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:157
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:149
 msgid "Sounds on start, stop and error"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:158
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:150
 msgid ""
 "Play a short sound when dictation starts listening, when it stops, and when "
 "it fails."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:166
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:158
 msgid "Sound style"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:167
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:159
 msgid ""
 "Which sounds play: Chime is a struck bar, Bird whistled chirps, Voice the "
 "hums people make while listening, Marimba a rising fifth, Water falling "
 "drops, Radio a walkie-talkie and Strings a plucked koto."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:176
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:168
 msgid "When to transcribe"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:177
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:169
 msgid ""
 "As you speak shows partial text in the field while you talk; When you stop "
 "injects the whole transcript once the utterance ends."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:185
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:177
 msgid "Spoken language"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:186
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:178
 msgid ""
 "A BCP-47-ish code (en, fr, zh) for the language you dictate in. The model "
 "skips language detection and decodes in this language; a code that does not "
 "match what is spoken degrades the transcript. Empty lets the model decide."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:196
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:188
 msgid "Indicator style"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:197
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:189
 msgid ""
 "All three render the same calibrated audio envelope: Default is a level bar "
 "in the accent colour, Ribbon a flowing GPU wave, VU meter a segmented meter."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:207
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:199
 msgid "Stop after silence (seconds)"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:208
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:200
 msgid ""
 "With tap-to-start activation, end the dictation session on its own after "
 "this many seconds without speech. 0 keeps it running until the next tap. "
 "Hold-to-talk always ends with the key."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:218
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:210
 msgid ""
 "Names and terms you use that speech recognition might get wrong, such as a "
 "colleague's name, a product or a term from your field: \"Nguyen\", "

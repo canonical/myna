@@ -23,8 +23,6 @@ pub const KEY_ACTIVE_DICTATION_GRAPH: &str = "active-dictation-graph";
 /// The ids of the captions graphs switched on. Captions listen without a
 /// press, so none runs until its id is here; unset means none.
 pub const KEY_ENABLED_CAPTIONS: &str = "enabled-caption-graphs";
-/// Whether the finished sentences of the captions are read to a screen reader.
-pub const KEY_CAPTIONS_ANNOUNCE: &str = "captions-announce";
 /// The snap of the speech model a graph naming none of its own runs on.
 /// Several models may be connected; empty means the only one connected.
 pub const KEY_SPEECH_MODEL: &str = "speech-model";

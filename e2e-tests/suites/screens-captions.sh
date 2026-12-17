@@ -60,11 +60,9 @@ step 2 "the Caption Window button, or the shell's overlay"
 if [ "$DESKTOP" = gnome ]; then
     shot --polkit allow \
         waitfor:Diagnostics "tab:Captions" "waitfor:Edit Setups" "gone:Show Captions" \
-        "waitfor:Announce finished sentences@$SW" "click:Announce finished sentences@$SW" \
-        "$(poll "$(stored captions-announce true)")" shot:$S/06-gnome.png \
+        shot:$S/06-gnome.png \
         || { echo "the GNOME Captions tab failed" >&2; FAILED=1; }
     assert_on "no caption window was opened" '! pgrep -x myna-captions'
-    assert_on "Announce finished sentences is stored" "$(stored captions-announce true)"
 else
     shot --polkit allow \
         waitfor:Diagnostics "tab:Captions" "waitfor:Caption Window" \

@@ -370,30 +370,3 @@ export function parseLayouts(json) {
 export function serializeLayouts(layouts) {
     return JSON.stringify(layouts);
 }
-
-const END = /[.!?]+(?=\s|$)|[。！？…]+/gu;
-
-/**
- * The sentences of `stable` that ended after offset `from`, and the offset to
- * ask from next time. A transcript shorter than `from` was rewritten: what it
- * already holds is taken as told.
- */
-export function finishedSentences(stable, from) {
-    const told = from > stable.length;
-    const sentences = [];
-    let start = told ? 0 : from;
-    let upTo = start;
-    END.lastIndex = start;
-    for (let m = END.exec(stable); m; m = END.exec(stable)) {
-        let end = m.index + m[0].length;
-        const sentence = stable.slice(start, end).trim();
-        while (/\s/u.test(stable[end] ?? ''))
-            end++;
-        if (sentence)
-            sentences.push(sentence);
-        start = end;
-        upTo = end;
-        END.lastIndex = end;
-    }
-    return {sentences: told ? [] : sentences, upTo};
-}

@@ -7,7 +7,7 @@ import System from 'system';
 
 import {
     DEFAULT_LINES, GAP, MAX_LINES, PAUSE_KEEP_MS, applyLiveSpeakerRename, bodyOf, NOTICE_MS,
-    boxHeight, clampWidth, finishedSentences, layoutFromRect, linesForHeight, linesForMessage,
+    boxHeight, clampWidth, layoutFromRect, linesForHeight, linesForMessage,
     titleOf, markupOf, markupOfWithSpeakers, nearRect, parseCaptions, parseLayouts, placeBox,
     plainWithSpeakers, resizedBox, serializeLayouts, speakerLabel, speakersInTurns, splitStable,
     stackDefault, trackPresence, fadeDue,
@@ -236,30 +236,6 @@ eq('a bad entry is dropped, the good one kept',
 eq('values are held to their range',
     parseLayouts('{"a":{"monitor":-3,"fx":9,"fb":-1,"width":9,"lines":99}}'),
     {a: {monitor: 0, fx: 1, fb: 0, width: 1, lines: MAX_LINES}});
-
-// --- Finished sentences, for a screen reader ---------------------------------
-
-eq('a sentence that ended is told once',
-    finishedSentences('Hello there. How are', 0),
-    {sentences: ['Hello there.'], upTo: 13});
-eq('and not again',
-    finishedSentences('Hello there. How are', 13), {sentences: [], upTo: 13});
-eq('the next one follows when it ends',
-    finishedSentences('Hello there. How are you? Fine', 13),
-    {sentences: ['How are you?'], upTo: 26});
-eq('several at once are told in order',
-    finishedSentences('One. Two! Three?', 0),
-    {sentences: ['One.', 'Two!', 'Three?'], upTo: 16});
-eq('an unfinished sentence waits', finishedSentences('no end yet', 0), {sentences: [], upTo: 0});
-eq('a number is not a sentence end', finishedSentences('It costs 3.50 euros', 0),
-    {sentences: [], upTo: 0});
-eq('the end of the words ends a sentence only with its mark',
-    finishedSentences('Done.', 0), {sentences: ['Done.'], upTo: 5});
-eq('a transcript that shrank starts over from what it holds',
-    finishedSentences('Hi. You', 40), {sentences: [], upTo: 4});
-eq('full stops of other scripts end a sentence',
-    finishedSentences('こんにちは。 Next', 0),
-    {sentences: ['こんにちは。'], upTo: 7});
 
 // --- Live speaker chips and session-only rename ------------------------------
 

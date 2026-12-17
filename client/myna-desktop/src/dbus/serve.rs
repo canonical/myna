@@ -110,8 +110,6 @@ struct ServedState {
     captions: String,
     /// Every setup's caption, as JSON, for Settings; empty for none.
     caption_status: String,
-    /// Whether the shell tells a screen reader their finished sentences.
-    captions_announce: bool,
     /// How they look, as JSON (`myna_settings::captions_look::Look::to_wire`).
     captions_look: String,
 }
@@ -677,16 +675,6 @@ impl DictationObject {
             .clone()
     }
 
-    /// `CaptionsAnnounce`: whether the shell tells a screen reader each
-    /// finished sentence, from the `captions-announce` setting.
-    #[zbus(property)]
-    fn captions_announce(&self) -> bool {
-        self.served
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .captions_announce
-    }
-
     /// `CaptionsLook`: the font, background opacity and tint the user chose
     /// for the captions, as JSON (`{}` while none is set), from the
     /// `captions-font`, `captions-opacity` and `captions-tint` settings.
@@ -1121,7 +1109,6 @@ impl Bus for ZbusBus {
                     ("Features", PropertyValue::Str(s)) => served.features.clone_from(s),
                     ("Activity", PropertyValue::Str(s)) => served.activity.clone_from(s),
                     ("Announcement", PropertyValue::Str(s)) => served.announcement.clone_from(s),
-                    ("CaptionsAnnounce", PropertyValue::Bool(b)) => served.captions_announce = *b,
                     ("CaptionsLook", PropertyValue::Str(s)) => served.captions_look.clone_from(s),
                     _ => {
                         myna_core::dbg_log!("dbus", "ignoring unknown property set: {name}");
@@ -1162,7 +1149,6 @@ impl Bus for ZbusBus {
                 "Features" => iface.features_changed(emitter).await,
                 "Activity" => iface.activity_changed(emitter).await,
                 "Announcement" => iface.announcement_changed(emitter).await,
-                "CaptionsAnnounce" => iface.captions_announce_changed(emitter).await,
                 "CaptionsLook" => iface.captions_look_changed(emitter).await,
                 _ => Ok(()),
             }

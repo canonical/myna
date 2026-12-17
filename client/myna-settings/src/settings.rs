@@ -149,9 +149,6 @@ pub struct Settings {
     pub processing: Graphs,
     /// Ids of the captions graphs switched on; none by default.
     pub enabled_captions: Vec<String>,
-    /// Whether the shell reads the finished sentences of the captions to a
-    /// screen reader.
-    pub captions_announce: bool,
     /// How the captions look, each part `None` until the user sets it.
     pub captions_look: crate::captions_look::Look,
     /// The snap a graph naming no model of its own runs on; `None` for
@@ -176,7 +173,6 @@ impl Default for Settings {
             vocabulary: Vec::new(),
             processing: Graphs::default(),
             enabled_captions: Vec::new(),
-            captions_announce: false,
             captions_look: crate::captions_look::Look::default(),
             speech_model: None,
             processing_history: false,
@@ -219,9 +215,6 @@ impl Settings {
             enabled_captions: store
                 .strings(myna_graphs::graphs::KEY_ENABLED_CAPTIONS)
                 .unwrap_or(default.enabled_captions),
-            captions_announce: store
-                .flag(myna_graphs::graphs::KEY_CAPTIONS_ANNOUNCE)
-                .unwrap_or(default.captions_announce),
             captions_look: crate::captions_look::Look::from_store(store),
             speech_model: store.text(myna_graphs::graphs::KEY_SPEECH_MODEL),
             processing_history: store
@@ -944,18 +937,6 @@ mod tests {
             Settings::from_store(&store).enabled_captions,
             ["talk", "radio"]
         );
-    }
-
-    /// The captions are silent to a screen reader until Settings turns that on.
-    #[test]
-    fn the_captions_are_silent_until_switched_on() {
-        let store = test_store();
-        assert!(!Settings::from_store(&store).captions_announce);
-        store
-            .settings
-            .set_boolean(myna_graphs::graphs::KEY_CAPTIONS_ANNOUNCE, true)
-            .unwrap();
-        assert!(Settings::from_store(&store).captions_announce);
     }
 
     /// The captions' look is what the user stored, part by part: a value

@@ -35,8 +35,6 @@ use async_trait::async_trait;
 /// those are the only variants — no transcript-bearing shape exists here (C3).
 #[derive(Debug, Clone, PartialEq)]
 pub enum PropertyValue {
-    /// A D-Bus boolean (`b`) property.
-    Bool(bool),
     /// A D-Bus string (`s`) property.
     Str(String),
     /// A D-Bus double (`d`) property.

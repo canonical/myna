@@ -25,7 +25,6 @@ import St from 'gi://St';
 import {ClipboardOwner} from './clipboard.js';
 import {DictationProxy} from './dictationProxy.js';
 import {watchDashToDockStruts} from './dockStrutsConsumer.js';
-import {LiveRegion} from './announcer.js';
 import {CaptionsOverlay} from './captionsOverlay.js';
 import {DictationDraft} from './draft.js';
 import {OverlayHost} from './host.js';
@@ -107,13 +106,11 @@ export default class MynaShellExtension extends Extension {
 
         // The live captions, drawn by the shell itself on every session
         // kind: a window cannot stay above a fullscreen one on Wayland.
-        this._region = new LiveRegion();
         this._captions = new CaptionsOverlay({
             proxy: this._proxy,
             targetMonitor: resolveTargetMonitor,
             getPillRect: () => this._host?.pillRect ?? null,
             getDraftRect: () => this._draft?.rect ?? null,
-            announce: text => this._region?.announce(text),
         });
         this._captions.enable();
 
@@ -168,8 +165,6 @@ export default class MynaShellExtension extends Extension {
     disable() {
         this._captions?.disable();
         this._captions = null;
-        this._region?.destroy();
-        this._region = null;
         this._escape?.disable();
         this._escape = null;
         this._clipboard?.disable();

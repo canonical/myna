@@ -3,16 +3,15 @@
 use gio::glib::{self, prelude::ObjectExt, value::ToValue};
 use gio::prelude::SettingsExt;
 use myna_graphs::graphs::{
-    DEFAULT_PRESET, Graphs, KEY_ACTIVE_DICTATION_GRAPH, KEY_CAPTIONS_ANNOUNCE,
-    KEY_ENABLED_CAPTIONS, KEY_GRAPHS, KEY_SPEECH_MODEL,
+    DEFAULT_PRESET, Graphs, KEY_ACTIVE_DICTATION_GRAPH, KEY_ENABLED_CAPTIONS, KEY_GRAPHS,
+    KEY_SPEECH_MODEL,
 };
 
 /// The processing keys; no generic settings row shows them.
-pub const KEYS: [&str; 12] = [
+pub const KEYS: [&str; 11] = [
     KEY_GRAPHS,
     KEY_ACTIVE_DICTATION_GRAPH,
     KEY_ENABLED_CAPTIONS,
-    KEY_CAPTIONS_ANNOUNCE,
     crate::captions_look::KEY_FONT,
     crate::captions_look::KEY_OPACITY,
     crate::captions_look::KEY_TINT,

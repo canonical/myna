@@ -158,8 +158,7 @@ pub(super) struct LiveSettings {
     pub(super) captions: Arc<tokio::sync::watch::Sender<Vec<myna_graphs::graphs::Graph>>>,
     /// Myna's model: what a graph naming none runs on, read per session.
     pub(super) speech_model: Live<Option<String>>,
-    /// The caption overlay's switch and look, published to the shell that draws it.
-    captions_announce: Arc<tokio::sync::watch::Sender<bool>>,
+    /// The caption overlay's look, published to the shell that draws it.
     captions_look: Arc<tokio::sync::watch::Sender<myna_settings::captions_look::Look>>,
 }
 
@@ -187,7 +186,6 @@ impl LiveSettings {
             files: Arc::default(),
             captions: Arc::new(tokio::sync::watch::Sender::new(resolved.captions.clone())),
             speech_model: Live::new(resolved.speech_model.clone()),
-            captions_announce: Arc::new(tokio::sync::watch::Sender::new(false)),
             captions_look: Arc::new(tokio::sync::watch::Sender::new(
                 myna_settings::captions_look::Look::default(),
             )),
@@ -281,7 +279,6 @@ impl LiveSettings {
             ));
             tokio::spawn(myna_desktop::dbus::captions_view::run(
                 bus,
-                self.captions_announce.subscribe(),
                 self.captions_look.subscribe(),
             ));
         }
@@ -297,9 +294,6 @@ impl LiveSettings {
         *mode = now.mode;
         self.apply(&now, &preedit_reason(args.preedit, now.mode.effective()));
         self.carry_hud_style(settings);
-        self.captions_announce.send_if_modified(|on| {
-            std::mem::replace(on, settings.captions_announce) != settings.captions_announce
-        });
         self.captions_look.send_if_modified(|look| {
             let changed = *look != settings.captions_look;
             look.clone_from(&settings.captions_look);

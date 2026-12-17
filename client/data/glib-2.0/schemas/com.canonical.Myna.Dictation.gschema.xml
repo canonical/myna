@@ -104,14 +104,6 @@
         until its id is listed here, and a microphone source never runs.
       </description>
     </key>
-    <key name="captions-announce" type="b">
-      <default>false</default>
-      <summary>Read finished caption sentences aloud</summary>
-      <description>
-        Whether a screen reader is told each sentence of the captions as it
-        ends. Off by default: it would talk over the video being captioned.
-      </description>
-    </key>
     <key name="captions-font" type="s">
       <default>''</default>
       <summary>Font of the captions</summary>

@@ -85,12 +85,6 @@ pub(crate) fn install_on(
             page.add(&appearance);
         }
     }
-    if kind == Kind::Captions
-        && surface == Surface::Shell
-        && crate::captions_live::can_announce(&ui.settings)
-    {
-        page.add(&announce_group(ui));
-    }
 
     let title = match kind {
         Kind::Captions => gettextrs::gettext("Captions"),
@@ -223,23 +217,6 @@ pub(crate) fn wrap_label(button: &gtk::Button) {
         label.set_wrap(true);
         label.set_justify(gtk::Justification::Center);
     }
-}
-
-/// The switch that has a screen reader say each finished sentence, on the
-/// shell that draws the captions.
-fn announce_group(ui: &Rc<ProcessingUi>) -> adw::PreferencesGroup {
-    let group = adw::PreferencesGroup::new();
-    let row = adw::SwitchRow::builder()
-        .title(gettextrs::gettext("Announce finished sentences"))
-        .subtitle(gettextrs::gettext(
-            "A screen reader says each sentence once it ends. Off by default, as it talks over what is playing",
-        ))
-        .build();
-    ui.settings
-        .bind(myna_graphs::graphs::KEY_CAPTIONS_ANNOUNCE, &row, "active")
-        .build();
-    group.add(&row);
-    group
 }
 
 /// The row that opens a file chooser, which transcribes what it returns.
@@ -653,33 +630,6 @@ mod tests {
             };
             assert!(!wraps(false));
             assert!(wraps(true));
-        });
-    }
-
-    #[test]
-    fn the_announce_switch_is_on_the_shell_only_and_off_until_flipped() {
-        crate::ui::on_gtk_thread(|| {
-            let (ui, nav) = tab_on(Surface::Shell);
-            assert!(texts(&nav).contains(&"Announce finished sentences".to_owned()));
-            assert!(
-                !ui.settings
-                    .boolean(myna_graphs::graphs::KEY_CAPTIONS_ANNOUNCE)
-            );
-            let mut widgets = Vec::new();
-            all(nav.visible_page().unwrap().upcast_ref(), &mut widgets);
-            let row = widgets
-                .into_iter()
-                .find_map(|w| w.downcast::<adw::SwitchRow>().ok())
-                .expect("the announce row");
-            row.set_active(true);
-            assert!(
-                ui.settings
-                    .boolean(myna_graphs::graphs::KEY_CAPTIONS_ANNOUNCE)
-            );
-
-            let (_ui, window) = tab_on(Surface::Window);
-            assert!(texts(&window).contains(&"Caption Window".to_owned()));
-            assert!(!texts(&window).contains(&"Announce finished sentences".to_owned()));
         });
     }
 
