@@ -100,13 +100,13 @@ async def pcm_audio(seconds: float, chunk_s: float = 0.5):
         yield PcmChunk(data=b"\x01\x00" * int(16_000 * chunk_s), format=FORMAT)
 
 
-async def run_session(adapter, audio_seconds: float = 2.0, fmt=FORMAT):
+async def run_session(adapter, audio_seconds: float = 2.0, fmt=FORMAT, **config):
     events = []
 
     async def emit(e):
         events.append(e)
 
-    cfg = SessionConfig(audio_format=fmt, language="en")
+    cfg = SessionConfig(audio_format=fmt, language="en", **config)
     await adapter.run_session(cfg, pcm_audio(audio_seconds), emit)
     return events
 
@@ -181,6 +181,38 @@ async def test_streaming_cut_constants_are_configurable(monkeypatch):
     assert strategy._silence_cut == 0.25
     assert strategy._force_cut == 7.0
     assert captured["kwargs"]["window_cap_seconds"] == 12.0
+
+
+async def test_a_session_that_wants_its_text_early_is_cut_short(monkeypatch):
+    """Captions: a speaker who never pauses, or music under the words, left
+    nothing to save or read aloud until the clip was over."""
+    adapter = ParakeetAdapter(streaming=True, stream_partial_cadence_s=0)
+    adapter._model = _FakeParakeetModel("he had never been father")
+
+    async def talk():
+        for _ in range(60):
+            yield PcmChunk(data=(_tone(0.5) * 32767).astype("<i2").tobytes(), format=FORMAT)
+
+    async def finals(commit):
+        at: list[int] = []
+        heard = 0
+
+        async def audio():
+            nonlocal heard
+            async for chunk in talk():
+                heard += 1
+                yield chunk
+
+        async def emit(event):
+            if isinstance(event, TranscriptionFinal):
+                at.append(heard)
+
+        config = SessionConfig(audio_format=FORMAT, commit=commit)
+        await adapter.run_session(config, audio(), emit)
+        return at
+
+    assert (await finals(None))[0] == 60, "a dictation waits for a pause"
+    assert (await finals("early"))[0] <= 11, "within 5 s"
 
 
 async def test_streaming_decode_schedules_pressure_warning_across_the_thread(monkeypatch):
@@ -306,6 +338,28 @@ async def test_batch_session_emits_complete_transcript_and_satisfies_i7():
     done = events[-1]
     assert done.text == "he had never been father lover husband friend"
     assert model.calls, "the model was never called"
+
+
+@pytest.mark.asyncio
+async def test_a_session_nobody_watches_is_batch_on_a_streaming_server():
+    """A file: one final at the end, and no decode for the unstable display,
+    which was 57% of what a file took (2026-12-17)."""
+    adapter = ParakeetAdapter(streaming=True, stream_partial_cadence_s=0.5)
+    shown = []
+
+    class Model(_FakeParakeetModel):
+        def transcribe_words(self, samples, bias=None, *, display=False, on_lost=None):
+            shown.append(display)
+            return super().transcribe_words(samples, bias, display=display, on_lost=on_lost)
+
+    adapter._model = Model("he had never been father")
+    assert_batch_degenerate(await run_session(adapter, audio_seconds=6.0, commit="end"))
+    assert shown
+    assert not any(shown)
+
+    shown.clear()
+    await run_session(adapter, audio_seconds=6.0)
+    assert any(shown), "a dictation still shows its words as they come"
 
 
 @pytest.mark.asyncio

@@ -50,5 +50,5 @@ pub use events::{
 pub use mode::{EffectiveMode, ModeSource, effective_mode, streams_by_default};
 pub use protocol::PROTOCOL_VERSION;
 pub use session::{
-    KEYWORDS_MAX_ENTRIES, KEYWORDS_MAX_ENTRY_CHARS, SessionConfig, normalize_keywords,
+    Commit, KEYWORDS_MAX_ENTRIES, KEYWORDS_MAX_ENTRY_CHARS, SessionConfig, normalize_keywords,
 };

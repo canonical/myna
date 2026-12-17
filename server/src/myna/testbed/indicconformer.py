@@ -375,7 +375,7 @@ class IndicConformerAdapter:
             def decode(samples: Floats, offset: float) -> Hypothesis:
                 return Hypothesis(words=model.transcribe_words(samples, offset))
 
-            if self._streaming:
+            if config.streams(self._streaming):
                 await self._run_streaming(
                     audio, emit, decode, timestamp_granularity=config.timestamp_granularity
                 )

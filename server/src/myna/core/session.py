@@ -27,6 +27,10 @@ from myna.core.audio import AudioFormat
 KEYWORDS_MAX_ENTRIES = 100
 KEYWORDS_MAX_ENTRY_CHARS = 64
 
+COMMIT_END = "end"
+COMMIT_EARLY = "early"
+COMMITS = (COMMIT_END, COMMIT_EARLY)
+
 
 @dataclass(frozen=True)
 class SessionConfig:
@@ -39,10 +43,24 @@ class SessionConfig:
     # Words/phrases (names, jargon) a backend biases recognition toward.
     # Structured, unlike the free-text `prompt`. Empty means no biasing.
     keywords: tuple[str, ...] = ()
+    # When text is committed. "end": once, after the audio, with no unstable
+    # text before it, for a file nobody watches. "early": as soon as it can be,
+    # at some cost in accuracy, for captions saved or read aloud as they come.
+    # None leaves it to the server, as does a value it does not know.
+    commit: str | None = None
+
+    def streams(self, served: bool) -> bool:
+        """Whether this session shows text as it comes, on a server that does
+        when ``served``."""
+        return served and self.commit != COMMIT_END
 
 
 def session_config_to_wire(config: SessionConfig) -> dict[str, Any]:
-    return asdict(config)
+    wire = asdict(config)
+    # A server from before the field refuses one it does not know.
+    if config.commit is None:
+        del wire["commit"]
+    return wire
 
 
 def session_config_from_wire(wire: dict[str, Any]) -> SessionConfig:

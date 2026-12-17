@@ -6,7 +6,7 @@ use std::sync::Arc;
 use tokio::sync::mpsc;
 
 use myna_audio::{CaptureSource, PipeWireBackend};
-use myna_core::{AudioFormat, SessionConfig};
+use myna_core::{AudioFormat, Commit, SessionConfig};
 use myna_desktop::controller::{ChannelSink, SessionRun};
 use myna_desktop::dbus::SharedBus;
 use myna_desktop::indicator::readiness::{Readiness, ReadinessTee};
@@ -199,6 +199,8 @@ pub(super) fn make_session(
             keywords: vocabulary.get(),
             timestamp_granularity: want_speakers.then(|| "word".to_owned()),
             engine: graph.as_ref().and_then(|g| g.model.engine.clone()),
+            // Nobody watches a file's text arrive.
+            commit: files.is_some().then_some(Commit::End),
             ..Default::default()
         };
         let pump = pump_bus
@@ -287,6 +289,7 @@ impl myna_desktop::captions::CaptionSessions for CaptionBackend {
             language,
             timestamp_granularity: graph.speaker_labels.then(|| "word".to_owned()),
             engine: graph.model.engine.clone(),
+            commit: Some(Commit::Early),
             ..Default::default()
         };
         let run: SessionRun = Box::pin(async move {
@@ -331,6 +334,7 @@ impl myna_desktop::captions::CaptionSessions for CaptionBackend {
             language,
             timestamp_granularity: Some("word".to_owned()),
             engine: graph.model.engine.clone(),
+            commit: Some(Commit::Early),
             ..Default::default()
         };
         let run: SessionRun = Box::pin(async move {

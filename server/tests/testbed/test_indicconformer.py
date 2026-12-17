@@ -327,7 +327,7 @@ def adapter(monkeypatch):
     return a, model
 
 
-async def run(adapter, seconds=1.0, fmt=FORMAT):
+async def run(adapter, seconds=1.0, fmt=FORMAT, **config):
     events = []
 
     async def emit(event):
@@ -337,8 +337,16 @@ async def run(adapter, seconds=1.0, fmt=FORMAT):
         for _ in range(int(seconds * 10)):
             yield PcmChunk(data=b"\x00\x40" * 1600, format=fmt)
 
-    await adapter.run_session(SessionConfig(audio_format=fmt), audio(), emit)
+    await adapter.run_session(SessionConfig(audio_format=fmt, **config), audio(), emit)
     return events
+
+
+async def test_a_session_nobody_watches_is_batch_on_a_streaming_server(adapter):
+    a, model = adapter
+    a._streaming = True
+    model.texts = [" नमस्ते"] * 20
+    await run(a, seconds=6.0, commit="end")
+    assert model.decodes == [96_000], "decoded once, whole, for the text alone"
 
 
 async def test_batch_is_one_final_of_the_decoded_words(adapter):

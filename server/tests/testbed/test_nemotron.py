@@ -291,7 +291,7 @@ def adapter(monkeypatch):
     return a
 
 
-async def run(adapter, chunks=2, fmt=FORMAT):
+async def run(adapter, chunks=2, fmt=FORMAT, **config):
     events = []
 
     async def emit(event):
@@ -301,7 +301,7 @@ async def run(adapter, chunks=2, fmt=FORMAT):
         for _ in range(chunks):
             yield PcmChunk(data=b"\x00\x40" * 160, format=fmt)
 
-    await adapter.run_session(SessionConfig(audio_format=fmt), audio(), emit)
+    await adapter.run_session(SessionConfig(audio_format=fmt, **config), audio(), emit)
     return events
 
 
@@ -318,14 +318,16 @@ async def test_every_step_commits_and_done_is_their_concatenation(adapter):
     assert events[-1] == TranscriptionDone(text="Hello world.")
 
 
-async def test_batch_holds_every_step_for_one_final(adapter):
-    adapter._streaming = False
+@pytest.mark.parametrize("asked", [False, True])
+async def test_batch_holds_every_step_for_one_final(adapter, asked):
+    """On a batch server, and for a session that asks a streaming one."""
+    adapter._streaming = asked
     ScriptedStream.texts = [" Hello", "", " world."]
-    events = await run(adapter)
+    events = await run(adapter, commit="end" if asked else None)
     finals = [e for e in events if isinstance(e, TranscriptionFinal)]
     assert [(f.text, f.segment_index) for f in finals] == [("Hello world.", 0)]
     assert events[-1] == TranscriptionDone(text="Hello world.")
-    assert not adapter.capabilities().streaming
+    assert adapter.capabilities().streaming is asked
 
 
 @pytest.mark.parametrize("streaming", [True, False])

@@ -97,6 +97,7 @@ from myna.core import (
     TranscriptionProgress,
 )
 from myna.core.language import LanguageReport, detect_text
+from myna.core.session import COMMIT_EARLY
 from myna.server.lifecycle import GPU_UNAVAILABLE_MESSAGE, MemoryPressureMonitor, sample_majflt
 from myna.testbed.adapter import Candidate, runtime_versions
 from myna.testbed.keyword_acoustic import tdt_log_likelihood
@@ -379,6 +380,15 @@ _COLLAPSE_RETRY_PAD_S = 0.2
 # (evidence/a5-rss/results.md in the audio review.)
 BATCH_ARM_S = 30.0
 STREAM_OVERLAP_S = 1.0  # murmure CHUNK_FORCED_OVERLAP_SECS
+# The cuts of a session that asks to commit early (captions): any gap between
+# words past 3 s, and 5 s at most where none is heard, as under music.
+# Measured 2026-12-17 on 24 chapters of LibriSpeech dev-clean, from the end of a
+# word to its commit, median and longest: 1.8 and 4.8 s, where a dictation's
+# cuts (15, 0.3 and 60 s) take 8.4 and 30.5 s; 3.6% of the words differ from a
+# decode of the whole, against 1.2%. 8 s at most: 2.1 and 7.7 s, 2.3%.
+EARLY_ARM_S = 3.0
+EARLY_SILENCE_CUT_S = 0.2
+EARLY_FORCE_CUT_S = 5.0
 BATCH_FORCE_CUT_S = SC_FORCE_CUT_S
 BATCH_WINDOW_CAP_S = BATCH_FORCE_CUT_S + 5.0
 
@@ -1390,13 +1400,14 @@ class ParakeetAdapter:
             else:
                 await emit(TranscriptionProgress(phase=PHASE_READY))
 
-            if self._streaming:
+            if config.streams(self._streaming):
                 await self._run_streaming_session(
                     model,
                     audio,
                     emit,
                     bias=bias,
                     timestamp_granularity=config.timestamp_granularity,
+                    early=config.commit == COMMIT_EARLY,
                 )
                 return
 
@@ -1502,13 +1513,18 @@ class ParakeetAdapter:
         *,
         bias: KeywordBias | None = None,
         timestamp_granularity: str | None = None,
+        early: bool = False,
     ) -> None:
         """Chunked commit (008 US3): SilenceCut watches for pause/force cuts;
         each finalized chunk is decoded once and committed wholesale. Between
         cuts the loop re-decodes the uncommitted window for unstable display
         text, so the screen is not blank until the first cut; it never touches
         the committed transcript. The shared loop enforces I1-I7 and returns
-        exactly the concatenation of committed text for the terminal done."""
+        exactly the concatenation of committed text for the terminal done.
+
+        ``early`` trades accuracy for delay: shorter regions, and each keeps
+        the mark it ended on. Deciding that mark by a decode across the cut
+        holds a sentence back until the next region."""
         from myna.testbed.streaming.loop import run_streaming_loop
         from myna.testbed.streaming.strategies import SilenceCut
 
@@ -1542,25 +1558,30 @@ class ParakeetAdapter:
             return Hypothesis(words=[Word(w.text, w.start + offset, w.end + offset) for w in words])
 
         segments: list[Segment] = []
+        force_cut_s = self._stream_force_cut_s
+        if early:
+            force_cut_s = min(force_cut_s, EARLY_FORCE_CUT_S)
         transcript = await run_streaming_loop(
             audio,
             emit,
             decode,
             SilenceCut(
-                arm_seconds=self._stream_arm_s,
-                silence_cut_seconds=self._stream_silence_cut_s,
-                force_cut_seconds=self._stream_force_cut_s,
+                arm_seconds=min(self._stream_arm_s, EARLY_ARM_S) if early else self._stream_arm_s,
+                silence_cut_seconds=min(self._stream_silence_cut_s, EARLY_SILENCE_CUT_S)
+                if early
+                else self._stream_silence_cut_s,
+                force_cut_seconds=force_cut_s,
             ),
             cadence_seconds=_PROGRESS_INTERVAL_SECONDS,  # liveness tick only
             # The force cut is the memory bound (I6) in chunked mode.
-            window_cap_seconds=self._stream_force_cut_s + 5.0,
+            window_cap_seconds=force_cut_s + 5.0,
             overlap_seconds=STREAM_OVERLAP_S,
             partial_cadence_seconds=self._stream_partial_cadence_s or None,
             partial_tail_seconds=self._stream_partial_tail_s or None,
             display_decode=functools.partial(decode, display=True),
             timestamp_granularity=timestamp_granularity,
             collected_segments=segments,
-            decide_seams=True,
+            decide_seams=not early,
         )
         if lost and not transcript.strip():
             await emit(speech_lost_error())

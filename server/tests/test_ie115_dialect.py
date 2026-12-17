@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import contextlib
 
+import pytest
 from _ie115_client import WsUnixIe115Client, pcm_to_append
 from _silence import SilenceSource
 
@@ -365,6 +366,22 @@ def test_timestamp_granularity_round_trips_through_ie115():
         "timestamp_granularity"
         not in w.session_config_to_ie115(SessionConfig())["audio"]["input"]["transcription"]
     )
+
+
+@pytest.mark.parametrize("commit", ["end", "early"])
+def test_when_a_session_wants_its_text_committed_round_trips(commit):
+    asked = w.session_config_to_ie115(SessionConfig(commit=commit))
+    assert asked["commit"] == commit
+    assert w.session_config_from_ie115(asked).commit == commit
+
+
+def test_a_session_that_does_not_say_leaves_the_commits_to_the_server():
+    assert "commit" not in w.session_config_to_ie115(SessionConfig())
+    assert w.session_config_from_ie115({"commit": "someday"}).commit is None
+    assert SessionConfig().streams(True)
+    assert not SessionConfig().streams(False)
+    assert not SessionConfig(commit="end").streams(True)
+    assert SessionConfig(commit="early").streams(True)
 
 
 def test_encoder_attaches_timed_segments_only_when_the_adapter_supplied_them():

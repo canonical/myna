@@ -126,13 +126,14 @@ fn session_update_frame(config: &SessionConfig, model: Option<&str>) -> Value {
         input.insert("transcription".into(), Value::Object(transcription));
     }
 
-    json!({
-        "type": SESSION_UPDATE,
-        "session": {
-            "type": "transcription",
-            "audio": { "input": Value::Object(input) },
-        }
-    })
+    let mut session = serde_json::Map::new();
+    session.insert("type".into(), json!("transcription"));
+    session.insert("audio".into(), json!({ "input": Value::Object(input) }));
+    if let Some(commit) = config.commit {
+        session.insert("commit".into(), json!(commit));
+    }
+
+    json!({ "type": SESSION_UPDATE, "session": session })
 }
 
 /// The server's first text frame, or `None` if it sends none within
@@ -339,6 +340,7 @@ impl Dialect for Ie115 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use myna_core::Commit;
 
     #[test]
     fn session_update_carries_nested_config() {
@@ -509,6 +511,20 @@ mod tests {
             frame["session"]["audio"]["input"]["transcription"]["timestamp_granularity"],
             json!("word")
         );
+    }
+
+    #[test]
+    fn session_update_carries_when_to_commit_only_when_set() {
+        let session = |commit| {
+            let cfg = SessionConfig {
+                commit,
+                ..Default::default()
+            };
+            session_update_frame(&cfg, None)["session"].clone()
+        };
+        assert!(session(None).get("commit").is_none());
+        assert_eq!(session(Some(Commit::End))["commit"], json!("end"));
+        assert_eq!(session(Some(Commit::Early))["commit"], json!("early"));
     }
 
     #[test]

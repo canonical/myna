@@ -689,7 +689,7 @@ class FasterWhisperAdapter:
             else:
                 await emit(TranscriptionProgress(phase=PHASE_READY))
 
-            if self._streaming:
+            if config.streams(self._streaming):
                 await self._run_streaming_session(model, config, audio, emit)
                 return
 

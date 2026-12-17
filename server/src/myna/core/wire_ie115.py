@@ -73,7 +73,7 @@ from myna.core.events import (
     TranscriptionFinal,
     TranscriptionProgress,
 )
-from myna.core.session import SessionConfig
+from myna.core.session import COMMITS, SessionConfig
 
 # Additive liveness event (agreed 2026-07-01; name is provisional — note §7.5).
 STATUS_EVENT = "status"
@@ -183,6 +183,8 @@ def session_config_to_ie115(
     # Add streaming field if specified (T14, feature 007)
     if streaming is not None:
         session["streaming"] = streaming
+    if config.commit is not None:
+        session["commit"] = config.commit
     return session
 
 
@@ -206,6 +208,7 @@ def session_config_from_ie115(session: dict[str, Any]) -> SessionConfig:
         prompt=transcription.get("prompt") or session.get("prompt"),
         timestamp_granularity=transcription.get("timestamp_granularity"),
         keywords=tuple(transcription.get("keywords") or ()),
+        commit=commit if (commit := session.get("commit")) in COMMITS else None,
     )
 
 

@@ -804,6 +804,22 @@ async def test_streamed_commits_are_the_batch_transcript(say):
     assert expected == _written(_spoken(24.0, _STREAM_PAUSES, say))
 
 
+async def test_a_session_nobody_watches_is_batch_on_a_streaming_server():
+    pcm = _positional_speech(24.0, _STREAM_PAUSES)
+    texts = []
+    for streaming, config in (
+        (False, SessionConfig()),
+        (True, SessionConfig(commit="end")),
+    ):
+        adapter = FunasrAdapter(streaming=streaming)
+        adapter._load_model = _stub_load(adapter, _PositionalSenseVoice(pcm, say=lambda t: f"w{t}"))
+        events = await _drive_session(adapter, config, _chunked(pcm, 0.1))
+        assert not _finals(events, Disposition.UNSTABLE)
+        assert len(_finals(events, Disposition.COMMITTED)) == 1
+        texts.append(events[-1].text)
+    assert texts[0] == texts[1]
+
+
 async def test_a_pause_inside_the_arm_point_commits_nothing_early():
     _, events = await _streamed_session(10.0, pauses=((2.0, 1.0),), arm=30.0)
 

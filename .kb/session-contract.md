@@ -14,6 +14,7 @@ The client owns microphone capture and pushes PCM to the inference backend over 
 Before a session, `capabilities.query` returns served models, accepted formats, flags, and `runtime`:
 
 - `streaming` - Whether the adapter commits text while audio still arrives; absent from older servers (decoded as `None` / unknown, not batch).
+  A session says when it wants text committed with `commit` (IE115: in `session.update`, beside `audio`): `end` decodes for the text alone and says it in one final after the audio (file jobs: nobody watches their text arrive); `early` commits as soon as the engine can, at some cost in accuracy (captions, which are saved and read aloud as they come). Without it, or on a server that does not know it, the server's own mode stands.
 - `runtime` - Informational map of inference libraries and device/execution provider for benchmark provenance; library versions populate only after a model load imports them (never import on the event loop).
 - `timestamps` - Whether the backend sends timed segments when a session asks for `timestamp_granularity` (speaker labels need them); absent from older servers (`None`: does not say, not "no"). The fake backend says `false`.
 - `version` - The running server's build, from snapd's `SNAP_VERSION`; `None` outside a snap or from older servers. It can differ from what snapd lists after a refresh the server has not restarted for.

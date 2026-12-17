@@ -485,9 +485,11 @@ class _EdgeModel(_PositionalModel):
         return _Word(text, onset - start_s, min(onset + self.duration, end_s) - start_s)
 
 
-async def _run_positional(plan, *, chunk_seconds=0.5, language="en", model=None, **config):
+async def _run_positional(
+    plan, *, chunk_seconds=0.5, language="en", model=None, server_streams=False, **config
+):
     pcm = _speech_pcm(plan)
-    adapter = FasterWhisperAdapter("tiny")
+    adapter = FasterWhisperAdapter("tiny", streaming=server_streams)
     adapter._model = (model or _PositionalModel)(pcm)
     done: list[bool] = []
     events: list[tuple[bool, object]] = []
@@ -541,8 +543,10 @@ async def test_batch_decodes_a_long_utterance_in_bounded_regions(retained, secon
     )
 
 
-async def test_batch_presents_nothing_until_the_audio_has_ended():
-    _, events = await _run_positional([(130.0, True)])
+@pytest.mark.parametrize("config", [{}, {"server_streams": True, "commit": "end"}])
+async def test_batch_presents_nothing_until_the_audio_has_ended(config):
+    """On a batch server, and for a session that asks a streaming one."""
+    _, events = await _run_positional([(130.0, True)], **config)
 
     shown = [(ended, e) for ended, e in events if not isinstance(e, TranscriptionProgress)]
     assert shown

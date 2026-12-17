@@ -12,6 +12,18 @@ use serde::{Deserialize, Serialize};
 
 use crate::audio::AudioFormat;
 
+/// When a session wants its text committed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Commit {
+    /// Once, after the audio, with no unstable text before it: a file nobody
+    /// watches.
+    End,
+    /// As soon as it can be, at some cost in accuracy: captions, saved or
+    /// read aloud as they come.
+    Early,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct SessionConfig {
     #[serde(default)]
@@ -29,6 +41,10 @@ pub struct SessionConfig {
     /// Empty means no biasing.
     #[serde(default)]
     pub keywords: Vec<String>,
+    /// When the server commits text. `None` leaves it to the server, and is
+    /// left out: a server from before the field refuses one it does not know.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit: Option<Commit>,
     /// `"cpu" | "gpu"`: the engine this session wants of a model that offers
     /// several. Never on the wire: the IE115 backend turns it into the
     /// `transcription.model` the server lists. `None` leaves the choice to
@@ -134,6 +150,18 @@ mod tests {
                     "timestamp_granularity": null, "keywords": ["kernel", "Siobhan"]}"#
             )
         );
+    }
+
+    #[test]
+    fn when_to_commit_is_said_only_by_a_session_that_minds() {
+        for (commit, said) in [(Commit::End, "end"), (Commit::Early, "early")] {
+            let cfg = SessionConfig {
+                commit: Some(commit),
+                ..Default::default()
+            };
+            assert_eq!(cfg.to_wire()["commit"], said);
+        }
+        assert!(SessionConfig::default().to_wire().get("commit").is_none());
     }
 
     #[test]

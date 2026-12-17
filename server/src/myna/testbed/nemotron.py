@@ -615,7 +615,7 @@ class NemotronAdapter:
                 held_words.extend(words)
 
             # Batch decodes the same way and holds the text back.
-            step = commit if self._streaming else hold
+            step = commit if config.streams(self._streaming) else hold
             async for chunk in audio:
                 samples = np.frombuffer(chunk.data, "<i2").astype(np.float32) / 32768.0
                 text, words = await asyncio.to_thread(stream.feed_timed, samples)

@@ -326,7 +326,7 @@ class FunasrAdapter:
             # Ready AFTER warm-up — the client gates on it.
 
             language = self._session_language(config.language)
-            if self._streaming:
+            if config.streams(self._streaming):
                 await self._run_streaming_session(
                     audio,
                     emit,
