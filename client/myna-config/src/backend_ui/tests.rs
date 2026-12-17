@@ -90,7 +90,6 @@ pub(super) fn test_ui_ports(
         opened: RefCell::new(None),
         backend_tab_shown: std::cell::Cell::new(false),
         installed_snaps: RefCell::new(Vec::new()),
-        version_banner: RefCell::default(),
         inventory_complete: std::cell::Cell::new(false),
         inventory_failure: RefCell::new(None),
         performance: RefCell::new(None),
@@ -248,62 +247,6 @@ pub(super) fn settle(done: impl Fn() -> bool) {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
     }
-}
-
-/// snapd as Install more models sees it: each install a change that
-/// downloads while `downloading` holds a percentage, then is done and
-/// leaves Whisper installed, unless the test gives `install_snap` an
-/// answer; `pending` are changes someone else started.
-
-#[test]
-fn a_myna_snap_of_another_build_raises_the_banner() {
-    on_gtk_thread(|| {
-        let controller = BackendController::new(Rc::new(UnansweredRepository));
-        let TestUi { ui, .. } = test_ui(controller);
-        let banner = adw::Banner::new("");
-        let myna = |version: &str| {
-            vec![InstalledSnap {
-                name: "myna".into(),
-                version: version.into(),
-                ..InstalledSnap::default()
-            }]
-        };
-        *ui.installed_snaps.borrow_mut() = myna(env!("MYNA_VERSION"));
-        ui.warn_version_skew_on(banner.clone());
-        assert!(!banner.is_revealed(), "the same build says nothing");
-        *ui.installed_snaps.borrow_mut() = myna("999.0.0");
-        ui.show_version_skew();
-        assert!(banner.is_revealed());
-        let skew = crate::version_skew::skew(env!("MYNA_VERSION"), &ui.installed_snaps.borrow())
-            .expect("another build is a skew");
-        assert_eq!(banner.title(), skew.title());
-        assert!(!banner.title().contains("999.0.0"), "{}", banner.title());
-        assert_eq!(banner.button_label().as_deref(), Some("Details"));
-    });
-}
-
-#[test]
-fn the_banners_details_button_opens_both_versions() {
-    on_gtk_thread(|| {
-        ui::register_resources();
-        let controller = BackendController::new(Rc::new(UnansweredRepository));
-        let TestUi { ui, .. } = test_ui(controller);
-        let banner = adw::Banner::new("");
-        let window = adw::Window::builder().content(&banner).build();
-        window.present();
-        ui.warn_version_skew_on(banner.clone());
-        *ui.installed_snaps.borrow_mut() = vec![InstalledSnap {
-            name: "myna".into(),
-            version: "999.0.0".into(),
-            ..InstalledSnap::default()
-        }];
-        ui.show_version_skew();
-        banner.emit_by_name::<()>("button-clicked", &[]);
-        let dialog = window.visible_dialog().expect("the Details dialog");
-        let dialog = dialog.downcast::<adw::AlertDialog>().unwrap();
-        assert!(dialog.body().contains("999.0.0"), "{}", dialog.body());
-        window.destroy();
-    });
 }
 
 pub(super) fn after_the_interval() -> Instant {

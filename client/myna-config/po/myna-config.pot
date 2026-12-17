@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-17 19:48+0000\n"
+"POT-Creation-Date: 2026-12-17 21:15+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -39,7 +39,7 @@ msgid ""
 "Something on this machine can make dictation slow, inaccurate or incomplete."
 msgstr ""
 
-#: data/diagnostics-page.blp:38 data/main-window.blp:72
+#: data/diagnostics-page.blp:38 data/main-window.blp:67
 msgid "Diagnostics"
 msgstr ""
 
@@ -101,33 +101,33 @@ msgstr ""
 msgid "Main Menu"
 msgstr ""
 
-#: data/main-window.blp:42 data/onboarding-shortcut.blp:70
+#: data/main-window.blp:37 data/onboarding-shortcut.blp:70
 msgid "Log Out"
 msgstr ""
 
-#: data/main-window.blp:51 data/onboarding-window.blp:7
+#: data/main-window.blp:46 data/onboarding-window.blp:7
 #: src/onboarding_ui/render.rs:339 src/shortcut_ui.rs:609 src/graphs_view.rs:91
 msgid "Dictation"
 msgstr ""
 
-#: data/main-window.blp:58 src/kind_tabs.rs:46 src/kind_tabs.rs:96
+#: data/main-window.blp:53 src/kind_tabs.rs:46 src/kind_tabs.rs:96
 #: src/graphs_view.rs:92
 msgid "Captions"
 msgstr ""
 
-#: data/main-window.blp:65 src/kind_tabs.rs:97
+#: data/main-window.blp:60 src/kind_tabs.rs:97
 msgid "Transcribe"
 msgstr ""
 
-#: data/main-window.blp:98
+#: data/main-window.blp:93
 msgid "_Set Up Dictation…"
 msgstr ""
 
-#: data/main-window.blp:102
+#: data/main-window.blp:97
 msgid "_Report an Issue…"
 msgstr ""
 
-#: data/main-window.blp:103
+#: data/main-window.blp:98
 msgid "_About Myna Settings"
 msgstr ""
 
@@ -205,8 +205,7 @@ msgstr ""
 msgid "Full details are shown below. You can copy them to share with support."
 msgstr ""
 
-#: data/operation-error-dialog.blp:12 src/backend_ui/mod.rs:368
-#: src/transcribe_ui.rs:255
+#: data/operation-error-dialog.blp:12 src/transcribe_ui.rs:255
 msgid "Close"
 msgstr ""
 
@@ -248,11 +247,11 @@ msgstr ""
 msgid "Diagnostics appear once Myna finds your models."
 msgstr ""
 
-#: src/app/mod.rs:527
+#: src/app/mod.rs:526
 msgid "Myna Settings Unavailable"
 msgstr ""
 
-#: src/app/mod.rs:528
+#: src/app/mod.rs:527
 msgid "Myna Settings could not start."
 msgstr ""
 
@@ -292,17 +291,16 @@ msgstr ""
 msgid "The model changed while it was being switched on. Try again."
 msgstr ""
 
-#: src/backend_ui/mod.rs:270 src/backend_ui/mod.rs:339
-#: src/onboarding_ui/install.rs:318 src/ui/status_page.rs:77
-#: src/processing_ui.rs:724
+#: src/backend_ui/mod.rs:268 src/onboarding_ui/install.rs:318
+#: src/ui/status_page.rs:77 src/processing_ui.rs:724
 msgid "Details"
 msgstr ""
 
-#: src/backend_ui/mod.rs:427 src/backend_ui/apply.rs:140
+#: src/backend_ui/mod.rs:389 src/backend_ui/apply.rs:140
 msgid "Wait for the current change to finish."
 msgstr ""
 
-#: src/backend_ui/mod.rs:553
+#: src/backend_ui/mod.rs:515
 msgid "Could not read the installed models."
 msgstr ""
 
@@ -3885,33 +3883,4 @@ msgstr ""
 #. TRANSLATORS: a menu button's name; {row} is the words a row says.
 #: src/step_options_ui/table.rs:459
 msgid "Actions for {row}"
-msgstr ""
-
-#: src/version_skew.rs:58
-msgid "Myna Settings is out of date"
-msgstr ""
-
-#: src/version_skew.rs:59
-msgid "Myna is out of date"
-msgstr ""
-
-#: src/version_skew.rs:60
-msgid "Myna and Myna Settings differ"
-msgstr ""
-
-#: src/version_skew.rs:70
-msgid ""
-"Myna Settings {settings} is older than Myna {myna}: install the system "
-"updates"
-msgstr ""
-
-#: src/version_skew.rs:78
-msgid ""
-"Myna {myna} is older than Myna Settings {settings}: Myna updates itself "
-"shortly"
-msgstr ""
-
-#. TRANSLATORS: a warning; {settings} and {myna} are versions such as 0.4.0.
-#: src/version_skew.rs:85
-msgid "Myna Settings {settings} does not match Myna {myna}"
 msgstr ""

@@ -567,16 +567,6 @@ not counted.
   4-core runner: with all four, the runner took them from the guest and
   capture lost audio.
 
-- Settings' version banner ("does not match Myna", "is older than Myna")
-  fails the suite: `shot-driver.py` checks at every `shot:` and at the end
-  of a run and records it, and `suite_status` fails on that record, so a
-  suite that ignores `shot`'s status still fails. The opt-out is named: a
-  suite whose premise is a mismatch says `# version skew: expected` (none
-  today: `upgrade` never opens Settings), or sets `VERSION_SKEW=expected`
-  around one shot (`onboarding-full`, on a channel this commit did not
-  publish to, before it puts the tree's myna over main's). A local run
-  without `E2E_MYNA_SNAP` is exempt: it tests the image's older myna. The
-  check reads English: the `localized` suite's banner would pass unseen.
 - Assert machine state (`assert_on`), never pixels. `waitfor:`/`gone:` gate
   the flow; a suite that needs a long `wait:` is missing a waitable
   condition.

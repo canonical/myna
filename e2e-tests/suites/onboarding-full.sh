@@ -10,10 +10,9 @@
 # starts it (issue #79). Settings installs from its flavour's channel
 # (E2E_SNAP_FLAVOUR); where this commit published there (CI on main and tags,
 # E2E_CHANNEL_IS_COMMIT) onboarding ends on the same build of Settings and
-# myna, so no version banner. Elsewhere that myna is main's, and so it is
-# where a later push published over this commit before the suite ran: the
-# tree's (E2E_MYNA_SNAP) goes over it, as run-suite.sh does on every other
-# snapshot, and then the banner must be gone.
+# myna. Elsewhere that myna is main's, and so it is where a later push
+# published over this commit before the suite ran: the tree's (E2E_MYNA_SNAP)
+# goes over it, as run-suite.sh does on every other snapshot.
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
 source "$(dirname "$0")/lib.sh"
@@ -23,8 +22,6 @@ S=shots/onboarding-full
 
 install_hud_host_entry
 
-SKEW_DEFAULT=$VERSION_SKEW
-VERSION_SKEW=expected
 shot --polkit allow --monitor "$P" \
     "waitfor:Next@$BTN" shot:$S/01-welcome.png \
     "click:Next@$BTN" "waitfor:Install all components" shot:$S/02-components.png \
@@ -68,19 +65,15 @@ if [ -n "${E2E_CHANNEL_IS_COMMIT:-}" ]; then
         echo "NOTE: the channel's myna is $got, not this build's $want: a later push published"
     fi
 fi
-VERSION_SKEW=$SKEW_DEFAULT
 if [ -n "$OWN" ]; then
-    if shot "waitfor:Diagnostics" noskew:5 shot:$S/06-channel-build.png; then
-        echo "PASS: no version banner on the channel's myna (06-channel-build)"
-    else
-        echo "FAIL: the version banner on the channel's myna"; FAILED=1
-    fi
+    shot "waitfor:Diagnostics" shot:$S/06-channel-build.png \
+        || { echo "FAIL: Settings does not open on the channel's myna"; FAILED=1; }
 elif [ -n "${E2E_MYNA_SNAP:-}" ]; then
     echo "-- the channel's myna is not this build's: the tree's goes over it"
     install_myna_snap "$VM" "$E2E_MYNA_SNAP"
-    shot "waitfor:Diagnostics" noskew:5 shot:$S/06-this-build.png \
-        || { echo "FAIL: the version banner with this build's myna"; FAILED=1; }
+    shot "waitfor:Diagnostics" shot:$S/06-this-build.png \
+        || { echo "FAIL: Settings does not open on this build's myna"; FAILED=1; }
 else
-    echo "NOTE: neither E2E_CHANNEL_IS_COMMIT nor E2E_MYNA_SNAP: the version banner is not checked"
+    echo "NOTE: neither E2E_CHANNEL_IS_COMMIT nor E2E_MYNA_SNAP: Settings and myna may be different builds"
 fi
 suite_status

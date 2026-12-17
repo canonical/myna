@@ -35,8 +35,6 @@ mod imp {
         #[template_child]
         pub view_switcher_bar: TemplateChild<adw::ViewSwitcherBar>,
         #[template_child]
-        pub version_banner: TemplateChild<adw::Banner>,
-        #[template_child]
         pub relogin_banner: TemplateChild<adw::Banner>,
     }
 
@@ -77,8 +75,6 @@ impl MainWindow {
             .build();
         super::narrow::install(&window);
         window.add_compact_tabs();
-        // Its text holds a version, which is one long word.
-        super::narrow::set_verbatim(&window.version_banner(), true);
         window
     }
 
@@ -198,11 +194,6 @@ impl MainWindow {
 
     pub fn view_switcher_bar(&self) -> adw::ViewSwitcherBar {
         self.imp().view_switcher_bar.get()
-    }
-
-    /// Says when Myna Settings and the myna snap are different builds.
-    pub fn version_banner(&self) -> adw::Banner {
-        self.imp().version_banner.get()
     }
 
     /// Says what waits for the next login, with the button that logs out.

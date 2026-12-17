@@ -110,7 +110,6 @@ pub struct BackendUi {
     backend_tab_shown: std::cell::Cell<bool>,
     installed_snaps: RefCell<Vec<InstalledSnap>>,
     /// Warns when the myna snap is not this build; set by the window.
-    version_banner: RefCell<Option<adw::Banner>>,
     inventory_complete: std::cell::Cell<bool>,
     inventory_failure: RefCell<Option<String>>,
     /// The last clock probe and pressure reading. Refreshed with every
@@ -229,7 +228,6 @@ impl BackendUi {
             opened: RefCell::new(None),
             backend_tab_shown: std::cell::Cell::new(false),
             installed_snaps: RefCell::new(Vec::new()),
-            version_banner: RefCell::default(),
             inventory_complete: std::cell::Cell::new(false),
             inventory_failure: RefCell::new(None),
             performance: RefCell::new(None),
@@ -334,42 +332,6 @@ impl BackendUi {
     /// The settings window's own actions: `win.setup` reopens the onboarding
     /// wizard over it, and `win.refresh` refreshes the tab on show. Regaining
     /// focus rediscovers the installed models.
-    /// Warn on `banner` whenever the myna snap snapd lists is not this build.
-    pub fn warn_version_skew_on(self: &Rc<Self>, banner: adw::Banner) {
-        banner.set_button_label(Some(&gettextrs::gettext("Details")));
-        banner.connect_button_clicked({
-            let ui = Rc::downgrade(self);
-            move |banner| {
-                if let Some(ui) = ui.upgrade() {
-                    ui.show_version_skew_details(banner);
-                }
-            }
-        });
-        *self.version_banner.borrow_mut() = Some(banner);
-        self.show_version_skew();
-    }
-
-    fn show_version_skew(&self) {
-        let Some(banner) = self.version_banner.borrow().clone() else {
-            return;
-        };
-        let skew = crate::version_skew::skew(env!("MYNA_VERSION"), &self.installed_snaps.borrow());
-        if let Some(skew) = &skew {
-            banner.set_title(&skew.title());
-        }
-        banner.set_revealed(skew.is_some());
-    }
-
-    /// The full warning with both versions, in a dialog over `banner`.
-    fn show_version_skew_details(&self, banner: &adw::Banner) {
-        let skew = crate::version_skew::skew(env!("MYNA_VERSION"), &self.installed_snaps.borrow());
-        let Some(skew) = skew else { return };
-        let dialog = adw::AlertDialog::new(Some(&skew.title()), Some(&skew.text()));
-        dialog.add_response("close", &gettextrs::gettext("Close"));
-        dialog.set_close_response("close");
-        dialog.present(Some(banner));
-    }
-
     pub fn install_window_actions(self: &Rc<Self>, window: &ui::MainWindow) {
         let refresh = gio::SimpleAction::new("refresh", None);
         refresh.connect_activate({
@@ -643,7 +605,6 @@ impl BackendUi {
                     || *ui.inventory_failure.borrow() != failure;
                 *ui.installed_snaps.borrow_mut() = snaps;
                 *ui.inventory_failure.borrow_mut() = failure;
-                ui.show_version_skew();
                 ui.inventory_complete.set(true);
                 if quiet && !changed {
                     return;

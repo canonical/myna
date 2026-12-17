@@ -389,7 +389,6 @@ fn wire_backend_ui(
         myna_core::locale::preferred_languages(&myna_settings::locale::SystemLocale::default())
     });
     ui.install_window_actions(window);
-    ui.warn_version_skew_on(window.version_banner());
     ui
 }
 

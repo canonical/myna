@@ -8,7 +8,6 @@
 #   assert_shortcut_bound            the dictation key is in the desktop's store
 #   assert_input_method_up           the injector's input method is running
 #   suite_status                     exit 1 if any assertion failed or
-#                                    Settings showed the version banner
 #   gnome_relogin                    a fresh GNOME login (extensions rescanned)
 #   session_shot NAME                the real session, shots/<suite>/NAME.png
 #
@@ -30,16 +29,7 @@ DESKTOP=${DESKTOP:-$E2E_DESKTOP}
 SHOT_DISPLAY=xvfb
 [ "$DESKTOP" != xubuntu ] || SHOT_DISPLAY=real
 
-# Settings warns when it and the myna snap are different builds; a shot run
-# that shows the warning fails, and so does the suite (suite_status), unless
-# VERSION_SKEW=expected: a suite whose premise is a mismatch says
-# `# version skew: expected`, or sets it around one shot. A local run without
-# E2E_MYNA_SNAP tests the image's myna, an older build: expected there.
-VERSION_SKEW=fail
-if grep -qx '# version skew: expected' "$0"; then VERSION_SKEW=expected; fi
-if [ -z "${E2E_MYNA_SNAP:-}" ] && [ -z "${GITHUB_ACTIONS:-}" ]; then VERSION_SKEW=expected; fi
-
-shot() { on "VERSION_SKEW=$VERSION_SKEW myna-shot/shot.sh --display $SHOT_DISPLAY $(printf '%q ' "$@")"; }
+shot() { on "myna-shot/shot.sh --display $SHOT_DISPLAY $(printf '%q ' "$@")"; }
 
 assert_on() {
     if on "$2" >/dev/null 2>&1; then echo "PASS: $1"; else echo "FAIL: $1"; FAILED=1; fi
@@ -160,10 +150,6 @@ assert_caption_window() {
 }
 
 suite_status() {
-    if on 'test -s myna-shot/out/version-skew.txt' >/dev/null 2>&1; then
-        echo "FAIL: Settings showed the version banner: $(on 'cat myna-shot/out/version-skew.txt' 2>/dev/null)"
-        FAILED=1
-    fi
     [ $FAILED -eq 0 ] || { echo "suite had failures" >&2; exit 1; }
 }
 

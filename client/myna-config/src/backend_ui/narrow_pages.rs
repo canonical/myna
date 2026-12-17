@@ -4,8 +4,8 @@
 use super::tests::*;
 use super::*;
 use crate::graph_editor_ui::tests::{open_new, pushed, tab, whole};
+use crate::onboarding::Waiting;
 use crate::processing_ui::tests::{NARROW, NarrowWindow, installed, schema_source, settle};
-use crate::version_skew::Skew;
 use myna_graphs::graphs::{Graphs, Kind};
 
 /// A page, what keeps it alive, and the widget to measure.
@@ -209,49 +209,26 @@ fn the_window_and_its_tabs_keep_their_words_whole_at_large_text() {
         let window = ui::MainWindow::new(&app);
         window.set_default_size(NARROW, 640);
         let _alive = dictation_in(&window.general_nav());
-        let banner = window.version_banner();
-        let versions = || {
-            (
-                "0.3.3+git1007.0d705158".to_owned(),
-                "0.3.3+git653.87dbf06d".to_owned(),
-            )
-        };
-        let (settings, myna) = versions();
-        let skews = [
-            Skew::SettingsOlder {
-                settings: settings.clone(),
-                myna: myna.clone(),
-            },
-            Skew::MynaOlder {
-                settings: settings.clone(),
-                myna: myna.clone(),
-            },
-            Skew::Differ { settings, myna },
-        ];
-        banner.set_button_label(Some("Details"));
+        let banner = window.relogin_banner();
+        let waits = [(true, false), (false, true), (true, true)]
+            .map(|(typing, indicator)| Waiting { typing, indicator }.headline());
         banner.set_revealed(true);
         window.present();
         wait_for_rows(&window);
         let mut found = ui::narrow::audit::broken_words(window.upcast_ref());
-        for skew in &skews {
-            banner.set_title(&skew.title());
+        for title in &waits {
+            banner.set_title(title);
             crate::processing_ui::tests::settle_layout(&window);
             let needs = crate::processing_ui::tests::min_width(&window.overlay());
             if needs > NARROW {
                 found.push(format!(
-                    "the banner \"{}\" makes the window need {needs} px: {:#?}",
-                    skew.title(),
+                    "the banner \"{title}\" makes the window need {needs} px: {:#?}",
                     crate::processing_ui::tests::too_wide(window.overlay().upcast_ref(), NARROW)
                 ));
             }
             found.extend(ui::narrow::audit::broken_words(window.upcast_ref()));
-            found.extend(overlap(
-                &window,
-                &banner,
-                &window.view_stack(),
-                &skew.title(),
-            ));
-            shot(&window, &format!("banner {}", skew.title()));
+            found.extend(overlap(&window, &banner, &window.view_stack(), title));
+            shot(&window, &format!("banner {title}"));
         }
         shot(&window, "main window");
         let stack = window.view_stack();
@@ -294,9 +271,12 @@ fn the_window_fits_360_px_at_the_usual_text_size() {
         let window = ui::MainWindow::new(&app);
         window.set_default_size(NARROW, 640);
         let _alive = dictation_in(&window.general_nav());
-        let banner = window.version_banner();
-        banner.set_button_label(Some("Details"));
-        banner.set_title("Myna is out of date");
+        let banner = window.relogin_banner();
+        let waiting = Waiting {
+            typing: true,
+            indicator: true,
+        };
+        banner.set_title(&waiting.headline());
         banner.set_revealed(true);
         window.present();
         wait_for_rows(&window);

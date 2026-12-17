@@ -31,11 +31,6 @@ template $MainWindow: Adw.ApplicationWindow {
       content: Gtk.Box {
         orientation: vertical;
 
-        // Myna Settings and the myna snap must be the same build.
-        Adw.Banner version_banner {
-          revealed: false;
-        }
-
         // Something waits for the next login.
         Adw.Banner relogin_banner {
           revealed: false;
