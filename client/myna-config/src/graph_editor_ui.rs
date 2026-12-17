@@ -558,10 +558,10 @@ fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
             for row in step_list_view::rows(ui, &editor.id, Some(index), spoken) {
                 put(&editor.outputs, row);
             }
+            if let Some(row) = crate::voice_row::row(ui, graph) {
+                put(&editor.outputs, row);
+            }
         }
-    }
-    if let Some(row) = crate::voice_row::row(ui, graph) {
-        put(&editor.outputs, row);
     }
     if graphs_view::saves_text_file(graph) {
         let row = adw::ActionRow::builder()
@@ -1004,6 +1004,39 @@ pub(crate) mod tests {
             row.set_selected(1);
             let stored = ui.processing().graph(&id).unwrap().voice.clone();
             assert_eq!(stored.as_deref(), Some("es_ES-davefx-medium"));
+        });
+    }
+
+    #[test]
+    fn the_voice_stays_under_read_aloud_whatever_output_comes_after() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page) = open_new(Kind::Captions);
+            let id = ui.editor().unwrap().id.clone();
+            *ui.voices.borrow_mut() = crate::voice_row::parse(Some(
+                r#"[{"id":"en_US-norman-medium","language":"en-US","name":"Norman"}]"#,
+            ));
+            graphs_ui::change(&ui, &id, |g| {
+                g.outputs = [Sink::Speak, Sink::Captions]
+                    .map(|sink| myna_graphs::graphs::Output {
+                        sink,
+                        steps: Vec::new(),
+                    })
+                    .into();
+            });
+            refresh(&ui);
+            let mut widgets = Vec::new();
+            all(&page, &mut widgets);
+            let titles: Vec<String> = widgets
+                .iter()
+                .filter_map(|w| w.downcast_ref::<adw::PreferencesRow>())
+                .map(|row| row.title().to_string())
+                .skip_while(|title| title != "Read aloud")
+                .take(4)
+                .collect();
+            assert_eq!(
+                titles,
+                ["Read aloud", "Voice", "Captions on screen", "Add Output"]
+            );
         });
     }
 
