@@ -327,6 +327,7 @@ pub fn to_json(graphs: &[StoredGraph]) -> String {
 mod tests {
     use super::*;
     use crate::graphs::{Graphs, caption_presets, presets};
+    use crate::text::{self, Class, Implementation, Outcome, Tongue};
 
     #[test]
     fn version_fixtures_migrate_to_current_without_changing_input() {
@@ -373,7 +374,6 @@ mod tests {
             ReadOutcome::Current(vec![])
         );
     }
-    use crate::text::{self, Class, Implementation, Outcome, Tongue};
 
     /// Every shape a version 1 graph can have, beyond the shipped presets.
     fn shapes() -> Vec<Graph> {

@@ -42,6 +42,11 @@ To add a version:
    invalid fixtures for the new shape. `dev/test_graphs_schema.py` validates each
    version's fixture and rejects newer/invalid fixtures in `make test-dev` and
    `make check`; `dev/checks/check.py` selects this gate for graph-crate changes.
+   The host gate uses `dev/graphs_schema.py`'s strict stdlib Draft-07 subset:
+   unsupported keywords fail loudly, even in unused definitions. Extend that
+   validator and its tests if introducing a new keyword. When available,
+   `jsonschema` additionally checks the schema and cross-checks the fixtures;
+   it is not a required host dependency.
 5. Run the client tests and patch-coverage gate. Wire consumers separately so a
    newer document remains intact and produces a newer-Myna notice.
 
