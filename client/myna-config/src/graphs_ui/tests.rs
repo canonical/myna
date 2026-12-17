@@ -528,7 +528,7 @@ fn a_captions_source_menu_lists_applications_only() {
         for want in ["Applications", "Firefox"] {
             assert!(shown.iter().any(|t| t == want), "{want} in {shown:?}");
         }
-        for not in ["Outputs", "Speakers output", "Microphones"] {
+        for not in ["Outputs", "Speakers output", "Microphones", "Meet"] {
             assert!(!shown.iter().any(|t| t == not), "{not} in {shown:?}");
         }
         assert!(!shown.iter().any(|t| t.contains("come with captions")));

@@ -90,7 +90,8 @@ pub struct Entry {
     pub source: Source,
     /// The words for it, never a node name that a person has to decode.
     pub label: String,
-    /// A dim line under it: the tab or track playing, or "Not connected".
+    /// A dim line under it: "Not connected", or nothing. Not what plays: the
+    /// choice is the application with all its tabs, and a title is long.
     pub note: String,
     /// False when the graph holds no such source now.
     pub present: bool,
@@ -145,7 +146,7 @@ pub fn sections(kind: Kind, nodes: Option<&[AudioNode]>, stored: &Source) -> Vec
             Entry {
                 source: choice.source,
                 label: choice.label,
-                note: choice.subtitle,
+                note: String::new(),
                 present: true,
             },
         );

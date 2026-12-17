@@ -66,7 +66,6 @@ pub struct Choice {
     pub source: Source,
     pub kind: NodeKind,
     pub label: String,
-    pub subtitle: String,
     pub running: bool,
 }
 
@@ -377,27 +376,24 @@ pub fn group(nodes: &[AudioNode]) -> Vec<Choice> {
             let Some(best) = newest_of(of_key()) else {
                 continue;
             };
-            let (source, label, subtitle) = match kind {
+            let (source, label) = match kind {
                 NodeKind::App => (
                     Source::App {
                         name: key.to_owned(),
                     },
                     best.title.clone(),
-                    best.media.clone(),
                 ),
                 NodeKind::Mic => (
                     Source::Mic {
                         node: key.to_owned(),
                     },
                     best.title.clone(),
-                    String::new(),
                 ),
             };
             choices.push(Choice {
                 source,
                 kind,
                 label,
-                subtitle,
                 running: of_key().any(|n| n.running),
             });
         }
@@ -567,14 +563,8 @@ mod tests {
     #[test]
     fn an_application_is_one_choice_however_many_streams() {
         let choices = group(&running(nodes(), &[15]));
-        let shown: Vec<_> = choices
-            .iter()
-            .map(|c| (c.label.as_str(), c.subtitle.as_str()))
-            .collect();
-        assert_eq!(
-            shown,
-            [("Firefox", "Meet"), ("mpv-stream", "song"), ("Headset", ""),]
-        );
+        let shown: Vec<_> = choices.iter().map(|c| c.label.as_str()).collect();
+        assert_eq!(shown, ["Firefox", "mpv-stream", "Headset"]);
         assert_eq!(choices[0].source, app("Firefox"));
         assert_eq!(choices[2].source, Source::Mic { node: "mic".into() });
     }
