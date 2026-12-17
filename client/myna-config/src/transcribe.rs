@@ -231,12 +231,18 @@ impl SpeakerRenameState {
     }
 }
 
-/// `path` from the home folder when it is in it.
+/// `path`, with the home folder as `~`.
 fn shown(path: &str) -> String {
     let home = gtk4::glib::home_dir();
-    std::path::Path::new(path)
-        .strip_prefix(&home)
-        .map_or_else(|_| path.to_owned(), |p| p.to_string_lossy().into_owned())
+    std::path::Path::new(path).strip_prefix(&home).map_or_else(
+        |_| path.to_owned(),
+        |p| {
+            std::path::Path::new("~")
+                .join(p)
+                .to_string_lossy()
+                .into_owned()
+        },
+    )
 }
 
 impl FileResult {
@@ -442,16 +448,16 @@ mod tests {
         };
         assert_eq!(
             said(true, "", Some(&[h("a.txt")]), false),
-            "Saved to Documents/Myna/a.txt"
+            "Saved to ~/Documents/Myna/a.txt"
         );
         assert_eq!(said(true, "", Some(&[]), true), "Copied to the clipboard");
         assert_eq!(
             said(true, "", Some(&[h("notes.md")]), true),
-            "Copied to the clipboard and saved to Documents/Myna/notes.md"
+            "Copied to the clipboard and saved to ~/Documents/Myna/notes.md"
         );
         assert_eq!(
             said(true, "", Some(&[h("a.txt"), h("b.md")]), false),
-            "Saved to Documents/Myna (a.txt, b.md)"
+            "Saved to ~/Documents/Myna (a.txt, b.md)"
         );
         assert_eq!(
             said(
@@ -460,7 +466,7 @@ mod tests {
                 Some(&[h("a.txt")]),
                 false
             ),
-            "Not copied: Myna cannot reach the clipboard. Saved to Documents/Myna/a.txt"
+            "Not copied: Myna cannot reach the clipboard. Saved to ~/Documents/Myna/a.txt"
         );
         assert_eq!(
             said(false, "No speech found", Some(&[]), false),

@@ -17,7 +17,7 @@
 #      setup's Model Settings, which must show Whisper, not Myna's model
 #   3. Transcribe: a setup whose model is not connected ends at once with
 #      that message; connected again, a recording ends on "Saved to
-#      Documents/Myna/<name>.txt", made and granted by Settings, with its
+#      ~/Documents/Myna/<name>.txt", made and granted by Settings, with its
 #      words in the file and the daemon never recording (no press, no pill);
 #      Stop ends a running job with the dialog still open
 #   4. Captions: an app source ("Firefox", a pulsesink-style client playing
@@ -187,7 +187,7 @@ assert_on "Whisper is connected again" "sudo snap connect myna:backend $WHISPER 
 shot waitfor:Diagnostics "tab:Transcribe" \
     "sh:./myna-config /home/ubuntu/Music/recording.wav" \
     "$(slowpoll "test -s $DOCS/recording.txt")" \
-    "waitfor:Saved to Documents/Myna/recording.txt" shot:$S/05-saved-without-a-grant.png \
+    "waitfor:Saved to ~/Documents/Myna/recording.txt" shot:$S/05-saved-without-a-grant.png \
     || { echo "the first recording did not save" >&2; FAILED=1; }
 assert_on "it was saved with its words" "grep -qiE '$WORDS' $DOCS/recording.txt"
 assert_on "the dictations plug was never connected" "! $DICTATIONS"
@@ -201,7 +201,7 @@ shot waitfor:Diagnostics "tab:Transcribe" \
     "waitfor:again.wav" \
     "sh:bash -c '. ./dictation-lib.sh; ! dictation_state_is recording'" shot:$S/05-running.png \
     "$(slowpoll "test -s $DOCS/again.txt")" \
-    "waitfor:Saved to Documents/Myna/again.txt" shot:$S/06-saved.png \
+    "waitfor:Saved to ~/Documents/Myna/again.txt" shot:$S/06-saved.png \
     || { echo "the file did not save" >&2; FAILED=1; }
 assert_on "the text is in Documents/Myna" "grep -qiE '$WORDS' $DOCS/again.txt"
 assert_on "Whisper, not Parakeet, transcribed it" \
@@ -217,7 +217,7 @@ shot waitfor:Diagnostics "tab:Transcribe" \
     "sh:./myna-config /home/ubuntu/Music/long.wav" wait:3 shot:$S/07a-launched.png \
     "waitfor:Stop@$BTN" "waitfor:long.wav" shot:$S/07-stop-offered.png \
     "click:Stop@$BTN" shot:$S/07b-stopping.png "$TIMED_RESULT" \
-    "waitfor:Saved to Documents/Myna/long.txt" shot:$S/08-stopped.png \
+    "waitfor:Saved to ~/Documents/Myna/long.txt" shot:$S/08-stopped.png \
     || { echo "Stop did not end the job within 90 s, or the dialog did not settle" >&2; FAILED=1; }
 assert_on "Stop's result arrived, after $(on 'cat myna-shot/out/stop-seconds.txt' 2>/dev/null || echo no) s" 'test -s myna-shot/out/stop-seconds.txt'
 # Whatever Stop did, the file job has to be over before the captions need the

@@ -371,6 +371,10 @@ impl Job {
             &open_folder,
         );
         dialog.set_default_widget(Some(&close));
+        // Not the selectable line: focus there shows a stray caret.
+        if !open_text.grab_focus() {
+            close.grab_focus();
+        }
         let closed = Rc::new(Cell::new(false));
         close.connect_clicked({
             let dialog = dialog.clone();
@@ -399,6 +403,8 @@ fn settle(
     open_text: &gtk::Button,
     open_folder: &gtk::Button,
 ) {
+    // Where the text went, or what went wrong, can be copied.
+    status.set_selectable(true);
     match outcome {
         Ok(result) if result.ok => {
             bar.set_fraction(1.0);
@@ -434,14 +440,10 @@ fn settle(
         }
         Ok(result) => {
             bar.set_visible(false);
-            status.set_selectable(true);
-            status.set_focusable(false);
             status.set_label(&result.said());
         }
         Err(message) => {
             bar.set_visible(false);
-            status.set_selectable(true);
-            status.set_focusable(false);
             status.set_label(&message);
         }
     }
@@ -1100,6 +1102,7 @@ mod tests {
                 "This setup needs myna-whisper, which is not connected."
             );
             assert!(!bar.is_visible() && !open_text.is_visible());
+            assert!(status.is_selectable() && status.is_focusable());
         });
     }
 
@@ -1125,6 +1128,7 @@ mod tests {
                 &open_folder,
             );
             assert_eq!(status.label(), "Copied to the clipboard");
+            assert!(status.is_selectable());
             assert!(!open_text.is_visible() && !open_folder.is_visible());
         });
     }

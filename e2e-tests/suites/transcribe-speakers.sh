@@ -110,7 +110,7 @@ step 2 "the two-voice clip gives Speaker 1 and Speaker 2"
 shot waitfor:Diagnostics "tab:Transcribe" "sh:./myna-config /home/ubuntu/Music/dialogue.wav" \
     "waitfor:Transcribing" shot:$S/03-running.png \
     "$(slowpoll "test -s $DOCS/dialogue.txt")" \
-    "waitfor:Rename speakers to update the saved transcript" "waitfor:Saved to Documents/Myna/dialogue.txt" dump shot:$S/04-speakers.png \
+    "waitfor:Rename speakers to update the saved transcript" "waitfor:Saved to ~/Documents/Myna/dialogue.txt" dump shot:$S/04-speakers.png \
     || { echo "the speakers were not offered in the result" >&2; FAILED=1; }
 assert_on "the text has Speaker 1 paragraphs" "grep -q '^Speaker 1: ' $DOCS/dialogue.txt"
 assert_on "the text has Speaker 2 paragraphs" "grep -q '^Speaker 2: ' $DOCS/dialogue.txt"

@@ -125,7 +125,7 @@ shot waitfor:Diagnostics "tab:Transcribe" "$(open_with meeting.wav)" \
     "waitfor:Transcribing" shot:$S/02-running.png \
     "waitfor:Stop@$BTN" \
     "$(slowpoll "test -s $DOCS/meeting.txt")" \
-    "waitfor:Saved to Documents/Myna/meeting.txt" "waitfor:Show in Files" "waitfor:Open@$BTN" shot:$S/03-saved.png \
+    "waitfor:Saved to ~/Documents/Myna/meeting.txt" "waitfor:Show in Files" "waitfor:Open@$BTN" shot:$S/03-saved.png \
     "gone:Stop@$BTN" \
     || { echo "the first transcription did not finish" >&2; FAILED=1; }
 assert_on "the text is saved after the recording, with its words" "$(words "$DOCS/meeting.txt")"
@@ -138,7 +138,7 @@ daemon_idle
 evidence first
 shot waitfor:Diagnostics "tab:Transcribe" "$(open_with meeting.wav)" \
     "$(slowpoll "test -s $(Q 'meeting 2.txt')")" \
-    "waitfor:Saved to Documents/Myna/meeting 2.txt" shot:$S/04-second.png \
+    "waitfor:Saved to ~/Documents/Myna/meeting 2.txt" shot:$S/04-second.png \
     || { echo "the second transcription did not finish" >&2; FAILED=1; }
 assert_on "the second run is numbered, with the words" "$(words "$(Q 'meeting 2.txt')")"
 assert_on "the first text is untouched" "[ \"\$(cksum < $DOCS/meeting.txt)\" = \"\$(cut -d' ' -f1,2 myna-shot/out/first.cksum)\" ]"
@@ -155,7 +155,7 @@ elif [ "$DESKTOP" = gnome ]; then
         "sh:bash -c '$INLIB; key ctrl+l; keys_type /home/ubuntu/Music/talk.wav'" wait:1 \
         "sh:bash -c '$INLIB; key enter; sleep 1; key enter'" \
         "$(slowpoll "test -s $DOCS/talk.txt")" \
-        "waitfor:Saved to Documents/Myna/talk.txt" shot:$S/06-chosen.png \
+        "waitfor:Saved to ~/Documents/Myna/talk.txt" shot:$S/06-chosen.png \
         || { echo "Choose File did not transcribe the chosen file" >&2; FAILED=1; }
     assert_on "the chosen file's text is saved, with its words" "$(words "$DOCS/talk.txt")"
     daemon_idle
@@ -197,7 +197,7 @@ daemon_idle
 assert_on "the portal comes back, its file system with it, and the daemon is restarted" \
     'systemctl --user restart xdg-document-portal.service; for _ in $(seq 40); do test -d /run/user/$(id -u)/doc && break; sleep 0.5; done; test -d /run/user/$(id -u)/doc && systemctl --user restart snap.myna.myna.service'
 daemon_idle
-says 11-portal-back "Saved to Documents/Myna/meeting 3.txt" meeting.wav "with the portal back the recording saves (the control)" 45
+says 11-portal-back "Saved to ~/Documents/Myna/meeting 3.txt" meeting.wav "with the portal back the recording saves (the control)" 45
 daemon_idle
 evidence portalmount
 
@@ -227,7 +227,7 @@ STOP_RESULT="sh:s=\$(date +%s); until $FILE_RESULT | grep -q long; do [ \$((\$(d
 shot waitfor:Diagnostics "tab:Transcribe" "$(open_with long.wav)" \
     "waitfor:long.wav" "waitfor:Stop@$BTN" wait:25 shot:$S/14-progress.png \
     "click:Stop@$BTN" "waitfor:Stopping" shot:$S/15-stopping.png "$STOP_RESULT" \
-    "waitfor:Saved to Documents/Myna/long.txt" "waitfor:Close@$BTN" shot:$S/16-stopped.png \
+    "waitfor:Saved to ~/Documents/Myna/long.txt" "waitfor:Close@$BTN" shot:$S/16-stopped.png \
     || { echo "Stop did not end the job within 90 s, or the dialog did not settle" >&2; FAILED=1; }
 assert_on "Stop's result arrived, after $(on 'cat myna-shot/out/stop-seconds.txt' 2>/dev/null || echo no) s" 'test -s myna-shot/out/stop-seconds.txt'
 assert_on "the daemon says the job is over" "$FILE_RESULT | grep -q long"

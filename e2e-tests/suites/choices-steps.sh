@@ -260,7 +260,7 @@ shot --polkit allow --monitor "choices-steps-file-$REL" \
     waitfor:Diagnostics "tab:Transcribe" \
     "sh:./myna-config /home/ubuntu/Documents/amount.wav" \
     "$(slowpoll "test -s $DOCS/amount.txt")" \
-    "waitfor:Saved to Documents/Myna/amount.txt" shot:$S/05-saved.png \
+    "waitfor:Saved to ~/Documents/Myna/amount.txt" shot:$S/05-saved.png \
     || { echo "the file did not save" >&2; FAILED=1; }
 assert_on "the text file is Spanish, none of it English" \
     "grep -qiE '$ES_WORDS' $DOCS/amount.txt && ! grep -qiE '$EN_WORDS' $DOCS/amount.txt && cat $DOCS/amount.txt"
