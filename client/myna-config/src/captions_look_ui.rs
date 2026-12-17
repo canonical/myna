@@ -81,6 +81,7 @@ pub(crate) fn group(ui: &Rc<ProcessingUi>, surface: Surface) -> Option<adw::Pref
     opacity.set_format_value_func(|_, value| format!("{value:.0}%"));
     opacity.set_hexpand(true);
     opacity.set_size_request(160, -1);
+    opacity.add_css_class("captions-opacity");
     let tint = gtk::ColorDialogButton::new(Some(
         gtk::ColorDialog::builder()
             .title(gettext("Captions Tint"))
@@ -449,6 +450,58 @@ mod tests {
                     label.label()
                 );
             }
+        });
+    }
+
+    /// Under Settings' window, whose sweep lets a button's words wrap.
+    #[test]
+    fn the_font_is_named_on_one_line_where_the_row_has_room() {
+        use crate::processing_ui::tests::{save_shot, settle_layout, shots_dir};
+        crate::ui::on_gtk_thread(|| {
+            crate::ui::register_resources();
+            let (ui, group) = built(Surface::Shell);
+            // Installed wherever the suite runs, and as long as Ubuntu's.
+            let family = group
+                .pango_context()
+                .list_families()
+                .into_iter()
+                .find(|family| family.name().contains(' ') && family.name().len() > 8)
+                .expect("a font named in two words")
+                .name();
+            let font = format!("{family} Bold Italic 26");
+            ui.settings.set_string(KEY_FONT, &font).unwrap();
+            let page = adw::PreferencesPage::new();
+            page.add(&group);
+            let window = gtk::Window::builder()
+                .default_width(800)
+                .default_height(560)
+                .child(&page)
+                .build();
+            crate::ui::narrow::install(&window);
+            crate::app::install_appearance_policy(window.upcast_ref());
+            window.present();
+            settle_layout(&window);
+            let (font, opacity, ..) = controls(&group);
+            let mut inside = Vec::new();
+            all(font.upcast_ref(), &mut inside);
+            let named: Vec<_> = inside
+                .iter()
+                .filter_map(|w| w.downcast_ref::<gtk::Label>())
+                .collect();
+            assert!(named.iter().any(|l| l.label().contains(family.as_str())));
+            for label in named {
+                assert_eq!(label.layout().line_count(), 1, "{:?}", label.label());
+            }
+            let number = opacity.first_child().expect("the number");
+            let (number, bar) = [number, opacity.last_child().expect("the bar")]
+                .map(|w| w.compute_bounds(&opacity).expect("laid out"))
+                .into();
+            let gap = number.x() - (bar.x() + bar.width());
+            assert!(gap >= 20.0, "{gap} px between the slider and its number");
+            if let Some(dir) = shots_dir() {
+                save_shot(&window, &dir.join("captions-appearance-800.png"));
+            }
+            window.destroy();
         });
     }
 

@@ -188,8 +188,15 @@ fn keep_whole(label: &gtk::Label) {
         label.set_ellipsize(pango::EllipsizeMode::None);
         label.set_wrap(true);
     }
-    if !label.wraps() && in_button(label) {
-        label.set_wrap(true);
+    if in_button(label) {
+        if !label.wraps() {
+            label.set_wrap(true);
+        }
+        // Wrap for want of room alone: by itself a wrapping label asks for
+        // its folded shape, and stays folded in a row with room to spare.
+        if label.natural_wrap_mode() != gtk::NaturalWrapMode::None {
+            label.set_natural_wrap_mode(gtk::NaturalWrapMode::None);
+        }
     }
     if label.wraps() && label.wrap_mode() != pango::WrapMode::Word {
         label.set_wrap_mode(pango::WrapMode::Word);

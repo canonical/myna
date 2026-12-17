@@ -217,3 +217,8 @@ button.output-chip {
 .output-text {
   font-weight: normal;
 }
+
+/* Room between the slider and its number: at 100% half the knob lies in it. */
+scale.captions-opacity > value {
+  margin-left: 22px;
+}
