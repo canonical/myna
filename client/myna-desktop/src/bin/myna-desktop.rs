@@ -726,7 +726,13 @@ async fn run_headless_dbus(
             let clients = bus.client_registry();
             let bus_lost = bus.lost().boxed();
             let readiness = Readiness::new();
+            let engine_scans = bus.engine_scans();
             let service = DictationService::new(bus);
+            tokio::spawn(daemon::publish_engines(
+                service.bus(),
+                backend_socket.clone(),
+                engine_scans,
+            ));
             let dbus_indicator = DbusIndicator::new(service.bus(), readiness.clone())
                 .activity(Arc::clone(&handles.activity));
             if let Some(out) = handles.activity_out.take() {

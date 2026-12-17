@@ -525,3 +525,29 @@ async fn the_active_chain_is_set_through_the_store_and_announced() {
         assert_eq!(sent, value);
     }
 }
+
+/// Settings' explicit request reaches the publisher without registering a HUD.
+#[tokio::test]
+async fn settings_can_request_fresh_model_engines() {
+    skip_unless_dbus!();
+    let _guard = exclusive().await;
+    name_is_free().await;
+    let owner = ZbusBus::serve().await.unwrap();
+    let requests = owner.engine_scans();
+    let connection = require_session_bus().await;
+    let proxy = zbus::Proxy::new(
+        &connection,
+        BUS_NAME,
+        myna_desktop::dbus::OBJECT_PATH,
+        BUS_NAME,
+    )
+    .await
+    .unwrap();
+    proxy
+        .call::<_, _, ()>("ScanModelEngines", &())
+        .await
+        .unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(1), requests.notified())
+        .await
+        .unwrap();
+}

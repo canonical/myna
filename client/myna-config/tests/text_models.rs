@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use gio::glib::{self, Variant};
 use gio::prelude::*;
-use myna_config::text_models::follow_on;
+use myna_config::text_models::{follow_on, scan_on};
 use myna_freedesktop::testing::{bus, connect_to, on_own_context, serve_as};
 
 const NAME: &str = "com.canonical.Myna.Dictation";
@@ -109,5 +109,47 @@ fn the_daemons_models_are_followed_as_it_comes_and_changes() {
             )
             .unwrap();
         until(&seen, &["myna-translation"]);
+    });
+}
+
+#[test]
+fn opening_and_focus_request_both_catalogs_without_activating_a_daemon() {
+    on_own_context(|| {
+        let (_bus, address) = bus();
+        let client = connect_to(&address);
+        // No daemon is normal, not a reason to activate it.
+        glib::MainContext::ref_thread_default().block_on(scan_on(&client));
+        let (calls, received) = std::sync::mpsc::channel();
+        let (ready, owned) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            serve_as(&address, NAME, ready, move |connection| {
+                let node = gio::DBusNodeInfo::for_xml(
+                    "<node><interface name='com.canonical.Myna.Dictation'>\
+                     <method name='ScanTextModels'/><method name='ScanModelEngines'/>\
+                     </interface></node>",
+                )
+                .unwrap();
+                connection
+                    .register_object(PATH, &node.lookup_interface(NAME).unwrap())
+                    .method_call(move |_, _, _, _, method, _, invocation| {
+                        calls.send(method.to_owned()).unwrap();
+                        invocation.return_value(None);
+                    })
+                    .build()
+                    .unwrap();
+            });
+        });
+        owned.recv().unwrap();
+        for _ in 0..2 {
+            glib::MainContext::ref_thread_default().block_on(scan_on(&client));
+            assert_eq!(
+                received.recv_timeout(Duration::from_secs(5)).unwrap(),
+                "ScanTextModels"
+            );
+            assert_eq!(
+                received.recv_timeout(Duration::from_secs(5)).unwrap(),
+                "ScanModelEngines"
+            );
+        }
     });
 }

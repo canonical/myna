@@ -780,3 +780,106 @@ fn control_toggle_hint_asks_whether_the_daemon_is_running() {
     let hint = toggle_hint_for(Activation::Control).join(" ");
     assert!(hint.contains("--socket"), "{hint}");
 }
+
+/// With Settings closed, even five minutes must not open a model socket.
+#[tokio::test(start_paused = true)]
+async fn engines_leave_idle_backends_alone() {
+    let dir = tempdir::Dir(tmpdir("idle-engines"));
+    let provider = dir.0.join("provider");
+    std::fs::create_dir_all(&provider).unwrap();
+    std::fs::write(
+        provider.join("provider.env"),
+        "SNAP_NAME=myna-whisper\nUNIX_SOCKET=myna.sock\n",
+    )
+    .unwrap();
+    let listener = tokio::net::UnixListener::bind(provider.join("myna.sock")).unwrap();
+    let bus = myna_desktop::dbus::FakeBus::new();
+    let service = DictationService::new(bus.clone());
+    let requests = Arc::new(tokio::sync::Notify::new());
+    let worker = tokio::spawn(daemon::publish_engines(
+        service.bus(),
+        BackendSocket::Search(dir.0.clone()),
+        Arc::clone(&requests),
+    ));
+    tokio::task::yield_now().await;
+    for _ in 0..20 {
+        tokio::time::advance(Duration::from_secs(15)).await;
+        tokio::task::yield_now().await;
+    }
+    assert!(
+        !worker.is_finished(),
+        "publisher must remain ready for Settings"
+    );
+    assert!(
+        tokio::time::timeout(Duration::from_millis(1), listener.accept())
+            .await
+            .is_err(),
+        "idle daemon opened a backend connection"
+    );
+    assert_eq!(bus.property("ModelEngines"), None);
+    tokio::time::resume();
+    let server = tokio::spawn(async move {
+        use futures_util::{SinkExt, StreamExt};
+        use serde_json::{Value, json};
+        use tokio_tungstenite::tungstenite::Message;
+        for free in [100, 200] {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
+            ws.send(Message::text(json!({"type":"session.created"}).to_string()))
+                .await
+                .unwrap();
+            let Message::Text(query) = ws.next().await.unwrap().unwrap() else {
+                panic!("query");
+            };
+            assert_eq!(
+                serde_json::from_str::<Value>(&query).unwrap()["type"],
+                "capabilities.query"
+            );
+            ws.send(Message::text(
+                json!({
+                    "type": "capabilities", "data": {
+                        "models": ["b@gpu", "b@cpu"], "memory_free": {"ram": free}
+                    }
+                })
+                .to_string(),
+            ))
+            .await
+            .unwrap();
+        }
+        listener
+    });
+    // Opening Settings, then focusing it again, must read changed memory.
+    for free in [100, 200] {
+        requests.notify_one();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                if let Some(myna_desktop::dbus::PropertyValue::Str(json)) =
+                    bus.property("ModelEngines")
+                {
+                    let engines =
+                        serde_json::from_str::<Vec<myna_graphs::engines::ModelEngines>>(&json)
+                            .unwrap();
+                    if engines[0].free["ram"] == free {
+                        break;
+                    }
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .unwrap();
+    }
+    let listener = server.await.unwrap();
+    tokio::time::pause();
+    for _ in 0..20 {
+        tokio::time::advance(Duration::from_secs(15)).await;
+        tokio::task::yield_now().await;
+    }
+    assert!(!worker.is_finished());
+    assert!(
+        tokio::time::timeout(Duration::from_millis(1), listener.accept())
+            .await
+            .is_err()
+    );
+    worker.abort();
+}

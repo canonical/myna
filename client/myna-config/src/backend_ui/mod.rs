@@ -489,6 +489,7 @@ impl BackendUi {
                 self.rebuild_diagnostics_page();
             }
             ControllerEvent::DiscoveryChanged => {
+                crate::text_models::scan();
                 self.prune_missing_backends();
                 self.sync_active_backend();
                 for page in self.controller.pages() {
@@ -497,6 +498,7 @@ impl BackendUi {
                 self.rebuild_diagnostics_page();
             }
             ControllerEvent::BackendChanged(identity) => {
+                crate::text_models::scan();
                 if self.controller.page(identity.snap_name()).is_some() {
                     self.render_models();
                 }

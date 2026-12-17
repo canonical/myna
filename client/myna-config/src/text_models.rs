@@ -80,26 +80,36 @@ pub async fn follow_property_on(
     });
     proxy.connect_notify_local(Some("g-name-owner"), move |proxy, _| {
         changed(property_text(proxy, property));
+        if property == "ModelEngines" && proxy.name_owner().is_some() {
+            scan();
+        }
     });
     // The proxy lives as long as this task.
     std::future::pending::<()>().await;
 }
 
-/// Ask the daemon to ask its providers again (`ScanTextModels`), so a
-/// provider installed or refreshed since shows; `TextModels` follows. A
-/// daemon that is not running or too old is left alone.
+/// Ask the daemon for fresh provider models, speech engines and features.
+/// Called on opening, focus and provider changes; properties follow the
+/// answers. A daemon that is not running or too old is left alone.
 pub fn scan() {
     glib::MainContext::default().spawn_local(async {
         let Ok(connection) = gio::bus_get_future(gio::BusType::Session).await else {
             return;
         };
+        scan_on(&connection).await;
+    });
+}
+
+/// [`scan`] on a supplied session connection.
+pub async fn scan_on(connection: &gio::DBusConnection) {
+    for method in ["ScanTextModels", "ScanModelEngines"] {
         drop(
             connection
                 .call_future(
                     Some(DICTATION_BUS),
                     DICTATION_PATH,
                     DICTATION_BUS,
-                    "ScanTextModels",
+                    method,
                     None,
                     None,
                     gio::DBusCallFlags::NO_AUTO_START,
@@ -107,7 +117,7 @@ pub fn scan() {
                 )
                 .await,
         );
-    });
+    }
 }
 
 /// The daemon's `State`, or none when no daemon answers.

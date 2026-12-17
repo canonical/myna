@@ -222,7 +222,6 @@ fn wire_pipelines(
             live.graph.subscribe(),
             pipeline.catalog(),
         ));
-        tokio::spawn(publish_engines(Arc::clone(bus), backend_socket.clone()));
     }
     WiredPipelines {
         pipeline,
@@ -389,15 +388,16 @@ pub(super) async fn publish_processing(
     }
 }
 
-/// How often `ModelEngines` is read again: what is free and what is loaded
-/// move with the machine, and Settings shows them before a person chooses.
-pub(super) const ENGINES_EVERY: Duration = Duration::from_secs(15);
-
-/// Publish `ModelEngines` and `Features` as the connected models report
-/// them, each only when it changes.
-pub(super) async fn publish_engines(bus: SharedBus, backend: BackendSocket) {
+/// Read `ModelEngines` and `Features` only when Settings asks, publishing
+/// each only when it changes. No startup scan or timer contacts idle models.
+pub(super) async fn publish_engines(
+    bus: SharedBus,
+    backend: BackendSocket,
+    requests: Arc<tokio::sync::Notify>,
+) {
     let mut last = (String::new(), String::new());
     loop {
+        requests.notified().await;
         let found = myna_desktop::engines::scan(&backend).await;
         let engines = if found.engines.is_empty() {
             String::new()
@@ -417,7 +417,6 @@ pub(super) async fn publish_engines(bus: SharedBus, backend: BackendSocket) {
                 *was = json;
             }
         }
-        tokio::time::sleep(ENGINES_EVERY).await;
     }
 }
 

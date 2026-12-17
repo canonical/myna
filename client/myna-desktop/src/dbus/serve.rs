@@ -206,6 +206,7 @@ struct DictationObject {
     preview: Option<Previewer>,
     clients: Arc<ClientRegistry>,
     rescan: Option<Arc<tokio::sync::Notify>>,
+    engine_scans: Arc<tokio::sync::Notify>,
     clipboard: Option<Arc<Broker>>,
     files: Option<Arc<crate::files::FileJobs>>,
     activity: Option<Arc<crate::activity::Tracker>>,
@@ -337,6 +338,12 @@ impl DictationObject {
             ));
         }
         Ok(())
+    }
+
+    /// Refresh `ModelEngines` and `Features` on demand. Requests coalesce
+    /// while a scan runs; no client registration or idle polling is needed.
+    fn scan_model_engines(&self) {
+        self.engine_scans.notify_one();
     }
 
     /// `ScanTextModels`: ask the text providers again what they serve, as a
@@ -743,6 +750,7 @@ pub struct ZbusBus {
     conn: Connection,
     served: Arc<Mutex<ServedState>>,
     clients: Arc<ClientRegistry>,
+    engine_scans: Arc<tokio::sync::Notify>,
     /// Flips to `true` once the connection behind `conn` is gone for good.
     lost: tokio::sync::watch::Sender<bool>,
 }
@@ -771,6 +779,7 @@ impl ZbusBus {
         let conn = connect_session().await?;
         let served = Arc::new(Mutex::new(ServedState::new()));
         let clients: Arc<ClientRegistry> = Arc::new(ClientRegistry::default());
+        let engine_scans = Arc::new(tokio::sync::Notify::new());
         conn.object_server()
             .at(
                 OBJECT_PATH,
@@ -780,6 +789,7 @@ impl ZbusBus {
                     preview,
                     clients: Arc::clone(&clients),
                     rescan,
+                    engine_scans: Arc::clone(&engine_scans),
                     clipboard: clipboard.clone(),
                     files: files.clone(),
                     activity,
@@ -815,6 +825,7 @@ impl ZbusBus {
                     conn,
                     served,
                     clients: Arc::clone(&clients),
+                    engine_scans,
                     lost: tokio::sync::watch::Sender::new(false),
                 };
                 bus.spawn_client_prune_task();
@@ -835,6 +846,12 @@ impl ZbusBus {
                 })
             }
         }
+    }
+
+    /// Requests from Settings to refresh the connected models' engines and
+    /// features. The publisher waits here instead of contacting idle models.
+    pub fn engine_scans(&self) -> Arc<tokio::sync::Notify> {
+        Arc::clone(&self.engine_scans)
     }
 
     /// Publish each clipboard request's id as `ClipboardRequest`.
@@ -1192,6 +1209,7 @@ mod tests {
             preview: None,
             clients: Arc::default(),
             rescan: None,
+            engine_scans: Arc::default(),
             clipboard: None,
             files: Some(Arc::clone(&files)),
             activity: None,
@@ -1225,6 +1243,7 @@ mod tests {
             preview: None,
             clients: Arc::default(),
             rescan: None,
+            engine_scans: Arc::default(),
             clipboard: None,
             files: Some(Arc::new(crate::files::FileJobs::default())),
             activity: None,

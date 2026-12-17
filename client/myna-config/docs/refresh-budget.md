@@ -59,6 +59,13 @@ by (a) startup, (b) selecting the Backend or Diagnostics tab, (c) a user tap on 
 apply/switch operations, and (e) the settings window regaining focus. User-initiated diagnostics refreshes are debounced by
 `diagnostics::REFRESH_DEBOUNCE` (250 ms).
 
+Settings also requests `ScanTextModels` and `ScanModelEngines` over D-Bus on
+opening, focus and backend changes. The daemon reads speech capabilities
+only on `ScanModelEngines`, publishing fresh `ModelEngines` and `Features`
+when changed. Requests coalesce during a scan, and neither a timer nor a HUD
+subscriber opens speech backend connections while Settings is closed.
+A daemon too old to implement either request is tolerated without activation.
+
 The app-probe cap does not truncate the raw `snap info` command list. Discovery
 first inspects all advertised names in-process, moves names matching supported
 model-control conventions (the backend's own app name, `modelctl`, `control`,
