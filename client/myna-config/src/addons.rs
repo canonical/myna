@@ -254,6 +254,43 @@ pub fn downloads(snap: &str, served: &[Served]) -> Vec<Download> {
         .collect()
 }
 
+/// The models `snap`, which is serving, lacks for a step that only one
+/// model gives: without it the step does nothing, and there is no choice of
+/// which to install. A step with a model per language is chosen where the
+/// languages are, in a setup.
+pub fn missing(snap: &str, served: &[Served]) -> Vec<Download> {
+    let (Some(addon), Some(here)) = (addon(snap), served.iter().find(|s| s.snap == snap)) else {
+        return Vec::new();
+    };
+    let has = |id: &str| {
+        here.models
+            .iter()
+            .any(|m| m.id == id && m.install.is_none())
+    };
+    addon
+        .tasks
+        .iter()
+        .filter_map(|task| {
+            let mut gives = addon.models.iter().filter(|m| m.task == task.task);
+            let (Some(only), None) = (gives.next(), gives.next()) else {
+                return None;
+            };
+            Some(only).filter(|m| !has(&m.id)).and_then(download)
+        })
+        .collect()
+}
+
+/// `listed`, a model of the catalog, as a download, if it is one.
+fn download(listed: &Capability) -> Option<Download> {
+    let first = |key: &str| listed.covers.get(key).and_then(|v| v.first()).cloned();
+    Some(Download {
+        component: listed.install.clone()?,
+        task: listed.task.clone(),
+        from: first("language").unwrap_or_default(),
+        to: first("to"),
+    })
+}
+
 /// The names of the graphs with a step that runs now and would not once
 /// `component` of `snap`, or with none the whole snap, is gone.
 pub fn used_by(

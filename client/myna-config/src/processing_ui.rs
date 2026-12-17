@@ -64,6 +64,8 @@ pub struct ProcessingUi {
     pub(crate) standings: RefCell<BTreeMap<String, Standing>>,
     /// The add-on being installed or removed; one at a time.
     pub(crate) busy: RefCell<Option<String>>,
+    /// Whether that change takes something away.
+    removing: Cell<bool>,
     /// Changes asked for while `busy` ran, in the order asked: each starts
     /// when the one before it has ended, so no press is dropped.
     pub(crate) queued: RefCell<std::collections::VecDeque<(String, Action)>>,
@@ -188,6 +190,7 @@ impl ProcessingUi {
             editors: RefCell::default(),
             standings: RefCell::default(),
             busy: RefCell::default(),
+            removing: Cell::default(),
             queued: RefCell::default(),
             progress: Cell::default(),
             meters: RefCell::default(),
@@ -459,7 +462,7 @@ impl ProcessingUi {
         if self.busy_with(snap) {
             return self.meter().upcast();
         }
-        let label = gtk::Label::new(Some(&gettextrs::gettext("Waiting for the other install")));
+        let label = gtk::Label::new(Some(&gettextrs::gettext("Waiting for the other change")));
         label.add_css_class("caption");
         label.add_css_class("dim-label");
         label.set_xalign(1.0);
@@ -487,10 +490,22 @@ impl ProcessingUi {
         self.queued.borrow_mut().pop_front()
     }
 
-    /// What an install under way shows: how much of its current download
-    /// has arrived, while one runs, and a spinner.
+    /// `action` on `snap` is the running change from here on.
+    pub(crate) fn begin(&self, snap: &str, action: &Action) {
+        *self.busy.borrow_mut() = Some(snap.to_owned());
+        self.removing.set(matches!(action, Action::Remove(_)));
+        self.progress.set(None);
+    }
+
+    /// What a change under way shows: that it removes, or how much of its
+    /// current download has arrived, while one runs, and a spinner.
     pub fn meter(&self) -> gtk::Box {
-        let label = gtk::Label::new(Some(&installing_text(self.progress.get())));
+        let text = if self.removing.get() {
+            gettextrs::gettext("Removing…")
+        } else {
+            installing_text(self.progress.get())
+        };
+        let label = gtk::Label::new(Some(&text));
         label.add_css_class("caption");
         label.add_css_class("numeric");
         label.add_css_class("dim-label");
@@ -578,8 +593,7 @@ impl ProcessingUi {
         let Some(configurator) = self.configurator.borrow().clone() else {
             return;
         };
-        *self.busy.borrow_mut() = Some(snap.to_owned());
-        self.progress.set(None);
+        self.begin(snap, &action);
         if matches!(action, Action::Install(_)) {
             self.watch_progress(snap.to_owned());
         }
@@ -1566,14 +1580,14 @@ pub(crate) mod tests {
         (ui, page)
     }
 
-    /// How many "Waiting for the other install" notes `root` shows.
+    /// How many "Waiting for the other change" notes `root` shows.
     pub(crate) fn waiting_notes(root: &gtk::Widget) -> usize {
         let mut inside = Vec::new();
         all(root, &mut inside);
         inside
             .iter()
             .filter_map(|w| w.downcast_ref::<gtk::Label>())
-            .filter(|l| l.label() == "Waiting for the other install")
+            .filter(|l| l.label() == "Waiting for the other change")
             .count()
     }
 

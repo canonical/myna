@@ -139,7 +139,7 @@ pub(crate) fn refresh(ui: &Rc<ProcessingUi>) {
 }
 
 /// `addon`'s row in `group`: what it gives and its button, then each model
-/// it has downloaded, removable on its own.
+/// it has downloaded, removable on its own, or lacks, to install.
 fn add_plugin(
     ui: &Rc<ProcessingUi>,
     group: &adw::PreferencesGroup,
@@ -159,16 +159,19 @@ fn add_plugin(
     let subtitle = format!("{about}\n{gives}");
     let busy = ui.working_on(&addon.snap);
     let installed = ui.has_addon(&addon.snap);
-    let mut downloads: Vec<(String, Download)> = if installed && !busy {
-        addons::downloads(&addon.snap, &ui.served.borrow())
-            .into_iter()
-            .map(|download| (title(&download, world), download))
+    let mut downloads: Vec<(String, Download, bool)> = if installed && !busy {
+        let served = ui.served.borrow();
+        let have = addons::downloads(&addon.snap, &served).into_iter();
+        let lack = addons::missing(&addon.snap, &served).into_iter();
+        have.map(|download| (download, true))
+            .chain(lack.map(|download| (download, false)))
+            .map(|(download, have)| (title(&download, world), download, have))
             .collect()
     } else {
         Vec::new()
     };
     downloads.sort_by(|a, b| a.0.cmp(&b.0));
-    // A plugin holds the models it downloaded, open so they show at once.
+    // A plugin holds its models, open so they show at once.
     let (row, nest) = if downloads.is_empty() {
         let row = adw::ActionRow::builder()
             .title(&name)
@@ -198,7 +201,7 @@ fn add_plugin(
         return;
     }
     if !installed {
-        add_suffix(install_button(ui, addon, &name).upcast_ref());
+        add_suffix(install_button(ui, addon, &name, Vec::new()).upcast_ref());
         return;
     }
     let remove = gtk::Button::builder()
@@ -215,28 +218,47 @@ fn add_plugin(
     });
     add_suffix(remove.upcast_ref());
     let Some(nest) = nest else { return };
-    for (title, download) in downloads {
-        let row = adw::ActionRow::builder()
-            .title(&title)
-            .subtitle(gettextrs::gettext("Downloaded model"))
-            .use_markup(false)
-            .build();
-        let remove = gtk::Button::builder()
-            .icon_name("user-trash-symbolic")
-            .valign(gtk::Align::Center)
-            .build();
-        remove.add_css_class("flat");
-        let what = gettextrs::gettext("Remove {name}").replace("{name}", &title);
-        remove.set_tooltip_text(Some(&what));
-        remove.update_property(&[gtk::accessible::Property::Label(&what)]);
-        remove.connect_clicked({
-            let (ui, title) = (Rc::downgrade(ui), title.clone());
-            let component = download.component.clone();
-            move |_| ask(&ui, &addon.snap, Some(component.clone()), &title)
-        });
-        row.add_suffix(&remove);
-        nest.add_row(&row);
+    for (title, download, have) in downloads {
+        nest.add_row(&model_row(ui, addon, &title, download, have));
     }
+}
+
+/// The row of a model inside `addon`'s: one it has, with a button that
+/// removes it, or one a step of it lacks, with a button that installs it.
+fn model_row(
+    ui: &Rc<ProcessingUi>,
+    addon: &'static Addon,
+    title: &str,
+    download: Download,
+    have: bool,
+) -> adw::ActionRow {
+    let row = adw::ActionRow::builder()
+        .title(title)
+        .subtitle(if have {
+            gettextrs::gettext("Downloaded model")
+        } else {
+            gettextrs::gettext("Needs a model to work")
+        })
+        .use_markup(false)
+        .build();
+    if !have {
+        row.add_suffix(&install_button(ui, addon, title, vec![download.component]));
+        return row;
+    }
+    let remove = gtk::Button::builder()
+        .icon_name("user-trash-symbolic")
+        .valign(gtk::Align::Center)
+        .build();
+    remove.add_css_class("flat");
+    let what = gettextrs::gettext("Remove {name}").replace("{name}", title);
+    remove.set_tooltip_text(Some(&what));
+    remove.update_property(&[gtk::accessible::Property::Label(&what)]);
+    remove.connect_clicked({
+        let (ui, title) = (Rc::downgrade(ui), title.to_owned());
+        move |_| ask(&ui, &addon.snap, Some(download.component.clone()), &title)
+    });
+    row.add_suffix(&remove);
+    row
 }
 
 /// The voice snap's row, then a row per voice it offers. Each voice
@@ -352,8 +374,14 @@ fn steps(addon: &Addon) -> String {
     labels.join(", ")
 }
 
-/// The button that installs `addon`.
-fn install_button(ui: &Rc<ProcessingUi>, addon: &'static Addon, name: &str) -> gtk::Button {
+/// The button that installs `components` of `addon`, or with none the
+/// add-on alone; `name` is what it installs.
+fn install_button(
+    ui: &Rc<ProcessingUi>,
+    addon: &'static Addon,
+    name: &str,
+    components: Vec<String>,
+) -> gtk::Button {
     let button = gtk::Button::builder()
         .label(gettextrs::gettext("Install"))
         .valign(gtk::Align::Center)
@@ -365,7 +393,7 @@ fn install_button(ui: &Rc<ProcessingUi>, addon: &'static Addon, name: &str) -> g
         let ui = Rc::downgrade(ui);
         move |_| {
             if let Some(ui) = ui.upgrade() {
-                ui.change_addon(&addon.snap, Action::Install(Vec::new()));
+                ui.change_addon(&addon.snap, Action::Install(components.clone()));
             }
         }
     });
@@ -651,7 +679,7 @@ pub(crate) mod tests {
                 }
             }
             assert!(
-                seen.iter().any(|t| t == "Waiting for the other install"),
+                seen.iter().any(|t| t == "Waiting for the other change"),
                 "the row says it waits: {seen:?}"
             );
             let next = ui.finished();
@@ -710,7 +738,7 @@ pub(crate) mod tests {
             let note = inside
                 .iter()
                 .filter_map(|w| w.downcast_ref::<gtk::Label>())
-                .find(|l| l.label() == "Waiting for the other install")
+                .find(|l| l.label() == "Waiting for the other change")
                 .expect("the waiting note");
             assert_eq!(
                 note.layout().line_count(),
@@ -827,6 +855,82 @@ pub(crate) mod tests {
                 [("myna-text".to_owned(), Action::Remove(None))]
             );
             drop(button_in_row(&ui, "Translation", "Install"));
+        });
+    }
+
+    /// Writing Tools serves its rules, its one model removed: the step that
+    /// needs it stays in the plugin, to install again.
+    #[test]
+    fn a_removed_model_can_be_installed_again_from_its_plugin() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub) = with_hub();
+            let served = vec![myna_graphs::text_wire::Served {
+                snap: "myna-text".into(),
+                models: Vec::new(),
+                tasks: addons::addon("myna-text").unwrap().tasks.clone(),
+            }];
+            ui.served.borrow_mut().clone_from(&served);
+            let standing = Standing {
+                installed: true,
+                connected: true,
+                network: false,
+            };
+            ui.standings
+                .borrow_mut()
+                .insert("myna-text".into(), standing);
+            open(&ui, None);
+            button_in_row(&ui, "Tidy up speech (English)", "Install").emit_clicked();
+            assert_eq!(
+                *ui.requested.borrow(),
+                [(
+                    "myna-text".to_owned(),
+                    Action::Install(vec!["model-disfluency-en".into()])
+                )]
+            );
+            if let Some(dir) = crate::processing_ui::tests::shots_dir() {
+                let page = ui.managing.borrow().clone().expect("open").content.clone();
+                page.ancestor(adw::ToolbarView::static_type())
+                    .and_downcast::<adw::ToolbarView>()
+                    .expect("the page's toolbar view")
+                    .set_content(gtk::Widget::NONE);
+                let window = gtk::Window::builder()
+                    .default_width(700)
+                    .default_height(700)
+                    .child(&page)
+                    .build();
+                window.present();
+                crate::processing_ui::tests::settle_layout(&window);
+                // The page asked a daemon this test does not have.
+                *ui.served.borrow_mut() = served;
+                refresh(&ui);
+                crate::processing_ui::tests::settle_layout(&window);
+                crate::processing_ui::tests::save_shot(
+                    &window,
+                    &dir.join("plugins-model-removed-700.png"),
+                );
+                window.set_child(gtk::Widget::NONE);
+                window.destroy();
+            }
+        });
+    }
+
+    #[test]
+    fn a_running_removal_says_removing_and_an_install_installing() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub) = with_hub();
+            open(&ui, None);
+            let says = |text: &str| {
+                widgets(&ui)
+                    .iter()
+                    .filter_map(|w| w.downcast_ref::<gtk::Label>())
+                    .any(|l| l.label() == text)
+            };
+            ui.begin("myna-text", &Action::Remove(None));
+            refresh(&ui);
+            assert!(says("Removing…") && !says("Installing…"));
+            ui.begin("myna-text", &Action::Install(Vec::new()));
+            refresh(&ui);
+            assert!(says("Installing…") && !says("Removing…"));
         });
     }
 
