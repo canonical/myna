@@ -193,6 +193,7 @@ check() { # description regex
 check "the entry's subtitle names Parakeet" "Parakeet"
 check "the expanded entry has Copy Text" "\\[[a-z ]*button\\] 'Copy Text'"
 check "the expanded entry has Play Recording" "\\[[a-z ]*button\\] 'Play Recording'"
+check "the expanded entry has Copy Path" "\\[[a-z ]*button\\] 'Copy Path'"
 check "the Text block is there" "\\[label\\] 'Text'"
 check "the steps are listed" "Tidy up speech"
 FACTS=$(on "$CHECK history $HISTORY")

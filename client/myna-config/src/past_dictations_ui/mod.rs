@@ -219,6 +219,16 @@ fn copy_button(ui: &Rc<ProcessingUi>, text: &str, name: &str) -> gtk::Button {
     button
 }
 
+/// What can be done with the recording at `path`: play it, or copy where it
+/// is, to hand it to something else.
+fn recording_buttons(ui: &Rc<ProcessingUi>, path: &std::path::Path) -> [gtk::Button; 2] {
+    let place = path.to_string_lossy();
+    [
+        play_button(path),
+        copy_button(ui, &place, &gettextrs::gettext("Copy Path")),
+    ]
+}
+
 /// A button that opens the recording at `path` in the audio player.
 fn play_button(path: &std::path::Path) -> gtk::Button {
     let name = gettextrs::gettext("Play Recording");
@@ -402,21 +412,21 @@ pub(crate) fn entry_row(
     let heard = (!entry.heard.is_empty()).then_some(entry.heard.as_str());
     row.add_row(&marked_row(&gettextrs::gettext("Text"), heard, text, ""));
     let apart = heard.filter(|heard| heard != text);
-    let copies = gtk::Box::builder()
-        .orientation(gtk::Orientation::Horizontal)
-        .spacing(6)
-        .margin_top(6)
-        .margin_bottom(6)
-        .margin_start(12)
-        .margin_end(12)
-        .build();
+    // Onto a second line where a narrow window has no room for them all.
+    let copies = crate::ui::ChipFlow::default();
+    copies.set_margin_top(6);
+    copies.set_margin_bottom(6);
+    copies.set_margin_start(12);
+    copies.set_margin_end(12);
     copies.append(&copy_button(ui, text, &gettextrs::gettext("Copy Text")));
     if let Some(heard) = apart {
         copies.append(&copy_button(ui, heard, &gettextrs::gettext("Copy Heard")));
     }
     let recording = history::path().and_then(|path| history::audio_path(&path, entry));
     if let Some(recording) = recording.filter(|path| path.exists()) {
-        copies.append(&play_button(&recording));
+        for button in recording_buttons(ui, &recording) {
+            copies.append(&button);
+        }
     }
     row.add_row(
         &gtk::ListBoxRow::builder()
@@ -584,6 +594,18 @@ mod tests {
             assert_eq!(blocks[0].text(), "so bad. sorry, scratch that. so good");
             assert_eq!(tags(&row), 0);
             assert_eq!(named(&row), ["Copy Text", "Copy Heard"]);
+        });
+    }
+
+    #[test]
+    fn a_recording_can_be_played_or_its_path_copied_whole() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _page) = installed(&Graphs::shipped());
+            let path = std::path::Path::new("/home/u/.config/myna/history-audio/17.wav");
+            let [_play, copy] = recording_buttons(&ui, path);
+            copy.emit_clicked();
+            let held = glib::MainContext::default().block_on(copy.clipboard().read_text_future());
+            assert_eq!(held.unwrap().as_deref(), path.to_str());
         });
     }
 
