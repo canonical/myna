@@ -40,6 +40,7 @@ from myna.server.lifecycle import MemoryPressureMonitor
 from myna.testbed.keyword_bias import KeywordBias, keyword_bias, keyword_corrector
 from myna.testbed.parakeet import (
     _COLLAPSE_RETRY_PAD_S,
+    _RETRY_BUDGET,
     _RETRY_PADS,
     BATCH_WINDOW_CAP_S,
     CUDA_PROVIDER,
@@ -490,6 +491,21 @@ def test_a_window_the_short_pads_cannot_recover_is_nudged_wider():
     tokens, _ = model._transcribe_guarded(samples)
 
     assert tokens == covered[0]
+
+
+def test_a_window_no_rung_reads_costs_no_more_than_its_budget(monkeypatch):
+    """Singing: every rung comes back empty, and so do both halves' ladders."""
+    monkeypatch.setattr(parakeet_module, "_SPLIT_DEPTH", 2)
+    samples = _speech(16.0)
+    decoded: list[int] = []
+
+    def nothing(n, call):
+        decoded.append(n)
+        return [], []
+
+    _LadderModel(nothing)._transcribe_guarded(samples)
+
+    assert len(samples) * 6 < sum(decoded) <= len(samples) * (1 + _RETRY_BUDGET)
 
 
 # ─── Collapse guard (2026-08-28) ─────────────────────────────────────────────

@@ -284,6 +284,13 @@ _SPLIT_MIN_S = 2.0
 # for the cost of the edge syllable.
 _TRIMS = (0.2, 0.4)
 _SPLIT_DEPTH = 2
+# What a window's retries may decode, as a multiple of its length. The cut's
+# halves climb the ladder too, so a window of singing, which no rung reads,
+# cost up to 18 times its length. Of the 603 windows of speech that climbed it
+# (LibriSpeech dev-clean, 5.4 h in chapters and 1940 random 3-16 s windows),
+# every one that was recovered was by 7.9 times; 4 raised the word error rate
+# from 2.5% to 3.1% (2026-12-17).
+_RETRY_BUDGET = 8.0
 _CUT_FRAME = 800  # 50 ms
 _CUT_HOP = 160
 
@@ -536,6 +543,20 @@ class _Rewind:
     n_tokens: int
     decoder_state: tuple[NDArray[np.float32], NDArray[np.float32]]
     own: bool = False
+
+
+class _RetryBudget:
+    """The seconds of audio one window's retries may still decode."""
+
+    def __init__(self, seconds: float) -> None:
+        self._left = seconds
+
+    def take(self, seconds: float) -> bool:
+        """Spend ``seconds``, if they are there."""
+        if seconds > self._left:
+            return False
+        self._left -= seconds
+        return True
 
 
 class _ParakeetOnnx:
@@ -1066,6 +1087,7 @@ class _ParakeetOnnx:
         samples: NDArray[np.float32],
         bias: KeywordBias | None = None,
         splits: int | None = None,
+        budget: _RetryBudget | None = None,
     ) -> tuple[list[str], list[float]]:
         """`transcribe`, retried when the result looks collapsed: either too
         few tokens for the whole region, or a long stretch of loud audio with
@@ -1079,10 +1101,15 @@ class _ParakeetOnnx:
         tokens, timestamps = self.transcribe(samples, bias=bias)
         if not has_speech(samples):
             return tokens, timestamps
+        seconds = len(samples) / PARAKEET_RATE
+        if budget is None:
+            budget = _RetryBudget(_RETRY_BUDGET * seconds)
         gap = _gap(samples, timestamps)
         if gap >= UNTRANSCRIBED_GAP_S or not tokens:
             best, best_rank = (tokens, timestamps), _rank(samples, tokens, timestamps)
             for pad_s in _RETRY_PADS:
+                if not budget.take(seconds + 2 * pad_s):
+                    break
                 retry = self._padded(samples, pad_s, bias)
                 rank = _rank(samples, *retry)
                 if rank < best_rank:
@@ -1090,13 +1117,22 @@ class _ParakeetOnnx:
                 if not _lost(best_rank):
                     break
             splits = _SPLIT_DEPTH if splits is None else splits
-            if _lost(best_rank) and splits and len(samples) >= (2 * _SPLIT_MIN_S * PARAKEET_RATE):
-                halves = self._decode_halves(samples, bias, splits - 1)
+            if (
+                _lost(best_rank)
+                and splits
+                and len(samples) >= (2 * _SPLIT_MIN_S * PARAKEET_RATE)
+                and budget.take(seconds)
+            ):
+                halves = self._decode_halves(samples, bias, splits - 1, budget)
                 rank = _rank(samples, *halves)
                 if rank < best_rank:
                     best, best_rank = halves, rank
             for trim_s in _TRIMS:
-                if not _lost(best_rank) or len(samples) < 4 * trim_s * PARAKEET_RATE:
+                if (
+                    not _lost(best_rank)
+                    or len(samples) < 4 * trim_s * PARAKEET_RATE
+                    or not budget.take(seconds - 2 * trim_s)
+                ):
                     break
                 retry = self._trimmed(samples, trim_s, bias)
                 rank = _rank(samples, *retry)
@@ -1104,13 +1140,11 @@ class _ParakeetOnnx:
                     best, best_rank = retry, rank
             if _lost(best_rank):
                 _log.warning(
-                    "parakeet left %.1f s of %.1f s untranscribed after %d nudged re-decodes",
-                    len(samples) / PARAKEET_RATE if best_rank[0] else best_rank[1],
-                    len(samples) / PARAKEET_RATE,
-                    len(_RETRY_PADS),
+                    "parakeet left %.1f s of %.1f s untranscribed after its re-decodes",
+                    seconds if best_rank[0] else best_rank[1],
+                    seconds,
                 )
             return best
-        seconds = len(samples) / PARAKEET_RATE
         if len(tokens) >= _COLLAPSE_WORDS_PER_SECOND * seconds:
             return tokens, timestamps
         retry_tokens, retry_timestamps = self._padded(samples, _COLLAPSE_RETRY_PAD_S, bias)
@@ -1119,7 +1153,11 @@ class _ParakeetOnnx:
         return retry_tokens, retry_timestamps
 
     def _decode_halves(
-        self, samples: NDArray[np.float32], bias: KeywordBias | None, splits: int
+        self,
+        samples: NDArray[np.float32],
+        bias: KeywordBias | None,
+        splits: int,
+        budget: _RetryBudget,
     ) -> tuple[list[str], list[float]]:
         """``samples`` cut at the quietest frame of its middle, each half
         decoded on its own: the cut leaves a quiet edge on both."""
@@ -1127,8 +1165,8 @@ class _ParakeetOnnx:
         starts = range(lo, max(lo + 1, hi - _CUT_FRAME), _CUT_HOP)
         energy = [float(np.mean(samples[a : a + _CUT_FRAME] ** 2)) for a in starts]
         cut = starts[int(np.argmin(energy))] + _CUT_FRAME // 2
-        head = self._transcribe_guarded(samples[:cut], bias, splits)
-        tail = self._transcribe_guarded(samples[cut:], bias, splits)
+        head = self._transcribe_guarded(samples[:cut], bias, splits, budget)
+        tail = self._transcribe_guarded(samples[cut:], bias, splits, budget)
         shift = cut / PARAKEET_RATE
         return head[0] + tail[0], head[1] + [t + shift for t in tail[1]]
 
