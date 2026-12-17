@@ -1224,19 +1224,27 @@ async fn loss_is_reported_to_a_stream_taken_afterwards() {
 fn a_terminal_is_never_given_a_line_break() {
     let ct = |purpose| ContentType { purpose, hints: 0 };
     assert_eq!(ct(10).fold("ls\n\nrm\t-r\r", false), "ls  rm -r ");
-    assert_eq!(ct(0).fold("Hi\n\nthere", false), "Hi\n\nthere");
+    assert_eq!(ct(1).fold("Hi\n\nthere", false), "Hi\n\nthere");
 }
 
 #[test]
 fn chat_fields_fold_command_breaks_unless_explicitly_enabled() {
-    let chat = ContentType {
+    let chat = ContentType::default(); // IBus FREE_FORM = 0, no MULTILINE
+    let document = ContentType {
+        purpose: 0,
+        hints: 1 << 14, // IBus MULTILINE
+    };
+    assert!(chat.chat_like());
+    assert!(!document.chat_like());
+    let alpha = ContentType {
         purpose: 1,
         hints: 0,
-    }; // IBus FREE_FORM
+    }; // IBus ALPHA
+    assert!(!alpha.chat_like());
     for answer in ["\n", "\n\n", "Hello\n\nthere", "Hello\r\nthere"] {
         assert_eq!(chat.fold(answer, false), answer.replace(['\n', '\r'], " "));
         assert_eq!(chat.fold(answer, true), answer);
-        assert_eq!(ContentType::default().fold(answer, false), answer);
+        assert_eq!(document.fold(answer, false), answer);
         assert_eq!(
             ContentType {
                 purpose: 10,

@@ -1573,7 +1573,9 @@ async fn chat_field_receives_spaces_instead_of_command_breaks() {
     // gated-tests.sh gives this process an isolated keyfile and schema.
     let store = Store::open().expect("the gated suite installs the schema");
     assert_eq!(store.flag(KEY_CHAT_NEWLINES), Some(false));
-    let (mut field, mut injector) = session(1, 0).await; // FREE_FORM
+    // IBus FREE_FORM is 0, not 1 (ALPHA). Without MULTILINE this
+    // may be a chat composer where a newline sends the message.
+    let (mut field, mut injector) = session(0, 0).await;
     let mut target = injector.acquire().await.expect("acquire a chat field");
     target
         .commit("Hello\n\nthere")
@@ -1592,6 +1594,17 @@ async fn chat_field_receives_spaces_instead_of_command_breaks() {
     setting(&["reset", SCHEMA_ID, KEY_CHAT_NEWLINES]);
     target.commit("\n").await.unwrap();
     assert_eq!(field.next().await, Seen::Commit(" ".into()));
+    // The same lease observes field-purpose changes too: documents that
+    // explicitly advertise MULTILINE keep their layout with the switch off.
+    field.set_content_type(0, 1 << 14).await;
+    target.commit("Hello\n\nthere").await.unwrap();
+    assert_eq!(field.next().await, Seen::Commit("Hello\n\nthere".into()));
+    // Terminals are protected even when the chat override is enabled.
+    setting(&["set", SCHEMA_ID, KEY_CHAT_NEWLINES, "true"]);
+    field.set_content_type(10, 0).await; // TERMINAL
+    target.commit("ls\n\trm\r").await.unwrap();
+    assert_eq!(field.next().await, Seen::Commit("ls  rm ".into()));
+    setting(&["reset", SCHEMA_ID, KEY_CHAT_NEWLINES]);
     drop(target.release().await);
     field.close().await;
 }
