@@ -42,6 +42,8 @@ pub(super) const FOCUS_BLIP_GRACE: Duration = Duration::from_millis(1000);
 pub(super) const PURPOSE_PASSWORD: u32 = 8;
 pub(super) const PURPOSE_PIN: u32 = 9;
 pub(super) const PURPOSE_TERMINAL: u32 = 10;
+/// `IBusInputPurpose::FREE_FORM`: a chat-like message field.
+pub(super) const PURPOSE_CHAT: u32 = 1;
 /// `IBusInputHints::HIDDEN_TEXT`.
 pub(super) const HINT_HIDDEN_TEXT: u32 = 1 << 12;
 
@@ -53,11 +55,14 @@ pub(super) struct ContentType {
 }
 
 impl ContentType {
-    /// `text` as this field may be given it: in a terminal a new line runs
-    /// the command, so a processing step's line breaks become spaces there.
-    pub(super) fn fold(self, text: &str) -> std::borrow::Cow<'_, str> {
+    /// Fold processing steps' breaks before injection: terminals always
+    /// suppress controls; chat-like fields suppress line breaks unless the
+    /// user explicitly allows them. Ordinary documents keep their layout.
+    pub(super) fn fold(self, text: &str, chat_newlines: bool) -> std::borrow::Cow<'_, str> {
         if self.purpose == PURPOSE_TERMINAL && text.contains(char::is_control) {
             text.replace(char::is_control, " ").into()
+        } else if self.purpose == PURPOSE_CHAT && !chat_newlines && text.contains(['\n', '\r']) {
+            text.replace(['\n', '\r'], " ").into()
         } else {
             text.into()
         }

@@ -38,6 +38,7 @@ use futures_util::{FutureExt, StreamExt};
 use myna_desktop::inject::ibus::IbusInjector;
 use myna_desktop::inject::{FocusEvent, InjectError, Injector, Target};
 use myna_platform::conformance::text_input::{self as suite, FieldKind, FieldView};
+use myna_settings::settings::{KEY_CHAT_NEWLINES, SCHEMA_ID, Store};
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 use zbus::{Connection, MessageStream};
 
@@ -1549,6 +1550,49 @@ async fn pin_field_marked_hidden_text_is_refused() {
     let (field, mut injector) = session(0, HINT_PRIVATE | HINT_HIDDEN_TEXT).await;
     assert_acquire_refused(&mut injector).await;
 
+    field.close().await;
+}
+
+/// Spoken layout commands produce these breaks. A real chat-like input
+/// context must receive spaces, not the breaks that can send its message.
+#[tokio::test]
+async fn chat_field_receives_spaces_instead_of_command_breaks() {
+    skip_unless_ibus!();
+    let _serial = exclusive().await;
+    let setting = |args: &[&str]| {
+        assert!(
+            std::process::Command::new("gsettings")
+                .env("GSETTINGS_BACKEND", "keyfile")
+                .args(args)
+                .status()
+                .unwrap()
+                .success()
+        );
+    };
+
+    // gated-tests.sh gives this process an isolated keyfile and schema.
+    let store = Store::open().expect("the gated suite installs the schema");
+    assert_eq!(store.flag(KEY_CHAT_NEWLINES), Some(false));
+    let (mut field, mut injector) = session(1, 0).await; // FREE_FORM
+    let mut target = injector.acquire().await.expect("acquire a chat field");
+    target
+        .commit("Hello\n\nthere")
+        .await
+        .expect("commit paragraph command output");
+    assert_eq!(field.next().await, Seen::Commit("Hello  there".into()));
+    target
+        .commit("\n")
+        .await
+        .expect("commit new line command output");
+    assert_eq!(field.next().await, Seen::Commit(" ".into()));
+    // Settings applies without reacquiring the field or restarting Myna.
+    setting(&["set", SCHEMA_ID, KEY_CHAT_NEWLINES, "true"]);
+    target.commit("Hello\n\nthere").await.unwrap();
+    assert_eq!(field.next().await, Seen::Commit("Hello\n\nthere".into()));
+    setting(&["reset", SCHEMA_ID, KEY_CHAT_NEWLINES]);
+    target.commit("\n").await.unwrap();
+    assert_eq!(field.next().await, Seen::Commit(" ".into()));
+    drop(target.release().await);
     field.close().await;
 }
 

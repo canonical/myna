@@ -486,7 +486,7 @@ fn headless_widget_smoke_covers_every_real_schema_key() {
 
     let plans: Vec<_> = adapter.list().unwrap().iter().map(widget_plan).collect();
 
-    assert_eq!(plans.len(), 7);
+    assert_eq!(plans.len(), 8);
     assert!(plans.iter().any(|plan| plan.kind == WidgetKind::Choice));
     let vocabulary = plans
         .iter()
@@ -506,9 +506,19 @@ fn headless_widget_smoke_covers_every_real_schema_key() {
     );
     let switch = plans
         .iter()
-        .find(|plan| plan.kind == WidgetKind::Switch)
-        .expect("sounds is a boolean");
-    assert_eq!(switch.key, "sounds");
+        .find(|plan| plan.key == "sounds")
+        .expect("sounds is listed");
+    assert_eq!(switch.kind, WidgetKind::Switch);
+    let chat = plans
+        .iter()
+        .find(|plan| plan.key == "chat-newlines")
+        .unwrap();
+    assert_eq!(chat.kind, WidgetKind::Switch);
+    assert_eq!(
+        chat.placement,
+        myna_config::myna_settings::Placement::Dictation
+    );
+    assert_eq!(chat.title, "Allow line breaks in chat fields");
     assert_eq!(switch.title, "Sounds on start, stop and error");
     assert!(plans.iter().any(|plan| plan.kind == WidgetKind::Text));
     let number = plans
@@ -555,6 +565,23 @@ fn the_silence_timeout_is_a_bounded_integer_that_rejects_values_outside_its_rang
     assert_eq!(
         adapter.get("silence-timeout").unwrap(),
         ClientSettingValue::Integer(0)
+    );
+}
+
+#[test]
+fn chat_newlines_are_a_switch_that_persists_immediately() {
+    let files = TestFiles::new("chat-newlines");
+    let adapter = open_adapter(&files);
+    assert_eq!(
+        adapter.get("chat-newlines").unwrap(),
+        ClientSettingValue::Boolean(false)
+    );
+    adapter
+        .set("chat-newlines", ClientSettingValue::Boolean(true))
+        .unwrap();
+    assert_eq!(
+        open_adapter(&files).get("chat-newlines").unwrap(),
+        ClientSettingValue::Boolean(true)
     );
 }
 

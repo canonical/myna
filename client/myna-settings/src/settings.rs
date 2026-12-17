@@ -54,6 +54,10 @@ pub const KEY_SILENCE_TIMEOUT: &str = "silence-timeout";
 /// fails.
 pub const KEY_SOUNDS: &str = "sounds";
 
+/// Allow command-generated line breaks in chat-like fields. Off by default
+/// because a break can send the message.
+pub const KEY_CHAT_NEWLINES: &str = "chat-newlines";
+
 /// The schema default for [`KEY_SOUNDS`], and what a machine with no schema
 /// installed gets.
 pub const DEFAULT_SOUNDS: bool = true;
@@ -141,6 +145,8 @@ pub struct Settings {
     pub silence_timeout: u32,
     /// Whether a session's start, stop and failure are heard as well as seen.
     pub sounds: bool,
+    /// Whether chat-like fields keep processing steps' line breaks.
+    pub chat_newlines: bool,
     /// Which cues are heard.
     pub sound_set: SoundSet,
     /// The user's local dictionary, raw (unnormalized) as stored.
@@ -169,6 +175,7 @@ impl Default for Settings {
             hud_style: None,
             silence_timeout: DEFAULT_SILENCE_TIMEOUT_SECS,
             sounds: DEFAULT_SOUNDS,
+            chat_newlines: false,
             sound_set: SoundSet::default(),
             vocabulary: Vec::new(),
             processing: Graphs::default(),
@@ -205,6 +212,9 @@ impl Settings {
                 .seconds(KEY_SILENCE_TIMEOUT)
                 .unwrap_or(default.silence_timeout),
             sounds: store.flag(KEY_SOUNDS).unwrap_or(default.sounds),
+            chat_newlines: store
+                .flag(KEY_CHAT_NEWLINES)
+                .unwrap_or(default.chat_newlines),
             sound_set: store
                 .text(KEY_SOUND_SET)
                 .as_deref()
@@ -654,6 +664,17 @@ mod tests {
         assert!(!Settings::from_store(&store).sounds);
         assert!(store.settings.set_boolean(KEY_SOUNDS, true).is_ok());
         assert!(Settings::from_store(&store).sounds);
+    }
+
+    #[test]
+    fn chat_newlines_are_off_by_default_and_round_trip() {
+        let store = test_store();
+        assert!(!Settings::default().chat_newlines);
+        assert!(!Settings::from_store(&store).chat_newlines);
+        assert!(store.settings.set_boolean(KEY_CHAT_NEWLINES, true).is_ok());
+        assert!(Settings::from_store(&store).chat_newlines);
+        assert!(store.settings.set_boolean(KEY_CHAT_NEWLINES, false).is_ok());
+        assert!(!Settings::from_store(&store).chat_newlines);
     }
 
     /// The chime is heard out of the box, with or without a schema, and a set

@@ -1223,8 +1223,29 @@ async fn loss_is_reported_to_a_stream_taken_afterwards() {
 #[test]
 fn a_terminal_is_never_given_a_line_break() {
     let ct = |purpose| ContentType { purpose, hints: 0 };
-    assert_eq!(ct(10).fold("ls\n\nrm\t-r\r"), "ls  rm -r ");
-    assert_eq!(ct(0).fold("Hi\n\nthere"), "Hi\n\nthere");
+    assert_eq!(ct(10).fold("ls\n\nrm\t-r\r", false), "ls  rm -r ");
+    assert_eq!(ct(0).fold("Hi\n\nthere", false), "Hi\n\nthere");
+}
+
+#[test]
+fn chat_fields_fold_command_breaks_unless_explicitly_enabled() {
+    let chat = ContentType {
+        purpose: 1,
+        hints: 0,
+    }; // IBus FREE_FORM
+    for answer in ["\n", "\n\n", "Hello\n\nthere", "Hello\r\nthere"] {
+        assert_eq!(chat.fold(answer, false), answer.replace(['\n', '\r'], " "));
+        assert_eq!(chat.fold(answer, true), answer);
+        assert_eq!(ContentType::default().fold(answer, false), answer);
+        assert_eq!(
+            ContentType {
+                purpose: 10,
+                hints: 0
+            }
+            .fold(answer, true),
+            answer.replace(char::is_control, " ")
+        );
+    }
 }
 
 #[test]

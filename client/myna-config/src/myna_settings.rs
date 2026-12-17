@@ -171,12 +171,13 @@ pub fn widget_plan(metadata: &ClientSettingMetadata) -> WidgetPlan {
 }
 
 /// The Dictation group's order; any other key follows, in the adapter's order.
-const DICTATION_ORDER: [&str; 6] = [
+const DICTATION_ORDER: [&str; 7] = [
     KEY_STREAMING_MODE,
     myna_settings::settings::KEY_HUD_STYLE,
     myna_settings::settings::KEY_SOUNDS,
     myna_settings::settings::KEY_SOUND_SET,
     myna_settings::settings::KEY_SILENCE_TIMEOUT,
+    myna_settings::settings::KEY_CHAT_NEWLINES,
     // Last: a row that opens a page of its own.
     myna_settings::settings::KEY_VOCABULARY,
 ];

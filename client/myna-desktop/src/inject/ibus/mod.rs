@@ -561,7 +561,13 @@ impl IbusTarget {
             return Err(InjectError::SecureField);
         }
         self.state.wrote(self.lease);
-        let folded = content_type.fold(text);
+        // Read at delivery, not acquisition: the Settings switch applies
+        // even to a running dictation and to text held through a focus blip.
+        let chat_newlines = content_type.purpose == lease::PURPOSE_CHAT
+            && myna_settings::settings::Store::open()
+                .and_then(|store| store.flag(myna_settings::settings::KEY_CHAT_NEWLINES))
+                .unwrap_or(false);
+        let folded = content_type.fold(text, chat_newlines);
         let text: &str = &folded;
         // One commit elsewhere: mutter keeps only the last of back-to-back
         // commits (mutter#5087), and XIM never reaches mutter's text-input.
