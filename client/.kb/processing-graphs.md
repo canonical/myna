@@ -19,7 +19,31 @@ Read the top-level `.kb/agents.md` file before continuing below.
 
 `myna_core::text`: an `Implementation` declares task, `Class`, input/output `Tongue` (language + optional script), installed state, latency, and quality. `solve` routes each `Step` (task + optional `to` target) from the prior type, inserting transcoders when needed, minimizing: downloads, model hops, converter hops, latency, lost quality. Settings and daemon share this solver. `language::dictated` maps unset language to English and Chinese to script `mixed` until converted.
 
-`graphs` GSettings key stores a versioned JSON document (`myna_core::graphs`, currently `version: 1`; newer/corrupt reads as unset; `myna_core::graph_store` adds version 2 node/link topology migration, not yet wired to the key). `active-dictation-graph` is stored separately so switching does not rewrite the list. `Graphs::write` updates both in one apply (`change-event` wakes once). Unset `graphs` yields `graphs::presets` (As spoken, Clean and tidy [active], Translate, Interpreter); graphs keep their `preset` id for "Modified"/Reset. `processing-history` (`b`, off) enables the record; `speech-model` sets the default speech snap. None of `graphs::KEYS` renders as a generic row in Settings.
+The single `graphs` GSettings key (`myna_graphs::graphs::KEY_GRAPHS`, re-exported by `graph_store`) stores a versioned JSON document. `myna_graphs::graph_store::parse` reads versions 1 and 2 through a pure migration chain, returning `ReadOutcome::{Unset, Current, Newer, Invalid}`; `to_json` always writes `CURRENT_VERSION` (2), with node/link topology. Only the empty key is unset. Future-version bodies are opaque: callers must preserve them, not overwrite them with defaults. Reading never writes. Settings and config still use the legacy v1 reader/writer until the follow-up integration; no separate v2 key exists. `active-dictation-graph` is stored separately so switching does not rewrite the list. `Graphs::write` updates both in one apply (`change-event` wakes once). Unset `graphs` yields `graphs::presets` (As spoken, Clean and tidy [active], Translate, Interpreter); graphs keep their `preset` id for "Modified"/Reset. `processing-history` (`b`, off) enables the record; `speech-model` sets the default speech snap. None of `graphs::KEYS` renders as a generic row in Settings.
+
+## Stored setups schema versions
+
+The storage contract lives in `client/myna-graphs/schemas/graphs.schema.json`.
+It describes all supported document versions, including optional fields and
+serde defaults. Unknown fields are accepted, matching serde; topology validation
+and provider resolution are separate from document-shape validation.
+
+To add a version:
+
+1. Bump `graph_store::CURRENT_VERSION` and make `to_json` serialize that shape.
+2. Retain the older typed document variants and add a pure, adjacent migration
+   step (v1 -> v2 -> v3, never v1 -> v3). Extend header dispatch and the chain;
+   no GSettings access or storage writes belong in a migration.
+3. Add `tests/fixtures/vN.json` and a fixture test for the new migration step,
+   asserting its complete result and current-version round trip. Keep every
+   older fixture and the newer/invalid read-outcome tests.
+4. Add the new document branch and definitions to `graphs.schema.json`, retaining
+   every supported older version. Update the newer-version fixture and add
+   invalid fixtures for the new shape. `dev/test_graphs_schema.py` validates each
+   version's fixture and rejects newer/invalid fixtures in `make test-dev` and
+   `make check`; `dev/checks/check.py` selects this gate for graph-crate changes.
+5. Run the client tests and patch-coverage gate. Wire consumers separately so a
+   newer document remains intact and produces a newer-Myna notice.
 
 ## Outputs and delivery
 

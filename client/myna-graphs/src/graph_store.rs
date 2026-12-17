@@ -1,13 +1,12 @@
 //! Graphs as nodes and links: the stored form that follows the one in
 //! [`crate::graphs`].
 //!
-//! Version 1 stores a graph as source, model, steps and outputs, in the
-//! `graphs` key, which the installed daemon reads and no newer build may
-//! give another meaning. Version 2 stores the same graph as the nodes and
-//! links of a [`Topology`], under [`KEY_GRAPHS_V2`]. [`parse`] reads
-//! either, migrating version 1 on the way, so a setup saved by any build
-//! still works; [`StoredGraph::from_graph`] is the migration and
-//! [`StoredGraph::to_graph`] its inverse for graphs that came from it.
+//! The single [`KEY_GRAPHS`] key carries a versioned document. Version 1
+//! stores source, model, steps and outputs; version 2 stores the nodes and
+//! links of a [`Topology`]. [`parse`] runs pure migrations to the current
+//! version, distinguishing unset, invalid and newer documents. Reading never
+//! rewrites storage. [`StoredGraph::to_graph`] is the inverse for graphs that
+//! came from [`StoredGraph::from_graph`].
 //!
 //! Node ids of a migrated graph are `source`, `speech`, `step-N` for the
 //! steps every output shares, `out-K` for output K's sink and
@@ -18,11 +17,20 @@ use serde::{Deserialize, Serialize};
 use crate::graphs::{Graph, GraphStep, Kind, Model, Output, Sink, Source, Trigger};
 use crate::topology::{Invalid, Link, Node, SINK_PREFIX, SOURCE, SPEECH, Topology};
 
-/// Where version 2 is stored: a key of its own, so a build that reads only
-/// `graphs` never sees a document it would misread.
-pub const KEY_GRAPHS_V2: &str = "graphs-v2";
+pub use crate::graphs::KEY_GRAPHS;
 
-pub const VERSION_V2: u32 = 2;
+/// The version written by every stored-topology writer.
+pub const CURRENT_VERSION: u32 = 2;
+
+/// Reading is pure: callers decide whether and when to persist a migration.
+/// In particular, a newer document must not be replaced by shipped defaults.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ReadOutcome {
+    Unset,
+    Current(Vec<StoredGraph>),
+    Newer { version: u32 },
+    Invalid,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StoredGraph {
@@ -52,6 +60,32 @@ struct Document {
 #[derive(Deserialize)]
 struct Header {
     version: u32,
+}
+
+#[derive(Deserialize)]
+struct DocumentV1 {
+    graphs: Vec<Graph>,
+}
+
+/// Each variant represents one supported schema, before its next migration.
+enum Versioned {
+    V1(Vec<Graph>),
+    V2(Vec<StoredGraph>),
+}
+
+fn migrate_v1(graphs: &[Graph]) -> Vec<StoredGraph> {
+    graphs.iter().map(StoredGraph::from_graph).collect()
+}
+
+impl Versioned {
+    fn into_current(mut self) -> Vec<StoredGraph> {
+        loop {
+            match self {
+                Self::V1(graphs) => self = Self::V2(migrate_v1(&graphs)),
+                Self::V2(graphs) => return graphs,
+            }
+        }
+    }
 }
 
 fn with(mut node: Node, params: &[(&str, &str)]) -> Node {
@@ -254,15 +288,26 @@ impl StoredGraph {
     }
 }
 
-/// Read a stored document of version 1 (migrated) or 2; none for empty,
-/// unreadable or newer text, as the version 1 reader does.
-pub fn parse(json: &str) -> Option<Vec<StoredGraph>> {
-    let Header { version } = serde_json::from_str(json).ok()?;
-    if version == VERSION_V2 {
-        Some(serde_json::from_str::<Document>(json).ok()?.graphs)
-    } else {
-        let graphs = crate::graphs::Graphs::parse(json)?;
-        Some(graphs.iter().map(StoredGraph::from_graph).collect())
+/// Read the header before the body: a future schema is opaque, not invalid.
+/// Only the empty `GSettings` default is unset; malformed text is invalid.
+pub fn parse(json: &str) -> ReadOutcome {
+    if json.is_empty() {
+        return ReadOutcome::Unset;
+    }
+    let Ok(Header { version }) = serde_json::from_str(json) else {
+        return ReadOutcome::Invalid;
+    };
+    if version > CURRENT_VERSION {
+        return ReadOutcome::Newer { version };
+    }
+    let document = match version {
+        1 => serde_json::from_str::<DocumentV1>(json).map(|d| Versioned::V1(d.graphs)),
+        2 => serde_json::from_str::<Document>(json).map(|d| Versioned::V2(d.graphs)),
+        _ => return ReadOutcome::Invalid,
+    };
+    match document {
+        Ok(document) => ReadOutcome::Current(document.into_current()),
+        Err(_) => ReadOutcome::Invalid,
     }
 }
 
@@ -272,7 +317,7 @@ pub fn parse(json: &str) -> Option<Vec<StoredGraph>> {
 )]
 pub fn to_json(graphs: &[StoredGraph]) -> String {
     let document = Document {
-        version: VERSION_V2,
+        version: CURRENT_VERSION,
         graphs: graphs.to_vec(),
     };
     serde_json::to_string(&document).expect("graphs serialize")
@@ -281,7 +326,53 @@ pub fn to_json(graphs: &[StoredGraph]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::graphs::{Graphs, KEY_GRAPHS, caption_presets, presets};
+    use crate::graphs::{Graphs, caption_presets, presets};
+
+    #[test]
+    fn version_fixtures_migrate_to_current_without_changing_input() {
+        let v1 = include_str!("../tests/fixtures/v1.json");
+        let v2 = include_str!("../tests/fixtures/v2.json");
+        let ReadOutcome::Current(expected) = parse(v2) else {
+            panic!("current fixture must read");
+        };
+        assert_eq!(parse(v1), ReadOutcome::Current(expected.clone()));
+        assert_eq!(parse(&to_json(&expected)), ReadOutcome::Current(expected));
+        assert_eq!(
+            serde_json::from_str::<Header>(&to_json(&[]))
+                .unwrap()
+                .version,
+            CURRENT_VERSION
+        );
+    }
+
+    #[test]
+    fn read_outcomes_preserve_unset_newer_and_invalid() {
+        assert_eq!(parse(""), ReadOutcome::Unset);
+        assert_eq!(parse("not json"), ReadOutcome::Invalid);
+        assert_eq!(
+            parse(include_str!("../tests/fixtures/newer.json")),
+            ReadOutcome::Newer { version: 3 }
+        );
+        // A future document's body is deliberately opaque to this reader.
+        assert_eq!(
+            parse(r#"{"version":99,"future":true}"#),
+            ReadOutcome::Newer { version: 99 }
+        );
+        for invalid in [
+            include_str!("../tests/fixtures/invalid-version.json"),
+            include_str!("../tests/fixtures/invalid-v1.json"),
+            include_str!("../tests/fixtures/invalid-v2.json"),
+            r#"{"graphs":[]}"#,
+            r#"{"version":2}"#,
+            " ",
+        ] {
+            assert_eq!(parse(invalid), ReadOutcome::Invalid, "{invalid}");
+        }
+        assert_eq!(
+            parse(r#"{"version":2,"graphs":[]}"#),
+            ReadOutcome::Current(vec![])
+        );
+    }
     use crate::text::{self, Class, Implementation, Outcome, Tongue};
 
     /// Every shape a version 1 graph can have, beyond the shipped presets.
@@ -403,13 +494,17 @@ mod tests {
     #[test]
     fn a_stored_v1_document_reads_as_the_graphs_it_always_did() {
         let v1 = r#"{"version":1,"graphs":[{"id":"g","name":"Mine","steps":[{"task":"text.numbers"}]}]}"#;
-        let read = parse(v1).unwrap();
+        let ReadOutcome::Current(read) = parse(v1) else {
+            panic!("v1 must migrate");
+        };
         let old = Graphs::parse(v1).unwrap();
         assert_eq!(read.len(), 1);
         assert_eq!(read[0].to_graph().as_ref(), old.first());
         let shipped = Graphs::shipped();
         let json = shipped.to_json();
-        let migrated = parse(&json).unwrap();
+        let ReadOutcome::Current(migrated) = parse(&json) else {
+            panic!("shipped graphs must migrate");
+        };
         assert_eq!(
             migrated
                 .iter()
@@ -420,23 +515,17 @@ mod tests {
     }
 
     #[test]
-    fn a_v2_document_round_trips_and_a_newer_or_broken_one_reads_as_unset() {
+    fn a_v2_document_round_trips() {
         let stored: Vec<_> = shapes().iter().map(StoredGraph::from_graph).collect();
-        assert_eq!(parse(&to_json(&stored)), Some(stored));
-        assert_eq!(parse(r#"{"version":3,"graphs":[]}"#), None);
-        assert_eq!(parse("not json"), None);
-        assert_eq!(parse(""), None);
-        assert_eq!(parse(r#"{"version":2,"graphs":[{"id":"g"}]}"#), None);
+        assert_eq!(parse(&to_json(&stored)), ReadOutcome::Current(stored));
     }
 
-    /// The installed daemon reads only `graphs`: a version 2 document, even
-    /// one that landed there, must read as unset rather than misread, and
-    /// the new document lives in a key of its own.
+    /// The legacy reader rejects a version 2 document rather than misreading it.
     #[test]
     fn the_v1_reader_never_misreads_a_v2_document() {
         let stored: Vec<_> = shapes().iter().map(StoredGraph::from_graph).collect();
         assert_eq!(Graphs::parse(&to_json(&stored)), None);
-        assert_ne!(KEY_GRAPHS_V2, KEY_GRAPHS);
+        assert_eq!(KEY_GRAPHS, "graphs");
     }
 
     #[test]

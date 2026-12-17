@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "graphs": [
+    {
+      "id": "g",
+      "name": "Mine",
+      "steps": [
+        {
+          "task": "text.numbers",
+          "on": false,
+          "params": {
+            "style": "digits"
+          }
+        }
+      ]
+    }
+  ]
+}

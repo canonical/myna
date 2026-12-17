@@ -38,6 +38,9 @@ class ChecksTests(unittest.TestCase):
 
     def test_ci_input_selection(self):
         for gate, path in (
+            ("test-dev", "client/myna-graphs/src/graph_store.rs"),
+            ("test-dev", "client/myna-graphs/schemas/graphs.schema.json"),
+            ("test-dev", "client/myna-graphs/tests/fixtures/v1.json"),
             ("lint-client", "diarization-snap/src/main.rs"),
             ("lint-shell", "client/myna-config/build/probe.sh"),
             ("lint-shell", "server/native/engine/build.sh"),

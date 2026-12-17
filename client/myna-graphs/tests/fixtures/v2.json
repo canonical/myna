@@ -1,0 +1,52 @@
+{
+  "version": 2,
+  "graphs": [
+    {
+      "id": "g",
+      "name": "Mine",
+      "kind": "dictation",
+      "nodes": [
+        {
+          "id": "source",
+          "spec": "source",
+          "params": {
+            "kind": "default-mic"
+          },
+          "on": true
+        },
+        {
+          "id": "speech",
+          "spec": "speech",
+          "on": true
+        },
+        {
+          "id": "step-0",
+          "spec": "text.numbers",
+          "params": {
+            "style": "digits"
+          },
+          "on": false
+        },
+        {
+          "id": "out-0",
+          "spec": "sink.type",
+          "on": true
+        }
+      ],
+      "links": [
+        {
+          "from": "source",
+          "to": "speech"
+        },
+        {
+          "from": "speech",
+          "to": "step-0"
+        },
+        {
+          "from": "step-0",
+          "to": "out-0"
+        }
+      ]
+    }
+  ]
+}

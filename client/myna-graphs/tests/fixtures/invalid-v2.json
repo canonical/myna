@@ -1,0 +1,18 @@
+{
+  "version": 2,
+  "graphs": [
+    {
+      "id": "g",
+      "name": "Mine",
+      "nodes": [
+        {
+          "id": "n",
+          "spec": "text.cleanup",
+          "params": {
+            "level": 2
+          }
+        }
+      ]
+    }
+  ]
+}
