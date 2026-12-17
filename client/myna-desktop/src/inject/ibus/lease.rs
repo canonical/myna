@@ -44,7 +44,7 @@ pub(super) const PURPOSE_PIN: u32 = 9;
 pub(super) const PURPOSE_TERMINAL: u32 = 10;
 /// `IBusInputPurpose::FREE_FORM` (1 is ALPHA, not a chat purpose).
 pub(super) const PURPOSE_FREE_FORM: u32 = 0;
-/// `IBusInputHints::MULTILINE`, available since IBus 1.5.34.
+/// `IBusInputHints::MULTILINE`, available since `IBus` 1.5.34.
 pub(super) const HINT_MULTILINE: u32 = 1 << 14;
 /// `IBusInputHints::HIDDEN_TEXT`.
 pub(super) const HINT_HIDDEN_TEXT: u32 = 1 << 12;
@@ -57,7 +57,7 @@ pub(super) struct ContentType {
 }
 
 impl ContentType {
-    /// IBus has no dedicated chat purpose. A free-form field that does not
+    /// `IBus` has no dedicated chat purpose. A free-form field that does not
     /// advertise multiline input may send on Enter, so prefer safety there.
     /// Older toolkits that omit MULTILINE need the explicit user override.
     pub(super) fn chat_like(self) -> bool {
