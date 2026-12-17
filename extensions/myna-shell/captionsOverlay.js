@@ -200,17 +200,20 @@ class CaptionBox {
     }
 
     show(on, fade = false) {
-        const parts = [this.actor, this.pill];
+        // The chips are chrome of their own beside the pill, not its children:
+        // they go with the box, or they stay on the screen after it.
+        const parts = [this.actor, this.pill, this.chipBar];
         for (const part of parts)
             part.remove_all_transitions();
         if (on) {
             for (const part of parts) {
                 part.opacity = 255;
-                part.visible = true;
+                part.visible = part !== this.chipBar || this.chipBar.get_n_children() > 0;
             }
             return;
         }
         this._reveal(false);
+        this._closeRenamePopup(false);
         if (!fade || !this.actor.visible) {
             for (const part of parts)
                 part.visible = false;
