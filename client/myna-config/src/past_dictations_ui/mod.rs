@@ -604,8 +604,17 @@ mod tests {
             let path = std::path::Path::new("/home/u/.config/myna/history-audio/17.wav");
             let [_play, copy] = recording_buttons(&ui, path);
             copy.emit_clicked();
-            let held = glib::MainContext::default().block_on(copy.clipboard().read_text_future());
-            assert_eq!(held.unwrap().as_deref(), path.to_str());
+            // What the button offered, read before the main loop runs: a
+            // read waits on the loop, which lets the compositor's late word
+            // on an earlier test's selection make the clipboard remote, and
+            // then fails ("No compatible transfer format found", CI
+            // 2026-12-17). The claim is local until events are dispatched.
+            let held = copy
+                .clipboard()
+                .content()
+                .and_then(|offer| offer.value(glib::Type::STRING).ok())
+                .and_then(|value| value.get::<String>().ok());
+            assert_eq!(held.as_deref(), path.to_str());
         });
     }
 
