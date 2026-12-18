@@ -28,10 +28,23 @@ pub(super) fn trigger_label(trigger: Option<&Trigger>) -> String {
 /// What starts a dictation setup: the dictation shortcut, or one recorded
 /// for it alone.
 pub(crate) fn trigger_chip(ui: &Rc<ProcessingUi>, graph: &Graph) -> gtk::MenuButton {
-    let current = graphs_view::trigger_of(graph);
-    let label = trigger_label(current.as_ref());
+    trigger_chip_with(ui, graph, true)
+}
+
+/// Editor rows spell out the shared shortcut and need no decorative icon.
+pub(crate) fn trigger_chip_with(
+    ui: &Rc<ProcessingUi>,
+    graph: &Graph,
+    icon: bool,
+) -> gtk::MenuButton {
     // TRANSLATORS: the trigger chip read aloud; {trigger} is what starts the setup.
     let frame = gettextrs::gettext("{trigger}, trigger, choose another");
+    let current = graphs_view::trigger_of(graph);
+    let label = if !icon && matches!(current, Some(Trigger::Shortcut { keys: None })) {
+        gettextrs::gettext("Dictation Shortcut")
+    } else {
+        trigger_label(current.as_ref())
+    };
     let popover = gtk::Popover::new();
     let list = popover_list();
     let own = menu_item(
@@ -74,7 +87,10 @@ pub(crate) fn trigger_chip(ui: &Rc<ProcessingUi>, graph: &Graph) -> gtk::MenuBut
     )));
     popover.set_child(Some(&list));
     let button = gtk::MenuButton::builder()
-        .child(&chip_content(&label, Some(trigger_icon(current.as_ref()))))
+        .child(&chip_content(
+            &label,
+            icon.then(|| trigger_icon(current.as_ref())),
+        ))
         .always_show_arrow(true)
         .popover(&popover)
         .css_classes(["chip", "trigger"])

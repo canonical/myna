@@ -608,11 +608,17 @@ pub(crate) mod tests {
                     .to_string()
             };
             assert!(footer().contains("No speech model is connected."));
-            ui.models.borrow_mut().push("myna-whisper".into());
+            ui.set_models(vec!["myna-whisper".into()]);
+            assert!(
+                footer().contains("Whisper"),
+                "connection discovery refreshes the footer"
+            );
+            ui.set_models(Vec::new());
+            assert!(footer().contains("No speech model is connected."));
+            ui.set_models(vec!["myna-whisper".into()]);
             crate::graphs_ui::change(&ui, "clean-and-tidy", |g| {
                 g.model.snap = Some("myna-parakeet".into());
             });
-            refresh(&ui);
             let line = footer();
             assert!(line.contains("Whisper"), "{line}");
             assert!(line.contains("Parakeet"), "{line}");

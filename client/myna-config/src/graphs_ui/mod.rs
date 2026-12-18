@@ -32,7 +32,7 @@ pub(crate) use models::model_chip_with;
 pub(crate) use models::pick_model;
 pub(crate) use outputs::sink_menu;
 pub(crate) use sources::source_chip_with;
-pub(crate) use start::trigger_chip;
+pub(crate) use start::trigger_chip_with;
 
 /// An open Advanced page and the groups a refresh refills.
 #[derive(Debug)]

@@ -426,10 +426,7 @@ impl ProcessingUi {
             match (installed, connections) {
                 (Ok(installed), Ok(connections)) => {
                     let models = connections.speech_models();
-                    if *ui.models.borrow() != models {
-                        *ui.models.borrow_mut() = models;
-                        crate::graphs_ui::refresh(&ui);
-                    }
+                    ui.set_models(models);
                     let standings = text_install::standings(&installed, &connections, &network);
                     if *ui.standings.borrow() != standings {
                         *ui.standings.borrow_mut() = standings;
@@ -441,6 +438,16 @@ impl ProcessingUi {
                 }
             }
         });
+    }
+
+    /// Keep every open model-dependent page current after connection discovery.
+    pub(crate) fn set_models(self: &Rc<Self>, models: Vec<String>) {
+        if *self.models.borrow() != models {
+            *self.models.borrow_mut() = models;
+            crate::graphs_ui::refresh(self);
+            crate::plugins_ui::refresh(self);
+            crate::graph_editor_ui::refresh(self);
+        }
     }
 
     pub fn busy(&self) -> bool {

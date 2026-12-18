@@ -141,14 +141,21 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
         .name("reset-setup")
         .halign(gtk::Align::Center)
         .build();
+    reset.add_css_class("pill");
     reset.connect_clicked({
         let (ui, id) = (Rc::downgrade(ui), id.to_owned());
-        move |_| {
+        move |button| {
             if let Some(ui) = ui.upgrade() {
                 let mut processing = ui.processing();
                 if let Some(graph) = processing.graph_mut(&id) {
                     graph.reset();
+                    let said = gettextrs::gettext("{setup} reset")
+                        .replace("{setup}", &graphs_view::name(graph));
                     ui.write(&processing);
+                    button.announce(&said, gtk::AccessibleAnnouncementPriority::Medium);
+                    if let Some(editor) = ui.editor() {
+                        editor.name.grab_focus();
+                    }
                 }
             }
         }
@@ -348,6 +355,11 @@ fn plain(chip: &gtk::MenuButton) {
 /// A row of a part: `title` over a dimmed `note`, and `control` at its
 /// end, which a press anywhere on the row operates.
 fn part_row(title: &str, note: Option<&str>, control: &impl IsA<gtk::Widget>) -> adw::ActionRow {
+    part_row_ends(title, note, &[control.as_ref().clone()])
+}
+
+/// Manage trailing controls together so their order survives responsive layout.
+fn part_row_ends(title: &str, note: Option<&str>, ends: &[gtk::Widget]) -> adw::ActionRow {
     let row = adw::ActionRow::builder()
         .title(title)
         .title_lines(0)
@@ -357,8 +369,8 @@ fn part_row(title: &str, note: Option<&str>, control: &impl IsA<gtk::Widget>) ->
     if let Some(note) = note {
         row.set_subtitle(note);
     }
-    crate::ui::narrow::stack_when_narrow(&row, &[control.as_ref().clone()], |_| {});
-    row.set_activatable_widget(Some(control));
+    crate::ui::narrow::stack_when_narrow(&row, ends, |_| {});
+    row.set_activatable_widget(ends.first());
     row
 }
 
@@ -483,7 +495,7 @@ fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
     let on = processing.active().is_some_and(|g| g.id == graph.id);
     let switch = match graph.kind {
         Kind::Dictation if graphs_view::own_keys(graph).is_none() => {
-            let switch = graphs_ui::dictation_switch(ui, graph, &graph.name, on);
+            let switch = graphs_ui::dictation_switch(ui, graph, &graphs_view::name(graph), on);
             // The existing handover uses the shipped default. If it cannot
             // take over, the current setup must stay on.
             let mut after = processing.clone();
@@ -492,7 +504,7 @@ fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
         }
         Kind::Captions => Some((
             gettextrs::gettext("On"),
-            crate::captions_live::switch(ui, graph, &graph.name),
+            crate::captions_live::switch(ui, graph, &graphs_view::name(graph)),
         )),
         Kind::Dictation | Kind::File => None,
     };
@@ -501,7 +513,7 @@ fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
         put(&editor.named, part_row(&title, None, &switch).upcast());
     }
     if graph.kind == Kind::Dictation {
-        let chip = graphs_ui::trigger_chip(ui, graph);
+        let chip = graphs_ui::trigger_chip_with(ui, graph, false);
         chip.set_widget_name("trigger");
         plain(&chip);
         put(
@@ -510,7 +522,7 @@ fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
         );
     }
     if graph.kind == Kind::File {
-        let choose = graphs_ui::choose_file_button(&graph.id, &graph.name);
+        let choose = graphs_ui::choose_file_button(&graph.id, &graphs_view::name(graph));
         choose.set_widget_name("choose-file");
         choose.remove_css_class("chip");
         choose.add_css_class("flat");
@@ -587,7 +599,7 @@ fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
         // TRANSLATORS: the Change button of an output, read aloud; {output} is where text goes.
         let frame = gettextrs::gettext("Change {output}");
         graphs_ui::name_menu(&change, &frame.replace("{output}", &said));
-        let row = part_row(&said, None, &change);
+        let mut ends = vec![change.clone().upcast()];
         if graph.kind == Kind::File
             || graph
                 .outputs
@@ -617,8 +629,9 @@ fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
                     }
                 }
             });
-            row.add_suffix(&remove);
+            ends.push(remove.upcast());
         }
+        let row = part_row_ends(&said, None, &ends);
         put(&editor.outputs, row.upcast());
         if output.sink == Sink::Speak {
             let world = ui.world();
@@ -897,6 +910,14 @@ pub(crate) mod tests {
                     find_named(&page, "choose-file").is_some(),
                     kind == Kind::File
                 );
+                if kind == Kind::Dictation {
+                    let trigger = find_named(&page, "trigger")
+                        .and_downcast::<gtk::MenuButton>()
+                        .unwrap();
+                    assert!(
+                        texts(&trigger.child().unwrap()).contains(&"Dictation Shortcut".to_owned())
+                    );
+                }
                 if kind != Kind::File {
                     let title = if kind == Kind::Dictation {
                         "In use"
@@ -988,7 +1009,19 @@ pub(crate) mod tests {
             let reset = find_named(page.upcast_ref(), "reset-setup")
                 .and_downcast::<gtk::Button>()
                 .expect("reset");
+            let window = gtk::Window::builder()
+                .child(&ui.nav())
+                .default_width(900)
+                .build();
+            window.present();
+            settle();
+            assert!(reset.grab_focus());
             reset.emit_clicked();
+            settle();
+            let focus = GtkWindowExt::focus(&window).expect("reset must leave focus on the page");
+            let name_widget = find_named(page.upcast_ref(), "graph-name").unwrap();
+            assert!(focus == name_widget || focus.is_ancestor(&name_widget));
+            window.destroy();
             assert!(!ui.processing().graph("clean-and-tidy").unwrap().modified());
             assert!(!ui.editor().unwrap().resetting.is_visible());
             let name = find_named(page.upcast_ref(), "graph-name")
@@ -1014,6 +1047,37 @@ pub(crate) mod tests {
                 "{shown:?}"
             );
             assert!(shown.contains(&"None".to_owned()), "no steps: {shown:?}");
+        });
+    }
+
+    #[test]
+    fn output_controls_keep_change_before_remove_in_a_wide_window() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page) = open_new(Kind::Captions);
+            let id = ui.editor().unwrap().id.clone();
+            graphs_ui::change(&ui, &id, |g| {
+                g.outputs.push(myna_graphs::graphs::Output {
+                    sink: Sink::Speak,
+                    steps: Vec::new(),
+                });
+            });
+            let window = gtk::Window::builder()
+                .child(&ui.nav())
+                .default_width(900)
+                .build();
+            window.present();
+            settle();
+            let change = find_named(&page, "output-0").unwrap();
+            let remove = find_named(&page, "output-0-remove").unwrap();
+            let row = change.ancestor(adw::ActionRow::static_type()).unwrap();
+            assert!(
+                row.width() >= crate::ui::narrow::NARROW_ROW,
+                "row width {}",
+                row.width()
+            );
+            assert_eq!(change.parent(), remove.parent());
+            assert_eq!(change.next_sibling(), Some(remove));
+            window.destroy();
         });
     }
 
