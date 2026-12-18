@@ -192,6 +192,9 @@ fn add_plugin(
     };
     let add_suffix = |widget: &gtk::Widget| match (&nest, row.downcast_ref::<adw::ActionRow>()) {
         (Some(nest), _) => nest.add_suffix(widget),
+        (None, Some(row)) if busy => {
+            crate::ui::narrow::stack_when_narrow(row, std::slice::from_ref(widget), |_| {});
+        }
         (None, Some(row)) => row.add_suffix(widget),
         (None, None) => unreachable!("a plugin's row is an action or expander row"),
     };
@@ -289,7 +292,7 @@ fn add_voices(ui: &Rc<ProcessingUi>, group: &adw::PreferencesGroup) {
         .build();
     group.add(&row);
     if busy {
-        row.add_suffix(&ui.status_for(voices::SNAP));
+        crate::ui::narrow::stack_when_narrow(&row, &[ui.status_for(voices::SNAP)], |_| {});
     } else if unconnected {
         let connect = button(
             ui,
@@ -708,17 +711,47 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_waiting_row_fits_a_narrow_window_at_large_text() {
+    fn running_and_waiting_rows_fit_a_narrow_window_at_large_text() {
         use crate::processing_ui::tests::NarrowWindow;
         crate::ui::on_gtk_thread(|| {
             let window = NarrowWindow::large_text();
             let (_other, only) = waiting_page("myna-elsewhere");
             let found = window.problems("only waiting", &only, only.upcast_ref());
             assert!(found.is_empty(), "{found:#?}");
-            // Last: this page, with the running meter, grows the window.
-            let (_ui, page) = waiting_page("myna-text");
-            window.shoot_scrolled("plugins waiting scrolled 360 px 200 percent", &page, 330.0);
+            for running in ["myna-text", voices::SNAP] {
+                let (_ui, page) = waiting_page(running);
+                let found = window.problems("running and waiting", &page, page.upcast_ref());
+                assert!(found.is_empty(), "{running}: {found:#?}");
+                progress_is_below_text(&page);
+                window.shoot_scrolled("plugins waiting scrolled 360 px 200 percent", &page, 330.0);
+            }
         });
+    }
+
+    /// Assert the visible layout, not just the current font's minimum width.
+    fn progress_is_below_text(page: &adw::PreferencesPage) {
+        let mut inside = Vec::new();
+        all(page.upcast_ref(), &mut inside);
+        let meter = inside
+            .iter()
+            .filter_map(|widget| widget.downcast_ref::<gtk::Label>())
+            .find(|label| label.label() == "Installing…")
+            .expect("the running install's meter");
+        let row = meter
+            .ancestor(adw::ActionRow::static_type())
+            .and_downcast::<adw::ActionRow>()
+            .expect("the running plugin's row");
+        let title = inside
+            .iter()
+            .filter_map(|widget| widget.downcast_ref::<gtk::Label>())
+            .find(|label| label.label() == row.title())
+            .expect("the running plugin's title");
+        let meter_bounds = meter.compute_bounds(&row).expect("placed meter");
+        let title_bounds = title.compute_bounds(&row).expect("placed title");
+        assert!(
+            meter_bounds.y() >= title_bounds.y() + title_bounds.height(),
+            "the narrow row must place progress below its text"
+        );
     }
 
     #[test]
