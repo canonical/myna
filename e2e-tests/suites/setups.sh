@@ -150,7 +150,7 @@ assert_on "one connect change, no disconnect, for the pick" \
 # The first pick ever also stores Myna's own model (pin_myna_model); it used
 # to lose the pick (side-by-side-first-pick-loses-model, fixed): no re-pick.
 assert_on "the file setup keeps Whisper as its own model after the first pick" \
-    "grep -o '\"kind\":\"file\"[^]]*' $STORE | grep -q '\"model\":{\"snap\":\"myna-whisper\"}'"
+    "grep -o '\"kind\":\"file\"[^]]*' $STORE | grep -q '\"spec\":\"speech\",\"params\":{[^}]*\"snap\":\"myna-whisper\"'"
 assert_on "Myna's own model is still Parakeet" "grep -q \"^speech-model='myna-parakeet'\" $STORE"
 assert_soon "the daemon is back and idle" "$LIB && dictation_state_is idle"
 evidence sidebyside

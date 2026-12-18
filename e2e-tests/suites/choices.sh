@@ -130,7 +130,7 @@ assert_on "exactly one setup names Whisper" \
 assert_on "the setup that was picked on is As spoken" \
     "grep -o '\"id\":\"just-my-words\"[^]]*' $STORE | grep -q 'myna-whisper'"
 assert_on "Clean and tidy names no model" \
-    "! grep -o '\"id\":\"clean-and-tidy\"[^]]*' $STORE | grep -q '\"model\":{\"snap\"'"
+    "! grep -o '\"id\":\"clean-and-tidy\"[^]]*' $STORE | grep -q '\"snap\":'"
 assert_soon "the daemon is back and idle" "$LIB && dictation_state_is idle"
 before=$(on "$WHISPER_RUNS" 2>/dev/null | head -1)
 assert_on "As spoken (Whisper) is the active setup" "$EDIT set active-dictation-graph \"'just-my-words'\""
@@ -165,10 +165,10 @@ fi
 shot --monitor "choices-clipboard-pick-$REL" \
     waitfor:Diagnostics "tab:Dictation" "click:Advanced" "waitfor:Add an output to As spoken" \
     "click:Add an output to As spoken" "waitfor:Copy to the clipboard" "gone:Turn On Copying" shot:$S/06-live.png \
-    "popclick:Copy to the clipboard@$BTN" "$(poll "grep -q '\"sink\":{\"kind\":\"clipboard\"}' $STORE")" \
+    "popclick:Copy to the clipboard@$BTN" "$(poll "grep -q '\"spec\":\"sink.clipboard\"' $STORE")" \
     || { echo "the clipboard output could not be chosen after Turn On" >&2; FAILED=1; }
 store_state pick
-assert_on "the clipboard output is stored" "grep -q '\"sink\":{\"kind\":\"clipboard\"}' $STORE"
+assert_on "the clipboard output is stored" "grep -q '\"spec\":\"sink.clipboard\"' $STORE"
 assert_on "As spoken, which has the output, is the active setup" "$EDIT set active-dictation-graph \"'just-my-words'\""
 dictate
 assert_dict "the field is cleared, then pasted into" 'field_clear && field_focus other && field_focus plain && key ctrl+v'

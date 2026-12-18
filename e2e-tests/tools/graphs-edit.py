@@ -46,6 +46,11 @@ def unquote(value):
     return inner.replace("\\'", "'").replace("\\\\", "\\")
 
 
+def given(params):
+    """A version 1 null is an option left out; a node's params are strings."""
+    return {key: value for key, value in params.items() if value is not None}
+
+
 def migrate_graph(graph):
     """The v1 tree's stable node ids, matching graph_store::from_graph."""
     if "nodes" in graph:
@@ -55,7 +60,7 @@ def migrate_graph(graph):
         {"id": "source", "spec": "source", "params": source, "on": True},
         {"id": "speech", "spec": "speech", "on": True},
     ]
-    model = dict(graph.get("model", {}))
+    model = given(graph.get("model", {}))
     if graph.get("language"):
         model["language"] = graph["language"]
     if model:
@@ -81,7 +86,7 @@ def migrate_graph(graph):
         after = last
         for number, step in enumerate(output.get("steps", [])):
             after = append(step_node(step, f"out-{index}-step-{number}"), after)
-        sink = dict(output["sink"])
+        sink = given(output["sink"])
         node = {"id": f"out-{index}", "spec": "sink." + sink.pop("kind")}
         if sink:
             node["params"] = sink
@@ -91,6 +96,8 @@ def migrate_graph(graph):
         for key, value in graph.items()
         if key in {"id", "name", "kind", "preset", "trigger", "speaker_labels", "voice"}
     }
+    # In the order Settings writes them, which the suites' patterns rely on.
+    nodes = [{k: node[k] for k in ("id", "spec", "params", "on") if k in node} for node in nodes]
     return {**metadata, "nodes": nodes, "links": links}
 
 

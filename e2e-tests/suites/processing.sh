@@ -39,11 +39,12 @@ S=shots/processing
 STORE='$HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
 # shellcheck disable=SC2016 # expands in the VM
 HISTORY='$HOME/snap/myna/common/.config/glib-2.0/settings/history.jsonl'
-# The stored steps: graphs is compact JSON in the keyfile.
-CLEANUP='"task":"text.cleanup","on":true'
-NUMBERS='"task":"text.numbers","on":true'
-TRANSLATE='"task":"text.translate","on":true,"params":{"to":'
-TRANSLATE_FR="${TRANSLATE}\"fr\"}"
+# The stored steps: graphs is compact JSON in the keyfile, and a node writes
+# its params, if it has any, before "on".
+CLEANUP='"spec":"text.cleanup",\("params":{[^}]*},\)\?"on":true'
+NUMBERS='"spec":"text.numbers",\("params":{[^}]*},\)\?"on":true'
+TRANSLATE='"spec":"text.translate","params":{"to":'
+TRANSLATE_FR="${TRANSLATE}\"fr\"},\"on\":true"
 MODELS='gdbus call --session --dest com.canonical.Myna.Dictation --object-path /com/canonical/Myna/Dictation --method org.freedesktop.DBus.Properties.Get com.canonical.Myna.Dictation TextModels'
 
 dict() { on "$LIB; $1"; }
@@ -149,8 +150,8 @@ shot --polkit allow --monitor "processing-setup-$REL" \
     "$(slowpoll "$(component_in myna-text model-disfluency-en)")" \
     "gone:Needs a download" shot:$S/05-ready.png \
     || { echo "setup editing failed" >&2; FAILED=1; }
-assert_on "the setup holds Tidy up speech" "grep -qF '$CLEANUP' $STORE"
-assert_on "the setup holds Numbers as digits" "grep -qF '$NUMBERS' $STORE"
+assert_on "the setup holds Tidy up speech" "grep -q '$CLEANUP' $STORE"
+assert_on "the setup holds Numbers as digits" "grep -q '$NUMBERS' $STORE"
 assert_on "Translate is set to French" "grep -qF '$TRANSLATE_FR' $STORE"
 assert_on "the en-fr pair is installed" "$(component_in myna-translation model-translate-en-fr)"
 assert_on "the tagger is installed" "$(component_in myna-text model-disfluency-en)"

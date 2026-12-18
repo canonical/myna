@@ -71,8 +71,27 @@ class GraphsEditTests(unittest.TestCase):
                 {"snap": "myna-whisper", "engine": "gpu", "language": "de"},
             )
             self.assertFalse(stored["nodes"][2]["on"])
+            self.assertEqual(list(stored["nodes"][2]), ["id", "spec", "params", "on"])
             self.assertEqual(stored["nodes"][-1]["params"], {"path": "/a", "grant": "/b"})
             self.assertEqual(stored["links"][-1], {"from": "out-0-step-0", "to": "out-0"})
+
+    def test_a_v1_null_is_left_out(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "settings"
+            graph = {
+                "id": "nulls",
+                "name": "Nulls",
+                "model": {"snap": None, "engine": None},
+                "outputs": [{"sink": {"kind": "file", "path": "/a", "grant": None}}],
+            }
+            subprocess.run(
+                [sys.executable, str(EDITOR), str(path), "add", json.dumps(graph)],
+                check=True,
+            )
+            document = json.loads(path.read_text().split("graphs=", 1)[1].strip()[1:-1])
+            _, speech, sink = document["graphs"][0]["nodes"]
+            self.assertNotIn("params", speech)
+            self.assertEqual(sink["params"], {"path": "/a"})
 
     def test_newer_document_is_never_replaced(self):
         with tempfile.TemporaryDirectory() as directory:
