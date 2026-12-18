@@ -48,6 +48,7 @@ pub(super) struct Resolved {
     captions: Vec<myna_graphs::graphs::Graph>,
     /// Where what the captions hear is saved, if it is.
     captions_audio: Option<std::path::PathBuf>,
+    pub(super) captions_scrollback: usize,
     /// The model a graph naming none of its own runs on.
     speech_model: Option<String>,
 }
@@ -82,6 +83,7 @@ impl Resolved {
                 &settings.enabled_captions,
             ),
             captions_audio: settings.captions_audio.clone(),
+            captions_scrollback: settings.captions_scrollback,
             speech_model: settings.speech_model.clone(),
         }
     }
@@ -161,6 +163,8 @@ pub(super) struct LiveSettings {
     pub(super) captions: Arc<tokio::sync::watch::Sender<Vec<myna_graphs::graphs::Graph>>>,
     /// Where what the captions hear is saved; read as the audio flows.
     pub(super) captions_audio: Live<Option<std::path::PathBuf>>,
+    /// How much of the past the captions keep.
+    captions_scrollback: Live<usize>,
     /// Myna's model: what a graph naming none runs on, read per session.
     pub(super) speech_model: Live<Option<String>>,
     /// The caption overlay's look, published to the shell that draws it.
@@ -191,6 +195,7 @@ impl LiveSettings {
             files: Arc::default(),
             captions: Arc::new(tokio::sync::watch::Sender::new(resolved.captions.clone())),
             captions_audio: Live::new(resolved.captions_audio.clone()),
+            captions_scrollback: Live::new(resolved.captions_scrollback),
             speech_model: Live::new(resolved.speech_model.clone()),
             captions_look: Arc::new(tokio::sync::watch::Sender::new(
                 myna_settings::captions_look::Look::default(),
@@ -200,6 +205,12 @@ impl LiveSettings {
 
     pub(super) fn with_quiet(mut self, quiet: Quiet) -> Self {
         self.quiet = quiet;
+        self
+    }
+
+    /// Keep the captions' past as `scrollback` says, which this changes.
+    pub(super) fn with_scrollback(mut self, scrollback: Live<usize>) -> Self {
+        self.captions_scrollback = scrollback;
         self
     }
 
@@ -385,6 +396,7 @@ impl LiveSettings {
             myna_core::info_log!("settings", "saving captions audio -> {on} (live)");
             self.captions_audio.set(resolved.captions_audio.clone());
         }
+        self.captions_scrollback.set(resolved.captions_scrollback);
         if self.speech_model.get() != resolved.speech_model {
             myna_core::info_log!(
                 "settings",

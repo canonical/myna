@@ -126,10 +126,40 @@ fn sync_speaker_chips(
     }
 }
 
+/// Ask the daemon for what the setup in `shown` said before.
+fn older_words(
+    proxy: &gio::DBusProxy,
+    names: &Rc<RefCell<HashMap<u32, String>>>,
+    shown: &Rc<RefCell<String>>,
+) -> overlay::Ask {
+    let (proxy, names, shown) = (proxy.clone(), Rc::clone(names), Rc::clone(shown));
+    Rc::new(move |before, answer| {
+        let names = Rc::clone(&names);
+        let asked = (shown.borrow().clone(), before).to_variant();
+        proxy.call(
+            "CaptionsPast",
+            Some(&asked),
+            gio::DBusCallFlags::NO_AUTO_START,
+            2000,
+            gio::Cancellable::NONE,
+            move |reply| {
+                // A daemon from before it, or none: nothing further back.
+                let page = reply
+                    .ok()
+                    .and_then(|reply| reply.get::<(String,)>())
+                    .and_then(|(json,)| model::Page::parse(&json));
+                answer(page.map(|page| (page.text(&names.borrow()), page.before)));
+            },
+        );
+    })
+}
+
 fn connect_dbus_proxy(
     show: &Rc<dyn Fn(&str)>,
     caption: &overlay::Caption,
     look: &Rc<RefCell<Option<Look>>>,
+    names: &Rc<RefCell<HashMap<u32, String>>>,
+    shown: &Rc<RefCell<String>>,
 ) {
     let proxy: Rc<RefCell<Option<gio::DBusProxy>>> = Rc::default();
     gio::DBusProxy::for_bus(
@@ -149,6 +179,10 @@ fn connect_dbus_proxy(
             caption,
             #[strong]
             look,
+            #[strong]
+            names,
+            #[strong]
+            shown,
             move |made| {
                 let made = match made {
                     Ok(made) => made,
@@ -157,6 +191,7 @@ fn connect_dbus_proxy(
                         return;
                     }
                 };
+                caption.ask_with(older_words(&made, &names, &shown));
                 let read = {
                     let (made, show) = (made.clone(), Rc::clone(&show));
                     let (caption, look) = (caption.clone(), Rc::clone(&look));
@@ -217,18 +252,27 @@ fn activate(app: &adw::Application) {
     let preferred = preferred();
     let look: Rc<RefCell<Option<Look>>> = Rc::default();
     let last = Rc::new(RefCell::new(String::new()));
+    // The setup whose words are up.
+    let shown: Rc<RefCell<String>> = Rc::default();
     let presence = Rc::new(RefCell::new(model::Presence::default()));
     let show_slot: RenderSlot = Rc::default();
     let show: Rc<dyn Fn(&str)> = {
         let (window, caption, look) = (window.clone(), caption.clone(), Rc::clone(&look));
         let (last, presence) = (Rc::clone(&last), Rc::clone(&presence));
-        let show_cell = Rc::clone(&show_slot);
+        let (show_cell, shown) = (Rc::clone(&show_slot), Rc::clone(&shown));
+        let speaker_names = Rc::clone(&speaker_names);
         Rc::new(move |json: &str| {
             if *last.borrow() != json {
                 last.replace(json.to_owned());
             }
             let captions = model::parse(json);
             let chosen = model::choose(&captions, preferred.as_deref());
+            // Being read: it stays as it is until its reader is done.
+            let reading = |c: &model::Caption| c.id == *shown.borrow();
+            if caption.scrolled() && chosen.is_some_and(reading) {
+                return;
+            }
+            caption.to_latest();
             let fade = look.borrow().as_ref().is_none_or(Look::fades);
             let now = std::time::Instant::now();
             let up = presence.borrow_mut().visible(chosen, now, fade);
@@ -255,6 +299,10 @@ fn activate(app: &adw::Application) {
                         None => (view.text, view.stable),
                     };
                     caption.set_text(text, stable);
+                    if let Some(chosen) = chosen {
+                        shown.borrow_mut().clone_from(&chosen.id);
+                        caption.set_past(chosen.past);
+                    }
                     if !window.is_visible() {
                         window.present();
                     }
@@ -272,7 +320,7 @@ fn activate(app: &adw::Application) {
             glib::ControlFlow::Continue
         }
     });
-    connect_dbus_proxy(&show, &caption, &look);
+    connect_dbus_proxy(&show, &caption, &look, &speaker_names, &shown);
     // The application is held while the window is hidden for want of captions.
     std::mem::forget(app.hold());
 }

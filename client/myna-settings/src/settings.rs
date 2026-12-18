@@ -159,6 +159,8 @@ pub struct Settings {
     pub captions_look: crate::captions_look::Look,
     /// Where what the captions hear is saved; `None` while it is not.
     pub captions_audio: Option<PathBuf>,
+    /// Characters of earlier captions that can be scrolled back to.
+    pub captions_scrollback: usize,
     /// The snap a graph naming no model of its own runs on; `None` for
     /// the only one connected.
     pub speech_model: Option<String>,
@@ -184,6 +186,7 @@ impl Default for Settings {
             enabled_captions: Vec::new(),
             captions_look: crate::captions_look::Look::default(),
             captions_audio: None,
+            captions_scrollback: crate::captions_scrollback::DEFAULT,
             speech_model: None,
             processing_history: false,
             history_keep: crate::history::DEFAULT_KEEP_SECS,
@@ -230,6 +233,7 @@ impl Settings {
                 .unwrap_or(default.enabled_captions),
             captions_look: crate::captions_look::Look::from_store(store),
             captions_audio: crate::captions_audio::from_store(store),
+            captions_scrollback: crate::captions_scrollback::from_store(store),
             speech_model: store.text(myna_graphs::graphs::KEY_SPEECH_MODEL),
             processing_history: store
                 .flag(crate::history::KEY_PROCESSING_HISTORY)

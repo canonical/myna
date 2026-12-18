@@ -15,8 +15,8 @@ pub enum Revisions {
     Final,
 }
 
-/// How much committed text to keep. The overlay shows a few lines from the
-/// end, so older text is only memory.
+/// How much committed text to show. It is published again with every draft;
+/// older text is for [`Transcript::take_trimmed`].
 const KEEP_CHARS: usize = 4000;
 /// How far on the next space is looked for when old text is cut: none that
 /// near means a script that writes without them.
@@ -25,6 +25,8 @@ const LONGEST_WORD: usize = 40;
 #[derive(Default, Debug)]
 pub struct Transcript {
     committed: String,
+    /// What was cut from the start of `committed` and not yet taken.
+    trimmed: String,
     /// The open item's committed text, replaced wholesale by its
     /// `completed` transcript.
     item: String,
@@ -236,6 +238,12 @@ impl Transcript {
         std::mem::take(&mut self.unsent)
     }
 
+    /// The text that left the start of [`Transcript::display`] since the last
+    /// call.
+    pub fn take_trimmed(&mut self) -> String {
+        std::mem::take(&mut self.trimmed)
+    }
+
     fn enter(&mut self, item_id: &str) {
         if self.item_id != item_id {
             self.close_item();
@@ -264,7 +272,8 @@ impl Transcript {
                     near.find(|(_, c)| c.is_whitespace())
                 })
                 .map_or(0, |(at, _)| at);
-            self.committed.drain(..cut + word);
+            let old: String = self.committed.drain(..cut + word).collect();
+            push_words(&mut self.trimmed, &old);
             self.committed = self.committed.trim_start().to_owned();
         }
     }
@@ -418,7 +427,8 @@ fn line_up(sent: &str, closing: &str) -> Option<usize> {
     None
 }
 
-fn push_words(into: &mut String, text: &str) {
+/// Add `text` after `into`, with the space its script wants between them.
+pub fn push_words(into: &mut String, text: &str) {
     let text = text.trim();
     if text.is_empty() {
         return;
@@ -471,6 +481,7 @@ mod tests {
             t.completed("1", &said);
             let (text, _) = t.display(Revisions::Draft);
             assert!(said.ends_with(&text));
+            assert_eq!(t.take_trimmed() + &text, said);
             assert!(
                 (KEEP_CHARS - 3..=KEEP_CHARS).contains(&text.len()),
                 "{}",

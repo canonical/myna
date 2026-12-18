@@ -9,6 +9,7 @@
 //! closed) is waited for and followed to its next node.
 
 mod follow;
+pub mod past;
 
 #[cfg(test)]
 mod tests;
@@ -16,7 +17,7 @@ mod tests;
 use std::collections::HashMap;
 
 use follow::follow;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use gettextrs::gettext;
@@ -29,7 +30,9 @@ use serde::Serialize;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
+use self::past::Past;
 use crate::controller::Session;
+use crate::live::Live;
 use crate::process::pipeline::{Processor, Unprocessed};
 
 /// How a captions session is timed.
@@ -109,15 +112,59 @@ pub struct Caption {
     /// The setup has Captions on screen among its outputs: without it the
     /// overlay stays down and the words only go to the other outputs.
     pub overlay: bool,
+    /// What to ask `CaptionsPast` for to get the words before `text`; 0 when
+    /// there are none.
+    #[serde(skip_serializing_if = "nothing")]
+    pub past: u64,
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if passes a reference"
+)]
+fn nothing(past: &u64) -> bool {
+    *past == 0
 }
 
 /// What the captions are, published as the `Captions` property.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Board {
     captions: Arc<watch::Sender<Vec<Caption>>>,
+    /// What each setup said before the words its caption shows.
+    past: Arc<Mutex<HashMap<String, Past>>>,
+    /// The most characters of it kept for each.
+    scrollback: Live<usize>,
+}
+
+impl Default for Board {
+    fn default() -> Self {
+        Self::keeping(Live::new(myna_settings::captions_scrollback::DEFAULT))
+    }
 }
 
 impl Board {
+    /// A board that keeps as much of the past as `scrollback` says now.
+    pub fn keeping(scrollback: Live<usize>) -> Self {
+        Self {
+            captions: Arc::default(),
+            past: Arc::default(),
+            scrollback,
+        }
+    }
+
+    /// How much of the past is kept, to change it.
+    pub fn scrollback(&self) -> Live<usize> {
+        self.scrollback.clone()
+    }
+
+    /// A page of what the setup `id` said before, as JSON: the one that ends
+    /// at `before`.
+    pub fn past_json(&self, id: &str, before: u64) -> String {
+        let past = self.past.lock().unwrap_or_else(PoisonError::into_inner);
+        let page = past.get(id).map(|past| past.page(before));
+        serde_json::json!(page.unwrap_or_default()).to_string()
+    }
+
     pub fn subscribe(&self) -> watch::Receiver<Vec<Caption>> {
         self.captions.subscribe()
     }
@@ -126,8 +173,20 @@ impl Board {
         self.captions.borrow().clone()
     }
 
-    fn put(&self, caption: Caption) {
+    /// Show `caption`; `left` is the text that left the start of its words
+    /// since the last time.
+    fn put(&self, mut caption: Caption, left: &str) {
         self.captions.send_if_modified(|all| {
+            let mut past = self.past.lock().unwrap_or_else(PoisonError::into_inner);
+            let past = past.entry(caption.id.clone()).or_default();
+            if !left.is_empty() {
+                let turns = all
+                    .iter()
+                    .find(|c| c.id == caption.id && c.text.starts_with(left))
+                    .map_or(&[][..], |c| &c.turns);
+                past.push(left, turns, self.scrollback.get());
+            }
+            caption.past = past.end();
             match all.iter_mut().find(|c| c.id == caption.id) {
                 Some(slot) if *slot == caption => return false,
                 Some(slot) => *slot = caption,
@@ -138,6 +197,10 @@ impl Board {
     }
 
     fn remove(&self, id: &str) {
+        self.past
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(id);
         self.captions.send_if_modified(|all| {
             let before = all.len();
             all.retain(|c| c.id != id);

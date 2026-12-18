@@ -8,7 +8,7 @@ import System from 'system';
 import {
     DEFAULT_LINES, GAP, MAX_LINES, PAUSE_KEEP_MS, applyLiveSpeakerRename, bodyOf, NOTICE_MS,
     boxHeight, clampWidth, layoutFromRect, linesForHeight, linesForMessage,
-    titleOf, markupOf, markupOfWithSpeakers, nearRect, parseCaptions, parseLayouts, placeBox,
+    titleOf, markupOf, markupOfPast, markupOfWithSpeakers, nearRect, parseCaptions, parseLayouts, parsePast, placeBox, scrolledTo,
     plainWithSpeakers, resizedBox, serializeLayouts, speakerLabel, speakersInTurns, splitStable,
     stackDefault, trackPresence, fadeDue,
 } from '../captionsPlace.js';
@@ -267,5 +267,20 @@ eq('renaming speaker 2 updates earlier lines immediately',
 eq('empty rename reverts to Speaker N',
     [applyLiveSpeakerRename(liveNames, 2, '   '), speakerLabel(2, liveNames)],
     ['Speaker 2', 'Speaker 2']);
+
+eq('a page of the past is read, and a broken one ends it',
+    [parsePast('{"said":[{"speaker":2,"text":"Hi"},{"text":"a < b"},{"text":""},7],"before":4}'),
+        parsePast(''), parsePast('[]')],
+    [{said: [{text: 'Hi', speaker: 2}, {text: 'a < b', speaker: null}], before: 4},
+        {said: [], before: 0}, {said: [], before: 0}]);
+eq('the past names who spoke, and no one else',
+    markupOfPast([{text: 'Hi', speaker: 2}, {text: 'a < b', speaker: null}], new Map([[2, 'Ann & Co']])),
+    '<b>Ann &amp; Co:</b> Hi\na &lt; b');
+eq('scrolling stops at the newest and the oldest words',
+    [scrolledTo({offset: 0, by: -10, content: 100, room: 40}), scrolledTo({offset: 0, by: 25, content: 100, room: 40}),
+        scrolledTo({offset: 50, by: 25, content: 100, room: 40}), scrolledTo({offset: 0, by: 25, content: 30, room: 40})],
+    [0, 25, 60, 0]);
+eq('a caption says where its past ends, and one from before that has none',
+    parseCaptions('{"captions":[{"id":"a","past":7},{"id":"b"}]}').map(c => c.past ?? 0), [7, 0]);
 
 System.exit(failures ? 1 : 0);

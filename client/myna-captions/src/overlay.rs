@@ -90,6 +90,33 @@ impl Style {
     }
 }
 
+/// A page of older words, and what asks for the one before it.
+pub(crate) type Answer = Box<dyn FnOnce(Option<(String, u64)>)>;
+/// Asks for the older words that end at a count.
+pub(crate) type Ask = Rc<dyn Fn(u64, Answer)>;
+
+/// The captions as someone who scrolled up reads them: they stand still, and
+/// older words are fetched as the reader gets near them.
+pub(crate) struct Past {
+    /// Pixels the words stand lower than the newest would.
+    offset: f32,
+    text: String,
+    stable: usize,
+    /// The words and height of each page, the newest first.
+    pages: Vec<(String, f32)>,
+    before: u64,
+    asking: bool,
+}
+
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_precision_loss,
+    reason = "Pango pixel height to graphene f32"
+)]
+fn height_of(layout: &pango::Layout) -> f32 {
+    layout.pixel_size().1 as f32
+}
+
 /// Captions fade out once nothing new has been said for this long.
 const FADE_AFTER: Duration = Duration::from_secs(6);
 
@@ -116,8 +143,13 @@ const RADIUS: f32 = 14.0;
 mod imp {
     use super::*;
 
-    #[derive(Debug)]
     pub struct Caption {
+        /// Scrolled up: the words as they were then, and the older ones.
+        pub(crate) past: RefCell<Option<Past>>,
+        /// What asks for the newest of the older words; 0 when there are none.
+        pub newest_past: Cell<u64>,
+        pub(crate) ask: RefCell<Option<Ask>>,
+        pub on_scrolled: RefCell<Option<Listener>>,
         pub text: RefCell<String>,
         pub stable: Cell<usize>,
         pub style: RefCell<Style>,
@@ -127,9 +159,19 @@ mod imp {
         pub fades: Cell<bool>,
     }
 
+    impl std::fmt::Debug for Caption {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.debug_struct("Caption").finish_non_exhaustive()
+        }
+    }
+
     impl Default for Caption {
         fn default() -> Self {
             Self {
+                past: RefCell::default(),
+                newest_past: Cell::default(),
+                ask: RefCell::default(),
+                on_scrolled: RefCell::default(),
                 text: RefCell::default(),
                 stable: Cell::default(),
                 style: RefCell::default(),
@@ -190,6 +232,12 @@ mod imp {
             (minimum, natural, -1, -1)
         }
 
+        fn size_allocate(&self, width: i32, height: i32, baseline: i32) {
+            self.parent_size_allocate(width, height, baseline);
+            // The pages are as high as they were at another width.
+            self.obj().to_latest();
+        }
+
         fn snapshot(&self, snapshot: &gtk::Snapshot) {
             let widget = self.obj();
             #[expect(
@@ -204,23 +252,13 @@ mod imp {
             snapshot.append_color(&style.background, &bounds);
 
             let text = self.text.borrow();
-            let (shown, stable) = if text.is_empty() {
-                ("Listening…", 0)
-            } else {
-                (text.as_str(), self.stable.get())
+            let past = self.past.borrow();
+            let (shown, stable) = match &*past {
+                Some(past) => (past.text.as_str(), past.stable),
+                None if text.is_empty() => ("Listening…", 0),
+                None => (text.as_str(), self.stable.get()),
             };
-            let layout = widget.create_pango_layout(Some(shown));
-            layout.set_font_description(Some(&style.font));
-            #[expect(
-                clippy::as_conversions,
-                clippy::cast_possible_truncation,
-                clippy::cast_precision_loss,
-                reason = "pixel width scaled by pango::SCALE into Pango units"
-            )]
-            let pango_width = ((w - 2.0 * PAD_H).max(1.0) * pango::SCALE as f32) as i32;
-            layout.set_width(pango_width);
-            layout.set_wrap(pango::WrapMode::WordChar);
-            layout.set_alignment(pango::Alignment::Center);
+            let layout = widget.lay_out(shown);
             if stable < shown.len() {
                 let attrs = pango::AttrList::new();
                 let c = &style.tentative;
@@ -247,27 +285,32 @@ mod imp {
 
             // Whole lines only, bottom-anchored: the newest words sit on the
             // last line and older ones scroll up out of the clip.
-            let line = widget.line_height();
-            let visible = ((h - 2.0 * PAD_V) / line).floor().max(1.0) * line;
-            #[expect(
-                clippy::as_conversions,
-                clippy::cast_precision_loss,
-                reason = "Pango pixel height to graphene f32"
-            )]
-            let text_height = layout.pixel_size().1 as f32;
+            let visible = widget.room();
+            let text_height = height_of(&layout);
             let top = h - PAD_V - visible;
             snapshot.push_clip(&graphene::Rect::new(0.0, top, w, visible));
-            snapshot.save();
-            snapshot.translate(&graphene::Point::new(PAD_H, top + visible - text_height));
             let shadows: Vec<gsk::Shadow> = style
                 .shadows
                 .iter()
                 .map(|(color, dx, dy, radius)| gsk::Shadow::new(*color, *dx, *dy, *radius))
                 .collect();
-            snapshot.push_shadow(&shadows);
-            snapshot.append_layout(&layout, &style.text);
-            snapshot.pop();
-            snapshot.restore();
+            let draw = |layout: &pango::Layout, y: f32| {
+                snapshot.save();
+                snapshot.translate(&graphene::Point::new(PAD_H, y));
+                snapshot.push_shadow(&shadows);
+                snapshot.append_layout(layout, &style.text);
+                snapshot.pop();
+                snapshot.restore();
+            };
+            let offset = past.as_ref().map_or(0.0, |past| past.offset);
+            let mut y = top + visible - text_height + offset;
+            draw(&layout, y);
+            for (page, height) in past.iter().flat_map(|past| &past.pages) {
+                y -= height;
+                if y < top + visible && y + height > top {
+                    draw(&widget.lay_out(page), y);
+                }
+            }
             snapshot.pop();
             snapshot.pop();
         }
@@ -304,6 +347,7 @@ impl Caption {
     fn fade_if_quiet(&self) {
         let imp = self.imp();
         if !imp.fades.get()
+            || self.scrolled()
             || self.opacity() < 1.0
             || imp.fade.borrow().is_some()
             || imp.changed.get().elapsed() < FADE_AFTER
@@ -326,6 +370,7 @@ impl Caption {
     /// Restyle, and show the result: a caption faded for quiet would
     /// otherwise take the change invisibly, which reads as ignored.
     pub fn set_style(&self, style: Style) {
+        self.to_latest();
         self.imp().style.replace(style);
         self.wake();
         self.queue_resize();
@@ -340,6 +385,141 @@ impl Caption {
             fade.reset();
         }
         self.set_opacity(1.0);
+    }
+
+    /// `text` as the caption lays it out.
+    fn lay_out(&self, text: &str) -> pango::Layout {
+        let layout = self.create_pango_layout(Some(text));
+        layout.set_font_description(Some(&self.imp().style.borrow().font));
+        #[expect(
+            clippy::as_conversions,
+            clippy::cast_possible_truncation,
+            clippy::cast_precision_loss,
+            reason = "pixel width scaled by pango::SCALE into Pango units"
+        )]
+        let width = ((self.width() as f32 - 2.0 * PAD_H).max(1.0) * pango::SCALE as f32) as i32;
+        layout.set_width(width);
+        layout.set_wrap(pango::WrapMode::WordChar);
+        layout.set_alignment(pango::Alignment::Center);
+        layout
+    }
+
+    /// The height of the whole lines that fit.
+    fn room(&self) -> f32 {
+        let line = self.line_height();
+        #[expect(
+            clippy::as_conversions,
+            clippy::cast_precision_loss,
+            reason = "GTK widget pixel height to graphene f32"
+        )]
+        let height = self.height() as f32;
+        ((height - 2.0 * PAD_V) / line).floor().max(1.0) * line
+    }
+
+    /// Where older words come from.
+    pub(crate) fn ask_with(&self, ask: Ask) {
+        self.imp().ask.replace(Some(ask));
+    }
+
+    /// What asks for the words before those shown now.
+    pub(crate) fn set_past(&self, newest: u64) {
+        self.imp().newest_past.set(newest);
+    }
+
+    pub(crate) fn connect_scrolled(&self, f: impl Fn(bool) + 'static) {
+        self.imp().on_scrolled.replace(Some(Box::new(f)));
+    }
+
+    pub(crate) fn scrolled(&self) -> bool {
+        self.imp().past.borrow().is_some()
+    }
+
+    fn tell_scrolled(&self, on: bool) {
+        if let Some(f) = &*self.imp().on_scrolled.borrow() {
+            f(on);
+        }
+    }
+
+    /// Show the newest words again.
+    pub(crate) fn to_latest(&self) {
+        if self.imp().past.take().is_some() {
+            self.wake();
+            self.queue_draw();
+            self.tell_scrolled(false);
+        }
+    }
+
+    /// Scroll by `lines`, up when positive.
+    pub(crate) fn scroll(&self, lines: f32) {
+        self.scroll_by(lines * self.line_height());
+    }
+
+    fn scroll_by(&self, by: f32) {
+        let imp = self.imp();
+        let room = self.room();
+        if !self.scrolled() {
+            let text = imp.text.borrow().clone();
+            let more = imp.newest_past.get() > 0 || height_of(&self.lay_out(&text)) > room;
+            if by <= 0.0 || text.is_empty() || !more {
+                return;
+            }
+            imp.past.replace(Some(Past {
+                offset: 0.0,
+                text,
+                stable: imp.stable.get(),
+                pages: Vec::new(),
+                before: imp.newest_past.get(),
+                asking: false,
+            }));
+            self.wake();
+            self.tell_scrolled(true);
+        }
+        let (mut ask, mut ended) = (None, false);
+        if let Some(past) = &mut *imp.past.borrow_mut() {
+            let words = height_of(&self.lay_out(&past.text));
+            let content = words + past.pages.iter().map(|(_, height)| height).sum::<f32>();
+            past.offset = (past.offset + by).clamp(0.0, (content - room).max(0.0));
+            ended = by < 0.0 && past.offset <= 0.0;
+            // A box's height ahead, so the next turn of the wheel finds words.
+            if past.before > 0 && !past.asking && content - room - past.offset < room {
+                past.asking = true;
+                ask = Some(past.before);
+            }
+        }
+        if ended {
+            self.to_latest();
+            return;
+        }
+        self.queue_draw();
+        let source = imp.ask.borrow().clone();
+        if let (Some(before), Some(source)) = (ask, source) {
+            source(
+                before,
+                Box::new(glib::clone!(
+                    #[weak(rename_to = caption)]
+                    self,
+                    move |page| caption.older(before, page)
+                )),
+            );
+        }
+    }
+
+    /// The page asked for with `asked` came, or there is none.
+    fn older(&self, asked: u64, page: Option<(String, u64)>) {
+        if let Some(past) = &mut *self.imp().past.borrow_mut() {
+            if !past.asking || past.before != asked {
+                return;
+            }
+            past.asking = false;
+            past.before = page.as_ref().map_or(0, |(_, before)| *before);
+            if let Some((text, _)) = page.filter(|(text, _)| !text.is_empty()) {
+                let height = height_of(&self.lay_out(&text));
+                past.pages.push((text, height));
+            }
+        }
+        if self.scrolled() {
+            self.scroll_by(0.0);
+        }
     }
 
     pub fn lines(&self) -> i32 {
@@ -417,6 +597,55 @@ pub(crate) fn follow(caption: &Caption, look: &Look) {
     caption.set_style(Style::of(look));
 }
 
+/// The way back to the newest words, there while the caption is scrolled up.
+fn latest_button(caption: &Caption) -> gtk::Button {
+    let latest = gtk::Button::builder()
+        .icon_name("go-bottom-symbolic")
+        .css_classes(["osd", "handle"])
+        .tooltip_text("Latest captions")
+        .halign(gtk::Align::End)
+        .valign(gtk::Align::Start)
+        .margin_end(10)
+        .visible(false)
+        .build();
+    latest.connect_clicked(glib::clone!(
+        #[weak]
+        caption,
+        move |_| caption.to_latest()
+    ));
+    caption.connect_scrolled(glib::clone!(
+        #[weak]
+        latest,
+        move |on| latest.set_visible(on)
+    ));
+    latest
+}
+
+/// The wheel over the overlay scrolls the words.
+fn wheel(caption: &Caption) -> gtk::EventControllerScroll {
+    let wheel = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
+    wheel.connect_scroll(glib::clone!(
+        #[weak]
+        caption,
+        #[upgrade_or]
+        glib::Propagation::Proceed,
+        move |wheel, _, down| {
+            #[expect(
+                clippy::as_conversions,
+                clippy::cast_possible_truncation,
+                reason = "GTK scroll distance f64 to graphene f32"
+            )]
+            let up = -down as f32;
+            match wheel.unit() {
+                gdk::ScrollUnit::Surface => caption.scroll_by(up),
+                gdk::ScrollUnit::Wheel | _ => caption.scroll(up),
+            }
+            glib::Propagation::Stop
+        }
+    ));
+    wheel
+}
+
 /// The overlay window around `caption`, and its handle: a pill naming the
 /// source, the one part that always takes the pointer, so the rest can let
 /// clicks through.
@@ -457,6 +686,9 @@ pub(crate) fn window(
         window,
         move |_| window.close()
     ));
+
+    let latest = latest_button(caption);
+    window.add_controller(wheel(caption));
 
     let grip = gtk::Box::builder()
         .css_classes(["grip", "chrome"])
@@ -511,6 +743,7 @@ pub(crate) fn window(
     handle.set_valign(gtk::Align::Start);
     overlay.add_overlay(&handle);
     overlay.add_overlay(&close);
+    overlay.add_overlay(&latest);
     overlay.add_overlay(&grip);
     window.set_child(Some(&overlay));
 

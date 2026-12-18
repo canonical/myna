@@ -2303,55 +2303,65 @@ msgstr ""
 msgid "Myna cannot save to {folder}"
 msgstr ""
 
-#: src/captions_look_ui.rs:72
+#: src/captions_look_ui.rs:73
 msgid "Captions Font"
 msgstr ""
 
-#: src/captions_look_ui.rs:87
+#: src/captions_look_ui.rs:88
 msgid "Captions Tint"
 msgstr ""
 
-#: src/captions_look_ui.rs:99 src/captions_look_ui.rs:102
+#: src/captions_look_ui.rs:100 src/captions_look_ui.rs:103
 msgid "Fade When Paused"
 msgstr ""
 
-#: src/captions_look_ui.rs:104
+#: src/captions_look_ui.rs:105
 msgid ""
 "The words fade a few seconds after the sound stops. Off, they stay until it "
 "plays again."
 msgstr ""
 
-#: src/captions_look_ui.rs:114 src/step_options_ui/renderer.rs:42
+#: src/captions_look_ui.rs:115 src/step_options_ui/renderer.rs:42
 #: src/step_options_ui/table.rs:440
 msgid "Reset"
 msgstr ""
 
-#: src/captions_look_ui.rs:135
+#: src/captions_look_ui.rs:136
 msgid "Appearance"
 msgstr ""
 
-#: src/captions_look_ui.rs:137
+#: src/captions_look_ui.rs:138
 msgid "How the captions look. The words stay readable on any tint."
 msgstr ""
 
-#: src/captions_look_ui.rs:143 src/captions_look_ui.rs:149
+#: src/captions_look_ui.rs:144 src/captions_look_ui.rs:150
 msgid "Font"
 msgstr ""
 
-#: src/captions_look_ui.rs:146 src/captions_look_ui.rs:152
+#: src/captions_look_ui.rs:147 src/captions_look_ui.rs:153
 msgid "Background Opacity"
 msgstr ""
 
-#: src/captions_look_ui.rs:148 src/captions_look_ui.rs:156
+#: src/captions_look_ui.rs:149 src/captions_look_ui.rs:157
 msgid "Background Tint"
 msgstr ""
 
-#: src/captions_look_ui.rs:164
+#: src/captions_look_ui.rs:168
 msgid "Reset Appearance"
 msgstr ""
 
-#: src/captions_look_ui.rs:165
+#: src/captions_look_ui.rs:169
 msgid "Back to the built-in look"
+msgstr ""
+
+#: src/captions_look_ui.rs:201
+msgid "Scrollback"
+msgstr ""
+
+#: src/captions_look_ui.rs:203
+msgid ""
+"How many characters of earlier captions you can scroll back to. 50000 is "
+"about an hour of speech."
 msgstr ""
 
 #: src/kind_tabs.rs:48
@@ -3428,6 +3438,17 @@ msgid ""
 "Whether the caption box fades out a few seconds after the video or call it "
 "follows pauses or closes, and comes back when sound flows again. When off, "
 "the last words stay until the source plays again or the box is closed."
+msgstr ""
+
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:142
+msgid "How far captions scroll back"
+msgstr ""
+
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:143
+msgid ""
+"How many characters of what each captions setup said before the words it "
+"shows are kept, to be scrolled back to. They are kept in memory only, until "
+"the setup is switched off. About 50000 is an hour of speech; 0 keeps none."
 msgstr ""
 
 #: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:141

@@ -82,7 +82,9 @@ impl Handles {
             rescan: Arc::default(),
             clipboard: Arc::default(),
             files: Arc::default(),
-            captions: myna_desktop::captions::Board::default(),
+            captions: myna_desktop::captions::Board::keeping(Live::new(
+                resolved.captions_scrollback,
+            )),
         }
     }
 }
@@ -264,7 +266,8 @@ pub(super) async fn run_controller(
                 .unwrap_or_default(),
         )
         .with_requested(trigger.poke().requested())
-        .with_files(Arc::clone(&files));
+        .with_files(Arc::clone(&files))
+        .with_scrollback(captions.scrollback());
     // Held for the controller's whole life, and no longer.
     let _settings_watch = live.follow(&args, pump_bus.clone());
     let restart = Arc::new(tokio::sync::Notify::new());

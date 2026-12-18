@@ -19,6 +19,7 @@ use myna_settings::captions_look::{
     DEFAULT_FONT, KEY_FADE, KEY_FONT, KEY_OPACITY, KEY_TINT, Rgb, SHELL_OPACITY, SHELL_TINT,
     WINDOW_OPACITY, WINDOW_TINT,
 };
+use myna_settings::captions_scrollback;
 
 use crate::processing_ui::ProcessingUi;
 
@@ -160,6 +161,9 @@ pub(crate) fn group(ui: &Rc<ProcessingUi>, surface: Surface) -> Option<adw::Pref
     if let Some((row, _)) = &appearance.fade {
         group.add(row);
     }
+    if let Some(row) = scrollback(&appearance.settings) {
+        group.add(&row);
+    }
     let back = adw::ActionRow::builder()
         .title(gettext("Reset Appearance"))
         .subtitle(gettext("Back to the built-in look"))
@@ -184,6 +188,26 @@ pub(crate) fn group(ui: &Rc<ProcessingUi>, surface: Surface) -> Option<adw::Pref
         }
     });
     Some(group)
+}
+
+/// How far back the captions can be scrolled, where the store has the key.
+fn scrollback(settings: &gio::Settings) -> Option<adw::SpinRow> {
+    let gettext = gettextrs::gettext;
+    settings
+        .settings_schema()
+        .filter(|schema| schema.has_key(captions_scrollback::KEY))?;
+    let most = f64::from(u32::try_from(captions_scrollback::MOST).unwrap_or(u32::MAX));
+    let row = adw::SpinRow::with_range(0.0, most, 10_000.0);
+    row.set_title(&gettext("Scrollback"));
+    row.set_subtitle(&gettext(
+        "How many characters of earlier captions you can scroll back to. 50000 is about an hour of speech.",
+    ));
+    row.set_title_lines(0);
+    row.set_subtitle_lines(0);
+    settings
+        .bind(captions_scrollback::KEY, &row, "value")
+        .build();
+    Some(row)
 }
 
 /// A row with `control` beside its title, or under it when large text would
@@ -577,6 +601,26 @@ mod tests {
             assert!(!ui.settings.boolean(KEY_FADE));
             ui.settings.set_boolean(KEY_FADE, true).unwrap();
             assert!(row.is_active());
+        });
+    }
+
+    #[test]
+    fn the_scrollback_starts_generous_and_is_written_as_set() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, group) = built(Surface::Shell);
+            let mut widgets = Vec::new();
+            all(group.upcast_ref(), &mut widgets);
+            let row = widgets
+                .iter()
+                .find_map(|w| w.clone().downcast::<adw::SpinRow>().ok())
+                .expect("the scrollback row");
+            let key = captions_scrollback::KEY;
+            assert_eq!(row.value(), 50_000.0);
+            assert!(!stored(&ui.settings, key), "showing it writes nothing");
+            row.set_value(120_000.0);
+            assert_eq!(ui.settings.int(key), 120_000);
+            row.set_value(9_000_000.0);
+            assert_eq!(ui.settings.int(key), 500_000, "there is a limit");
         });
     }
 
