@@ -360,6 +360,11 @@ fn part_row_ends(title: &str, note: Option<&str>, ends: &[gtk::Widget]) -> adw::
     }
     crate::ui::narrow::stack_when_narrow(&row, ends, |_| {});
     row.set_activatable_widget(ends.first());
+    // libadwaita labels that control with the row's title, which hides its
+    // own name: "Model", and not which one.
+    if let Some(first) = ends.first() {
+        first.reset_relation(gtk::AccessibleRelation::LabelledBy);
+    }
     row
 }
 
@@ -813,6 +818,38 @@ pub(crate) mod tests {
                         .find_map(|w| w.downcast_ref::<gtk::Label>())
                         .expect("the chip's words");
                     assert!(!words.wraps(), "{kind:?} {name} breaks its words");
+                }
+            }
+        });
+    }
+
+    /// A row's title would hide what its control says of the choice made.
+    #[test]
+    fn every_control_of_a_row_keeps_its_own_name() {
+        crate::ui::on_gtk_thread(|| {
+            for (kind, names) in [
+                (
+                    Kind::Dictation,
+                    &["setup-on", "trigger", "input", "model", "output-0"][..],
+                ),
+                (Kind::Captions, &["setup-on", "input", "model"][..]),
+                (Kind::File, &["choose-file", "model"][..]),
+            ] {
+                let (_ui, page) = open_new(kind);
+                for name in names {
+                    let control =
+                        find_named(&page, name).unwrap_or_else(|| panic!("{kind:?} has no {name}"));
+                    assert!(
+                        gtk::test_accessible_has_property(&control, gtk::AccessibleProperty::Label),
+                        "{kind:?} {name} has no name of its own"
+                    );
+                    assert!(
+                        !gtk::test_accessible_has_relation(
+                            &control,
+                            gtk::AccessibleRelation::LabelledBy
+                        ),
+                        "{kind:?} {name} is named by its row"
+                    );
                 }
             }
         });
