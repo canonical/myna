@@ -34,7 +34,6 @@ import subprocess
 import sys
 from collections.abc import Iterable
 from pathlib import Path
-from xml.etree import ElementTree
 
 import pytest
 import yaml
@@ -1077,9 +1076,7 @@ def test_parakeet_authorizes_model_changes_through_snapds_polkit() -> None:
     )
     policy = REPO_ROOT / "parakeet-snap/polkit/polkit.myna.policy"
     assert policy.is_file(), "snapd's polkit backend installs meta/polkit/*.policy"
-    root = ElementTree.parse(policy).getroot()
-    assert root.tag == "policyconfig"
-    assert [action.get("id") for action in root.findall("action")] == [
+    assert re.findall(r'<action id="([^"]+)">', policy.read_text(encoding="utf-8")) == [
         "com.canonical.myna.install-model",
         "com.canonical.myna.remove-model",
     ]

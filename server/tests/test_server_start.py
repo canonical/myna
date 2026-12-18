@@ -185,8 +185,8 @@ async def _startup_rpc(socket: Path) -> tuple[dict, dict, dict]:
 
 def test_a_fresh_install_starts_and_serves_models_list(tmp_path: Path) -> None:
     box = Sandbox(tmp_path)
-    proc = subprocess.Popen(
-        ["bash", str(SCRIPT)],
+    proc = subprocess.Popen(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+        ["bash", str(SCRIPT)],  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
         env=box.env,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -241,8 +241,8 @@ def test_the_engine_is_selected_without_modelctl(
         real_server=False,
     )
 
-    result = subprocess.run(
-        ["bash", str(SCRIPT)],
+    result = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+        ["bash", str(SCRIPT)],  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
         env=box.env,
         capture_output=True,
         text=True,
@@ -262,7 +262,7 @@ def test_the_engines_keep_model_state_outside_the_provider_share(engine: str) ->
 
 
 def test_server_script_parses() -> None:
-    subprocess.run(["bash", "-n", str(SCRIPT)], check=True)
+    subprocess.run(["bash", "-n", str(SCRIPT)], check=True)  # noqa: S603, S607 - trusted local argv; approval in lint-suppressions.toml
 
 
 def test_the_script_has_no_install_or_modelctl_run_path() -> None:

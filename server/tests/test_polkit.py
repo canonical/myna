@@ -11,6 +11,7 @@ import asyncio
 import time
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from jeepney import HeaderFields, MessageType
@@ -200,7 +201,8 @@ async def test_authorize_times_out_cancels_on_the_same_connection_and_closes() -
     assert result.code == "cancelled"
     assert len(connection.checks) == 1
     cancellation_id = connection.checks[0]["cancellation_id"]
-    assert isinstance(cancellation_id, str) and cancellation_id
+    assert isinstance(cancellation_id, str)
+    assert cancellation_id
     assert connection.cancelled == [cancellation_id]
     assert connection.events == ["open", "check", "cancel", "close"]
     assert connection.closed
@@ -372,10 +374,10 @@ def test_authorize_uses_the_captured_start_time_without_reading_proc(
     authorizer = polkit.PolkitAuthorizer(connect=connect_one(connection))
     original_read_text = Path.read_text
 
-    def fail_proc_read(self: Path, *args: object, **kwargs: object) -> str:
+    def fail_proc_read(self: Path, *args: Any, **kwargs: Any) -> str:
         if str(self).startswith("/proc/"):
             raise AssertionError("authorization must not re-read /proc")
-        return original_read_text(self, **kwargs)  # type: ignore[arg-type]
+        return original_read_text(self, *args, **kwargs)
 
     monkeypatch.setattr(Path, "read_text", fail_proc_read)
     peer = PeerCredentials(pid=999_999_999, uid=1000, gid=1000, start_time=4242)

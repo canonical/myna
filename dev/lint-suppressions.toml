@@ -660,6 +660,16 @@ lint = "S607"
 why = "Tools are deliberately resolved from the operator-controlled PATH, including snap CLI wrappers."
 
 [[python.approved]]
+path = "server/tests/test_server_start.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "server/tests/test_server_start.py"
+lint = "S607"
+why = "Tools are deliberately resolved from the operator-controlled PATH, including snap CLI wrappers."
+
+[[python.approved]]
 path = "server/tests/test_snap_packaging.py"
 lint = "S603"
 why = "Argument vectors invoke trusted local tools without a shell; no remote command input."

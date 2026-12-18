@@ -349,13 +349,12 @@ class ModelManager:
                 "the requesting process could not be identified",
                 model_id=model.id,
             )
-        if peer.start_time is None:
+        if peer_key is None:
             raise ModelError(
                 "authorization_unavailable",
                 "the requesting process start time is unavailable",
                 model_id=model.id,
             )
-        assert peer_key is not None
         reservation = f"{op} {model.id}"
         # Reserve globally and per peer before prompting so no other
         # request (same or distinct peer/model) can stack a polkit prompt.

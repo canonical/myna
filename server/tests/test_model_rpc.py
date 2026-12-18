@@ -23,7 +23,7 @@ from types import SimpleNamespace
 
 import pytest
 from websockets.asyncio.client import unix_connect
-from websockets.asyncio.server import unix_serve
+from websockets.asyncio.server import ServerConnection, unix_serve
 from websockets.exceptions import ConnectionClosed
 from websockets.protocol import State
 
@@ -492,10 +492,10 @@ async def test_peer_connected_detects_a_real_closed_websocket(tmp_path: Path, mo
     socket_path = tmp_path / "ws.sock"
     captured: asyncio.Future[object] = asyncio.get_running_loop().create_future()
 
-    async def handler(ws: object) -> None:
+    async def handler(ws: ServerConnection) -> None:
         captured.set_result(ws)
         with contextlib.suppress(ConnectionClosed):
-            async for _ in ws:  # type: ignore[attr-defined]
+            async for _ in ws:
                 pass
 
     async with unix_serve(handler, str(socket_path), ping_interval=None):
@@ -553,7 +553,7 @@ def test_load_catalog_reads_the_manifest(tmp_path: Path) -> None:
 def test_load_catalog_rejects_an_invalid_entry(tmp_path: Path, entry: dict) -> None:
     path = write_manifest(tmp_path / "models.json", [entry])
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"models\.json"):
         load_catalog(path)
 
 
@@ -703,7 +703,7 @@ def test_duplicate_catalog_entries_are_rejected(sandbox: Sandbox) -> None:
 def test_load_catalog_rejects_a_non_list_and_a_non_object(tmp_path: Path) -> None:
     top = tmp_path / "top.json"
     top.write_text("[]", encoding="utf-8")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="expected a version 1 model manifest"):
         load_catalog(top)
 
     entry = tmp_path / "entry.json"
@@ -711,7 +711,7 @@ def test_load_catalog_rejects_a_non_list_and_a_non_object(tmp_path: Path) -> Non
         json.dumps({"version": 1, "components": ["model-base"]}),
         encoding="utf-8",
     )
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="every component must be an object"):
         load_catalog(entry)
 
 
@@ -1557,56 +1557,58 @@ async def test_the_provider_socket_serves_the_model_rpc(sandbox: Sandbox, tmp_pa
     mgr = manager(sandbox, authorizer=authorizer)
     socket_path = tmp_path / "provider.sock"
 
-    async with serve_unix(FakeAdapter(), socket_path, control=ModelRpc(mgr)):
-        async with unix_connect(str(socket_path), ping_interval=None) as ws:
-            greeting = json.loads(await ws.recv())
-            assert greeting["type"] == "session.created"
-            assert greeting["rpc_versions"] == ["1"]
+    async with (
+        serve_unix(FakeAdapter(), socket_path, control=ModelRpc(mgr)),
+        unix_connect(str(socket_path), ping_interval=None) as ws,
+    ):
+        greeting = json.loads(await ws.recv())
+        assert greeting["type"] == "session.created"
+        assert greeting["rpc_versions"] == ["1"]
 
-            await ws.send(json.dumps({"type": "models.list", "rpc_version": "1"}))
-            listing = json.loads(await ws.recv())
-            assert listing["type"] == "models"
-            assert listing["data"]["models"][0]["state"] == ABSENT
+        await ws.send(json.dumps({"type": "models.list", "rpc_version": "1"}))
+        listing = json.loads(await ws.recv())
+        assert listing["type"] == "models"
+        assert listing["data"]["models"][0]["state"] == ABSENT
 
-            await ws.send("not json")
-            bad = json.loads(await ws.recv())
-            assert bad["type"] == "provider.error"
-            assert bad["code"] == "invalid_request"
+        await ws.send("not json")
+        bad = json.loads(await ws.recv())
+        assert bad["type"] == "provider.error"
+        assert bad["code"] == "invalid_request"
 
-            await ws.send(json.dumps({"type": "models.nope"}))
-            unknown = json.loads(await ws.recv())
-            assert unknown["type"] == "provider.error"
-            assert unknown["code"] == "unknown_request"
+        await ws.send(json.dumps({"type": "models.nope"}))
+        unknown = json.loads(await ws.recv())
+        assert unknown["type"] == "provider.error"
+        assert unknown["code"] == "unknown_request"
 
-            await ws.send(
-                json.dumps({"type": "models.install", "rpc_version": "1", "id": "model-base"})
-            )
-            accepted = json.loads(await ws.recv())
-            assert accepted["type"] == "model.accepted"
-            assert accepted["data"]["state"] == DOWNLOADING
+        await ws.send(
+            json.dumps({"type": "models.install", "rpc_version": "1", "id": "model-base"})
+        )
+        accepted = json.loads(await ws.recv())
+        assert accepted["type"] == "model.accepted"
+        assert accepted["data"]["state"] == DOWNLOADING
 
-            for _ in range(200):
-                await ws.send(json.dumps({"type": "models.status", "rpc_version": "1"}))
-                status = json.loads(await ws.recv())
-                if status["data"]["models"][0]["state"] == READY:
-                    break
-                await asyncio.sleep(0.01)
-            else:
-                pytest.fail("the model never became ready")
-
-            # The peer credentials are the kernel's, not the request's.
-            assert authorizer.calls[0][0].pid == os.getpid()
-            assert authorizer.calls[0][0].uid == os.getuid()
-            assert authorizer.calls[0][0].gid == os.getgid()
-            assert authorizer.calls[0][0].start_time is not None
-
-            # An out-of-band install while the server runs flips to ready.
-            other = sandbox.components / "model-other"
-            other.mkdir()
+        for _ in range(200):
             await ws.send(json.dumps({"type": "models.status", "rpc_version": "1"}))
             status = json.loads(await ws.recv())
-            by_id = {model["id"]: model for model in status["data"]["models"]}
-            assert by_id["model-other"]["state"] == READY
+            if status["data"]["models"][0]["state"] == READY:
+                break
+            await asyncio.sleep(0.01)
+        else:
+            pytest.fail("the model never became ready")
+
+        # The peer credentials are the kernel's, not the request's.
+        assert authorizer.calls[0][0].pid == os.getpid()
+        assert authorizer.calls[0][0].uid == os.getuid()
+        assert authorizer.calls[0][0].gid == os.getgid()
+        assert authorizer.calls[0][0].start_time is not None
+
+        # An out-of-band install while the server runs flips to ready.
+        other = sandbox.components / "model-other"
+        other.mkdir()
+        await ws.send(json.dumps({"type": "models.status", "rpc_version": "1"}))
+        status = json.loads(await ws.recv())
+        by_id = {model["id"]: model for model in status["data"]["models"]}
+        assert by_id["model-other"]["state"] == READY
 
     await mgr.wait_idle()
 
@@ -1627,23 +1629,25 @@ async def test_the_start_time_snapshot_is_taken_before_the_greeting(
     mgr = manager(sandbox, authorizer=authorizer)
     socket_path = tmp_path / "provider.sock"
 
-    async with serve_unix(FakeAdapter(), socket_path, control=ModelRpc(mgr)):
-        async with unix_connect(str(socket_path), ping_interval=None) as ws:
-            greeting = json.loads(await ws.recv())
-            assert greeting["type"] == "session.created"
-            # The snapshot was taken at handler start, before the greeting.
-            assert reads == [os.getpid()]
+    async with (
+        serve_unix(FakeAdapter(), socket_path, control=ModelRpc(mgr)),
+        unix_connect(str(socket_path), ping_interval=None) as ws,
+    ):
+        greeting = json.loads(await ws.recv())
+        assert greeting["type"] == "session.created"
+        # The snapshot was taken at handler start, before the greeting.
+        assert reads == [os.getpid()]
 
-            # Simulate /proc changing between acceptance and authorization.
-            current["start_time"] = 999
-            await ws.send(
-                json.dumps({"type": "models.install", "rpc_version": "1", "id": "model-base"})
-            )
-            accepted = json.loads(await ws.recv())
-            assert accepted["type"] == "model.accepted"
-            assert authorizer.calls[0][0].start_time == 111
-            assert reads == [os.getpid()]
-            await mgr.wait_idle()
+        # Simulate /proc changing between acceptance and authorization.
+        current["start_time"] = 999
+        await ws.send(
+            json.dumps({"type": "models.install", "rpc_version": "1", "id": "model-base"})
+        )
+        accepted = json.loads(await ws.recv())
+        assert accepted["type"] == "model.accepted"
+        assert authorizer.calls[0][0].start_time == 111
+        assert reads == [os.getpid()]
+        await mgr.wait_idle()
 
 
 class PendingCheckConnection:
@@ -1821,7 +1825,8 @@ async def test_closing_the_server_with_a_pending_authorization_cancels_it_prompt
 
         assert elapsed < 1.0, "shutdown did not cancel the pending authorization promptly"
         cancellation_id = connection.checks[0]["cancellation_id"]
-        assert isinstance(cancellation_id, str) and cancellation_id
+        assert isinstance(cancellation_id, str)
+        assert cancellation_id
         assert connection.cancelled == [cancellation_id]
         assert connection.events == ["open", "check", "cancel", "close"]
         assert connection.closed
