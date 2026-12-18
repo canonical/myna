@@ -41,7 +41,7 @@ WATCHED = {
 }
 # The words of the clip (Sister Carrie, read aloud): what a dictation of it
 # types, whatever the model.
-WORDS = re.compile(r"carrie|letters|devil|wrinkles|get away|brow", re.I)
+WORDS = re.compile(r"carrie|kerry|letters|devil|wrinkles|get away|brow", re.I)
 TICKS = os.sysconf("SC_CLK_TCK")
 HEAD = "t,proc,pids,rss_kb,pss_kb,cpu_s,fds,threads\n"
 STATE_HEAD = "t,state,audio_peak,plain_chars,matches\n"

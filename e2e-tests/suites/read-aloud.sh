@@ -24,7 +24,7 @@ LIB='. myna-shot/dictation-lib.sh'
 # shellcheck disable=SC2016 # expands in the VM
 STORE='$HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
 EDIT="python3 -I myna-shot/graphs-edit.py $STORE"
-WORDS='carrie|letters|devil|wrinkles|get away|brow'
+WORDS='carrie|kerry|letters|devil|wrinkles|get away|brow'
 INTERPRETER='{"id":"interpreter","name":"Interpreter","kind":"dictation","preset":"interpreter","source":{"kind":"default-mic"},"model":{},"steps":[],"outputs":[{"sink":{"kind":"type"}},{"sink":{"kind":"speak"},"steps":[{"task":"text.translate","on":true,"params":{"to":"es"}}]}]}'
 INTERPRETER_EN='{"id":"interpreter","name":"Interpreter","kind":"dictation","preset":"interpreter","source":{"kind":"default-mic"},"model":{},"steps":[],"outputs":[{"sink":{"kind":"type"}},{"sink":{"kind":"speak"}}]}'
 # The voice a dictation is read in.

@@ -40,7 +40,7 @@ SUITE_NAME=transcribe
 export SUITE_NAME
 PARAKEET='myna-parakeet:provider'
 DICTATIONS="snap connections myna | grep -q 'personal-files.*myna:dictations.*:personal-files'"
-WORDS='carrie|letters|devil|wrinkles|get away|brow'
+WORDS='carrie|kerry|letters|devil|wrinkles|get away|brow'
 FILE_RESULT='gdbus call --session --dest com.canonical.Myna.Dictation --object-path /com/canonical/Myna/Dictation --method org.freedesktop.DBus.Properties.Get com.canonical.Myna.Dictation FileResult'
 
 dict() { on "$LIB; $1"; }

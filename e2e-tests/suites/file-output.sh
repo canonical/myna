@@ -32,7 +32,7 @@ STORE='$HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
 FILE='$HOME/Desktop/caps.txt'
 PARAKEET='myna-parakeet:provider'
 DICTATIONS="snap connections myna | grep -q 'personal-files.*myna:dictations.*:personal-files'"
-WORDS='carrie|letters|devil|wrinkles|get away|brow'
+WORDS='carrie|kerry|letters|devil|wrinkles|get away|brow'
 
 dict() { on "$LIB; $1"; }
 step() { echo "-- $1. $2"; }

@@ -51,7 +51,7 @@ WHISPER='myna-whisper:provider'
 REPORT='Diagnostic report@text'
 SETUP_PARTS='1. Input|2. Speech model|3. Steps (optional)|4. Outputs|Delete Setup'
 # Words of the real clip (Sister Carrie, read aloud), whatever the model.
-WORDS='carrie|letters|devil|wrinkles|get away|brow'
+WORDS='carrie|kerry|letters|devil|wrinkles|get away|brow'
 
 dict() { on "$LIB; $1"; }
 assert_dict() { # description command

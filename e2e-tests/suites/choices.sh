@@ -42,7 +42,7 @@ STORE='$HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
 EDIT="python3 -I myna-shot/graphs-edit.py $STORE"
 PARAKEET='myna-parakeet:provider'
 WHISPER='myna-whisper:provider'
-WORDS='carrie|letters|devil|wrinkles|get away|brow'
+WORDS='carrie|kerry|letters|devil|wrinkles|get away|brow'
 WHISPER_RUNS="sudo journalctl -u snap.myna-whisper.server.service --no-pager | grep -c 'Processing audio'"
 
 dict() { on "$LIB; $1"; }
