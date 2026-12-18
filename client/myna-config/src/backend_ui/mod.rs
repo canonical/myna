@@ -66,6 +66,13 @@ struct OpenedModel {
 
 type SettingsOpener = Rc<dyn Fn() -> Option<Rc<dyn ClientSettings>>>;
 
+#[derive(Default, PartialEq, Eq)]
+enum LiveFeatures {
+    #[default]
+    Unfollowed,
+    Followed(Option<myna_graphs::features::Features>),
+}
+
 pub struct BackendUi {
     /// Where Myna's model is kept; none in tests.
     store: RefCell<Option<gio::Settings>>,
@@ -118,6 +125,9 @@ pub struct BackendUi {
     /// What the machine, the daemon and gnome-shell last said, read on the
     /// blocking pool with the clock probe, since each may wait on D-Bus.
     host: RefCell<Option<HostFacts>>,
+    /// Live Features override the discovery snapshot, which can predate a
+    /// scan. Not yet followed is distinct from an absent property.
+    features: RefCell<LiveFeatures>,
     last_diagnostics_refresh: std::cell::Cell<Option<Instant>>,
     /// The Speech Models list while a Plugins page shows it.
     speech_models: RefCell<Option<OpenSpeechModels>>,
@@ -232,6 +242,7 @@ impl BackendUi {
             inventory_failure: RefCell::new(None),
             performance: RefCell::new(None),
             host: RefCell::new(None),
+            features: RefCell::default(),
             last_diagnostics_refresh: std::cell::Cell::new(None),
             speech_models: RefCell::new(None),
             ask_remove: RefCell::new(None),
@@ -660,6 +671,7 @@ impl BackendUi {
             return;
         }
         self.last_diagnostics_refresh.set(Some(now));
+        crate::text_models::scan();
         if !self.controller.discovery_loading() {
             self.trigger_discovery();
         }

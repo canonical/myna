@@ -150,6 +150,8 @@ pub trait ModelHub {
     /// use: keyfile handles on one file each write the whole of what they
     /// last read, so two would undo each other's writes.
     fn use_store(&self, _store: &gio::Settings) {}
+    /// Keep Diagnostics current when the daemon's on-demand features arrive.
+    fn set_features(&self, _features: Option<myna_graphs::features::Features>) {}
     /// Have Model Settings show `snap`, or Myna's model for none, and say
     /// `shared` about who else runs on it.
     fn show_model(&self, _snap: Option<&str>, _shared: Option<String>) {}
@@ -286,6 +288,12 @@ impl ProcessingUi {
             let ui = Rc::downgrade(&ui);
             move |json| {
                 if let Some(ui) = ui.upgrade() {
+                    if let Some(hub) = ui.model_hub() {
+                        hub.set_features(
+                            json.as_deref()
+                                .and_then(|json| serde_json::from_str(json).ok()),
+                        );
+                    }
                     let diarizing = crate::diarization_row::parse(json.as_deref());
                     if *ui.diarizing.borrow() != diarizing {
                         *ui.diarizing.borrow_mut() = diarizing;

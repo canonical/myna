@@ -123,6 +123,7 @@ impl BackendUi {
     /// read afresh, since the user may never have opened Diagnostics, whose
     /// tab is otherwise the only reader of the backends.
     async fn report_text(self: &Rc<Self>) -> String {
+        crate::text_models::scan();
         let snapd = self.snapd.borrow().clone();
         if let Ok(host) = gio::spawn_blocking(move || host_facts(snapd)).await {
             *self.host.borrow_mut() = Some(host);
@@ -211,6 +212,13 @@ impl BackendUi {
                 diagnostics::Uses::default(),
                 None,
             ),
+        };
+        let daemon_report = match &*self.features.borrow() {
+            super::LiveFeatures::Followed(features) => Some(crate::machine::DaemonReport {
+                features: features.clone(),
+                ..daemon_report.unwrap_or_default()
+            }),
+            super::LiveFeatures::Unfollowed => daemon_report,
         };
         DiagnosticInput {
             inventory_complete: self.inventory_complete.get(),
@@ -488,6 +496,44 @@ mod tests {
             refresh_control_state(false, true),
             (false, gettextrs::gettext("Applying changes…"))
         );
+    }
+
+    #[test]
+    fn diagnostics_updates_when_features_arrive_after_discovery() {
+        on_gtk_thread(|| {
+            use crate::processing_ui::ModelHub;
+            use myna_graphs::features::Features;
+
+            let TestUi { ui, .. } = test_ui(BackendController::detached());
+            ui.inventory_complete.set(true);
+            ui.rebuild_diagnostics_page();
+            let text = || {
+                let page = ui.diagnostics_page.borrow().as_ref().unwrap().clone();
+                let page = page.downcast::<ui::DiagnosticsPage>().unwrap();
+                let buffer = page.report_view().buffer();
+                buffer
+                    .text(&buffer.start_iter(), &buffer.end_iter(), false)
+                    .to_string()
+            };
+            assert!(!text().contains("Speaker identification"));
+
+            ui.set_features(Some(Features {
+                speech: Vec::new(),
+                diarization: true,
+            }));
+            assert!(text().contains("Speaker identification"), "{}", text());
+            assert!(
+                ui.diagnostic_input()
+                    .daemon_report
+                    .unwrap()
+                    .features
+                    .unwrap()
+                    .diarization
+            );
+
+            ui.set_features(None);
+            assert!(!text().contains("Speaker identification"));
+        });
     }
 
     #[test]

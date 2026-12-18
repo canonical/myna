@@ -81,7 +81,10 @@ pub async fn follow_property_on(
     proxy.connect_notify_local(Some("g-name-owner"), move |proxy, _| {
         changed(property_text(proxy, property));
         if property == "ModelEngines" && proxy.name_owner().is_some() {
-            scan();
+            let connection = proxy.connection();
+            glib::MainContext::ref_thread_default().spawn_local(async move {
+                scan_on(&connection).await;
+            });
         }
     });
     // The proxy lives as long as this task.

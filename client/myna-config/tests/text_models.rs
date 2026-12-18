@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use gio::glib::{self, Variant};
 use gio::prelude::*;
-use myna_config::text_models::{follow_on, scan_on};
+use myna_config::text_models::{follow_on, follow_property_on, scan_on};
 use myna_freedesktop::testing::{bus, connect_to, on_own_context, serve_as};
 
 const NAME: &str = "com.canonical.Myna.Dictation";
@@ -109,6 +109,66 @@ fn the_daemons_models_are_followed_as_it_comes_and_changes() {
             )
             .unwrap();
         until(&seen, &["myna-translation"]);
+    });
+}
+
+#[test]
+fn a_reappearing_daemon_is_scanned_on_the_followers_private_bus() {
+    on_own_context(|| {
+        let (_bus, address) = bus();
+        let client = connect_to(&address);
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        let context = glib::MainContext::ref_thread_default();
+        let follower = context.spawn_local({
+            let seen = Rc::clone(&seen);
+            async move {
+                follow_property_on(&client, "ModelEngines", move |json| {
+                    seen.borrow_mut().push(json);
+                })
+                .await;
+            }
+        });
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while seen.borrow().is_empty() {
+            assert!(Instant::now() < deadline, "follower did not start");
+            context.iteration(false);
+        }
+        assert_eq!(seen.borrow().last(), Some(&None));
+
+        let (calls, received) = std::sync::mpsc::channel();
+        let (ready, owned) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            serve_as(&address, NAME, ready, move |connection| {
+                let node = gio::DBusNodeInfo::for_xml(
+                    "<node><interface name='com.canonical.Myna.Dictation'>\
+                     <property name='ModelEngines' type='s' access='read'/>\
+                     <method name='ScanTextModels'/><method name='ScanModelEngines'/>\
+                     </interface></node>",
+                )
+                .unwrap();
+                connection
+                    .register_object(PATH, &node.lookup_interface(NAME).unwrap())
+                    .property(|_, _, _, _, _| "[]".to_variant())
+                    .method_call(move |_, _, _, _, method, _, invocation| {
+                        calls.send(method.to_owned()).unwrap();
+                        invocation.return_value(None);
+                    })
+                    .build()
+                    .unwrap();
+            });
+        });
+        owned.recv().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut methods = Vec::new();
+        while methods.len() < 2 {
+            methods.extend(received.try_iter());
+            assert!(Instant::now() < deadline, "private bus saw {methods:?}");
+            if !context.iteration(false) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+        assert_eq!(methods, ["ScanTextModels", "ScanModelEngines"]);
+        follower.abort();
     });
 }
 

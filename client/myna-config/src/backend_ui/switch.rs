@@ -380,6 +380,17 @@ impl crate::processing_ui::ModelHub for BackendUi {
             .collect()
     }
 
+    fn set_features(&self, features: Option<myna_graphs::features::Features>) {
+        let features = super::LiveFeatures::Followed(features);
+        if *self.features.borrow() == features {
+            return;
+        }
+        *self.features.borrow_mut() = features;
+        if let Some(ui) = self.this.upgrade() {
+            ui.rebuild_diagnostics_page();
+        }
+    }
+
     fn use_store(&self, store: &gio::Settings) {
         *self.store.borrow_mut() = Some(store.clone());
     }

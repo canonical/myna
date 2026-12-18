@@ -94,6 +94,7 @@ pub(super) fn test_ui_ports(
         inventory_failure: RefCell::new(None),
         performance: RefCell::new(None),
         host: RefCell::new(None),
+        features: RefCell::default(),
         last_diagnostics_refresh: std::cell::Cell::new(None),
         speech_models: RefCell::new(None),
         ask_remove: RefCell::new(None),
