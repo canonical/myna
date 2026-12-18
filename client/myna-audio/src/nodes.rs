@@ -10,16 +10,19 @@
 //! the registry. [`crate::InputDevices`] is untouched and still lists
 //! microphones only.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use myna_core::CaptureError;
 use myna_graphs::graphs::Source;
 use pipewire::{
     context::ContextRc,
+    core::{CoreRc, PW_ID_CORE},
     main_loop::MainLoopRc,
     node::{Node, NodeListener, NodeState},
     registry::RegistryRc,
@@ -90,42 +93,66 @@ const OWN: [&str; 4] = ["myna-dictate", "myna-captions", "myna-cue", "myna-speec
 /// a [`watch`] channel on every change, including a node starting or stopping
 /// to run. Dropping the handle stops the thread. Read-only: no audio is
 /// captured and nothing is persisted.
+///
+/// The handle outlives the `PipeWire` daemon: while none answers the list is
+/// empty, and the thread keeps trying to connect.
 #[derive(Debug)]
 pub struct AudioNodes {
     nodes: watch::Receiver<Vec<AudioNode>>,
+    connected: Arc<AtomicBool>,
     _quit: mpsc::Sender<()>,
 }
 
 impl AudioNodes {
-    /// Start watching the registry; `DeviceUnavailable` if the connection
-    /// cannot be made.
+    /// Start watching the registry, now or once `PipeWire` is up;
+    /// `DeviceUnavailable` if the watcher thread cannot start.
     pub fn new() -> Result<Self, CaptureError> {
+        Self::watching(None)
+    }
+
+    /// Watch a specific daemon remote instead of the session default.
+    pub fn with_remote(remote: impl Into<String>) -> Result<Self, CaptureError> {
+        Self::watching(Some(remote.into()))
+    }
+
+    fn watching(remote: Option<String>) -> Result<Self, CaptureError> {
         let (tx, rx) = watch::channel(Vec::<AudioNode>::new());
         let (quit_tx, quit_rx) = mpsc::channel::<()>();
-        let (ready_tx, ready_rx) = mpsc::channel::<Result<(), CaptureError>>();
+        let (ready_tx, ready_rx) = mpsc::channel::<()>();
+        let connected = Arc::new(AtomicBool::new(false));
+        let watcher = Watcher {
+            remote,
+            nodes: tx,
+            connected: Arc::clone(&connected),
+        };
         std::thread::Builder::new()
             .name("myna-pw-nodes".into())
-            .spawn(move || run_registry(tx, quit_rx, ready_tx))
+            .spawn(move || watcher.run(quit_rx, &ready_tx))
             .map_err(|e| {
                 CaptureError::DeviceUnavailable(format!(
                     "spawning the PipeWire node-registry thread: {e}"
                 ))
             })?;
-        match ready_rx.recv() {
-            Ok(Ok(())) => Ok(Self {
-                nodes: rx,
-                _quit: quit_tx,
-            }),
-            Ok(Err(e)) => Err(e),
-            Err(_) => Err(CaptureError::DeviceUnavailable(
-                "PipeWire node-registry thread exited before signaling readiness".into(),
-            )),
-        }
+        ready_rx.recv().map_err(|e| {
+            CaptureError::DeviceUnavailable(format!(
+                "the PipeWire node-registry thread exited before it was ready: {e}"
+            ))
+        })?;
+        Ok(Self {
+            nodes: rx,
+            connected,
+            _quit: quit_tx,
+        })
     }
 
     /// The current nodes (empty, not an error, when there are none).
     pub fn list(&self) -> Vec<AudioNode> {
         self.nodes.borrow().clone()
+    }
+
+    /// Whether `PipeWire` answers now; while it does not, the list is empty.
+    pub fn connected(&self) -> bool {
+        self.connected.load(Ordering::Acquire)
     }
 
     /// The latest list, updating live as nodes come, go and start playing.
@@ -140,17 +167,14 @@ struct Bound {
     _listener: NodeListener,
 }
 
-fn connect_registry()
--> Result<(MainLoopRc, ContextRc, pipewire::core::CoreRc, RegistryRc), CaptureError> {
+fn connect_registry(
+    remote: Option<&str>,
+) -> Result<(MainLoopRc, ContextRc, CoreRc, RegistryRc), CaptureError> {
     let err = |what: &str, e: &dyn std::fmt::Display| {
         CaptureError::DeviceUnavailable(format!("cannot {what}: {e}"))
     };
     let main_loop = MainLoopRc::new(None).map_err(|e| err("create PipeWire loop", &e))?;
-    let context =
-        ContextRc::new(&main_loop, None).map_err(|e| err("create PipeWire context", &e))?;
-    let core = context
-        .connect_rc(None)
-        .map_err(|e| err("connect to PipeWire", &e))?;
+    let (context, core) = crate::native::connect_core(&main_loop, remote)?;
     let registry = core
         .get_registry_rc()
         .map_err(|e| err("get PipeWire registry", &e))?;
@@ -201,24 +225,97 @@ fn bind_node_info(
     })
 }
 
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "thread entry point takes ownership of moved channels"
-)]
-fn run_registry(
-    tx: watch::Sender<Vec<AudioNode>>,
-    quit_rx: mpsc::Receiver<()>,
-    ready_tx: mpsc::Sender<Result<(), CaptureError>>,
-) {
-    let (main_loop, _context, _core, registry) = match connect_registry() {
-        Ok(handles) => handles,
-        Err(err) => {
-            if ready_tx.send(Err(err)).is_err() {
-                myna_core::dbg_log!("audio", "node watcher caller dropped before connect error");
+/// How long after losing `PipeWire` before the first attempt to reconnect,
+/// doubled on each failure up to [`RETRY_MAX`].
+const RETRY_MIN: Duration = Duration::from_millis(250);
+const RETRY_MAX: Duration = Duration::from_secs(5);
+
+/// Why one connection's watch ended.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Ended {
+    /// The handle was dropped.
+    Quit,
+    /// `PipeWire` went away.
+    Lost,
+}
+
+/// The node-registry thread: one connection after another.
+struct Watcher {
+    remote: Option<String>,
+    nodes: watch::Sender<Vec<AudioNode>>,
+    connected: Arc<AtomicBool>,
+}
+
+impl Watcher {
+    /// Watch until the handle goes, signalling `ready` once the first attempt
+    /// to connect is settled either way.
+    fn run(self, quit: mpsc::Receiver<()>, ready: &mpsc::Sender<()>) {
+        let quit = Rc::new(quit);
+        let mut retry = RETRY_MIN;
+        let mut waiting = false;
+        loop {
+            match connect_registry(self.remote.as_deref()) {
+                Ok(connection) => {
+                    if waiting {
+                        myna_core::info_log!("audio", "node watcher: connected to PipeWire");
+                    }
+                    self.connected.store(true, Ordering::Release);
+                    let _first = ready.send(());
+                    let since = Instant::now();
+                    let ended = watch_registry(connection, &self.nodes, &quit);
+                    self.connected.store(false, Ordering::Release);
+                    if ended == Ended::Quit {
+                        return;
+                    }
+                    self.nodes.send_replace(Vec::new());
+                    myna_core::info_log!("audio", "node watcher: lost PipeWire, reconnecting");
+                    // One that drops every connection at once is not hammered.
+                    if since.elapsed() > RETRY_MAX {
+                        retry = RETRY_MIN;
+                    }
+                }
+                Err(e) => {
+                    if !waiting {
+                        myna_core::info_log!("audio", "node watcher: waiting for PipeWire ({e})");
+                    }
+                    let _first = ready.send(());
+                }
             }
-            return;
+            waiting = true;
+            if !matches!(
+                quit.recv_timeout(retry),
+                Err(mpsc::RecvTimeoutError::Timeout)
+            ) {
+                return;
+            }
+            retry = (retry * 2).min(RETRY_MAX);
         }
-    };
+    }
+}
+
+/// Publish the nodes of one connection to `tx` until it is lost or `quit`.
+fn watch_registry(
+    (main_loop, _context, core, registry): (MainLoopRc, ContextRc, CoreRc, RegistryRc),
+    tx: &watch::Sender<Vec<AudioNode>>,
+    quit: &Rc<mpsc::Receiver<()>>,
+) -> Ended {
+    let ended = Rc::new(Cell::new(Ended::Quit));
+    let _core_listener = core
+        .add_listener_local()
+        .error({
+            let main_loop = main_loop.clone();
+            let ended = Rc::clone(&ended);
+            move |id, _seq, res, _message| {
+                // Other errors are about one object, such as a node that went
+                // before it was bound.
+                let kind = std::io::Error::from_raw_os_error(-res).kind();
+                if id == PW_ID_CORE && kind == std::io::ErrorKind::BrokenPipe {
+                    ended.set(Ended::Lost);
+                    main_loop.quit();
+                }
+            }
+        })
+        .register();
 
     // Registry id to node, so a removal (which carries only the id) drops the
     // right one.
@@ -231,6 +328,7 @@ fn run_registry(
     let bound: Rc<RefCell<HashMap<u32, Bound>>> = Rc::default();
     let publish = {
         let known = Rc::clone(&known);
+        let tx = tx.clone();
         move || {
             let mut list: Vec<AudioNode> = known.borrow().values().cloned().collect();
             list.sort_by_key(|n| n.serial);
@@ -276,7 +374,8 @@ fn run_registry(
 
     let timer = main_loop.loop_().add_timer({
         let main_loop = main_loop.clone();
-        move |_| match quit_rx.try_recv() {
+        let quit = Rc::clone(quit);
+        move |_| match quit.try_recv() {
             Ok(()) | Err(mpsc::TryRecvError::Disconnected) => main_loop.quit(),
             Err(mpsc::TryRecvError::Empty) => {}
         }
@@ -290,12 +389,10 @@ fn run_registry(
             .into_result(),
     );
 
-    if ready_tx.send(Ok(())).is_err() {
-        myna_core::dbg_log!("audio", "node watcher caller dropped before ready");
-    }
     main_loop.run();
     registry_slot.borrow_mut().take();
     drop(timer);
+    ended.get()
 }
 
 /// Map a registry node's properties to an [`AudioNode`], or `None` if it is

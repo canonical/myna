@@ -26,7 +26,7 @@ impl PipeWireCatalog {
 
 impl SourceCatalog for PipeWireCatalog {
     fn nodes(&self) -> Option<Vec<AudioNode>> {
-        Some(self.0.list())
+        self.0.connected().then(|| self.0.list())
     }
 }
 
