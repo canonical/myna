@@ -6,8 +6,8 @@
 //!
 //! Layout commands always produce their breaks, independent of the focused
 //! field: the same result can feed files, captions or speech. The typing
-//! boundary folds them for chat-like fields unless the user allows them,
-//! and always folds controls for terminals.
+//! boundary keeps them by default, folds them for chat-like fields when
+//! the user turns them off, and always folds controls for terminals.
 
 use std::collections::BTreeMap;
 use std::path::Path;

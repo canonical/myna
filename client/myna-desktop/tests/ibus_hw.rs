@@ -1553,7 +1553,7 @@ async fn pin_field_marked_hidden_text_is_refused() {
     field.close().await;
 }
 
-/// A FREE_FORM context without hints keeps command breaks by default.
+/// A `FREE_FORM` context without hints keeps command breaks by default.
 /// Turning the switch off folds them immediately on the same lease.
 #[tokio::test]
 async fn chat_field_keeps_command_breaks_by_default_with_live_opt_out() {
