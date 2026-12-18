@@ -646,17 +646,17 @@ impl ProcessingUi {
                         )
                         .await;
                         if outcome.is_ok() {
-                            // The row clears when the daemon's next scan finds the
-                            // provider; until then it keeps its spinner.
-                            for _ in 0..45 {
-                                let started = ui
-                                    .upgrade()
-                                    .is_some_and(|ui| *ui.diarizing.borrow() == Some(true));
-                                if started {
-                                    break;
-                                }
-                                (follow.sleep)(std::time::Duration::from_secs(1)).await;
-                            }
+                            // The row clears when a scan finds the provider; until
+                            // then it keeps its spinner.
+                            crate::diarization_row::await_provider(
+                                || {
+                                    ui.upgrade()
+                                        .is_some_and(|ui| *ui.diarizing.borrow() == Some(true))
+                                },
+                                crate::text_models::scan,
+                                follow.sleep,
+                            )
+                            .await;
                         }
                         outcome
                     },

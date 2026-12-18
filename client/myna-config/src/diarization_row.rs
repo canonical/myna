@@ -5,7 +5,9 @@
 //! provider answers is the daemon's `Features`, and a snap that is there but
 //! not serving says so, with the command that restarts it.
 
+use std::pin::Pin;
 use std::rc::Rc;
+use std::time::Duration;
 
 use adw::prelude::*;
 use gtk4 as gtk;
@@ -25,6 +27,22 @@ const COMPONENT: &str = "model-nemotron-3-diarization-int8";
 pub(crate) fn parse(json: Option<&str>) -> Option<bool> {
     let features: myna_graphs::features::Features = serde_json::from_str(json?).ok()?;
     Some(features.diarization)
+}
+
+/// After a restart, ask the daemon to look again every second until a
+/// provider answers, for 45 s at most: it looks only when asked.
+pub(crate) async fn await_provider(
+    answers: impl Fn() -> bool,
+    look: impl Fn(),
+    sleep: &dyn Fn(Duration) -> Pin<Box<dyn Future<Output = ()>>>,
+) {
+    for _ in 0..45 {
+        if answers() {
+            return;
+        }
+        look();
+        sleep(Duration::from_secs(1)).await;
+    }
 }
 
 /// How speaker identification fails a person.
@@ -213,6 +231,26 @@ mod tests {
                 .expect("the client builds a plan the executor takes");
             let decoded: Vec<PlanOperation> = serde_json::from_str(&json).expect("a plan");
             assert_eq!(validate_plan(PlanKind::SetUp, &decoded), Ok(()));
+        }
+    }
+
+    /// The provider shows only in a look made after it is up, as the
+    /// daemon's does.
+    #[test]
+    fn a_restart_is_over_once_a_look_finds_the_provider() {
+        use std::cell::Cell;
+        for (up_after, looks_made, slept) in [(0, 1, 1), (3, 4, 4), (1000, 45, 45)] {
+            let (seconds, looks, found) = (Cell::new(0), Cell::new(0), Cell::new(false));
+            let sleep = |_| -> Pin<Box<dyn Future<Output = ()>>> {
+                seconds.set(seconds.get() + 1);
+                Box::pin(std::future::ready(()))
+            };
+            let look = || {
+                looks.set(looks.get() + 1);
+                found.set(seconds.get() >= up_after);
+            };
+            gtk::glib::MainContext::new().block_on(await_provider(|| found.get(), look, &sleep));
+            assert_eq!((looks.get(), seconds.get()), (looks_made, slept));
         }
     }
 
