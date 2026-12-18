@@ -115,7 +115,7 @@ dictate() {
 switch() {
     local label=$1 snap=$2 from=$3
     shot --polkit cancel \
-        waitfor:Diagnostics "waitfor:Setups" "click:As spoken@list item" "waitfor:Delete Setup" "waitfor:$from, $CHIP" shot:$S/"$snap"-0-before.png \
+        waitfor:Diagnostics "waitfor:Add Setup" "click:As spoken@list item" "waitfor:Delete Setup" "waitfor:$from, $CHIP" shot:$S/"$snap"-0-before.png \
         "click:$CHIP" "popclick:Change the Shared Model" "$SHARED_LIST" wait:1 key:Down wait:1 \
         "popclick:$label@$RADIO" wait:3 shot:$S/"$snap"-1-picked.png \
         "waitfor:$label, $CHIP" "gone:Changing to $label failed" "waitfor:$label, $CHIP" shot:$S/"$snap"-2-chosen.png \

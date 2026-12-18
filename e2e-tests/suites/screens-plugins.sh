@@ -36,7 +36,7 @@ assert_on "no text add-on is installed" '! snap list myna-translation && ! snap 
 
 step 1 "the Plugins page lists the families and their states"
 shot --polkit allow \
-    waitfor:Diagnostics "waitfor:Setups" "click:Plugins@list item" \
+    waitfor:Diagnostics "waitfor:Add Setup" "click:Plugins@list item" \
     "waitfor:Speech Models" "waitfor:Text plugins" \
     "waitfor:Parakeet@list item" "waitfor:Whisper@list item" "waitfor:FunASR@list item" \
     "waitfor:IndicConformer@list item" "waitfor:Nemotron@list item" \
@@ -50,27 +50,27 @@ shot --polkit allow \
 
 step 2 "a family's languages open as a list"
 shot --polkit allow \
-    waitfor:Diagnostics "waitfor:Setups" "click:Plugins@list item" \
+    waitfor:Diagnostics "waitfor:Add Setup" "click:Plugins@list item" \
     "click:Languages: English, Deutsch +23" "waitfor:Slovenčina" shot:$S/02-languages.png \
     key:Escape "gone:Slovenčina" "waitfor:Speech Models" \
     || { echo "the languages did not open" >&2; FAILED=1; }
 
 step 3 "an add-on install: refused, then allowed, then removed"
 shot --polkit deny \
-    waitfor:Diagnostics "waitfor:Setups" "click:Plugins@list item" \
+    waitfor:Diagnostics "waitfor:Add Setup" "click:Plugins@list item" \
     "click:Install Translation" "sh:sleep 8" "waitfor:Install Translation" "enabled:Install Translation" \
     shot:$S/03-refused.png \
     || { echo "the refused install failed" >&2; FAILED=1; }
 assert_on "a refused prompt installed nothing" '! snap list myna-translation'
 shot --polkit allow \
-    waitfor:Diagnostics "waitfor:Setups" "click:Plugins@list item" \
+    waitfor:Diagnostics "waitfor:Add Setup" "click:Plugins@list item" \
     "click:Install Translation" \
     "$(slowpoll 'snap list myna-translation')" \
     "gone:Install Translation" "waitfor:Remove Translation" shot:$S/04-installed.png unnamed \
     || { echo "the add-on install failed" >&2; FAILED=1; }
 assert_on "myna-translation is installed" 'snap list myna-translation'
 shot --polkit allow \
-    waitfor:Diagnostics "waitfor:Setups" "click:Plugins@list item" \
+    waitfor:Diagnostics "waitfor:Add Setup" "click:Plugins@list item" \
     "waitfor:Remove Translation" "click:Remove Translation" \
     "$(slowpoll '! snap list myna-translation')" \
     "gone:Remove Translation" "waitfor:Install Translation" shot:$S/05-removed.png \
@@ -80,13 +80,13 @@ assert_on "myna-translation is gone again" '! snap list myna-translation'
 step 4 "Add Setup on the three pages"
 BEFORE=$(on "$(graphs_named 'Clean and tidy')" 2>/dev/null || echo 0)
 shot --polkit allow \
-    waitfor:Diagnostics "waitfor:Setups" "click:Add Setup" \
+    waitfor:Diagnostics "waitfor:Add Setup" "click:Add Setup" \
     "waitfor:Start from scratch" "waitfor:Clean and tidy" "waitfor:Translate" "waitfor:Interpreter" \
     shot:$S/06-dictation-menu.png key:Escape "gone:Start from scratch" \
     || { echo "the dictation Add Setup menu failed" >&2; FAILED=1; }
 assert_on "Escape added nothing" "[ \"\$($(graphs_named 'New setup'))\" = 0 ]"
 shot --polkit allow \
-    waitfor:Diagnostics "waitfor:Setups" "click:Add Setup" "popclick:Start from scratch@$BTN" "waitfor:Delete Setup" \
+    waitfor:Diagnostics "waitfor:Add Setup" "click:Add Setup" "popclick:Start from scratch@$BTN" "waitfor:Delete Setup" \
     "$(poll "[ \"\$($(graphs_named 'New setup'))\" -ge 1 ]")" shot:$S/07-scratch.png \
     || { echo "Start from scratch failed" >&2; FAILED=1; }
 assert_on "Start from scratch stored a New setup" "[ \"\$($(graphs_named 'New setup'))\" -ge 1 ]"

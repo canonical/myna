@@ -148,7 +148,7 @@ evidence reset
 step 6 "Settings writes the settings: the comma switch and a phrase to remove"
 apply "settings" '{}' '{}'
 shot --polkit allow --monitor "step-settings-$REL" \
-    waitfor:Diagnostics "waitfor:Setups" "click:Step proof@list item" "waitfor:Delete Setup" \
+    waitfor:Diagnostics "waitfor:Add Setup" "click:Step proof@list item" "waitfor:Delete Setup" \
     "click:Settings for Spoken punctuation" "waitfor:Commas and sentence ends" \
     "click:Commas and sentence ends@$SWITCH" \
     "$(poll "grep -qE 'groups\":\"layout quotes brackets marks sentence\"' $STORE")" \

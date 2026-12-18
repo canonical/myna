@@ -20,7 +20,7 @@ assert_on "precondition: backend is parakeet" \
 
 # A dismissed prompt reverts silently: the connection must not move.
 shot --polkit cancel \
-    waitfor:Diagnostics "waitfor:Setups" "click:As spoken@list item" "waitfor:Delete Setup" \
+    waitfor:Diagnostics "waitfor:Add Setup" "click:As spoken@list item" "waitfor:Delete Setup" \
     "click:$CHIP" "popclick:Change the Shared Model" "$SHARED_LIST" wait:1 key:Down wait:1 \
     "waitfor:Parakeet@$RADIO" shot:$S/01-general.png \
     "popclick:Whisper@$RADIO" "$PROMPT_DISMISSED" "waitfor:Parakeet, $CHIP" shot:$S/02-cancelled.png \
@@ -30,12 +30,12 @@ assert_on "cancel left backend on parakeet" \
 
 # An allowed prompt switches: connection moves, daemon comes back active.
 shot --polkit allow --monitor "$P" \
-    waitfor:Diagnostics "waitfor:Setups" "click:As spoken@list item" "waitfor:Delete Setup" \
+    waitfor:Diagnostics "waitfor:Add Setup" "click:As spoken@list item" "waitfor:Delete Setup" \
     "click:$CHIP" "popclick:Change the Shared Model" "$SHARED_LIST" wait:1 key:Down wait:1 \
     "popclick:Whisper@$RADIO" \
     "$(poll 'snap connections myna | grep -q "myna:backend.*myna-whisper:provider"')" \
     "waitfor:Whisper, $CHIP" \
-    shot:$S/03-switched.png "click:Back" "waitfor:Setups" \
+    shot:$S/03-switched.png "click:Back" "waitfor:Add Setup" \
     "tab:Diagnostics" "waittext:Diagnostic report=Onboarding:" shot:$S/04-diagnostics.png \
     || { echo "allow run failed" >&2; exit 1; }
 assert_on "backend connected to whisper" \

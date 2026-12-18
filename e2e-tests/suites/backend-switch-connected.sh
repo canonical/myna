@@ -48,7 +48,7 @@ done
 # Whisper, FunASR and Parakeet are connected: choosing FunASR as the shared
 # model connects nothing, prompts for nothing and fails nothing.
 shot --polkit cancel \
-    waitfor:Diagnostics "waitfor:Setups" "click:As spoken@list item" "waitfor:Delete Setup" "waitfor:$CHIP" shot:$S/00-start.png "waitfor:Parakeet, $CHIP" shot:$S/01-parakeet.png \
+    waitfor:Diagnostics "waitfor:Add Setup" "click:As spoken@list item" "waitfor:Delete Setup" "waitfor:$CHIP" shot:$S/00-start.png "waitfor:Parakeet, $CHIP" shot:$S/01-parakeet.png \
     "click:$CHIP" "popclick:Change the Shared Model" "$SHARED_LIST" wait:1 key:Down wait:1 \
     "popclick:FunASR@$RADIO" wait:3 shot:$S/02-picked.png \
     "waitfor:FunASR, $CHIP" "gone:Changing to FunASR failed" "waitfor:FunASR, $CHIP" shot:$S/03-funasr.png \
@@ -84,7 +84,7 @@ old_pid=$(on "$LIB; daemon_pid" 2>/dev/null)
 on 'sudo snap disconnect myna:backend myna-whisper:provider' || exit 1
 assert_dict "the daemon restarted without Whisper" "daemon_replaced '$old_pid'"
 shot --polkit allow \
-    waitfor:Diagnostics "waitfor:Setups" "click:As spoken@list item" "waitfor:Delete Setup" "waitfor:FunASR, $CHIP" \
+    waitfor:Diagnostics "waitfor:Add Setup" "click:As spoken@list item" "waitfor:Delete Setup" "waitfor:FunASR, $CHIP" \
     "click:$CHIP" "popclick:Change the Shared Model" "$SHARED_LIST" wait:1 key:Down wait:1 \
     "popclick:Whisper@$RADIO" wait:3 shot:$S/04-picked.png \
     "$(poll "$(connected myna-whisper)")" \

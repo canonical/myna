@@ -102,7 +102,7 @@ step 1 "a new setup records its own shortcut"
 shot --polkit allow --monitor "triggers-record-$REL" \
     waitfor:Diagnostics "click:Past Dictations" "click:Keep a Record" \
     "$(poll "grep -q '^processing-history=true' $STORE")" key:alt+Left \
-    "waitfor:Setups" "click:Add Setup" "popclick:Start from scratch@$BTN" "$(poll "grep -q '\"New setup\"' $STORE")" \
+    "waitfor:Add Setup" "click:Add Setup" "popclick:Start from scratch@$BTN" "$(poll "grep -q '\"New setup\"' $STORE")" \
     "waitfor:Delete Setup" "click:$TRIGGER" "waitfor:Record Shortcut…" shot:$S/01-trigger.png \
     "popclick:Record Shortcut…" "waitfor:Press the keys to use, or Escape to cancel." shot:$S/02-recording.png \
     key:super+alt+n \
@@ -131,7 +131,7 @@ evidence keys
 
 step 3 "a File output picked in the chooser is saved and types nothing"
 shot --polkit allow --monitor "triggers-file-$REL" \
-    waitfor:Diagnostics "waitfor:Setups" "click:New setup@list item" "waitfor:Delete Setup" \
+    waitfor:Diagnostics "waitfor:Add Setup" "click:New setup@list item" "waitfor:Delete Setup" \
     "click:Change Type into the app@toggle button" "waitfor:Save to a New File…" \
     "popclick:Save to a New File…" wait:4 \
     "sh:mkdir -p out/$S && $PSHOT out/$S/04a-chooser.png" \
@@ -160,7 +160,7 @@ fi
 assert_soon "the daemon is idle again" '. myna-shot/dictation-lib.sh; dictation_state_is idle'
 SINCE=$(on 'date "+%F %T"')
 shot --polkit allow --monitor "triggers-speak-$REL" \
-    waitfor:Diagnostics "waitfor:Setups" "click:New setup@list item" "waitfor:Delete Setup" \
+    waitfor:Diagnostics "waitfor:Add Setup" "click:New setup@list item" "waitfor:Delete Setup" \
     "click:Change Save to dictations.txt@toggle button" "waitfor:Read aloud, Spoken out loud" \
     "popclick:Read aloud, Spoken out loud" "waitfor:Change Read aloud@toggle button" shot:$S/06-speak.png \
     || { echo "choosing read aloud failed" >&2; FAILED=1; }

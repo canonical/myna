@@ -96,7 +96,7 @@ shot --polkit allow \
     "waitfor:Indicator style@combo box" "waitfor:Sounds on start, stop and error@$SW" \
     "waitfor:Sound style@combo box" "waitfor:Preview sound style" "waitfor:Vocabulary" \
     unnamed shot:$S/01-rows.png \
-    "waitfor:Setups" "click:As spoken@list item" "waitfor:Delete Setup" unnamed key:Escape "waitfor:Past Dictations" \
+    "waitfor:Add Setup" "click:As spoken@list item" "waitfor:Delete Setup" unnamed key:Escape "waitfor:Past Dictations" \
     "click:As spoken@list item" "waitfor:Delete Setup" "click:Back" "waitfor:Past Dictations" \
     "click:Plugins@list item" "waitfor:Speech Models" unnamed \
     key:Escape "waitfor:Plugins@list item" "waitfor:Past Dictations" \

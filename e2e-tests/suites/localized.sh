@@ -24,7 +24,7 @@ assert_on "onboarding found Myna and the model" \
 
 # FunASR's pill shows only on the Plugins page; the installed list's goes to Whisper.
 if tree=$(shot --lang zh_CN.UTF-8 \
-    waitfor:Diagnostics "waitfor:Setups" "click:As spoken@list item" "waitfor:Delete Setup" \
+    waitfor:Diagnostics "waitfor:Add Setup" "click:As spoken@list item" "waitfor:Delete Setup" \
     "click:speech model, choose another or open its settings" \
     "waitfor:A better model for 中文 is available" \
     "popclick:Manage Speech Models" waitfor:FunASR shot:"$P"-zh-dialog.png dump); then

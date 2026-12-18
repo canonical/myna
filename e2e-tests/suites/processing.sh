@@ -99,14 +99,14 @@ step 1 "Add Step offers what would change English, and installs its add-on"
 # installed <snap> <task>: connected, and the daemon lists the task.
 installed() { printf "snap connections myna | grep -q 'myna:backend.*%s:provider' && %s | grep -q %s" "$1" "$MODELS" "$2"; }
 shot --polkit allow --monitor "processing-providers-$REL" \
-    waitfor:Diagnostics "waitfor:Setups" shot:$S/01-tab.png "click:Add Setup" "popclick:Start from scratch@$BTN" "waitfor:Delete Setup" \
-    "click:Add Step" "waitfor:Install Numbers as digits" "waitfor:Install Translate" \
+    waitfor:Diagnostics "waitfor:Add Setup" shot:$S/01-tab.png "click:Add Setup" "popclick:Start from scratch@$BTN" "waitfor:Delete Setup" \
+    "click:Add" "waitfor:Install Numbers as digits" "waitfor:Install Translate" \
     "waitfor:Convert Chinese characters" shot:$S/02-add-step.png \
-    "click:Back" "waitfor:Delete Setup" "click:Back" "waitfor:Setups" \
+    "click:Back" "waitfor:Delete Setup" "click:Back" "waitfor:Add Setup" \
     "click:Plugins@list item" "waitfor:Install Writing Tools" shot:$S/02b-available.png \
     "click:Install Translation" "$(slowpoll "$(installed myna-translation text.translate)")" \
     "gone:Install Translation" "waitfor:Remove Translation" "click:Back" \
-    "waitfor:Setups" "click:New setup@list item" "waitfor:Delete Setup" "click:Add Step" \
+    "waitfor:Add Setup" "click:New setup@list item" "waitfor:Delete Setup" "click:Add" \
     "waitfor:Install Numbers as digits" "gone:Install Translate" "enabled:Install Numbers as digits" \
     "click:Install Numbers as digits" "$(slowpoll "$(installed myna-text text.numbers)")" \
     "gone:Install Numbers as digits" shot:$S/03-add-installed.png \
@@ -133,10 +133,10 @@ step 2 "a setup of Tidy up speech, Numbers as digits and Translate into Françai
 # is picked on its value: the row's centre is its Install button whenever
 # the pair shown needs a download (latest/edge/main bundles none).
 shot --polkit allow --monitor "processing-setup-$REL" \
-    waitfor:Diagnostics "waitfor:Setups" "click:New setup@list item" "waitfor:Delete Setup" "click:Add Step" \
+    waitfor:Diagnostics "waitfor:Add Setup" "click:New setup@list item" "waitfor:Delete Setup" "click:Add" \
     "click:Tidy up speech" "waitfor:Delete Setup" \
-    "click:Add Step" "click:Numbers as digits" "waitfor:Delete Setup" \
-    "click:Add Step" "click:Translate" \
+    "click:Add" "click:Numbers as digits" "waitfor:Delete Setup" \
+    "click:Add" "click:Translate" \
     "$(poll "grep -qF '$TRANSLATE' $STORE")" \
     "click:Español" wait:1 type:Fran wait:1 key:Down key:Return \
     "$(poll "grep -qF '$TRANSLATE_FR' $STORE")" \
@@ -212,7 +212,7 @@ assert_on "the record is gone" "! test -s $HISTORY"
 
 step 7 "Plugins removes the French model, naming the setup"
 shot --polkit allow --monitor "processing-remove-$REL" \
-    waitfor:Diagnostics "waitfor:Setups" "click:Plugins@list item" wait:1 shot:$S/08a-manage-open.png \
+    waitfor:Diagnostics "waitfor:Add Setup" "click:Plugins@list item" wait:1 shot:$S/08a-manage-open.png \
     "waitfor:Remove English → Français" shot:$S/08-manage.png \
     "activate:Remove English → Français" "waitfor:Used by New setup" shot:$S/09-confirm.png \
     "click:Remove#last@$BTN" \
@@ -225,7 +225,7 @@ assert_soon "the daemon still has its providers" "$MODELS | grep -q text.numbers
 
 step 8 "Plugins removes a whole add-on"
 shot --polkit allow --monitor "processing-addon-$REL" \
-    waitfor:Diagnostics "waitfor:Setups" "click:Plugins@list item" \
+    waitfor:Diagnostics "waitfor:Add Setup" "click:Plugins@list item" \
     "waitfor:Remove Translation" shot:$S/11-addon.png \
     "activate:Remove Translation" \
     "$(slowpoll "! snap list myna-translation")" \
