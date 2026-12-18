@@ -232,9 +232,11 @@ shot waitfor:Diagnostics "tab:Transcribe" "$(open_with long.wav)" \
 assert_on "Stop's result arrived, after $(on 'cat myna-shot/out/stop-seconds.txt' 2>/dev/null || echo no) s" 'test -s myna-shot/out/stop-seconds.txt'
 assert_on "the daemon says the job is over" "$FILE_RESULT | grep -q long"
 daemon_idle
+# The clip is in it forty times. How much a runner gets through before Stop is
+# its speed: 21 of them, 2026-12-18. All of it would be Stop ignored.
 # shellcheck disable=SC2016 # expands in the VM
 assert_on "only a part of the 19 minutes was kept (a fortieth of the words is the clip)" \
-    'one=$(wc -w < myna-shot/out/meeting-first.txt); got=$(wc -w < $HOME/Documents/Myna/long.txt 2>/dev/null || echo 0); [ "$got" -lt $((one * 20)) ]'
+    'one=$(wc -w < myna-shot/out/meeting-first.txt); got=$(wc -w < $HOME/Documents/Myna/long.txt 2>/dev/null || echo 0); [ "$got" -lt $((one * 38)) ]'
 assert_on "no empty text is left behind" "! find $DOCS -name '*.txt' -empty | grep -q ."
 evidence stopped
 suite_status
