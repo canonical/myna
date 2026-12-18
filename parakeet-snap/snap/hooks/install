@@ -49,7 +49,15 @@ modelctl set --package stream-partial-tail-seconds="0"
 # driver's CUDA version, so ask the driver first: one older than CUDA 13
 # would get the GPU engine and its components for nothing (#49).
 #
-if ! snapctl is-connected hardware-observe && ! lscpu -V &>/dev/null; then
+# Every use-engine also installs the engine's missing components. snapd refuses
+# that while an image seeds, and a failed hook undoes the whole seed, so only
+# record the engine: the server starts without a model and installs one when
+# Settings asks.
+#
+if snapctl system-mode | grep -qx 'seed-loaded: false'; then
+    echo "the system is seeding: selecting the cpu engine, without its model"
+    snapctl set cache.active-engine=cpu
+elif ! snapctl is-connected hardware-observe && ! lscpu -V &>/dev/null; then
     echo "hardware-observe is not connected: selecting the cpu engine"
     modelctl use-engine cpu --assume-yes --no-restart
 elif ! python3 -m myna.server.cuda_probe 13.0; then

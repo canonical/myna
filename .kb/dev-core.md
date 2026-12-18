@@ -33,9 +33,9 @@ Where the snaps are more than a wrapper.
 
 1. `*-snap/snap/hooks/install` (`whisper-snap/snap/hooks/install:21-30`, `parakeet-snap/snap/hooks/install:21-38`, `funasr-snap/snap/hooks/install:21-40`, `nemotron-snap/snap/hooks/install:21-29`, `indicconformer-snap/snap/hooks/install:21-29`): `modelctl set` seeds the socket path, `sleep-idle-seconds=300`, streaming (on for all but whisper) and parakeet/funasr's stream-arm, silence-cut, force-cut and partial-cadence knobs. Raw `myna-server` defaults differ (idle 0, streaming off). Needs the same flags.
 2. `whisper-snap/snap/hooks/install:32-44`, `whisper-snap/scripts/engine-select.sh:57-72`: engine by probe cascade (NPU, then CUDA 12, then CPU), model seeded with `snapctl set cache.active-model` (`engine-select.sh:29-35`). Needs.
-3. `parakeet-snap/snap/hooks/install:52-61`: CPU or nvidia-gpu after `cuda_probe 13.0`. Needs.
+3. `parakeet-snap/snap/hooks/install:57-69`: CPU without its model while an image seeds, else CPU or nvidia-gpu after `cuda_probe 13.0`. Needs.
 4. `*-snap/snap/hooks/post-refresh`: rewrites `ws.unix-socket`, backfills missing stream defaults, re-runs `use-engine --fix`. A long-lived install can carry stale keys a fresh tree run never has.
-5. `whisper-snap/snap/hooks/connect-plug-hardware-observe:19-39`, `parakeet-snap/snap/hooks/connect-plug-hardware-observe:19-31`: re-selects the engine once `hardware-observe` connects.
+5. `whisper-snap/snap/hooks/connect-plug-hardware-observe:19-39`, `parakeet-snap/snap/hooks/connect-plug-hardware-observe:15-37`: re-selects the engine once `hardware-observe` connects.
 6. `fake-snap/snap/hooks/configure:6-10`: validates `streaming` and `transcript`, restarts the server. The tree takes them as flags.
 
 ## Environment and wrappers

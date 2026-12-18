@@ -33,10 +33,11 @@ sudo snap install --dangerous \
 
 ## Model install
 
-The base snap installs without the speech model. The server starts anyway,
-serves the session contract and the model-management RPC on the provider
-socket, and reports the model as absent; nothing downloads at boot, on the
-first session, or from a hook. Myna Settings installs a model on request
+Installing the snap fetches the engine's model. Seeding it into an image does
+not (`snapctl system-mode` says `seed-loaded: false`): snapd refuses components
+until it has seeded, and the failed hook would undo the seed. The server starts without a model anyway, serves the
+session contract and the model-management RPC on the provider socket, and
+reports the model as absent. The confined Myna Settings installs one on request
 (`models.install`), with a polkit prompt, and can remove it again. The wire
 contract is [`docs/model-install-rpc.md`](../docs/model-install-rpc.md).
 

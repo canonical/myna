@@ -382,6 +382,11 @@ def _components(tmp_path: Path, components: Iterable[str]) -> Path:
     return comps
 
 
+def _system_mode(seeding: bool) -> str:
+    """What `snapctl system-mode` prints, while an image seeds and after."""
+    return f"system-mode: run\nseed-loaded: {'false' if seeding else 'true'}\n"
+
+
 def _run_reselect_hook(
     snap_dir: str,
     tmp_path: Path,
@@ -395,6 +400,7 @@ def _run_reselect_hook(
     components: tuple[str, ...] = ("model-base",),
     auto_rc: int | None = None,
     active_model: str = "",
+    seeding: bool = False,
 ):
     """Run a hook that re-selects an installed snap's engine against fake
     modelctl/snapctl (hardware-observe connected); return the calls."""
@@ -409,6 +415,7 @@ def _run_reselect_hook(
 case "$1" in
     set) echo "snapctl $*" >> {calls} ;;
     get) echo "{active_model}" ;;
+    system-mode) printf '%s' '{_system_mode(seeding)}' ;;
 esac
 exit 0
 """,
@@ -482,6 +489,7 @@ def _run_install_hook(
     gpu: bool = False,
     npu: bool = False,
     npu_present: bool | None = None,
+    seeding: bool = False,
 ) -> list[str]:
     """Run an install hook without hardware-observe against fake snapctl and
     modelctl; return the calls.
@@ -501,7 +509,10 @@ echo "modelctl $*" >> {calls}
 """,
         "snapctl": f"""#!/bin/sh
 echo "snapctl $*" >> {calls}
-case "$1" in is-connected) exit {0 if hardware_observe else 1} ;; esac
+case "$1" in
+    is-connected) exit {0 if hardware_observe else 1} ;;
+    system-mode) printf '%s' '{_system_mode(seeding)}' ;;
+esac
 """,
         "lscpu": "#!/bin/sh\nexit 1\n",
         "logger": """#!/bin/sh
@@ -603,6 +614,34 @@ def test_install_scores_hardware_when_the_gpu_is_usable(snap_dir: str, tmp_path:
         snap_dir, tmp_path, components=["model-base"], hardware_observe=True, gpu=True
     )
     assert any(c.startswith("modelctl use-engine --auto") for c in ran), ran
+
+
+@pytest.mark.parametrize("gpu", [True, False], ids=["gpu", "no-gpu"])
+def test_parakeet_seeds_into_an_image_without_its_model(tmp_path: Path, gpu: bool) -> None:
+    """Every `use-engine` installs the engine's missing components. snapd refuses
+    that until it has seeded, and the failed hook undid the whole seed."""
+    ran = _run_install_hook(
+        "parakeet-snap", tmp_path, components=[], hardware_observe=True, gpu=gpu, seeding=True
+    )
+    assert "snapctl set cache.active-engine=cpu" in ran, ran
+    assert not any(c.startswith("modelctl use-") for c in ran), ran
+
+
+def test_connecting_hardware_observe_while_seeding_fetches_nothing(tmp_path: Path) -> None:
+    """The image's gadget connects the plug during the seed change."""
+    result, ran = _run_reselect_hook(
+        "parakeet-snap", tmp_path, status='{"engine": "cpu"}', seeding=True
+    )
+    assert result.returncode == 0, result.stderr
+    assert not any(c.startswith("use-") for c in ran), ran
+
+
+def test_parakeet_fetches_its_model_on_a_seeded_system(tmp_path: Path) -> None:
+    """The deb's Settings installs only the snap: without this a classic
+    install has no model and no way to get one."""
+    ran = _run_install_hook("parakeet-snap", tmp_path, components=[])
+    assert "modelctl use-engine cpu --assume-yes --no-restart" in ran, ran
+    assert not any("active-engine" in c for c in ran), ran
 
 
 @pytest.mark.parametrize("hardware", ["xdna2", "plain"])

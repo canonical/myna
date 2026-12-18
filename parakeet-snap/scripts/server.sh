@@ -2,16 +2,15 @@
 #
 # Start the parakeet engine, with or without a model.
 #
-# The weights ship as a snap component, so a fresh install has no model. That
-# is a normal state, not a start-up task: the server must start anyway to
-# serve the session contract and the model-management RPC, and the component
-# is installed only when the user asks for it from Myna Settings. Nothing here
-# runs `snapctl install`; the old first-start install (and the install-hook
-# install before it) is gone.
+# The weights ship as a snap component, and an image seeds none (the install
+# hook). That is a normal state, not a start-up task: the server must start
+# anyway to serve the session contract and the model-management RPC, which
+# installs the component when the user asks. Nothing here runs `snapctl
+# install`.
 #
 # `modelctl run` cannot be used for this: it waits for the active model's
 # components and loads the engine environment from the model manifest, so a
-# fresh install with no model never reaches the RPC. The install hook (or a
+# snap seeded with no model never reaches the RPC. The install hook (or a
 # later `use-engine`) records the active engine in modelctl's cache; read that
 # and run the engine script directly. The engine scripts default MODEL_DIR to
 # the component path, so myna-server starts with a model path that does not

@@ -11,6 +11,12 @@ if [ -z "${MYNA_HOOK_LOGGED:-}" ]; then
     exit
 fi
 
+# An image's gadget connects the plug while it seeds: see the install hook.
+if snapctl system-mode | grep -qx 'seed-loaded: false'; then
+    echo "the system is seeding: keeping the engine"
+    exit 0
+fi
+
 # The install hook cannot score hardware without this plug, so a snap installed
 # before it was connected (a sideload, or a store grant that arrived by refresh)
 # settled on cpu. Re-select now that `--auto` can see the machine.

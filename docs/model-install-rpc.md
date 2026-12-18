@@ -5,11 +5,12 @@ This is the contract the Settings UI implements against. The server-side
 state machine is in `server/src/myna/server/models.py`, the polkit check in
 `server/src/myna/server/polkit.py`.
 
-A model is a snap component. The base snap installs without the weights, and
+A model is a snap component. An image seeds the snap without the weights, and
 the server starts anyway: it serves the existing session contract and this
 request/reply protocol on the same `inference-provider` socket. Installing or
-removing a model is an explicit user request. Nothing installs a model at
-boot, on the first session, or from a hook.
+removing a model over it is an explicit user request. The server installs
+nothing at boot or on the first session; outside seeding, the snap's install
+hook fetches the engine's model.
 
 The snap starts the engine script directly rather than through `modelctl run`:
 `modelctl run` waits for the active model's components and loads the engine
