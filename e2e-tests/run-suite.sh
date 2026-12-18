@@ -430,7 +430,10 @@ attempt() {
     on_vm "$RUN" 'mkdir -p myna-shot/schemas'
     HUD_HOST=$(dirname "$BINARY")/myna-hud-host
     [ -e "$HUD_HOST" ] || HUD_HOST=''
-    lxc file push --uid 1000 --gid 1000 --mode 0755 "$BINARY" ${HUD_HOST:+"$HUD_HOST"} "$HERE"/tools/* "$RUN/home/ubuntu/myna-shot/"
+    # Files only: the tools' own tests leave a __pycache__ there.
+    local tool tools=()
+    for tool in "$HERE"/tools/*; do [ ! -f "$tool" ] || tools+=("$tool"); done
+    lxc file push --uid 1000 --gid 1000 --mode 0755 "$BINARY" ${HUD_HOST:+"$HUD_HOST"} "${tools[@]}" "$RUN/home/ubuntu/myna-shot/"
     lxc file push --uid 1000 --gid 1000 "$REPO"/client/data/glib-2.0/schemas/*.gschema.xml "$RUN/home/ubuntu/myna-shot/schemas/"
 
     # The guest's CPU time against the host's, to lay lost capture against.
