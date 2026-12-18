@@ -17,7 +17,9 @@
 #   quiet SECONDS        FAIL when, for SECONDS, a change appears, a change
 #                        runs, or a byte lands on the disk
 #   undone BASE          FAIL when a change of the model newer than BASE
-#                        finished any way but Undone, Hold or Error
+#                        finished any way but Undone, Hold or Error. One
+#                        aborted in its first task can read Done: it passes
+#                        only if no task that fetches or installs ran
 #   reset                abort what runs, wait for it, remove the model: the next
 #                        case starts from a clean machine whatever this one did
 #   nothing-left         FAIL when the model is installed, a change is
@@ -142,10 +144,17 @@ undone() {
     changes_json | py '
 import json, sys
 base, model = int(sys.argv[1]), sys.argv[2]
+def held(c):
+    """Done in name: its tasks were put on Hold before any did the work."""
+    work = [t for t in c.get("tasks", []) if t["kind"].startswith(("download-", "mount-", "link-"))]
+    return c["status"] == "Done" and work and all(t["status"] == "Hold" for t in work)
 bad = [c for c in json.load(sys.stdin)["result"]
-       if int(c["id"]) > base and model in c["summary"] and c["status"] not in ("Undone", "Hold", "Error")]
+       if int(c["id"]) > base and model in c["summary"]
+       and c["status"] not in ("Undone", "Hold", "Error") and not held(c)]
 for c in bad:
     print("change", c["id"], "ended", c["status"], c["summary"])
+    for t in c.get("tasks", []):
+        print("  ", t["status"], t["kind"])
 sys.exit(1 if bad else 0)' "$1" "$MODEL_SNAP"
 }
 
