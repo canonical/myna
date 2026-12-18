@@ -7,6 +7,7 @@ use tokio::sync::mpsc;
 
 use myna_audio::{CaptureSource, PipeWireBackend};
 use myna_core::{AudioFormat, Commit, SessionConfig};
+use myna_desktop::captions_audio::Recorded;
 use myna_desktop::controller::{ChannelSink, SessionRun};
 use myna_desktop::dbus::SharedBus;
 use myna_desktop::indicator::readiness::{Readiness, ReadinessTee};
@@ -231,11 +232,20 @@ pub(super) struct CaptionBackend {
     socket: BackendSocket,
     language: Live<Option<String>>,
     speech_model: Live<Option<String>>,
+    /// Where what the captions hear is saved, while it is.
+    audio_folder: Live<Option<PathBuf>>,
     /// Where the text providers are, for the steps of a setup.
     text_dir: Option<PathBuf>,
     /// The voice a captions setup's Read aloud output speaks with: the one
     /// dictation uses, so what is said never overlaps.
     speaker: Arc<myna_desktop::speech::VoiceSpeech>,
+}
+
+impl CaptionBackend {
+    /// `source`, also saved while the developer option asks for it.
+    fn recorded(&self, source: CaptureSource, graph: &Graph) -> Recorded<CaptureSource> {
+        Recorded::new(source, self.audio_folder.clone(), graph.name.clone())
+    }
 }
 
 impl myna_desktop::captions::CaptionSessions for CaptionBackend {
@@ -282,6 +292,7 @@ impl myna_desktop::captions::CaptionSessions for CaptionBackend {
         let stop = source.stop_handle();
         // Whether audio flows, which ends a wait on a quiet source.
         let stats = Some(source.stats());
+        let source = self.recorded(source, graph);
         let language = Some(graph.language.clone())
             .filter(|l| !l.is_empty())
             .or_else(|| self.language.get());
@@ -327,6 +338,7 @@ impl myna_desktop::captions::CaptionSessions for CaptionBackend {
             .build();
         let stop = source.stop_handle();
         let stats = Some(source.stats());
+        let source = self.recorded(source, graph);
         let language = Some(graph.language.clone())
             .filter(|l| !l.is_empty())
             .or_else(|| self.language.get());
@@ -391,6 +403,7 @@ pub(super) fn spawn_captions(
         socket,
         language: live.language.clone(),
         speech_model: live.speech_model.clone(),
+        audio_folder: live.captions_audio.clone(),
         text_dir,
         speaker,
     });

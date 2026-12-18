@@ -35,7 +35,7 @@ Enabled captions graphs (`enabled-caption-graphs`) are the only long-lived captu
 
 # Important
 
-- Never persist audio or log audio/transcript content by default. The one place audio is kept is the record of past dictations, and only while the user keeps it (`processing-history`): `myna_desktop::tape` tees the press's microphone PCM in memory (capped at 30 minutes), and the pipeline writes it as a mode-600 WAV in `history-audio/` beside `history.jsonl` when it records the dictation, expiring and clearing it with its line. Captions and file transcriptions are never taped.
+- Never persist audio or log audio/transcript content by default. The one place audio is kept is the record of past dictations, and only while the user keeps it (`processing-history`): `myna_desktop::tape` tees the press's microphone PCM in memory (capped at 30 minutes), and the pipeline writes it as a mode-600 WAV in `history-audio/` beside `history.jsonl` when it records the dictation, expiring and clearing it with its line. File transcriptions are never taped, and captions only while the person has Save Audio on (Captions tab, For Developers; `captions-save-audio`): `captions_audio::Recorded` writes exactly the PCM each session sends, a WAV per session, to the folder they chose, on a thread of its own.
 - Keep buffering bounded, in memory, and scoped to one capture session.
 - Surface capture faults; never turn overflow or unsupported formats into silent loss.
 - `stop()` means graceful drain and end; dropping the source is cancellation.

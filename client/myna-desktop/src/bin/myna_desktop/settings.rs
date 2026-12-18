@@ -46,6 +46,8 @@ pub(super) struct Resolved {
     processing: myna_graphs::graphs::Graphs,
     /// The captions graphs switched on.
     captions: Vec<myna_graphs::graphs::Graph>,
+    /// Where what the captions hear is saved, if it is.
+    captions_audio: Option<std::path::PathBuf>,
     /// The model a graph naming none of its own runs on.
     speech_model: Option<String>,
 }
@@ -79,6 +81,7 @@ impl Resolved {
                 &settings.processing,
                 &settings.enabled_captions,
             ),
+            captions_audio: settings.captions_audio.clone(),
             speech_model: settings.speech_model.clone(),
         }
     }
@@ -156,6 +159,8 @@ pub(super) struct LiveSettings {
     files: Arc<myna_desktop::files::FileJobs>,
     /// The captions graphs switched on, as the caption runner follows them.
     pub(super) captions: Arc<tokio::sync::watch::Sender<Vec<myna_graphs::graphs::Graph>>>,
+    /// Where what the captions hear is saved; read as the audio flows.
+    pub(super) captions_audio: Live<Option<std::path::PathBuf>>,
     /// Myna's model: what a graph naming none runs on, read per session.
     pub(super) speech_model: Live<Option<String>>,
     /// The caption overlay's look, published to the shell that draws it.
@@ -185,6 +190,7 @@ impl LiveSettings {
             requested: myna_desktop::shortcut::control::Requested::default(),
             files: Arc::default(),
             captions: Arc::new(tokio::sync::watch::Sender::new(resolved.captions.clone())),
+            captions_audio: Live::new(resolved.captions_audio.clone()),
             speech_model: Live::new(resolved.speech_model.clone()),
             captions_look: Arc::new(tokio::sync::watch::Sender::new(
                 myna_settings::captions_look::Look::default(),
@@ -373,6 +379,11 @@ impl LiveSettings {
                 resolved.auto_stop.silence
             );
             self.auto_stop.set(resolved.auto_stop);
+        }
+        if self.captions_audio.get() != resolved.captions_audio {
+            let on = resolved.captions_audio.is_some();
+            myna_core::info_log!("settings", "saving captions audio -> {on} (live)");
+            self.captions_audio.set(resolved.captions_audio.clone());
         }
         if self.speech_model.get() != resolved.speech_model {
             myna_core::info_log!(

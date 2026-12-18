@@ -157,6 +157,8 @@ pub struct Settings {
     pub enabled_captions: Vec<String>,
     /// How the captions look, each part `None` until the user sets it.
     pub captions_look: crate::captions_look::Look,
+    /// Where what the captions hear is saved; `None` while it is not.
+    pub captions_audio: Option<PathBuf>,
     /// The snap a graph naming no model of its own runs on; `None` for
     /// the only one connected.
     pub speech_model: Option<String>,
@@ -181,6 +183,7 @@ impl Default for Settings {
             processing: Graphs::default(),
             enabled_captions: Vec::new(),
             captions_look: crate::captions_look::Look::default(),
+            captions_audio: None,
             speech_model: None,
             processing_history: false,
             history_keep: crate::history::DEFAULT_KEEP_SECS,
@@ -226,6 +229,7 @@ impl Settings {
                 .strings(myna_graphs::graphs::KEY_ENABLED_CAPTIONS)
                 .unwrap_or(default.enabled_captions),
             captions_look: crate::captions_look::Look::from_store(store),
+            captions_audio: crate::captions_audio::from_store(store),
             speech_model: store.text(myna_graphs::graphs::KEY_SPEECH_MODEL),
             processing_history: store
                 .flag(crate::history::KEY_PROCESSING_HISTORY)
@@ -324,6 +328,12 @@ impl Store {
     pub fn stored_flag(&self, key: &str) -> Option<bool> {
         self.has(key)?;
         self.settings.user_value(key)?.get::<bool>()
+    }
+
+    /// The same for an `(ss)` key.
+    pub fn stored_pair(&self, key: &str) -> Option<(String, String)> {
+        self.has(key)?;
+        self.settings.user_value(key)?.get::<(String, String)>()
     }
 
     /// The same for an `i` key.

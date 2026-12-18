@@ -26,6 +26,7 @@
 
 pub mod activity;
 pub mod captions;
+pub mod captions_audio;
 pub mod captions_file;
 pub mod captions_speech;
 pub mod captions_steps;

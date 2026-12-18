@@ -146,6 +146,22 @@
         back.
       </description>
     </key>
+    <key name="captions-save-audio" type="b">
+      <default>false</default>
+      <summary>Save what the captions hear</summary>
+      <description>
+        For debugging: save the audio every captions setup listens to as WAV
+        files in captions-audio-folder. Nothing is deleted on its own.
+      </description>
+    </key>
+    <key name="captions-audio-folder" type="(ss)">
+      <default>('', '')</default>
+      <summary>The folder captions-save-audio saves to</summary>
+      <description>
+        The folder as chosen, and the path the document portal shows it
+        under to the confined daemon. Myna Settings writes both.
+      </description>
+    </key>
     <key name="chat-newlines" type="b">
       <default>true</default>
       <summary>Allow line breaks in chat fields</summary>
