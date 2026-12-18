@@ -542,6 +542,33 @@ def test_reselection_keeps_the_chosen_model(tmp_path: Path, gpu: bool) -> None:
     assert "snapctl set cache.active-model=base" not in ran, ran
 
 
+def test_nemotron_install_activates_the_bundled_multilingual_model(tmp_path: Path) -> None:
+    """Settings sizes and installs only 3-5; selecting English would fetch extra weights."""
+    ran = _run_install_hook("nemotron-snap", tmp_path, components=["model-nemotron-3-5"])
+    engine = ran.index("modelctl use-engine cpu --assume-yes --verbose")
+    assert "snapctl set cache.active-model=nemotron-3-5" in ran[:engine], ran
+    assert ran[-1] == "modelctl use-engine cpu --assume-yes --verbose", ran
+    assert [c for c in ran if c.startswith("modelctl set --package")] == [
+        f"modelctl set --package ws.unix-socket={tmp_path}/share/provider/myna.sock",
+        "modelctl set --package verbose=false",
+        "modelctl set --package sleep-idle-seconds=300",
+        "modelctl set --package streaming=true",
+    ], ran
+
+
+@pytest.mark.parametrize(
+    "components",
+    [[], ["model-nemotron-en"], ["model-nemotron-en", "model-nemotron-3-5"], ["unrelated"]],
+    ids=["bare", "english", "both", "unrelated"],
+)
+def test_nemotron_install_preserves_the_english_default(
+    tmp_path: Path, components: list[str]
+) -> None:
+    ran = _run_install_hook("nemotron-snap", tmp_path, components=components)
+    assert not any(c.startswith("snapctl set cache.active-model=") for c in ran), ran
+    assert ran[-1] == "modelctl use-engine cpu --assume-yes --verbose", ran
+
+
 def test_a_sideload_without_the_default_model_keeps_an_installed_one(tmp_path: Path) -> None:
     """A sideload cannot fetch the cpu engine's default (base) from the store,
     and the hook failing would fail the whole install."""

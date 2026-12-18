@@ -37,4 +37,11 @@ modelctl set --package streaming="true"
 # hardware-observe is not auto-connected.
 #
 
+# Settings can install the multilingual model with the snap. Seed it before
+# selecting the engine, or modelctl fetches the English default as well.
+# Bare installs and installs including English retain the engine's default.
+if [ -d "$SNAP_COMPONENTS/model-nemotron-3-5" ] && [ ! -d "$SNAP_COMPONENTS/model-nemotron-en" ]; then
+    snapctl set cache.active-model=nemotron-3-5
+fi
+
 modelctl use-engine cpu --assume-yes --verbose
