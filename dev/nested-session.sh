@@ -57,7 +57,8 @@ cleanup() {
         [ -z "$unmount" ] || "$unmount" -uz "$RUNTIME_DIR/doc" 2>/dev/null
         # Allow an in-flight portal exit to finish releasing the directory.
         for _ in {1..10}; do
-            rm -rf "$RUNTIME_DIR" 2>/dev/null
+            # A mount still there holds the user's real files.
+            rm -rf --one-file-system "$RUNTIME_DIR" 2>/dev/null
             [ ! -e "$RUNTIME_DIR" ] && break
             sleep 0.1
         done
