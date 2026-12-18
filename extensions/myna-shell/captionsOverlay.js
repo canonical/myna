@@ -33,6 +33,8 @@ const LINGER_MS = 1000;
 const POLL_MS = 100;
 const FADE_MS = 400;
 const DIM = 115;
+// How far the halo glows past its letters (captionsLook.js).
+const GLOW = 4;
 const CORNER = 26;
 const CLOSE = 28;
 
@@ -275,7 +277,10 @@ class CaptionBox {
             const plain = turns.length
                 ? plainWithSpeakers(body.stable, body.tail, turns, this._speakerNames)
                 : body.stable + body.tail;
-            this._setMarkup(this.halo, esc(plain));
+            // The same markup as the words: a bold label is wider than a plain
+            // one, and would leave the halo beside them.
+            this._setMarkup(this.halo,
+                markupOfWithSpeakers(body.stable, body.tail, turns, this._speakerNames, null));
             this.actor.accessible_name = `${title}: ${said ? `${said}\n` : ''}${plain}`;
             this._syncSpeakerChips(turns);
         } else {
@@ -374,10 +379,13 @@ class CaptionBox {
         const height = boxHeight({lines: shown, lineHeight: geometry.lineHeight,
             statusHeight: this.noteHeight, padding: PADDING_Y});
         this.note.set_position(PADDING_X, PADDING_Y);
-        this.view.set_position(PADDING_X, PADDING_Y + this.noteHeight);
-        this.view.set_size(inner, shown * geometry.lineHeight);
-        this.words.set_position(0, shown * geometry.lineHeight - content);
-        this.halo.set_position(0, shown * geometry.lineHeight - content);
+        // The glow of the line above the first one shown reaches into it.
+        const room = shown * geometry.lineHeight;
+        const spill = this.halo.visible && content > room ? GLOW : 0;
+        this.view.set_position(PADDING_X, PADDING_Y + this.noteHeight + spill);
+        this.view.set_size(inner, room - spill);
+        this.words.set_position(0, room - spill - content);
+        this.halo.set_position(0, room - spill - content);
         this.actor.set_size(width, height);
         this.strip = geometry.strip;
         this.pill.set_width(-1);

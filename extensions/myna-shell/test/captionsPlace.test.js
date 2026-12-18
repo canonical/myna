@@ -256,6 +256,10 @@ const liveNames = new Map();
 eq('settled words carry speaker chips and unsettled tail carries none',
     markupOfWithSpeakers('Hello there. Hi back.', 'Unsettled', parsedWithTurns[0].turns, liveNames, '#aaa'),
     '<b>Speaker 1:</b> Hello there.\n<b>Speaker 2:</b> Hi back. <span foreground="#aaa">Unsettled</span>');
+eq('the halo under the words has their bold labels, and the guess in its own colour',
+    markupOfWithSpeakers('Hello there. Hi back.', 'Unsettled <3', parsedWithTurns[0].turns, liveNames, null),
+    '<b>Speaker 1:</b> Hello there.\n<b>Speaker 2:</b> Hi back. Unsettled &lt;3');
+eq('and without speakers it is the plain words', markupOf('a & b', ' c', null), 'a &amp; b c');
 eq('renaming speaker 2 updates earlier lines immediately',
     [applyLiveSpeakerRename(liveNames, 2, 'Alice'),
         plainWithSpeakers('Hello there. Hi back.', 'Unsettled', parsedWithTurns[0].turns, liveNames)],
