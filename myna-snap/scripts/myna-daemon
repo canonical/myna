@@ -8,14 +8,12 @@
 # myna-desktop treats all three as things that come and go, so the only
 # job left for this script is to say *where* things are.
 #
-# The launcher passes no activation, indicator or preedit flags by default:
-# myna-desktop resolves all three itself (the GlobalShortcuts portal by default,
-# bound during setup in Myna Settings, with the control socket as fallback,
+# The launcher deliberately passes no activation, indicator or preedit flags:
+# myna-desktop resolves all three itself (the GlobalShortcuts portal, bound
+# from Myna Settings, with the control socket as its fallback,
 # com.canonical.Myna.Dictation always served with a notification fallback, preedit
-# from the persisted streaming mode). The MYNA_ACTIVATION override below is the
-# one the classic e2e suites use to keep the portal dialog away from the UI
-# under test; anything else pinned here would be a default the user cannot see
-# and cannot change.
+# from the persisted streaming mode). Anything this script "helpfully" pinned
+# here would be a default the user cannot see and cannot change.
 #
 # The backend is handed over as a *directory*, not a socket. snapd appends the
 # slot's source basename to the content target, so the share lands at
@@ -31,10 +29,6 @@
 # Env knobs (all optional):
 #   MYNA_BACKEND_SOCKET  exact backend socket path (bypasses the share)
 #   MYNA_LANGUAGE        language hint for the session config
-#   MYNA_ACTIVATION      `control` or `portal` (default: portal, bound during
-#                        setup in Myna Settings; the classic e2e suites drive
-#                        the control socket because the portal dialog would
-#                        take focus)
 # Extra args go straight to myna-desktop. As a daemon app this has no
 # /snap/bin entry (wrappers/binaries.go:218 skips services), so pass them with
 # `snap stop myna && snap run myna --stdin`, or via the unit's environment.
@@ -52,16 +46,6 @@ fi
 
 if [ -n "${MYNA_LANGUAGE:-}" ]; then
     set -- --language "$MYNA_LANGUAGE" "$@"
-fi
-
-if [ -n "${MYNA_ACTIVATION:-}" ]; then
-    case $MYNA_ACTIVATION in
-        control | portal) set -- "--$MYNA_ACTIVATION" "$@" ;;
-        *)
-            echo "myna-daemon: MYNA_ACTIVATION must be 'control' or 'portal'" >&2
-            exit 1
-            ;;
-    esac
 fi
 
 exec "$SNAP/bin/myna-desktop" "$@"

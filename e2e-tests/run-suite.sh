@@ -350,20 +350,14 @@ boot_copy() {
 # the run's backend channel, the sideloaded backends. $2 non-empty for a
 # suite headed `# myna: store`, which keeps the store's myna and backends.
 setup_copy() {
-    local vm=$1 store=$2 b snapvar compvar has_myna=0
-    if lxc exec "$vm" -- snap list myna >/dev/null 2>&1; then has_myna=1; fi
+    local vm=$1 store=$2 b snapvar compvar
     # Not over a machine without myna (`bare`): onboarding installs the store's.
-    if [ "$has_myna" = 1 ] && [ -n "${E2E_MYNA_SNAP:-}" ] && [ -z "$store" ]; then
+    if [ -n "${E2E_MYNA_SNAP:-}" ] && [ -z "$store" ] \
+        && lxc exec "$vm" -- snap list myna >/dev/null 2>&1; then
         install_myna_snap "$vm" "$E2E_MYNA_SNAP"
         # Tracking the channel this Settings installs from, as a person who
         # installed Myna through it does; else Diagnostics warns about myna.
         lxc exec "$vm" -- snap switch --channel="$MYNA_CHANNEL" myna
-    elif [ "$has_myna" = 1 ]; then
-        # A myna the run keeps (a `# myna: store` suite, or a local run
-        # without the tree's snap) still needs the control-activation drop-in
-        # before the suite's first Toggle or its refresh/restart.
-        control_activation "$vm"
-        on_vm "$vm" 'systemctl --user restart snap.myna.myna.service'
     fi
     if [ -n "${E2E_BACKEND_CHANNEL:-}" ] && [ -z "$store" ]; then
         refresh_backends "$vm" "$E2E_BACKEND_CHANNEL"

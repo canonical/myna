@@ -98,9 +98,9 @@ apps:
     #
     # NOT `activates-on: [dictation]`: that omits the [Install] section
     # entirely (wrappers/internal/service_unit_gen.go:214), making the unit
-    # on-demand only. The GlobalShortcuts portal binds lazily on the first
-    # Toggle, and the fallback control socket only exists while the daemon
-    # runs, so nothing would hear the first hotkey press. The hotkey IS the
+    # on-demand only. The daemon holds the GlobalShortcuts portal session,
+    # and the fallback control socket only exists while it runs, so nothing
+    # would hear the first hotkey press. The hotkey IS the
     # entry point, so it has to be held from login.
     #
     # Starting against `default.target` means PAM login - before the

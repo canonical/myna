@@ -207,10 +207,8 @@ is `streaming` - your `streaming-mode` if set, else whether the backend streams
 (see `client/.kb/runtime-settings.md`) - *and* the injector has a real preedit
 region. `myna --preedit` / `myna --no-preedit` force it either way.
 
-**Env knobs**: `MYNA_BACKEND_SOCKET`, `MYNA_LANGUAGE`,
-`MYNA_ACTIVATION=control|portal` (the launcher maps it to `--control` /
-`--portal`; the classic e2e suites use `control` so the portal dialog cannot
-take focus from the UI under test).
+**Env knobs**: `MYNA_BACKEND_SOCKET`, `MYNA_LANGUAGE`.
+(`MYNA_ACTIVATION` is gone - use `--portal` / `--control` / `--stdin`.)
 
 ## Apps
 
