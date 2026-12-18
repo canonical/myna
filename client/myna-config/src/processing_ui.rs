@@ -21,7 +21,6 @@ use myna_graphs::text::Tongue;
 use myna_graphs::text_wire::Served;
 
 use crate::command::CancellationToken;
-use crate::markup::escape_markup;
 use crate::ports::{SnapdObserver, SystemConfigurator, SystemConfiguratorError};
 use crate::step_view::{self, State, World};
 use crate::text_install::{self, Standing};
@@ -381,9 +380,10 @@ impl ProcessingUi {
         if !failed.is_empty() {
             glib::g_warning!(crate::LOG_DOMAIN, "shortcuts not set for {failed:?}");
             if say {
-                self.overlay.add_toast(adw::Toast::new(&gettextrs::gettext(
-                    "Could not set up the shortcut",
-                )));
+                self.overlay
+                    .add_toast(crate::ui::error_toast(&gettextrs::gettext(
+                        "Could not set up the shortcut",
+                    )));
             }
         }
     }
@@ -731,18 +731,7 @@ impl ProcessingUi {
 
     /// A toast whose Details button opens the full report.
     fn toast_report(&self, heading: String, summary: String, details: String) {
-        let toast = adw::Toast::builder()
-            .title(escape_markup(&heading))
-            .button_label(gettextrs::gettext("Details"))
-            .build();
-        toast.connect_button_clicked({
-            let overlay = self.overlay.clone();
-            move |_| {
-                crate::ui::OperationErrorDialog::new(&heading, &summary, &details)
-                    .present(Some(overlay.upcast_ref::<gtk::Widget>()));
-            }
-        });
-        self.overlay.add_toast(toast);
+        crate::ui::report_toast(&self.overlay, heading, summary, details);
     }
 
     /// Whether any of `snaps` can reach the internet.
@@ -768,9 +757,10 @@ impl ProcessingUi {
     pub fn write(&self, processing: &Graphs) {
         if let Err(e) = myna_settings::graphs::write(processing, &self.settings) {
             glib::g_warning!(crate::LOG_DOMAIN, "graphs not saved: {e}");
-            self.overlay.add_toast(adw::Toast::new(&gettextrs::gettext(
-                "Could not save the change",
-            )));
+            self.overlay
+                .add_toast(crate::ui::error_toast(&gettextrs::gettext(
+                    "Could not save the change",
+                )));
         }
     }
 
@@ -1071,7 +1061,6 @@ impl ProcessingUi {
                 row.0
                     .set_subtitle(&format!("{line}\n{}", pills.join(" · ")));
             } else {
-            wrap_suffixes(&host, &row.0);
                 for pill in &pills {
                     // Breaks between its words when the row is narrower
                     // than the name, the pill and the buttons side by side.
@@ -1082,6 +1071,7 @@ impl ProcessingUi {
                     row.0.add_suffix(&pill);
                 }
             }
+            wrap_suffixes(&host, &row.0);
             row.0.add_suffix(&crate::ui::chevron());
             // Focus lands on the row, not its radio, so the row says which
             // setup is on: a screen reader hears no checked state otherwise.
@@ -1408,7 +1398,7 @@ pub fn open_web(from: &gtk::Widget, url: &str) {
     gtk::UriLauncher::new(url).launch(window.as_ref(), gio::Cancellable::NONE, move |result| {
         if result.is_err() {
             if let Some(overlay) = toast.and_downcast::<adw::ToastOverlay>() {
-                overlay.add_toast(adw::Toast::new(&gettextrs::gettext(
+                overlay.add_toast(crate::ui::error_toast(&gettextrs::gettext(
                     "Could not open the web browser",
                 )));
             }
@@ -1881,6 +1871,16 @@ pub(crate) mod tests {
                     .find(|w| {
                         w.downcast_ref::<gtk::Button>()
                             .is_some_and(|b| b.label().as_deref() == Some("Install"))
+                    })
+                    .expect("an Install button");
+                let wrapped = |w: &gtk::Widget| w.ancestor(gtk::FlowBox::static_type()).is_some();
+                (wrapped(picker), wrapped(install))
+            };
+            assert_eq!(beside_name(false), (true, true));
+            assert_eq!(beside_name(true), (true, true));
+        });
+    }
+
     /// Controls as wide as their words, a pill or none: the arrow ends
     /// every row, so the arrows make one column.
     #[test]
@@ -1929,16 +1929,6 @@ pub(crate) mod tests {
                     .all(|(_, gap)| (gap - gaps[0].1).abs() < 1.0 && *gap < 24.0),
                 "pixels from each arrow to its row's end: {gaps:?}"
             );
-        });
-    }
-
-                    })
-                    .expect("an Install button");
-                let wrapped = |w: &gtk::Widget| w.ancestor(gtk::FlowBox::static_type()).is_some();
-                (wrapped(picker), wrapped(install))
-            };
-            assert_eq!(beside_name(false), (true, true));
-            assert_eq!(beside_name(true), (true, true));
         });
     }
 

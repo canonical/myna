@@ -576,7 +576,7 @@ fn observe_settings(
                 }
                 SettingsEvent::SaveFailed { key, detail } => {
                     if let Some(overlay) = overlay.upgrade() {
-                        overlay.add_toast(adw::Toast::new(&format!(
+                        overlay.add_toast(ui::error_toast(&format!(
                             "{}: {detail}",
                             gettextrs::gettext("Could not save the setting")
                         )));
@@ -641,7 +641,7 @@ fn attach_sound_preview(bindings: &BTreeMap<String, RowBinding>, overlay: &adw::
                     glib::g_warning!(crate::LOG_DOMAIN, "sound preview failed: {detail}");
                 }
                 if let Some(overlay) = overlay.upgrade() {
-                    overlay.add_toast(adw::Toast::new(&refusal.message()));
+                    overlay.add_toast(ui::error_toast(&refusal.message()));
                 }
             });
         }

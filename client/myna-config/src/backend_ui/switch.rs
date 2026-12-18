@@ -4,7 +4,6 @@ use std::rc::Rc;
 
 use gtk::glib;
 use gtk4 as gtk;
-use libadwaita as adw;
 
 use crate::active_backend::{PrepareSwitchError, SwitchNotice, SwitchOutcome, execute_switch};
 use crate::diagnostics;
@@ -36,7 +35,7 @@ impl BackendUi {
             Ok(request) => request,
             Err(PrepareSwitchError::BackendUnavailable(_)) => {
                 self.render_models();
-                self.overlay.add_toast(adw::Toast::new(&gettextrs::gettext(
+                self.overlay.add_toast(ui::error_toast(&gettextrs::gettext(
                     "This model is no longer installed.",
                 )));
                 self.trigger_discovery();

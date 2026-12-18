@@ -5,8 +5,6 @@ use std::time::Instant;
 
 use gtk::glib;
 use gtk4 as gtk;
-use libadwaita as adw;
-use libadwaita::prelude::*;
 use myna_platform::components::Purpose;
 
 use crate::command::CancellationToken;
@@ -313,17 +311,7 @@ impl OnboardingUi {
 
     /// A toast whose Details open the report.
     pub(super) fn toast_report(&self, heading: String, summary: String, details: String) {
-        let toast = adw::Toast::builder()
-            .title(crate::markup::escape_markup(&heading))
-            .button_label(gettextrs::gettext("Details"))
-            .build();
-        toast.connect_button_clicked({
-            let window = self.window.clone();
-            move |_| {
-                ui::OperationErrorDialog::new(&heading, &summary, &details).present(Some(&window));
-            }
-        });
-        self.window.overlay().add_toast(toast);
+        ui::report_toast(&self.window.overlay(), heading, summary, details);
     }
 }
 

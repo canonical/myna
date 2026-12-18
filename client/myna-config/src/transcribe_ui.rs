@@ -154,7 +154,7 @@ impl Transcriber {
                 }
             }
             if refused > 0 {
-                this.overlay.add_toast(adw::Toast::new(&gettext(
+                this.overlay.add_toast(crate::ui::error_toast(&gettext(
                     "Myna can only transcribe audio and video files.",
                 )));
             }

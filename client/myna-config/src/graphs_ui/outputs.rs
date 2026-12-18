@@ -52,7 +52,9 @@ pub(super) fn turn_on_button(
                         "Turned on. Copying starts the next time you log in.",
                     ))),
                     (Err(_), _) => {
-                        ui.toast(adw::Toast::new(&gettextrs::gettext("Could not turn it on")));
+                        ui.toast(crate::ui::error_toast(&gettextrs::gettext(
+                            "Could not turn it on",
+                        )));
                     }
                 }
                 popover.set_child(Some(&sink_menu_with(
@@ -286,6 +288,16 @@ fn pick_file(
     }
 }
 
+/// Why `picked` did not become an output.
+pub(crate) fn not_added(picked: &Path, why: &crate::file_grant::GrantError) -> String {
+    let file = picked.file_name().unwrap_or_default().to_string_lossy();
+    // TRANSLATORS: {file} is a file's name, not added as an output; {reason}
+    // is a sentence saying why.
+    gettextrs::gettext("Not added: Myna cannot save to {file}. {reason}")
+        .replace("{reason}", &why.to_string())
+        .replace("{file}", &file)
+}
+
 /// Add the picked file as an output when the daemon can open it; otherwise
 /// say so and leave the setup as it was.
 pub(crate) fn file_granted(
@@ -311,10 +323,7 @@ pub(crate) fn file_granted(
         }
         Err(e) => {
             myna_core::info_log!("config", "file output {picked:?} not granted: {e}");
-            // TRANSLATORS: {file} is a file's name; it was not added as an output.
-            let said = gettextrs::gettext("Not added: Myna cannot save to {file}");
-            let file = picked.file_name().unwrap_or_default().to_string_lossy();
-            ui.toast(adw::Toast::new(&said.replace("{file}", &file)));
+            ui.toast(crate::ui::error_toast(&not_added(picked, &e)));
         }
     }
 }

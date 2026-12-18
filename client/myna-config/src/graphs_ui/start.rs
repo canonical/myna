@@ -127,7 +127,7 @@ pub(super) fn claim_keys(ui: &Rc<ProcessingUi>, id: &str, keys: String) {
     };
     let label = crate::shortcut_ui::key_label(&keys);
     let dictation = desktop.as_ref().and_then(|d| d.binding().ok().flatten());
-    let toast = |text: String| ui.toast(adw::Toast::new(&text));
+    let toast = |text: String| ui.toast(crate::ui::error_toast(&text));
     match crate::setup_keys::taken(&ui.processing(), dictation.as_ref(), id, &chord) {
         Some(crate::setup_keys::Taken::Dictation) => {
             return toast(
@@ -180,7 +180,7 @@ pub(super) fn claim_keys(ui: &Rc<ProcessingUi>, id: &str, keys: String) {
             {
                 store_keys(&ui, &id, keys.clone());
             } else {
-                ui.toast(adw::Toast::new(&gettextrs::gettext(
+                ui.toast(crate::ui::error_toast(&gettextrs::gettext(
                     "Could not set up the shortcut",
                 )));
             }

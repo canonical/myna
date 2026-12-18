@@ -198,10 +198,15 @@ impl SaveAudio {
             Err(e) => {
                 myna_core::info_log!("config", "audio folder {picked:?} not granted: {e}");
                 if let Some(ui) = self.ui.upgrade() {
-                    // TRANSLATORS: {folder} is a folder's name.
-                    let said = gettextrs::gettext("Myna cannot save to {folder}");
+                    // TRANSLATORS: {folder} is a folder's name; {reason} is a
+                    // sentence saying why.
+                    let said = gettextrs::gettext("Myna cannot save to {folder}. {reason}");
                     let name = picked.file_name().unwrap_or_default().to_string_lossy();
-                    ui.toast(adw::Toast::new(&said.replace("{folder}", &name)));
+                    ui.toast(crate::ui::error_toast(
+                        &said
+                            .replace("{reason}", &e.to_string())
+                            .replace("{folder}", &name),
+                    ));
                 }
             }
         }

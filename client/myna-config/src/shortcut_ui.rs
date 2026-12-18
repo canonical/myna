@@ -576,7 +576,7 @@ impl ShortcutControl {
 
     fn fail(&self) {
         self.failed.set(true);
-        self.toast(adw::Toast::new(&gettextrs::gettext(
+        self.toast(crate::ui::error_toast(&gettextrs::gettext(
             "Could not set up the shortcut",
         )));
     }

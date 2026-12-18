@@ -203,7 +203,7 @@ evidence portalmount
 step 5b "text that cannot be saved: the document portal is gone"
 assert_on "the portal is stopped and cannot start" \
     'systemctl --user mask --runtime xdg-document-portal.service && systemctl --user stop xdg-document-portal.service; fusermount3 -uz /run/user/$(id -u)/doc 2>/dev/null; true'
-says 12-no-portal "Could not open the file|would not share the file|file sharing is not working" long.wav "the dialog says the file could not be shared"
+says 12-no-portal "The file could not be opened|would not share it|file sharing is not working" long.wav "the dialog says the file could not be shared"
 assert_on "no text was left, and nothing transcribed" "! test -e $DOCS/long.txt"
 assert_on "the portal is allowed to start again" \
     'systemctl --user unmask --runtime xdg-document-portal.service && systemctl --user restart xdg-document-portal.service; for _ in $(seq 40); do test -d /run/user/$(id -u)/doc && break; sleep 0.5; done; test -d /run/user/$(id -u)/doc && systemctl --user restart snap.myna.myna.service'

@@ -196,7 +196,9 @@ fn add_from_entry(editor: &Weak<ListEditor>) {
         }
         Err(error) => {
             editor.entry.add_css_class("error");
-            editor.overlay.add_toast(adw::Toast::new(&error.message()));
+            editor
+                .overlay
+                .add_toast(crate::ui::error_toast(&error.message()));
         }
     }
 }

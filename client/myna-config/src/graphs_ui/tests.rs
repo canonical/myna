@@ -71,6 +71,18 @@ fn a_picked_file_is_an_output_only_once_the_daemon_can_open_it() {
 }
 
 #[test]
+fn a_file_not_added_says_why_and_what_to_do() {
+    assert_eq!(
+        not_added(
+            Path::new("/home/u/caps.txt"),
+            &crate::file_grant::GrantError::NotShared
+        ),
+        "Not added: Myna cannot save to caps.txt. The desktop's file sharing is not \
+         working. Log out and back in, then try again."
+    );
+}
+
+#[test]
 fn adding_an_output_offers_only_outputs_not_there_yet() {
     crate::ui::on_gtk_thread(|| {
         let (ui, _page) = installed(&Graphs::shipped());

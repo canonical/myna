@@ -66,7 +66,7 @@ impl StepSettings {
         let text = model::invalid_text(why);
         widget.set_tooltip_text(Some(&text));
         if let Some(ui) = self.ui() {
-            ui.toast(adw::Toast::new(&text));
+            ui.toast(crate::ui::error_toast(&text));
         }
     }
 
@@ -426,7 +426,7 @@ impl StepSettings {
                 Err(e) => {
                     glib::g_warning!(crate::LOG_DOMAIN, "secret not saved: {e}");
                     if let Some(ui) = this.ui() {
-                        ui.toast(adw::Toast::new(&gettextrs::gettext(
+                        ui.toast(crate::ui::error_toast(&gettextrs::gettext(
                             "Could not save to your keyring",
                         )));
                     }

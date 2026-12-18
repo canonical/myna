@@ -12,7 +12,6 @@ use gio::glib;
 use gio::prelude::*;
 use gtk::prelude::*;
 use gtk4 as gtk;
-use libadwaita as adw;
 use myna_graphs::graphs::{Graph, KEY_ENABLED_CAPTIONS};
 use serde::Deserialize;
 
@@ -194,9 +193,10 @@ pub fn switch(ui: &Rc<ProcessingUi>, graph: &Graph, name: &str) -> gtk::Switch {
             if let Some(ui) = ui.upgrade() {
                 if let Err(e) = set_enabled(&ui.settings, &id, state) {
                     glib::g_warning!(crate::LOG_DOMAIN, "captions not switched: {e}");
-                    ui.overlay.add_toast(adw::Toast::new(&gettextrs::gettext(
-                        "Could not save the change",
-                    )));
+                    ui.overlay
+                        .add_toast(crate::ui::error_toast(&gettextrs::gettext(
+                            "Could not save the change",
+                        )));
                 }
             }
             glib::Propagation::Proceed

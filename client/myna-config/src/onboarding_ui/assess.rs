@@ -54,7 +54,7 @@ pub(crate) fn log_out(overlay: &adw::ToastOverlay) {
         };
         if let Err(error) = logout.log_out().await {
             glib::g_warning!(crate::LOG_DOMAIN, "log out: {error}");
-            overlay.add_toast(adw::Toast::new(&gettextrs::gettext(
+            overlay.add_toast(crate::ui::error_toast(&gettextrs::gettext(
                 "Could not ask the desktop to log out.",
             )));
         }

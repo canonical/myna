@@ -30,7 +30,6 @@ use crate::backend_controller::{BackendController, ControllerEvent, DiscoveryReq
 use crate::command::CancellationToken;
 use crate::diagnostics::{InstalledSnap, REFRESH_DEBOUNCE};
 use crate::domain::{ActiveBackendState, ConnectionSnapshot};
-use crate::markup::escape_markup;
 use crate::operation_gate::OperationCoordinator;
 use crate::performance::PerformanceFacts;
 use crate::ports::{BackendRepository, ClientSettings, SnapdObserver, SystemConfigurator};
@@ -293,18 +292,7 @@ impl BackendUi {
 
     /// A toast whose Details button opens the full report.
     fn toast_report(&self, heading: String, summary: String, details: String) {
-        let toast = adw::Toast::builder()
-            .title(escape_markup(&heading))
-            .button_label(gettextrs::gettext("Details"))
-            .build();
-        toast.connect_button_clicked({
-            let overlay = self.overlay.clone();
-            move |_| {
-                ui::OperationErrorDialog::new(&heading, &summary, &details)
-                    .present(Some(overlay.upcast_ref::<gtk::Widget>()));
-            }
-        });
-        self.overlay.add_toast(toast);
+        ui::report_toast(&self.overlay, heading, summary, details);
     }
 
     fn connect_view_stack_selection(self: &Rc<Self>) {
@@ -543,7 +531,7 @@ impl BackendUi {
                     "discovery failed: {}",
                     crate::diagnostics::redact_text(error.message())
                 );
-                self.overlay.add_toast(adw::Toast::new(&gettextrs::gettext(
+                self.overlay.add_toast(ui::error_toast(&gettextrs::gettext(
                     "Could not read the installed models.",
                 )));
             }

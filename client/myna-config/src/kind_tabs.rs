@@ -144,7 +144,7 @@ fn show_row(ui: &Rc<ProcessingUi>, surface: Surface) -> Vec<adw::ActionRow> {
             let Some(ui) = ui.upgrade() else { return };
             let launcher = crate::captions_live::GioLauncher;
             if let Err(why) = crate::captions_live::show(&launcher) {
-                ui.toast(adw::Toast::new(&why));
+                ui.toast(crate::ui::error_toast(&why));
             }
         }
     });

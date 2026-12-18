@@ -170,7 +170,7 @@ impl BackendUi {
                 gio::Cancellable::NONE,
                 move |result| {
                     if result.is_err() {
-                        overlay.add_toast(adw::Toast::new(&gettextrs::gettext(
+                        overlay.add_toast(ui::error_toast(&gettextrs::gettext(
                             "Could not open the web browser",
                         )));
                     }

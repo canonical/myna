@@ -35,10 +35,12 @@ src/diagnostics/warnings.rs
 src/myna_settings.rs
 src/model_family.rs
 src/presentation.rs
+src/ui/error_toast.rs
 src/ui/install_control.rs
 src/ui/status_page.rs
 src/step_view.rs
 src/graph_edit.rs
+src/file_grant.rs
 src/graphs_ui/chips.rs
 src/graphs_ui/mod.rs
 src/graphs_ui/models.rs

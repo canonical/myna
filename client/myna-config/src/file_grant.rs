@@ -4,6 +4,7 @@
 use std::os::fd::{FromRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
 
+use gettextrs::gettext;
 use gio::prelude::*;
 use gtk4::glib::{self, variant::Handle};
 
@@ -29,14 +30,17 @@ pub(crate) enum GrantError {
 impl std::fmt::Display for GrantError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::NotAFile => f.write_str("That is not a file Myna can save to"),
-            Self::NotAFolder => f.write_str("That is not a folder Myna can save to"),
-            Self::Unreachable(e) => write!(f, "Could not open the file: {e}"),
-            Self::Refused(e) => write!(f, "The desktop would not share the file with Myna: {e}"),
-            Self::NotShared => f.write_str(
-                "The desktop's file sharing is not working, so Myna could not save the text. \
-                 Log out and back in, then try again",
+            Self::NotAFile => f.write_str(&gettext("It is not a regular file.")),
+            Self::NotAFolder => f.write_str(&gettext("It is not a folder.")),
+            Self::Unreachable(e) => {
+                f.write_str(&gettext("The file could not be opened: {error}").replace("{error}", e))
+            }
+            Self::Refused(e) => f.write_str(
+                &gettext("The desktop would not share it: {error}").replace("{error}", e),
             ),
+            Self::NotShared => f.write_str(&gettext(
+                "The desktop's file sharing is not working. Log out and back in, then try again.",
+            )),
         }
     }
 }
@@ -210,15 +214,15 @@ mod tests {
     fn each_refusal_says_what_the_person_can_act_on() {
         assert_eq!(
             GrantError::NotAFile.to_string(),
-            "That is not a file Myna can save to"
+            "It is not a regular file."
         );
         assert_eq!(
             GrantError::Unreachable("no space".into()).to_string(),
-            "Could not open the file: no space"
+            "The file could not be opened: no space"
         );
         assert_eq!(
             GrantError::Refused("denied".into()).to_string(),
-            "The desktop would not share the file with Myna: denied"
+            "The desktop would not share it: denied"
         );
     }
 }

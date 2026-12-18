@@ -97,6 +97,12 @@ row.blocked label.title {
   padding: 12px 16px;
 }
 
+/* An error's text wraps: the round ends of a one-line toast would cut the
+   corners off it. */
+toast.error-toast {
+  border-radius: 18px;
+}
+
 /* What a ready-made setup's user should know first, such as English only. */
 .caveat-pill {
   border: 1px solid alpha(currentColor, 0.3);

@@ -251,7 +251,7 @@ fn play_button(path: &std::path::Path) -> gtk::Button {
             move |result| {
                 if result.is_err() {
                     if let Some(overlay) = toast.and_downcast::<adw::ToastOverlay>() {
-                        overlay.add_toast(adw::Toast::new(&gettextrs::gettext(
+                        overlay.add_toast(crate::ui::error_toast(&gettextrs::gettext(
                             "Could not play the recording",
                         )));
                     }

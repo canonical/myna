@@ -125,9 +125,7 @@ impl BackendUi {
             Err(PrepareApplyError::Invalid(issues)) => {
                 self.rebuild_backend_page(snap_name);
                 self.overlay
-                    .add_toast(adw::Toast::new(&escape_markup(&validation_issue_summary(
-                        &issues,
-                    ))));
+                    .add_toast(crate::ui::error_toast(&validation_issue_summary(&issues)));
                 return;
             }
         };
