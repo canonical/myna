@@ -36,7 +36,6 @@ impl IbusSetup for KwinInputMethod {
                 }
             }
             Some(_) => ComponentStatus::Blocked(Blocker::Incompatible),
-            None if host.running("fcitx5") => ComponentStatus::Blocked(Blocker::Incompatible),
             None => ComponentStatus::Inactive,
         }
     }

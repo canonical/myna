@@ -928,8 +928,8 @@ msgstr ""
 
 #: src/onboarding_ui/render.rs:181 src/diagnostics/render.rs:323
 msgid ""
-"Another input method is in use, and Dictation types through IBus. Choose "
-"IBus in the system settings."
+"Another input method is in use, and Dictation types through IBus or Fcitx 5. "
+"Choose one of them in the system settings."
 msgstr ""
 
 #: src/onboarding_ui/render.rs:185
@@ -1378,7 +1378,8 @@ msgstr ""
 
 #: src/diagnostics/render.rs:330
 msgid ""
-"IBus is not set up, so Myna cannot type. Set up Dictation to turn it on."
+"The input method is not set up, so Myna cannot type. Set up Dictation to "
+"turn it on."
 msgstr ""
 
 #: src/diagnostics/render.rs:350 src/diagnostics/render.rs:364

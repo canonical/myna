@@ -8,6 +8,7 @@
 //! which gnome-shell reads at the next login.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -17,6 +18,9 @@ use gio::prelude::*;
 use myna_platform::components::{
     Component, ComponentError, ComponentStatus, Components, Purpose, StepKind,
 };
+
+use crate::command::{CommandRunner, GioCommandRunner};
+use crate::platform::host::{FCITX5, Host, restart_fcitx5};
 
 use crate::onboarding::{
     ExtensionCopies, ExtensionCopy, ExtensionInfo, ExtensionListing, ExtensionReport, ExtensionRun,
@@ -93,7 +97,6 @@ const STATE_OUT_OF_DATE: i64 = 4;
 /// `ExtensionState.ERROR`.
 const STATE_ERROR: i64 = 3;
 
-#[derive(Debug)]
 pub struct GnomeComponents {
     connection: Option<gio::DBusConnection>,
     data_dirs: Vec<PathBuf>,
@@ -101,6 +104,14 @@ pub struct GnomeComponents {
     settle_timeout: Duration,
     /// `org.gnome.shell`, where gnome-shell is installed.
     shell_settings: Option<gio::Settings>,
+    host: Host,
+    runner: Arc<dyn CommandRunner>,
+}
+
+impl std::fmt::Debug for GnomeComponents {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GnomeComponents").finish_non_exhaustive()
+    }
 }
 
 impl GnomeComponents {
@@ -116,6 +127,8 @@ impl GnomeComponents {
                 .map(|schema| {
                     gio::Settings::new_full(&schema, None::<&gio::SettingsBackend>, None)
                 }),
+            host: Host::current(),
+            runner: Arc::new(GioCommandRunner),
         }
     }
 
@@ -145,7 +158,17 @@ impl GnomeComponents {
             user_data_dir,
             settle_timeout: SETTLE_TIMEOUT,
             shell_settings: None,
+            host: Host::current(),
+            runner: Arc::new(GioCommandRunner),
         }
+    }
+
+    /// Where the input method is looked for, and how fcitx5 is restarted.
+    #[must_use]
+    pub fn with_host(mut self, host: Host, runner: Arc<dyn CommandRunner>) -> Self {
+        self.host = host;
+        self.runner = runner;
+        self
     }
 
     async fn call(&self, method: &str, uuid: &str, reply: &str) -> Result<Variant, glib::Error> {
@@ -310,17 +333,30 @@ impl Default for GnomeComponents {
     }
 }
 
-/// Myna's one component on GNOME: the extension that hosts the status surface.
+/// Myna's component on GNOME is the extension that hosts the status surface.
+/// GNOME sets `IBus` up itself, so the input method is one only where the user
+/// runs fcitx5 in its place.
 #[async_trait(?Send)]
 impl Components for GnomeComponents {
     fn required(&self) -> Vec<Component> {
-        vec![Component {
+        let mut required = vec![Component {
             id: SHELL_EXTENSION_UUID.to_owned(),
             purpose: Purpose::StatusSurface,
-        }]
+        }];
+        if self.host.fcitx5_status().is_some() {
+            required.push(Component {
+                id: FCITX5.to_owned(),
+                purpose: Purpose::TextInput,
+            });
+        }
+        required
     }
 
     async fn status(&self, id: &str) -> ComponentStatus {
+        if id == FCITX5 {
+            // Gone since it was listed: GNOME's own IBus is back.
+            return self.host.fcitx5_status().unwrap_or(ComponentStatus::Active);
+        }
         if id != SHELL_EXTENSION_UUID {
             return ComponentStatus::Unavailable;
         }
@@ -339,6 +375,9 @@ impl Components for GnomeComponents {
     }
 
     async fn enable(&self, id: &str) -> Result<(), ComponentError> {
+        if id == FCITX5 {
+            return restart_fcitx5(self.status(id).await, self.runner.as_ref()).await;
+        }
         if id != SHELL_EXTENSION_UUID {
             return Err(ComponentError::Unknown(id.to_owned()));
         }

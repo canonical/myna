@@ -295,8 +295,11 @@ fn a_missing_input_method_is_a_problem_and_not_ready() {
         "{text}"
     );
     for (status, problem) in [
-        (ComponentStatus::Inactive, "IBus is not set up"),
-        (ComponentStatus::NeedsRelogin, "IBus is not set up"),
+        (ComponentStatus::Inactive, "The input method is not set up"),
+        (
+            ComponentStatus::NeedsRelogin,
+            "The input method is not set up",
+        ),
         (
             ComponentStatus::Blocked(Blocker::Incompatible),
             "Another input method is in use",

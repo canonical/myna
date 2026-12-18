@@ -178,7 +178,7 @@ impl OnboardingUi {
         ));
         let note = if input_method == Some(Unavailable::Incompatible) {
             gettextrs::gettext(
-                "Another input method is in use, and Dictation types through IBus. Choose IBus in the system settings.",
+                "Another input method is in use, and Dictation types through IBus or Fcitx 5. Choose one of them in the system settings.",
             )
         } else if input_method.is_some() {
             gettextrs::gettext(

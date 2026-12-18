@@ -1,7 +1,7 @@
 //! The machine as the desktops' component statuses read it, and the
-//! components the desktops without a shell extension share: `IBus` as the input
-//! method Myna types through, set up each desktop's way, and the autostart
-//! entry that hosts the dictation indicator.
+//! components the desktops without a shell extension share: the input method
+//! Myna types through (`IBus` set up each desktop's way, or the fcitx5 the user
+//! runs), and the autostart entry that hosts the dictation indicator.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -17,6 +17,13 @@ use crate::command::{CancellationToken, CommandError, CommandRequest, CommandRun
 
 /// `IBus` as the active input method.
 pub const IBUS: &str = "ibus";
+
+/// fcitx5 as the input method, where the desktop itself sets `IBus` up: its
+/// process's name too.
+pub const FCITX5: &str = "fcitx5";
+/// Myna's fcitx5 addon (`client/fcitx5-addon`), as a process that loaded it
+/// maps it. The myna-config deb ships it.
+const FCITX5_ADDON: &str = "/fcitx5/libmyna.so";
 
 /// The XDG autostart entry that starts the HUD host with the session. The
 /// myna-config deb ships it in `/etc/xdg/autostart` (`data/` here).
@@ -82,7 +89,7 @@ impl<S: IbusSetup> Components for HostComponents<S> {
 
     async fn status(&self, id: &str) -> ComponentStatus {
         match id {
-            IBUS => self.ibus.status(&self.host),
+            IBUS => self.input_method().0,
             HUD_HOST_AUTOSTART => self.host.hud_host_status(),
             _ => ComponentStatus::Unavailable,
         }
@@ -95,7 +102,11 @@ impl<S: IbusSetup> Components for HostComponents<S> {
             _ => return Err(ComponentError::Unknown(id.to_owned())),
         }
         let failed = |message: &str| Err(command_failed(S::STEP, message));
-        match self.ibus.status(&self.host) {
+        let (status, framework) = self.input_method();
+        if framework == Framework::Fcitx5 {
+            return restart_fcitx5(status, self.runner.as_ref()).await;
+        }
+        match status {
             ComponentStatus::Active | ComponentStatus::ActiveAfterRelogin => Ok(()),
             ComponentStatus::Inactive | ComponentStatus::NeedsRelogin => {
                 self.ibus.set_up(self.runner.as_ref()).await
@@ -107,6 +118,52 @@ impl<S: IbusSetup> Components for HostComponents<S> {
             )),
             ComponentStatus::Failed => failed("IBus is not running"),
         }
+    }
+}
+
+/// What text goes through.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Framework {
+    Ibus,
+    Fcitx5,
+}
+
+impl<S: IbusSetup> HostComponents<S> {
+    /// `IBus` where it works, else the fcitx5 that runs: the user's choice,
+    /// which is never switched.
+    fn input_method(&self) -> (ComponentStatus, Framework) {
+        let ibus = self.ibus.status(&self.host);
+        match self.host.fcitx5_status() {
+            Some(fcitx5) if ibus != ComponentStatus::Active => (fcitx5, Framework::Fcitx5),
+            _ => (ibus, Framework::Ibus),
+        }
+    }
+}
+
+/// Have fcitx5 load the addon a package installed since it started.
+pub async fn restart_fcitx5(
+    status: ComponentStatus,
+    runner: &dyn CommandRunner,
+) -> Result<(), ComponentError> {
+    const STEP: &str = "gdbus call org.fcitx.Fcitx.Controller1.Restart";
+    if matches!(
+        status,
+        ComponentStatus::Active | ComponentStatus::ActiveAfterRelogin
+    ) {
+        return Ok(());
+    }
+    let arguments = [
+        "call",
+        "--session",
+        "--dest=org.fcitx.Fcitx5",
+        "--object-path=/controller",
+        "--method=org.fcitx.Fcitx.Controller1.Restart",
+    ];
+    let request = CommandRequest::new("gdbus".to_owned(), arguments.map(str::to_owned).to_vec());
+    match runner.run(request, CancellationToken::new()).await {
+        Ok(_) => Ok(()),
+        Err(CommandError::Cancelled) => Err(ComponentError::Cancelled),
+        Err(error) => Err(command_failed(STEP, &error.to_string())),
     }
 }
 
@@ -200,6 +257,31 @@ impl Host {
             .any(|dir| dir.join("ibus-daemon").is_file())
     }
 
+    /// Whether Myna types through the fcitx5 this user runs, `None` without
+    /// one. Not loaded yet, its next start loads the addon: a restart, or the
+    /// next login where the compositor started it on a socket of its own
+    /// (Plasma), since fcitx5 then ignores being asked to restart.
+    pub fn fcitx5_status(&self) -> Option<ComponentStatus> {
+        let mut running = self.processes(FCITX5).peekable();
+        running.peek()?;
+        let mut status = ComponentStatus::Inactive;
+        for process in running {
+            if std::fs::read_to_string(process.join("maps"))
+                .is_ok_and(|maps| maps.contains(FCITX5_ADDON))
+            {
+                return Some(ComponentStatus::Active);
+            }
+            if std::fs::read(process.join("environ")).is_ok_and(|environ| {
+                environ
+                    .split(|byte| *byte == 0)
+                    .any(|entry| entry.starts_with(b"WAYLAND_SOCKET="))
+            }) {
+                status = ComponentStatus::ActiveAfterRelogin;
+            }
+        }
+        Some(status)
+    }
+
     /// The entry the package installed, from the most preferred directory.
     fn hud_host_entry(&self) -> Option<PathBuf> {
         self.config_dirs
@@ -231,20 +313,29 @@ impl Host {
 
     /// A process of this user whose `comm` is `name`.
     pub fn running(&self, name: &str) -> bool {
+        self.processes(name).next().is_some()
+    }
+
+    /// The `/proc` directories of this user's processes whose `comm` is
+    /// `name`.
+    fn processes<'a>(&self, name: &'a str) -> impl Iterator<Item = PathBuf> + use<'a> {
         use std::os::unix::fs::MetadataExt;
-        let Ok(entries) = std::fs::read_dir(&self.proc_dir) else {
-            return false;
-        };
         #[expect(
             unsafe_code,
             reason = "query current uid via getuid(2) to filter /proc entries"
         )]
         // SAFETY: getuid has no preconditions and cannot fail.
         let uid = unsafe { libc::getuid() };
-        entries.flatten().any(|entry| {
-            std::fs::read_to_string(entry.path().join("comm")).is_ok_and(|comm| comm.trim() == name)
-                && entry.metadata().is_ok_and(|meta| meta.uid() == uid)
-        })
+        std::fs::read_dir(&self.proc_dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(move |entry| {
+                std::fs::read_to_string(entry.path().join("comm"))
+                    .is_ok_and(|comm| comm.trim() == name)
+                    && entry.metadata().is_ok_and(|meta| meta.uid() == uid)
+            })
+            .map(|entry| entry.path())
     }
 }
 

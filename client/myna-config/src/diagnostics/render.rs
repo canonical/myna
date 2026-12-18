@@ -320,14 +320,14 @@ fn render_problems_and_warnings(
             "IBus is not installed, so Myna cannot type. Install the “ibus” package, then log out and back in.",
         ),
         ComponentStatus::Blocked(_) => gettextrs::gettext(
-            "Another input method is in use, and Dictation types through IBus. Choose IBus in the system settings.",
+            "Another input method is in use, and Dictation types through IBus or Fcitx 5. Choose one of them in the system settings.",
         ),
         ComponentStatus::Active
         | ComponentStatus::ActiveAfterRelogin
         | ComponentStatus::Inactive
         | ComponentStatus::NeedsRelogin
         | ComponentStatus::Failed => {
-            gettextrs::gettext("IBus is not set up, so Myna cannot type. Set up Dictation to turn it on.")
+            gettextrs::gettext("The input method is not set up, so Myna cannot type. Set up Dictation to turn it on.")
         }
     });
     let backend_warning = input

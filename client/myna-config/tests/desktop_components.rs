@@ -8,7 +8,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use myna_config::command::{CommandError, CommandOutput, FakeCommandRunner};
-use myna_config::platform::host::{HUD_HOST_AUTOSTART, Host, IBUS};
+use myna_config::platform::gnome::components::GnomeComponents;
+use myna_config::platform::host::{FCITX5, HUD_HOST_AUTOSTART, Host, IBUS};
 use myna_config::platform::kde::components::KdeComponents;
 use myna_config::platform::xfce::components::XfceComponents;
 use myna_platform::components::{
@@ -66,6 +67,17 @@ impl Session {
         let process = self.scratch.path("proc").join(comm);
         std::fs::create_dir_all(&process).unwrap();
         std::fs::write(process.join("comm"), format!("{comm}\n")).unwrap();
+    }
+
+    /// fcitx5 running, with Myna's addon loaded or not.
+    fn run_fcitx5(&self, addon: bool) {
+        self.run("fcitx5");
+        let maps = if addon {
+            "7f00-7f01 r-xp 00000000 fd:01 1 /usr/lib/x86_64-linux-gnu/fcitx5/libmyna.so\n"
+        } else {
+            "7f00-7f01 r-xp 00000000 fd:01 1 /usr/lib/x86_64-linux-gnu/fcitx5/libpinyin.so\n"
+        };
+        std::fs::write(self.scratch.path("proc/fcitx5").join("maps"), maps).unwrap();
     }
 
     fn without_session_env(mut self) -> Self {
@@ -540,7 +552,7 @@ fn the_users_kwinrc_overrides_the_systems() {
 }
 
 #[test]
-fn fcitx5_on_plasma_is_left_alone() {
+fn fcitx5_chosen_on_plasma_but_not_running_is_left_alone() {
     let session = Session::ibus("kde-fcitx").without_session_env();
     session.kwinrc(
         "user",
@@ -556,14 +568,107 @@ fn fcitx5_on_plasma_is_left_alone() {
         runner.calls(),
         <[myna_config::command::CommandRequest; 0]>::default()
     );
+}
 
-    // Running, though not KWin's choice.
-    let session = Session::ibus("kde-fcitx-running").without_session_env();
-    session.run("fcitx5");
-    assert_eq!(
-        kde_status(&session),
-        ComponentStatus::Blocked(Blocker::Incompatible)
+/// fcitx5 with the addon is an input method Myna types through, whatever the
+/// desktop was told to run; nothing is switched to `IBus`.
+#[test]
+fn a_running_fcitx5_with_the_addon_is_the_input_method() {
+    let session = Session::ibus("fcitx-loaded").without_session_env();
+    session.kwinrc(
+        "user",
+        "[Wayland]\nInputMethod=/usr/share/applications/org.fcitx.Fcitx5.desktop\n",
     );
+    session.xinputrc("run_im fcitx5\n");
+    session.run_fcitx5(true);
+    for components in session.both() {
+        assert_eq!(block_on(components.status(IBUS)), ComponentStatus::Active);
+    }
+    let runner = FakeCommandRunner::default();
+    block_on(session.kde(&runner).enable(IBUS)).unwrap();
+    assert_eq!(
+        runner.calls(),
+        <[myna_config::command::CommandRequest; 0]>::default()
+    );
+}
+
+/// Installed since fcitx5 started: turning it on restarts fcitx5, once.
+#[test]
+fn an_fcitx5_without_the_addon_is_restarted_to_load_it() {
+    let session = Session::ibus("fcitx-stale").without_session_env();
+    session.xinputrc("run_im fcitx5\n");
+    session.run_fcitx5(false);
+    for components in session.both() {
+        assert_eq!(block_on(components.status(IBUS)), ComponentStatus::Inactive);
+    }
+    let runner = FakeCommandRunner::scripted([ok()]);
+    block_on(session.components(&runner).enable(IBUS)).unwrap();
+    assert_eq!(
+        args(&runner),
+        [[
+            "gdbus",
+            "call",
+            "--session",
+            "--dest=org.fcitx.Fcitx5",
+            "--object-path=/controller",
+            "--method=org.fcitx.Fcitx.Controller1.Restart",
+        ]]
+    );
+}
+
+/// `KWin` starts fcitx5 on a socket of its own, and fcitx5 then ignores being
+/// asked to restart: the next login loads the addon, and nothing is run.
+#[test]
+fn an_fcitx5_the_compositor_started_loads_the_addon_at_the_next_login() {
+    let session = Session::ibus("fcitx-kwin").without_session_env();
+    session.run_fcitx5(false);
+    std::fs::write(
+        session.scratch.path("proc/fcitx5").join("environ"),
+        "HOME=/home/u\0WAYLAND_SOCKET=42\0",
+    )
+    .unwrap();
+    assert_eq!(kde_status(&session), ComponentStatus::ActiveAfterRelogin);
+    let runner = FakeCommandRunner::default();
+    block_on(session.kde(&runner).enable(IBUS)).unwrap();
+    assert_eq!(
+        runner.calls(),
+        <[myna_config::command::CommandRequest; 0]>::default()
+    );
+}
+
+/// GNOME runs `IBus` itself, so it asks for an input method only where fcitx5
+/// took its place.
+#[test]
+fn gnome_asks_for_fcitx5_only_where_it_runs() {
+    let session = Session::ibus("gnome-fcitx");
+    let runner = FakeCommandRunner::default();
+    let input_methods = || -> Vec<String> {
+        GnomeComponents::new()
+            .with_host(session.host(), Arc::new(runner.clone()))
+            .required()
+            .into_iter()
+            .filter(|component| component.purpose == Purpose::TextInput)
+            .map(|component| component.id)
+            .collect()
+    };
+    assert_eq!(input_methods(), <[String; 0]>::default());
+    session.run_fcitx5(false);
+    assert_eq!(input_methods(), [FCITX5]);
+    let gnome = GnomeComponents::new().with_host(session.host(), Arc::new(runner.clone()));
+    assert_eq!(block_on(gnome.status(FCITX5)), ComponentStatus::Inactive);
+    session.run_fcitx5(true);
+    assert_eq!(block_on(gnome.status(FCITX5)), ComponentStatus::Active);
+}
+
+/// `IBus` works, so an fcitx5 running beside it changes nothing.
+#[test]
+fn a_working_ibus_is_kept_beside_a_running_fcitx5() {
+    let session = Session::ibus("fcitx-beside");
+    session.kwinrc("user", KWIN_RUNS_IBUS);
+    session.run_fcitx5(false);
+    for components in session.both() {
+        assert_eq!(block_on(components.status(IBUS)), ComponentStatus::Active);
+    }
 }
 
 #[test]
