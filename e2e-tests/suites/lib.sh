@@ -19,6 +19,12 @@ source "$(dirname "${BASH_SOURCE[0]}")/../vm/lib.sh"
 
 FAILED=0
 
+# The clip that loops on the virtual microphone (Sister Carrie, read aloud):
+# words from each of its sentences, as the loop may be at any of them. Not the
+# name: a model writes Carrie, Kerry or Carey.
+# shellcheck disable=SC2034 # used by the suites
+CLIP_WORDS='satisfactor|glad to wait|tomorrow|talk to her|as usual|get away|letters|impulse|four words|devil|wrinkles|his brow'
+
 on() { on_vm "$VM" "$1"; }
 
 DESKTOP=${DESKTOP:-$E2E_DESKTOP}

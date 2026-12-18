@@ -32,7 +32,6 @@ STORE='$HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
 FILE='$HOME/Desktop/caps.txt'
 PARAKEET='myna-parakeet:provider'
 DICTATIONS="snap connections myna | grep -q 'personal-files.*myna:dictations.*:personal-files'"
-WORDS='carrie|kerry|letters|devil|wrinkles|get away|brow'
 
 dict() { on "$LIB; $1"; }
 step() { echo "-- $1. $2"; }
@@ -95,7 +94,7 @@ assert_on "the setup is switched on" "grep -q \"^enabled-caption-graphs=\\['[^']
 step 2 "the clip's words land in the file, and nothing says Not saved"
 assert_soon "the daemon is not complaining of a save" "! $(caption_is save 'Not saved')"
 assert_on "the file holds the clip's words" \
-    "end=\$((\$(date +%s) + 180)); until grep -qiE '$WORDS' $FILE 2>/dev/null; do [ \$(date +%s) -lt \$end ] || exit 1; sleep 1; done"
+    "end=\$((\$(date +%s) + 180)); until grep -qiE '$CLIP_WORDS' $FILE 2>/dev/null; do [ \$(date +%s) -lt \$end ] || exit 1; sleep 1; done"
 evidence picked
 
 step 3 "after the daemon restarts it still writes"

@@ -24,7 +24,6 @@ LIB='. myna-shot/dictation-lib.sh'
 # shellcheck disable=SC2016 # expands in the VM
 STORE='$HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
 EDIT="python3 -I myna-shot/graphs-edit.py $STORE"
-WORDS='carrie|kerry|letters|devil|wrinkles|get away|brow'
 INTERPRETER='{"id":"interpreter","name":"Interpreter","kind":"dictation","preset":"interpreter","source":{"kind":"default-mic"},"model":{},"steps":[],"outputs":[{"sink":{"kind":"type"}},{"sink":{"kind":"speak"},"steps":[{"task":"text.translate","on":true,"params":{"to":"es"}}]}]}'
 INTERPRETER_EN='{"id":"interpreter","name":"Interpreter","kind":"dictation","preset":"interpreter","source":{"kind":"default-mic"},"model":{},"steps":[],"outputs":[{"sink":{"kind":"type"}},{"sink":{"kind":"speak"}}]}'
 # The voice a dictation is read in.
@@ -57,7 +56,7 @@ dictate() {
     assert_on "$1: the dictation is read aloud" "$(speaks_within 40)"
     assert_soon "$1: in the $VOICE voice" "$(voice_read "$VOICE")"
     assert_dict "idle after the stop" 'wait_until 90 dictation_state_is idle'
-    assert_dict "$1: English is in the field" "words() { field_get plain | grep -qiE '$WORDS'; }; wait_until 20 words"
+    assert_dict "$1: English is in the field" "words() { field_get plain | grep -qiE '$CLIP_WORDS'; }; wait_until 20 words"
     dict "echo \"\$(date +%T.%N) $1 typed: \$(field_get plain)\" >> myna-shot/out/said.log"
     on "journalctl --user -u snap.myna.myna.service --no-pager -o short-precise | grep -iE 'read aloud|process' | tail -5 > myna-shot/out/speech-$2.log; true" >/dev/null 2>&1
     sleep 2

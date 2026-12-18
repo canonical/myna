@@ -40,7 +40,6 @@ SUITE_NAME=transcribe
 export SUITE_NAME
 PARAKEET='myna-parakeet:provider'
 DICTATIONS="snap connections myna | grep -q 'personal-files.*myna:dictations.*:personal-files'"
-WORDS='carrie|kerry|letters|devil|wrinkles|get away|brow'
 FILE_RESULT='gdbus call --session --dest com.canonical.Myna.Dictation --object-path /com/canonical/Myna/Dictation --method org.freedesktop.DBus.Properties.Get com.canonical.Myna.Dictation FileResult'
 
 dict() { on "$LIB; $1"; }
@@ -62,7 +61,7 @@ evidence() {
 }
 # open_with FILE: Settings asked to transcribe FILE, as the file manager does.
 open_with() { echo "sh:./myna-config /home/ubuntu/Music/$1"; }
-words() { echo "grep -qiE '$WORDS' $1"; }
+words() { echo "grep -qiE '$CLIP_WORDS' $1"; }
 # Q NAME: the path of NAME in Documents/Myna, quoted for the VM's shell.
 Q() { printf '"%s/%s"' "$DOCS" "$1"; }
 # says SHOT REGEX FILE DESCRIPTION: the dialog for FILE shows text matching

@@ -42,7 +42,6 @@ HISTORY='$HOME/snap/myna/common/.config/glib-2.0/settings/history.jsonl'
 EDIT="python3 -I myna-shot/graphs-edit.py $STORE"
 CLEAN='{"id":"clean-and-tidy","name":"Clean and tidy","kind":"dictation","steps":[{"task":"text.cleanup","on":true,"params":{}},{"task":"text.numbers","on":true,"params":{}},{"task":"text.punctuation","on":true,"params":{}}],"outputs":[{"sink":{"kind":"type"}}]}'
 MODELS='gdbus call --session --dest com.canonical.Myna.Dictation --object-path /com/canonical/Myna/Dictation --method org.freedesktop.DBus.Properties.Get com.canonical.Myna.Dictation TextModels'
-WORDS='carrie|kerry|letters|devil|wrinkles|get away|brow'
 MINUTES=${E2E_SOAK_MINUTES:-20}
 SECONDS_TOTAL=$((MINUTES * 60))
 OUT=myna-shot/out
@@ -149,7 +148,7 @@ assert_dict "the field is cleared and focused afresh" 'field_clear && field_focu
 
 step 1 "the dictation: ${MINUTES} minutes, sampled every 10 s"
 dict 'rm -f myna-shot/out/soak.done myna-shot/out/soak.stop'
-on "sudo setsid python3 -I myna-shot/soak-sample.py $OUT $(on 'id -u' | tr -d '\r') $SECONDS_TOTAL --require $REQUIRE >$OUT/soak-sample.log 2>&1 </dev/null &"
+on "sudo setsid python3 -I myna-shot/soak-sample.py $OUT $(on 'id -u' | tr -d '\r') $SECONDS_TOTAL --words '$CLIP_WORDS' --require $REQUIRE >$OUT/soak-sample.log 2>&1 </dev/null &"
 assert_dict "the sampler wrote its first rows" "wait_until 60 test -s $OUT/soak-state.csv"
 dict dictation_toggle
 assert_dict "recording" 'wait_until 30 dictation_state_is recording'
@@ -172,7 +171,7 @@ assert_dict "idle after the stop" 'wait_until 120 dictation_state_is idle'
 # The last segment is typed before the daemon says idle; this only lets the
 # field app's own report catch up.
 sleep 3
-FINAL=$(on "jq -r .plain $OUT/field.json | grep -oiE '$WORDS' | wc -l" | tr -d '\r')
+FINAL=$(on "jq -r .plain $OUT/field.json | grep -oiE '$CLIP_WORDS' | wc -l" | tr -d '\r')
 echo "clip words typed in all: ${FINAL:-?}"
 evidence soak
 

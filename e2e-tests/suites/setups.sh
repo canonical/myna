@@ -50,8 +50,6 @@ DICTATIONS="snap connections myna | grep -q 'personal-files.*myna:dictations.*:p
 WHISPER='myna-whisper:provider'
 REPORT='Diagnostic report@text'
 SETUP_PARTS='1. Input|2. Speech model|3. Steps (optional)|4. Outputs|Delete Setup'
-# Words of the real clip (Sister Carrie, read aloud), whatever the model.
-WORDS='carrie|kerry|letters|devil|wrinkles|get away|brow'
 
 dict() { on "$LIB; $1"; }
 assert_dict() { # description command
@@ -91,7 +89,7 @@ dictate() {
     sleep 12
     assert_dict "still recording at the stop" 'dictation_stop'
     assert_dict "idle after the stop" 'dictation_idle 60'
-    assert_dict "the words are in the field" "words() { field_get plain | grep -qiE '$WORDS'; }; wait_until 20 words"
+    assert_dict "the words are in the field" "words() { field_get plain | grep -qiE '$CLIP_WORDS'; }; wait_until 20 words"
 }
 
 step 0 "the rig: the deb, a virtual microphone, the field app, the recordings"
@@ -189,7 +187,7 @@ shot waitfor:Diagnostics "tab:Transcribe" \
     "$(slowpoll "test -s $DOCS/recording.txt")" \
     "waitfor:Saved to ~/Documents/Myna/recording.txt" shot:$S/05-saved-without-a-grant.png \
     || { echo "the first recording did not save" >&2; FAILED=1; }
-assert_on "it was saved with its words" "grep -qiE '$WORDS' $DOCS/recording.txt"
+assert_on "it was saved with its words" "grep -qiE '$CLIP_WORDS' $DOCS/recording.txt"
 assert_on "the dictations plug was never connected" "! $DICTATIONS"
 assert_soon "the daemon is idle after it" "$LIB && dictation_state_is idle"
 evidence sameagain
@@ -203,7 +201,7 @@ shot waitfor:Diagnostics "tab:Transcribe" \
     "$(slowpoll "test -s $DOCS/again.txt")" \
     "waitfor:Saved to ~/Documents/Myna/again.txt" shot:$S/06-saved.png \
     || { echo "the file did not save" >&2; FAILED=1; }
-assert_on "the text is in Documents/Myna" "grep -qiE '$WORDS' $DOCS/again.txt"
+assert_on "the text is in Documents/Myna" "grep -qiE '$CLIP_WORDS' $DOCS/again.txt"
 assert_on "Whisper, not Parakeet, transcribed it" \
     "[ \$(sudo journalctl -u snap.myna-whisper.server.service --no-pager | grep -c 'Processing audio with duration 00:28') -gt ${before:-0} ]"
 assert_soon "the daemon never recorded for it and is idle" "$LIB && dictation_state_is idle"
@@ -225,7 +223,7 @@ assert_on "Stop's result arrived, after $(on 'cat myna-shot/out/stop-seconds.txt
 assert_on "the file job is over" \
     "end=\$((\$(date +%s) + 360)); until $FILE_RESULT | grep -q long; do [ \$(date +%s) -lt \$end ] || exit 1; sleep 2; done"
 assert_soon "the daemon is idle again" "$LIB && dictation_state_is idle"
-assert_soon "what was heard before Stop is kept" "grep -qiE '$WORDS' $DOCS/long.txt"
+assert_soon "what was heard before Stop is kept" "grep -qiE '$CLIP_WORDS' $DOCS/long.txt"
 evidence stopped
 
 step 4 "Captions: an app source plays into a null sink"
@@ -250,14 +248,14 @@ shot --monitor "setups-captions-$REL" \
     "$(poll "grep -qF 'captions.txt' $STORE")" "waitfor:captions.txt" shot:$S/10-captions-setup.png \
     "click:Back" "click:Use Caption a video or call" \
     "$(poll "grep -q \"^enabled-caption-graphs=\\['[^']\" $STORE")" \
-    "$(slowpoll "$(caption_is text "$WORDS")")" \
+    "$(slowpoll "$(caption_is text "$CLIP_WORDS")")" \
     shot:$S/11-captions-on.png \
     || { echo "the captions setup failed" >&2; FAILED=1; }
 evidence captions
 assert_on "the setup is switched on" "grep -q \"^enabled-caption-graphs=\\['[^']\" $STORE"
 assert_on "the daemon reports the captions graph listening to Firefox" \
     "$(caption_is status 'listening')"
-assert_on "its words are the clip's, not the file setup's" "$(caption_is text "$WORDS")"
+assert_on "its words are the clip's, not the file setup's" "$(caption_is text "$CLIP_WORDS")"
 assert_on "no caption failed or complained about the microphone" \
     "! $(captions_json) | jq -r '.captions[].message' | grep -qiE 'microphone|trying again|failed'"
 
@@ -292,7 +290,7 @@ evidence paused
 assert_dict "captions typed nothing into the focused field" "field_is plain ''"
 
 step 4c "Captions: the File output has a line per sentence"
-assert_on "captions.txt is on the Desktop with the clip's words" "grep -qiE '$WORDS' $CAPFILE"
+assert_on "captions.txt is on the Desktop with the clip's words" "grep -qiE '$CLIP_WORDS' $CAPFILE"
 # A line is written when a heard piece ends a sentence or the session ends.
 assert_on "the file has lines and none is empty" \
     "[ \$(wc -l < $CAPFILE) -ge 1 ] && ! grep -q '^\$' $CAPFILE"
@@ -352,7 +350,7 @@ sys.exit(0 if found and buttons else 1)
 PY
 lxc file push "$ATSPI" "$VM/home/ubuntu/myna-shot/atspi-walk.py" --uid 1000 --gid 1000 >/dev/null; rm -f "$ATSPI"
 assert_on "an AT-SPI client reads the caption window's words and its button" \
-    ". myna-shot/dictation-lib.sh; session_env; python3 myna-shot/atspi-walk.py '$WORDS' > myna-shot/out/atspi-captions.txt 2>&1; r=\$?; cat myna-shot/out/atspi-captions.txt; exit \$r"
+    ". myna-shot/dictation-lib.sh; session_env; python3 myna-shot/atspi-walk.py '$CLIP_WORDS' > myna-shot/out/atspi-captions.txt 2>&1; r=\$?; cat myna-shot/out/atspi-captions.txt; exit \$r"
 on 'pkill -x myna-captions; true' >/dev/null 2>&1
 fi
 evidence window

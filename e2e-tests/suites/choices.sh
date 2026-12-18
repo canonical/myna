@@ -42,7 +42,6 @@ STORE='$HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
 EDIT="python3 -I myna-shot/graphs-edit.py $STORE"
 PARAKEET='myna-parakeet:provider'
 WHISPER='myna-whisper:provider'
-WORDS='carrie|kerry|letters|devil|wrinkles|get away|brow'
 WHISPER_RUNS="sudo journalctl -u snap.myna-whisper.server.service --no-pager | grep -c 'Processing audio'"
 
 dict() { on "$LIB; $1"; }
@@ -69,7 +68,7 @@ store_state() { on "cd myna-shot/out; { date +%T.%N; stat -c '%y %s' $STORE; } >
 # assert_words DESC NAME: the plain field holds some of the clip's words; the
 # field as it stood is kept as field-NAME.json, so a miss shows what was typed.
 assert_words() {
-    assert_dict "$1" "words() { field_get plain | grep -qiE '$WORDS'; }; wait_until 45 words"
+    assert_dict "$1" "words() { field_get plain | grep -qiE '$CLIP_WORDS'; }; wait_until 45 words"
     on "cp \$HOME/myna-shot/out/field.json \$HOME/myna-shot/out/field-$2.json" >/dev/null 2>&1
 }
 dictate() {
@@ -219,7 +218,7 @@ assert_dict "recording" 'dictation_await_recording 20'
 sleep 12
 dict dictation_toggle
 assert_dict "idle after the stop" 'wait_until 60 dictation_state_is idle'
-assert_dict "the silent default microphone typed none of the clip's words" "! field_get plain | grep -qiE '$WORDS'"
+assert_dict "the silent default microphone typed none of the clip's words" "! field_get plain | grep -qiE '$CLIP_WORDS'"
 # shellcheck disable=SC2016 # expands in the VM
 on 'wpctl set-default "$(pw-dump | jq -er ".[] | select(.info.props[\"node.name\"] == \"myna-e2e-mic\") | .id")"' >/dev/null 2>&1
 evidence microphone

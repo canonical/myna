@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""soak-sample.py OUTDIR UID SECONDS [--interval S] [--require A,B]
+"""soak-sample.py OUTDIR UID SECONDS --words REGEX [--interval S] [--require A,B]
 
 Run as root in the VM for the soak suite. Every INTERVAL seconds it writes
 one row per watched process to OUTDIR/soak.csv and one row of the daemon's
@@ -39,9 +39,6 @@ WATCHED = {
     "ibus-daemon": (r"ibus-daemon", None),
     "gnome-shell": (r"gnome-shell", None),
 }
-# The words of the clip (Sister Carrie, read aloud): what a dictation of it
-# types, whatever the model.
-WORDS = re.compile(r"carrie|kerry|letters|devil|wrinkles|get away|brow", re.I)
 TICKS = os.sysconf("SC_CLK_TCK")
 HEAD = "t,proc,pids,rss_kb,pss_kb,cpu_s,fds,threads\n"
 STATE_HEAD = "t,state,audio_peak,plain_chars,matches\n"
@@ -140,6 +137,7 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("uid")
     ap.add_argument("seconds", type=float)
+    ap.add_argument("--words", required=True, help="what a dictation of the clip types")
     ap.add_argument("--interval", type=float, default=10.0)
     ap.add_argument("--require", default="")
     args = ap.parse_args()
@@ -174,9 +172,8 @@ def main():
         st = dbus(args.uid, "State")
         peak = dbus(args.uid, "AudioPeak")
         text = field_text()
-        state.write(
-            "%.1f,%s,%s,%d,%d\n" % (t, st or "?", peak or "0", len(text), len(WORDS.findall(text)))
-        )
+        matches = len(re.findall(args.words, text, re.I))
+        state.write("%.1f,%s,%s,%d,%d\n" % (t, st or "?", peak or "0", len(text), matches))
         if st == "recording":
             recording_seen = True
             not_recording = 0
