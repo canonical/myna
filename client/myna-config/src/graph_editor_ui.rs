@@ -897,6 +897,15 @@ pub(crate) mod tests {
                     find_named(&page, "choose-file").is_some(),
                     kind == Kind::File
                 );
+                if kind != Kind::File {
+                    let title = if kind == Kind::Dictation {
+                        "In use"
+                    } else {
+                        "On"
+                    };
+                    assert!(position(&shown, "Name") < position(&shown, title));
+                    assert!(position(&shown, title) < position(&shown, "1. Input"));
+                }
             }
         });
     }
@@ -925,6 +934,23 @@ pub(crate) mod tests {
             });
             assert!(find_named(&page, "setup-on").is_none());
             assert!(texts(&page).contains(&crate::shortcut_ui::key_label("<Control>F8")));
+        });
+    }
+
+    #[test]
+    fn the_captions_editor_switch_starts_and_stops_only_its_setup() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page) = open_new(Kind::Captions);
+            let id = ui.editor().unwrap().id.clone();
+            let switch = || {
+                find_named(&page, "setup-on")
+                    .and_downcast::<gtk::Switch>()
+                    .unwrap()
+            };
+            switch().set_active(true);
+            assert!(crate::captions_live::enabled(&ui.settings).contains(&id));
+            switch().set_active(false);
+            assert!(!crate::captions_live::enabled(&ui.settings).contains(&id));
         });
     }
 
