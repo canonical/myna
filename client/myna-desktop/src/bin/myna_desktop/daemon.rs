@@ -10,6 +10,8 @@ use myna_desktop::dbus::{PropertyValue, SharedBus};
 use myna_desktop::hold::BusDraftView;
 use myna_desktop::indicator::readiness::Readiness;
 use myna_desktop::inject::Injector as _;
+use myna_desktop::inject::fcitx5::{self, Fcitx5Injector};
+use myna_desktop::inject::framework::FrameworkInjector;
 use myna_desktop::inject::lazy::{IbusConnect, LazyInjector};
 use myna_desktop::process::{pipeline::Pipeline, providers};
 use myna_desktop::shortcut::control::{ControlTrigger, listen};
@@ -282,7 +284,10 @@ pub(super) async fn run_controller(
         &restart,
     );
 
-    let injector = LazyInjector::new(IbusConnect);
+    let injector = FrameworkInjector::new(
+        Fcitx5Injector::listen(fcitx5::default_socket_path()),
+        LazyInjector::new(IbusConnect),
+    );
     // Every poke reaches the text input backend at once, a held key's repeats
     // too: they keep its grab's blip open while the controller is busy.
     trigger.hear(injector.activation());

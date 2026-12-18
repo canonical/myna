@@ -266,24 +266,33 @@ impl Trigger for ControlTrigger {
 /// starts early can find it not there yet. The first failure is logged, the
 /// repeats only under `MYNA_DEBUG`.
 pub async fn listen(path: PathBuf, poke: Poke) {
-    let mut delay = RETRY_START;
-    let (listener, _socket) = loop {
-        match bind(&path) {
-            Ok(bound) => break bound,
-            Err(e) if delay == RETRY_START => myna_core::info_log!(
-                "trigger",
-                "cannot bind control socket {} ({e}); retrying, backing off to {RETRY_MAX:?}",
-                path.display()
-            ),
-            Err(e) => myna_core::dbg_log!("trigger", "still cannot bind control socket ({e})"),
-        }
-        tokio::time::sleep(delay).await;
-        delay = (delay * 2).min(RETRY_MAX);
-    };
+    let (listener, _socket) = bind_retrying("trigger", "control socket", &path).await;
     while let Ok((mut conn, _)) = listener.accept().await {
         let mut buf = [0u8; 16];
         drop(conn.read(&mut buf).await); // content ignored; presence is the signal
         poke.poke();
+    }
+}
+
+/// [`bind`] `path`, however long it takes to be there.
+pub(crate) async fn bind_retrying(
+    tag: &'static str,
+    what: &str,
+    path: &Path,
+) -> (UnixListener, myna_core::socket::SocketGuard) {
+    let mut delay = RETRY_START;
+    loop {
+        match bind(path) {
+            Ok(bound) => return bound,
+            Err(e) if delay == RETRY_START => myna_core::info_log!(
+                tag,
+                "cannot bind {what} {} ({e}); retrying, backing off to {RETRY_MAX:?}",
+                path.display()
+            ),
+            Err(e) => myna_core::dbg_log!(tag, "still cannot bind {what} {} ({e})", path.display()),
+        }
+        tokio::time::sleep(delay).await;
+        delay = (delay * 2).min(RETRY_MAX);
     }
 }
 

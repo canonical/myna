@@ -31,6 +31,10 @@ pub(super) fn candidate_dirs(env: &dyn Fn(&str) -> Option<String>) -> Vec<PathBu
     dirs
 }
 
+/// In the address fcitx5 publishes as `IBus`'s. It serves applications there,
+/// and no engine can register.
+const FCITX5_MARK: &str = "fcitx_random_string";
+
 /// Locate the `IBus` private-bus address: `$IBUS_ADDRESS` while its socket
 /// exists, else the socket file
 /// under `~/.config/ibus/bus/` (the file the daemon writes — every candidate
@@ -39,7 +43,15 @@ pub(super) fn candidate_dirs(env: &dyn Fn(&str) -> Option<String>) -> Vec<PathBu
 /// (e.g. left by a crashed/replaced daemon) yields an actionable error rather
 /// than a bare "connection refused".
 pub(super) fn discover_address() -> Result<Address, InjectError> {
-    to_zbus_address(&discover_address_in(&|k| std::env::var(k).ok())?)
+    let address = discover_address_in(&|k| std::env::var(k).ok())?;
+    if address.contains(FCITX5_MARK) {
+        return Err(InjectError::Unavailable(
+            "fcitx5 is the input method and Myna's addon is not loaded in it \
+             (install myna-config, then restart fcitx5)"
+                .into(),
+        ));
+    }
+    to_zbus_address(&address)
 }
 
 pub(super) fn discover_address_in(

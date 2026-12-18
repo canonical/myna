@@ -180,12 +180,15 @@ if [ "${1:-}" = "--inner" ]; then
     IBUS_DIR="$SCRATCH/ibus"
     mkdir -p "$IBUS_DIR"
     IBUS_PID=""
+    FCITX5_PID=""
     # Invoked via trap, which shellcheck cannot see. Older shellcheck flags the
     # body as unreachable (SC2317), newer flags the function (SC2329).
     # shellcheck disable=SC2317,SC2329
     inner_cleanup() {
         [ -n "$IBUS_PID" ] && kill "$IBUS_PID" 2>/dev/null
         [ -n "$IBUS_PID" ] && wait "$IBUS_PID" 2>/dev/null
+        [ -n "$FCITX5_PID" ] && kill "$FCITX5_PID" 2>/dev/null
+        [ -n "$FCITX5_PID" ] && wait "$FCITX5_PID" 2>/dev/null
         return 0
     }
     trap inner_cleanup EXIT
@@ -228,6 +231,36 @@ if [ "${1:-}" = "--inner" ]; then
     export MYNA_IBUS_TESTS=1
     echo "gated-tests: IBus daemon serving on $IBUS_ADDRESS (MYNA_IBUS_TESTS=1)" >&2
 
+    # fcitx5 with the tree's addon and nothing that needs a display. Only the
+    # frontend applications use: its IBus one would take the IBus daemon's place.
+    if ! command -v fcitx5 >/dev/null 2>&1 || ! command -v cmake >/dev/null 2>&1; then
+        fail "no fcitx5/cmake on PATH; fcitx5_hw needs a real fcitx5 and Myna's addon" \
+            "(install fcitx5 libfcitx5core-dev fcitx5-modules-dev cmake, or use the .workshop/desktop SDK)"
+    fi
+    ADDON_BUILD="$SCRATCH/fcitx5-addon"
+    {
+        cmake -S "$(dirname "$0")/../client/fcitx5-addon" -B "$ADDON_BUILD" -DCMAKE_BUILD_TYPE=Debug &&
+            cmake --build "$ADDON_BUILD"
+    } >"$SCRATCH/addon-build.log" 2>&1 || {
+        sed 's/^/gated-tests:   addon: /' "$SCRATCH/addon-build.log" >&2
+        fail "Myna's fcitx5 addon does not build"
+    }
+    mkdir -p "$SCRATCH/data/fcitx5/addon"
+    cp "$ADDON_BUILD/myna.conf" "$SCRATCH/data/fcitx5/addon/"
+    XDG_DATA_HOME="$SCRATCH/data" \
+        FCITX_ADDON_DIRS="$ADDON_BUILD:$(pkg-config --variable=libdir Fcitx5Core)/fcitx5" \
+        fcitx5 --disable=all --enable=dbus,dbusfrontend,keyboard,myna >"$SCRATCH/fcitx5.log" 2>&1 &
+    FCITX5_PID=$!
+    # Called through wait_for, which shellcheck cannot see.
+    # shellcheck disable=SC2317,SC2329
+    addon_loaded() { grep -q /libmyna.so "/proc/$FCITX5_PID/maps"; }
+    if ! wait_for 150 addon_loaded; then
+        sed 's/^/gated-tests:   fcitx5: /' "$SCRATCH/fcitx5.log" >&2
+        fail "fcitx5 never loaded Myna's addon"
+    fi
+    export MYNA_FCITX5_TESTS=1
+    echo "gated-tests: fcitx5 serving with Myna's addon (MYNA_FCITX5_TESTS=1)" >&2
+
     # The session bus itself is all dbus_hw needs.
     export MYNA_DBUS_TESTS=1
 
@@ -240,6 +273,10 @@ if [ "${1:-}" = "--inner" ]; then
     if ! alive "$IBUS_PID"; then
         sed 's/^/gated-tests:   ibus: /' "$SCRATCH/ibus.log" >&2
         fail "the IBus daemon died during the run; MYNA_IBUS_TESTS results are void"
+    fi
+    if ! alive "$FCITX5_PID"; then
+        sed 's/^/gated-tests:   fcitx5: /' "$SCRATCH/fcitx5.log" >&2
+        fail "fcitx5 died during the run; MYNA_FCITX5_TESTS results are void"
     fi
     if ! ibus list-engine >/dev/null 2>&1; then
         fail "the IBus daemon stopped serving during the run;" \

@@ -214,6 +214,12 @@ impl FieldState {
         retired
     }
 
+    /// Whatever held the field is gone, and the current lease with it.
+    pub(super) fn lose_any(&self) {
+        let current = self.lease.borrow().id;
+        self.lost(current);
+    }
+
     /// Something other than the field's focus ended lease `id`: the input
     /// method it writes through is no longer ours, or is gone.
     pub(super) fn lost(&self, id: u64) {

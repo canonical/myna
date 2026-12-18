@@ -68,16 +68,16 @@ fi
 # Rust: the merged report needs the test-suite .profraw. If absent, run the
 # suite now so a standalone `exercise` still yields a complete merged report.
 # Same shape as the `cov` action: the hermetic workspace run with the gates
-# off, then the gated suites with them on - dbus_hw and ibus_hw serially, as
+# off, then the gated suites with them on - dbus_hw, ibus_hw and fcitx5_hw serially, as
 # each test wants sole ownership of a session-global name or engine.
 if ! ls "$CLIENT"/target/llvm-cov-target/*.profraw >/dev/null 2>&1; then
   notice "no Rust test coverage data; running the workspace suite first"
   (cd "$CLIENT" \
-    && env -u MYNA_PIPEWIRE_TESTS -u MYNA_IBUS_TESTS -u MYNA_DBUS_TESTS \
+    && env -u MYNA_PIPEWIRE_TESTS -u MYNA_IBUS_TESTS -u MYNA_FCITX5_TESTS -u MYNA_DBUS_TESTS \
          cargo llvm-cov --workspace --no-report >/dev/null \
     && cargo llvm-cov --no-report --workspace --test pipewire_hw >/dev/null \
     && cargo llvm-cov --no-report --workspace \
-         --test ibus_hw --test dbus_hw -- --test-threads=1 >/dev/null)
+         --test ibus_hw --test fcitx5_hw --test dbus_hw -- --test-threads=1 >/dev/null)
 fi
 # Python: the test-suite data file, stashed by the py-cov action.
 if [ ! -f "$SERVER/.coverage.tests" ]; then

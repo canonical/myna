@@ -1,0 +1,12 @@
+[Addon]
+Name=Myna
+Comment=Types what Myna hears
+Category=Module
+Version=@MYNA_VERSION@
+Library=libmyna
+Type=SharedLibrary
+OnDemand=False
+Configurable=False
+
+[Addon/Dependencies]
+0=dbus
