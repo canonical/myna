@@ -72,6 +72,65 @@ daemon)
     journalctl --user -u snap.myna.myna.service -b --no-pager | tail -n 20
     exit 1
     ;;
+portal)
+    case ${2:-} in
+    request)
+        # Settings' explicit setup action asks for the portal bind without
+        # poking the dictation trigger. Wait for BindShortcuts, then leave
+        # the dialog up for the host to accept it like a user would.
+        log=$(mktemp)
+        dbus-monitor --session "interface='org.gnome.Settings.GlobalShortcutsProvider'" \
+            >"$log" 2>&1 &
+        mon=$!
+        busctl --user call com.canonical.Myna.Dictation \
+            /com/canonical/Myna/Dictation com.canonical.Myna.Dictation RequestShortcut
+        ok=0
+        for _ in $(seq 30); do
+            if grep -q 'member=BindShortcuts' "$log"; then ok=1; break; fi
+            sleep 0.5
+        done
+        [ "$ok" = 0 ] || sleep 1
+        kill "$mon" 2>/dev/null || true
+        wait "$mon" 2>/dev/null || true
+        cat "$log"
+        rm -f "$log"
+        [ "$ok" = 1 ]
+        ;;
+    bound)
+        # The host accepted the dialog; wait for the daemon to persist the
+        # confirmed marker, publish the portal activation and say the
+        # shortcut is bound, with the field having its focus back.
+        marker=$HOME/snap/myna/common/.config/myna-desktop/portal-shortcut
+        act=
+        setup=
+        for _ in $(seq 30); do
+            act=$(busctl --user get-property com.canonical.Myna.Dictation \
+                /com/canonical/Myna/Dictation com.canonical.Myna.Dictation \
+                Activation 2>/dev/null || true)
+            setup=$(busctl --user get-property com.canonical.Myna.Dictation \
+                /com/canonical/Myna/Dictation com.canonical.Myna.Dictation \
+                Setup 2>/dev/null || true)
+            if [ -f "$marker" ] \
+                && [ "$act" = 's "portal"' ] \
+                && echo "$setup" | grep -q '"bound' \
+                && grep -q '"focus": "plain"' "$fields" \
+                && grep -q '"active": true' "$fields"; then
+                echo "$act"; echo "$setup"; cat "$marker"; exit 0
+            fi
+            sleep 1
+        done
+        echo "activation: $act"
+        echo "setup: $setup"
+        cat "$fields" 2>/dev/null || true
+        ls -la "$marker" 2>&1 || true
+        exit 1
+        ;;
+    *)
+        echo "usage: in-vm.sh portal request|bound" >&2
+        exit 2
+        ;;
+    esac
+    ;;
 field)
     rm -f "$fields"
     systemd-run --user --collect --unit=myna-e2e-field \

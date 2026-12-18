@@ -13,9 +13,11 @@
 //! ## Activation
 //!
 //! Dictation must inject into *another* app, so activation must not depend on
-//! terminal focus. `myna-desktop` listens on a control socket and a GNOME
-//! custom shortcut bound to `myna-desktop --toggle` pokes it. Run
-//! `myna-desktop --install-shortcut '<Super>t'` once to bind it.
+//! terminal focus. The daemon registers its shortcut with the desktop's
+//! `org.freedesktop.portal.GlobalShortcuts` portal and listens on a control
+//! socket; either path pokes the same trigger. The portal's own dialog is the
+//! rebinding UI. `--install-shortcut '<Super>t'` remains the manual fallback
+//! for desktops without the portal.
 //!
 //! It is press-to-toggle: tap to start, tap again to stop. `--stdin` is
 //! terminal debug (injects back into the terminal). The indicator is either
@@ -23,7 +25,6 @@
 //!
 //! ```text
 //!   myna-server --adapter whisper --socket /tmp/myna.sock &
-//!   myna-desktop --install-shortcut '<Super>t'           # once
 //!   myna-desktop --socket /tmp/myna.sock --language en   # the daemon
 //!   # focus a text field, tap the shortcut, speak, tap again → text is injected
 //! ```
@@ -55,6 +56,8 @@ use myna_desktop::platform::Platform;
 use myna_desktop::shortcut::control::{default_socket_path, send_toggle};
 use myna_orchestrator::backend::share::{BackendSocket, Provider, ResolveError};
 
+#[path = "myna_desktop/activation.rs"]
+mod activation;
 #[path = "myna_desktop/daemon.rs"]
 mod daemon;
 #[path = "myna_desktop/session.rs"]
@@ -75,7 +78,7 @@ myna-desktop — push-to-talk dictation (T21/T22)
 USAGE:
     myna-desktop --socket <path> [options]      # run the dictation daemon
     myna-desktop --toggle                       # start/stop the running daemon
-    myna-desktop --install-shortcut <accel>     # bind a GNOME shortcut to --toggle
+    myna-desktop --install-shortcut <accel>     # fallback: bind a desktop shortcut to --toggle
 
 Focus a text field, tap the shortcut to start, speak, tap again to stop. The
 committed transcript is injected via IBus into that field.
@@ -96,11 +99,13 @@ OPTIONS:
     --status           print what this daemon has resolved, what the running one
                        is doing, and whether the backend is reachable, then exit
     --toggle           poke the running daemon over the control socket
-    --install-shortcut bind a GNOME custom keybinding to --toggle (e.g.
-                       '<Super>t'), then exit
+    --install-shortcut FALLBACK: bind a desktop custom keybinding to --toggle
+                       (e.g. '<Super>t'), then exit. The portal is preferred.
 
-ACTIVATION (default: the control socket):
-    --control          the control socket (poke it with --toggle)
+ACTIVATION (default: the GlobalShortcuts portal, with the control socket as
+its fallback):
+    --portal           register the shortcut with the desktop portal
+    --control          the control socket only (poke it with --toggle)
     --stdin            DEBUG: drive from the terminal (injects into the terminal)
 
 OVERRIDES (for debugging; the daemon resolves all three by itself):
@@ -160,6 +165,7 @@ fn parse_args_from(
             "--install-shortcut" => {
                 a.install_shortcut = Some(next(&mut it, "--install-shortcut")?);
             }
+            "--portal" => set_activation(&mut a, Activation::Portal)?,
             "--control" => set_activation(&mut a, Activation::Control)?,
             "--stdin" => set_activation(&mut a, Activation::Stdin)?,
             "--preedit" => a.preedit = Some(true),
@@ -214,7 +220,9 @@ fn toggle_hint_for(activation: Activation) -> Vec<String> {
              opens no control socket."
                 .into(),
         ],
-        Activation::Control => vec!["(is `myna-desktop --socket <path>` running?)".into()],
+        Activation::Portal | Activation::Control => {
+            vec!["(is `myna-desktop --socket <path>` running?)".into()]
+        }
     }
 }
 
@@ -228,6 +236,19 @@ fn banner(args: &Args, resolved: &Resolved) {
         Activation::Stdin => println!(
             "myna-desktop → {sock} — DEBUG stdin: Enter to start/stop (injects into THIS terminal)"
         ),
+        Activation::Portal => {
+            println!(
+                "myna-desktop → {sock} — daemon ready; the desktop portal owns the dictation shortcut."
+            );
+            println!(
+                "  set up the shortcut in Myna Settings to bind {}; dictation works without it via the control socket.",
+                myna_desktop::shortcut::portal::PREFERRED_TRIGGER
+            );
+            println!(
+                "  fallback: `myna-desktop --control --install-shortcut '<Super>t'`, or bind `{}`",
+                toggle_command()
+            );
+        }
         Activation::Control => {
             println!(
                 "myna-desktop → {sock} — daemon ready; tap your dictation shortcut to start/stop."
@@ -262,8 +283,9 @@ fn toggle_command() -> String {
     format!("{} --toggle", exe_path())
 }
 
-/// `--install-shortcut <accel>`: bind a GNOME custom keybinding to the
-/// toggle, appending to any existing custom keybindings (never clobbering).
+/// `--install-shortcut <accel>`: FALLBACK for desktops without the
+/// `GlobalShortcuts` portal. Binds a GNOME custom keybinding to the toggle,
+/// appending to any existing custom keybindings (never clobbering).
 ///
 /// Through dconf, which needs no schema: the snap cannot see the host's, and
 /// gio there writes a keyfile. dconf reads `$XDG_CONFIG_HOME/dconf/user`
@@ -651,6 +673,10 @@ fn report_exit(exit: ControllerExit) -> ExitCode {
             println!("bye");
             ExitCode::SUCCESS
         }
+        ControllerExit::Terminated => {
+            eprintln!("termination signal received; exiting");
+            ExitCode::SUCCESS
+        }
         ControllerExit::Retired => {
             eprintln!(
                 "a model was unmounted from this daemon (https://bugs.launchpad.net/snapd/+bug/2175592); exiting so the service restarts and mounts what is connected"
@@ -720,6 +746,7 @@ async fn run_headless_dbus(
         Some(Arc::clone(&handles.files)),
         Some(Arc::clone(&handles.activity)),
         Some(handles.captions.clone()),
+        Some(handles.binding.clone()),
     );
     match served.await {
         Ok(bus) => {

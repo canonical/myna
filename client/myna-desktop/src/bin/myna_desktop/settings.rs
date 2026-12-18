@@ -13,8 +13,12 @@ use super::Args;
 /// How a press reaches the daemon.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) enum Activation {
-    /// Control socket + a desktop custom shortcut bound to `--toggle`.
+    /// The desktop portal owns the shortcut; the control socket stays bound
+    /// as the fallback and for `--toggle`.
     #[default]
+    Portal,
+    /// Control socket only, poked by a desktop custom shortcut bound to
+    /// `--toggle` (the `--install-shortcut` fallback).
     Control,
     /// DEBUG: Enter on stdin; injects back into the launching terminal.
     Stdin,
@@ -24,8 +28,8 @@ pub(super) enum Activation {
 ///
 /// A command-line flag wins, then the user's settings value, then the
 /// built-in - the backend's own mode for preedit. Activation is an argv-only
-/// debugging override: it was a settings key once, and not worth a
-/// user-facing knob.
+/// override: the portal is the default, `--control` selects the fallback
+/// path, and `--stdin` is debug-only.
 #[derive(Debug, PartialEq)]
 pub(super) struct Resolved {
     pub(super) activation: Activation,
@@ -107,7 +111,9 @@ impl ModeInputs {
 /// debug stdin trigger keeps the key as the whole authority.
 pub(super) fn resolve_auto_stop(activation: Activation, silence_secs: u32) -> AutoStop {
     match activation {
-        Activation::Control => AutoStop::toggle(Duration::from_secs(u64::from(silence_secs))),
+        Activation::Portal | Activation::Control => {
+            AutoStop::toggle(Duration::from_secs(u64::from(silence_secs)))
+        }
         Activation::Stdin => AutoStop::off(),
     }
 }

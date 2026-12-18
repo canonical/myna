@@ -2,10 +2,13 @@ use std::time::Duration;
 
 use tokio::sync::mpsc;
 
+use myna_desktop::dbus::{PropertyValue, SharedBus};
 use myna_desktop::shortcut::control::ControlTrigger;
-use myna_desktop::{AutoStop, Live};
+use myna_desktop::shortcut::portal::{Binding, Phase, ShortcutStatus};
+use myna_desktop::{AutoStop, Live, RunEnd, Trigger};
 use myna_settings::SoundSet;
 
+use super::activation::*;
 use super::session::*;
 use super::settings::*;
 use super::*;
@@ -240,15 +243,31 @@ fn resolved_with(
 }
 
 #[test]
-fn activation_defaults_to_the_control_socket() {
+fn activation_defaults_to_the_portal() {
     let a = Args::default();
-    assert_eq!(resolved(&a, &unset()).activation, Activation::Control);
+    assert_eq!(resolved(&a, &unset()).activation, Activation::Portal);
     // An explicit flag always wins over the default.
     let forced = Args {
         activation: Some(Activation::Stdin),
         ..Default::default()
     };
     assert_eq!(resolved(&forced, &unset()).activation, Activation::Stdin);
+    let fallback = Args {
+        activation: Some(Activation::Control),
+        ..Default::default()
+    };
+    assert_eq!(
+        resolved(&fallback, &unset()).activation,
+        Activation::Control
+    );
+}
+
+#[test]
+fn activation_flags_choose_the_path() {
+    let portal = parse_args_from(args(&["--socket", "/tmp/x.sock", "--portal"])).unwrap();
+    assert_eq!(portal.activation, Some(Activation::Portal));
+    let control = parse_args_from(args(&["--socket", "/tmp/x.sock", "--control"])).unwrap();
+    assert_eq!(control.activation, Some(Activation::Control));
 }
 
 /// Unlike `language`, vocabulary has no argv override - it flows straight
@@ -324,11 +343,11 @@ fn a_flag_beats_the_setting() {
 }
 
 /// Only a toggle activation gets the policy: the debug stdin trigger is
-/// a hold in disguise.
+/// a hold in disguise. The portal and control socket both toggle.
 #[test]
 fn auto_stop_follows_the_activation_shape() {
     assert_eq!(
-        resolve_auto_stop(Activation::Control, 30),
+        resolve_auto_stop(Activation::Portal, 30),
         AutoStop::toggle(Duration::from_secs(30))
     );
     assert_eq!(
@@ -853,9 +872,7 @@ async fn engines_leave_idle_backends_alone() {
         requests.notify_one();
         tokio::time::timeout(Duration::from_secs(5), async {
             loop {
-                if let Some(myna_desktop::dbus::PropertyValue::Str(json)) =
-                    bus.property("ModelEngines")
-                {
+                if let Some(PropertyValue::Str(json)) = bus.property("ModelEngines") {
                     let engines =
                         serde_json::from_str::<Vec<myna_graphs::engines::ModelEngines>>(&json)
                             .unwrap();
@@ -882,4 +899,123 @@ async fn engines_leave_idle_backends_alone() {
             .is_err()
     );
     worker.abort();
+}
+
+#[test]
+fn the_portal_toggle_hint_asks_whether_the_daemon_is_running() {
+    let hint = toggle_hint_for(Activation::Portal).join(" ");
+    assert!(hint.contains("--socket"), "{hint}");
+}
+
+#[tokio::test]
+async fn activation_is_published_to_the_bus() {
+    let fake = myna_desktop::dbus::FakeBus::new();
+    let bus: SharedBus = Arc::new(tokio::sync::Mutex::new(fake.clone()));
+    publish_activation(Some(&bus), "portal").await;
+    assert_eq!(
+        fake.property("Activation"),
+        Some(PropertyValue::Str("portal".into()))
+    );
+}
+
+/// Toggle never asks for the portal binding: setup is explicit.
+#[test]
+fn a_toggle_never_asks_for_the_portal_binding() {
+    let handles = Handles::new(&resolved(&Args::default(), &unset()));
+    handles.trigger.poke().poke();
+    assert_eq!(handles.binding.phase(), Phase::Idle);
+    assert_eq!(handles.binding.status(), ShortcutStatus::Unbound);
+}
+
+/// Both external ways out (SIGTERM/SIGINT and a lost session bus) must
+/// stop the portal task so a pending dialog is closed before exit.
+#[tokio::test]
+async fn external_exit_stops_the_portal_task() {
+    for bus_loss in [false, true] {
+        let binding = Binding::new();
+        let portal = PortalTask {
+            binding: binding.clone(),
+            handle: tokio::spawn(async {}),
+        };
+        let ready = || futures_util::future::ready(()).boxed();
+        let pending = || futures_util::future::pending().boxed();
+        let (bus_lost, shutdown) = if bus_loss {
+            (ready(), pending())
+        } else {
+            (pending(), ready())
+        };
+        let exit = daemon::finish_controller(
+            futures_util::future::pending::<RunEnd>(),
+            &tokio::sync::Notify::new(),
+            bus_lost,
+            shutdown,
+            Some(portal),
+        )
+        .await;
+        assert!(matches!(
+            (bus_loss, exit),
+            (true, ControllerExit::BusLost) | (false, ControllerExit::Terminated)
+        ));
+        assert_eq!(
+            binding.phase(),
+            Phase::Shutdown,
+            "bus_loss={bus_loss} did not stop the portal task"
+        );
+    }
+}
+
+async fn wait_for_toggle(path: &std::path::Path) {
+    for _ in 0..200 {
+        if send_toggle(path).await.is_ok() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    panic!("the control socket never came up at {}", path.display());
+}
+
+#[tokio::test]
+async fn both_activation_paths_keep_the_control_socket() {
+    let dir = tempdir::Dir(tmpdir("activation-paths"));
+    let fake = myna_desktop::dbus::FakeBus::new();
+    let bus: SharedBus = Arc::new(tokio::sync::Mutex::new(fake.clone()));
+    let press = Some(myna_desktop::shortcut::TriggerEdge::Press);
+
+    let mut args = Args {
+        control: Some(dir.0.join("portal.sock")),
+        ..Default::default()
+    };
+    let mut trigger = ControlTrigger::new();
+    let portal = portal_activation(&args, Some(&bus), &trigger, Binding::new()).await;
+    assert_eq!(
+        fake.property("Activation"),
+        Some(PropertyValue::Str("control".into()))
+    );
+    wait_for_toggle(&control_path(&args)).await;
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(1), trigger.next_edge()).await,
+        Ok(press)
+    );
+    assert!(
+        matches!(fake.property("Setup"), Some(PropertyValue::Str(json)) if json.contains("shortcut")),
+        "{:?}",
+        fake.property("Setup")
+    );
+    assert_eq!(
+        portal.binding.phase(),
+        Phase::Idle,
+        "neither startup nor a press may ask the portal to bind"
+    );
+    let binding = portal.binding.clone();
+    portal.stop().await;
+    assert_eq!(binding.phase(), Phase::Shutdown);
+
+    args.control = Some(dir.0.join("control.sock"));
+    let mut trigger = ControlTrigger::new();
+    control_activation(&args, None, &trigger).await;
+    wait_for_toggle(&control_path(&args)).await;
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(1), trigger.next_edge()).await,
+        Ok(press)
+    );
 }

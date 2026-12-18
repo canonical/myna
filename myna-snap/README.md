@@ -43,11 +43,12 @@ back at every login. Nothing to launch - `snap services myna` should read
 `myna.install-shortcut '<Super>j'`. If step 4 misbehaves, jump to
 **Troubleshooting**.
 
-No activation, indicator or preedit flags: `myna` listens on its control
-socket, always serves `com.canonical.Myna.Dictation`, and turns
-streaming preedit on whenever the transcription mode in force is `streaming`:
-your `streaming-mode` if you set one, else the backend's own mode. See
-**Activation** for forcing any of them.
+No activation, indicator or preedit flags are needed: `myna` uses the
+desktop's GlobalShortcuts portal by default (binding during setup in Myna
+Settings, with the control socket always listening as its fallback), always
+serves `com.canonical.Myna.Dictation`, and turns streaming preedit on whenever the
+transcription mode in force is `streaming`: your `streaming-mode` if you set
+one, else the backend's own mode. See **Activation** for forcing any of them.
 
 ## The daemon
 
@@ -141,25 +142,59 @@ for the socket to exist (`sudo snap start myna-whisper.server`).
 ## Activation
 
 Everything is **press-to-toggle**: tap the key to start, tap again to stop.
-The key is a custom shortcut, which Myna Settings writes (GNOME media-keys, Xfce
-xfconf or Plasma kglobalaccel), calling the daemon's `com.canonical.Myna.Dictation.Toggle` over D-Bus. `myna` also listens
-on a control socket that `myna.toggle` pokes, slower by `snap run`'s
-startup; `myna.install-shortcut '<Super>t'` binds that without Myna
-Settings, on GNOME only.
+The default activation is the desktop's `org.freedesktop.portal.GlobalShortcuts`
+portal (`--portal`): it owns the dictation shortcut on the session desktop and
+shows its confirmation/rebinding dialog. Binding is explicit setup: at startup
+the daemon quietly opens a session and calls `ListShortcuts` to reattach a
+shortcut confirmed in an earlier session without a dialog where the portal
+supports it. Otherwise the shortcut is bound from Myna Settings through
+`com.canonical.Myna.Dictation.RequestShortcut`, which asks the portal task to
+bind `dictate` (preferred `<Super>t`) and opens one single-flight confirmation
+dialog. `Toggle` (D-Bus or the control socket) never opens the dialog; a
+desktop custom shortcut or `myna.toggle` already means the user has a working
+key, and a missing model is reported by the backend. If the portal is
+unavailable or the user cancels, the daemon leaves the control socket in place
+as the fallback.
+
+Once `BindShortcuts` answers 0, the daemon persists a private marker at
+`~/snap/myna/common/.config/myna-desktop/portal-shortcut` (directory 0700,
+file 0600, atomic; unpackaged: `$XDG_CONFIG_HOME/myna-desktop/portal-shortcut`,
+else `$XDG_STATE_HOME`, else `~/.config`). On later starts, if `ListShortcuts`
+comes back empty as `xdg-desktop-portal-gnome` 50.0 does on a new session even
+when dconf already holds the shortcut, the marker asks for one quiet
+`BindShortcuts` at startup. GNOME Settings answers that from the saved dconf
+entry with response 0 and no dialog, so Super+T works right after a daemon
+restart or reboot without waiting for a Toggle. If that startup request
+declines or fails, the marker is cleared and the daemon falls back to the
+control socket without retrying prompts. A cancelled bind never writes the
+marker; the marker is consumed before any `BindShortcuts` request and rewritten
+only on success, and a `ShortcutsChanged` signal dropping `dictate` clears it.
+
+On stop/restart the daemon closes a pending `Request` then its `Session`. On
+`xdg-desktop-portal-gnome` 50.0 that `Request.Close` is acknowledged with
+success but does **not** dismiss the visible GNOME Settings "Add Keyboard
+Shortcuts" dialog: the backend only marks its request canceled, and the
+`gnome-control-center-global-shortcuts-provider` dialog has no close/cancel D-Bus
+method, so the stale window stays until the user closes it (an upstream
+limitation; the daemon does not fake success). The restarted daemon starts
+quiet and never opens a second dialog by itself; clicking Add in the stale
+window still saves the binding in dconf, which the next bind adopts silently.
+
+The daemon also always listens on a control socket that `myna.toggle` pokes,
+slower by `snap run`'s startup. Myna Settings writes the custom shortcut
+(GNOME media-keys, Xfce xfconf or Plasma kglobalaccel) calling the daemon's
+`com.canonical.Myna.Dictation.Toggle` over D-Bus; `myna.install-shortcut
+'<Super>t'` binds `myna.toggle` without Myna Settings, on GNOME only.
+`--control` selects the control socket only, with no portal binding; `--portal`
+selects the portal explicitly (the default).
 
 A setup with keys of its own (recorded in Myna Settings) gets one more
 custom shortcut, calling `ToggleSetup` with the setup's id: it starts, and
 stops, a dictation with that setup whichever one the dictation shortcut
 runs. The dictation shortcut still stops any running dictation.
 
-The GlobalShortcuts portal was the packaged default until 2026-10 and is gone:
-stacked and duplicate consent dialogs, consent and retry races, an app id that
-drifted between `myna_myna` and `.`, grants that survived `snap remove
---purge`, grabs that needed a re-login, and no GlobalShortcuts at all on
-Noble. Hold-to-talk, the one thing only the portal offered, is not planned.
-
 `myna --stdin` drives from the terminal (debug; injects back into the
-terminal). `--control` and `--stdin` are mutually exclusive.
+terminal). `--portal`, `--control` and `--stdin` are mutually exclusive.
 
 **Indicator**: `com.canonical.Myna.Dictation` is always served for the myna-shell
 GNOME extension or, on Xfce and Plasma, the HUD host, falling back to desktop notifications by itself when the
@@ -172,8 +207,10 @@ is `streaming` - your `streaming-mode` if set, else whether the backend streams
 (see `client/.kb/runtime-settings.md`) - *and* the injector has a real preedit
 region. `myna --preedit` / `myna --no-preedit` force it either way.
 
-**Env knobs**: `MYNA_BACKEND_SOCKET`, `MYNA_LANGUAGE`.
-(`MYNA_ACTIVATION` is gone - use `--control` / `--stdin`.)
+**Env knobs**: `MYNA_BACKEND_SOCKET`, `MYNA_LANGUAGE`,
+`MYNA_ACTIVATION=control|portal` (the launcher maps it to `--control` /
+`--portal`; the classic e2e suites use `control` so the portal dialog cannot
+take focus from the UI under test).
 
 ## Apps
 
@@ -197,7 +234,7 @@ is the question being asked.
 
 ```
 settings   com.canonical.Myna.Dictation (schema installed)
-  activation      (flag only)  -> Control                  [built-in]
+  activation      (flag only)  -> Portal                   [built-in]
   language        (unset)      -> (backend default)        [built-in]
   streaming-mode  (unset)      -> batch, preedit false     [backend]
 
@@ -354,7 +391,7 @@ The daemon logs what it resolved at every start:
 
 ```shell
 journalctl --user -u snap.myna.myna | grep settings:
-#  settings: activation Control, language (backend default), preedit true (from streaming-mode Streaming, the schema default while the backend's is unknown)
+#  settings: activation Portal, language (backend default), preedit true (from streaming-mode Streaming, the schema default while the backend's is unknown)
 #  settings: backend streams -> false
 #  settings: preedit -> false (from streaming-mode Batch, the backend's default)
 ```

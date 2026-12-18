@@ -1135,6 +1135,7 @@ async fn the_board_is_served_on_the_bus_as_captions_and_as_caption_status() {
         None,
         None,
         Some(rig.board.clone()),
+        None,
     )
     .await
     .expect("serve owns the name: a session bus is promised by MYNA_DBUS_TESTS");

@@ -1,14 +1,14 @@
 //! `ControlTrigger` — activation by pokes, each one a toggle: first = `Press`
 //! (start), next = `Release` (stop).
 //!
-//! Two things poke it. The desktop custom shortcut calls the daemon's
-//! `com.canonical.Myna.Dictation.Toggle` over D-Bus ([`Poke`]), and
-//! `myna-desktop --toggle` (`/snap/bin/myna.toggle`) connects to a Unix control
-//! socket ([`listen`]), which shortcuts older Myna Settings wrote still run.
-//! Both feed one channel, so they share one press/release parity, and a held
-//! key's repeats, from either, toggle nothing ([`REPEAT_QUIET`]); every poke
-//! still tells the text input backend the activation continues
-//! ([`ControlTrigger::hear`]).
+//! Three things poke it. The desktop's `GlobalShortcuts` portal delivers a
+//! press ([`super::portal`]), the daemon's `com.canonical.Myna.Dictation.Toggle`
+//! method is called over D-Bus ([`Poke`]), and `myna-desktop --toggle`
+//! (`/snap/bin/myna.toggle`) connects to a Unix control socket ([`listen`]),
+//! which shortcuts older Myna Settings wrote still run. All feed one channel,
+//! so they share one press/release parity, and a held key's repeats, from any
+//! of them, toggle nothing ([`REPEAT_QUIET`]); every poke still tells the text
+//! input backend the activation continues ([`ControlTrigger::hear`]).
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};

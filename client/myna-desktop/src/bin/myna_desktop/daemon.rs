@@ -14,7 +14,8 @@ use myna_desktop::inject::fcitx5::{self, Fcitx5Injector};
 use myna_desktop::inject::framework::FrameworkInjector;
 use myna_desktop::inject::lazy::{IbusConnect, LazyInjector};
 use myna_desktop::process::{pipeline::Pipeline, providers};
-use myna_desktop::shortcut::control::{ControlTrigger, listen};
+use myna_desktop::shortcut::control::ControlTrigger;
+use myna_desktop::shortcut::portal::Binding;
 use myna_desktop::sound::{
     Chiming,
     player::{Player, Previewer},
@@ -25,9 +26,10 @@ use myna_orchestrator::backend::lost;
 use myna_orchestrator::backend::share::BackendSocket;
 use myna_settings::SoundSet;
 
+use super::activation::{PortalTask, control_activation, portal_activation, shutdown_signal};
 use super::session::{PressRecord, make_session, spawn_captions};
 use super::settings::{Activation, LiveSettings, Resolved};
-use super::{Args, banner, control_path};
+use super::{Args, banner};
 
 /// is served, because `PreviewSounds` plays through the same player.
 pub(super) struct Sounds {
@@ -56,6 +58,9 @@ impl Sounds {
 /// player.
 pub(super) struct Handles {
     pub(super) trigger: ControlTrigger,
+    /// The portal path's shortcut binding, requested explicitly by Myna
+    /// Settings through `RequestShortcut`; Toggle never asks for a bind.
+    pub(super) binding: Binding,
     pub(super) sounds: Sounds,
     /// What `ScanTextModels` notifies.
     pub(super) rescan: Arc<tokio::sync::Notify>,
@@ -80,6 +85,7 @@ impl Handles {
             activity: Arc::new(activity),
             activity_out: Some(activity_out),
             trigger: ControlTrigger::new(),
+            binding: Binding::new(),
             sounds: Sounds::spawn(resolved),
             rescan: Arc::default(),
             clipboard: Arc::default(),
@@ -120,6 +126,8 @@ pub(super) fn with_sounds(
 #[derive(Clone, Copy)]
 pub(super) enum ControllerExit {
     TriggerClosed,
+    /// SIGTERM or SIGINT.
+    Terminated,
     Retired,
     BusLost,
     ModelConnected,
@@ -249,6 +257,7 @@ pub(super) async fn run_controller(
 ) -> ControllerExit {
     let Handles {
         trigger,
+        binding,
         sounds,
         rescan,
         clipboard,
@@ -319,24 +328,43 @@ pub(super) async fn run_controller(
         None => builder,
     };
 
+    let mut portal = None;
     let mut controller = match resolved.activation {
         Activation::Stdin => builder.trigger(StdinTrigger::new()).build(),
+        Activation::Portal => {
+            portal = Some(portal_activation(&args, pump_bus.as_ref(), &trigger, binding).await);
+            builder.trigger(trigger).build()
+        }
         Activation::Control => {
-            if let Some(bus) = &pump_bus {
-                bus.lock()
-                    .await
-                    .set_property("Activation", PropertyValue::Str("control".into()))
-                    .await;
-            }
-            tokio::spawn(listen(control_path(&args), trigger.poke()));
+            control_activation(&args, pump_bus.as_ref(), &trigger).await;
             builder.trigger(trigger).build()
         }
     };
 
     banner(&args, &resolved);
     let bus_lost = bus_lost.unwrap_or_else(|| futures_util::future::pending().boxed());
-    tokio::select! {
-        end = controller.run() => match end {
+    finish_controller(
+        controller.run(),
+        &restart,
+        bus_lost,
+        shutdown_signal(),
+        portal,
+    )
+    .await
+}
+
+/// Wait for the controller to end or for one of the daemon's exit conditions,
+/// then stop the portal task on every path so a pending dialog is closed
+/// before the process exits.
+pub(super) async fn finish_controller(
+    run: impl Future<Output = RunEnd>,
+    restart: &tokio::sync::Notify,
+    bus_lost: BoxFuture<'static, ()>,
+    shutdown: impl Future<Output = ()>,
+    portal: Option<PortalTask>,
+) -> ControllerExit {
+    let exit = tokio::select! {
+        end = run => match end {
             RunEnd::TriggerClosed => ControllerExit::TriggerClosed,
             RunEnd::Retired => ControllerExit::Retired,
         },
@@ -345,7 +373,12 @@ pub(super) async fn run_controller(
             restart.notified().await;
             tokio::time::sleep(RESTART_GRACE).await;
         } => ControllerExit::ModelConnected,
+        () = shutdown => ControllerExit::Terminated,
+    };
+    if let Some(portal) = portal {
+        portal.stop().await;
     }
+    exit
 }
 
 /// `value` as the JSON a property holds; empty, and logged, if it will not

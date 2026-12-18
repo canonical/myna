@@ -181,6 +181,19 @@ snapd_cache_seed() {
 done'\'' </dev/null >/dev/null 2>&1'
 }
 
+# control_activation VM: write the control-activation drop-in for the myna
+# user service and reload systemd. The suites drive dictation through the
+# control socket; the portal path would open the desktop's shortcut dialog on
+# first bind and take focus from the UI under test. The portal itself is
+# covered by the hermetic myna-desktop test.
+control_activation() {
+    # shellcheck disable=SC2016 # expands in the VM
+    on_vm "$1" 'mkdir -p ~/.config/systemd/user/snap.myna.myna.service.d
+    printf "%s\n" "[Service]" "Environment=MYNA_ACTIVATION=control" \
+        > ~/.config/systemd/user/snap.myna.myna.service.d/activation.conf
+    systemctl --user daemon-reload'
+}
+
 # install_myna_snap VM PATH: the myna snap at PATH over VM's, keeping its
 # connections. A running HUD blocks the install (issue #38): stop the daemon,
 # whose bus name keeps the shell extension or the Xfce host respawning it,
@@ -209,7 +222,8 @@ install_myna_snap() {
     done
     { echo "the HUD did not stop"; scopes; pgrep -af "myna[-.]hud"; } >&2; exit 1'
     lxc exec "$1" -- snap install --dangerous /root/myna.snap
-    on_vm "$1" 'systemctl --user start snap.myna.myna.service'
+    control_activation "$1"
+    on_vm "$1" 'systemctl --user restart snap.myna.myna.service'
 }
 
 # Shut down cleanly before a snapshot; a devel-series guest can outlast

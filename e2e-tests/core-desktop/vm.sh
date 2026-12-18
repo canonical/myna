@@ -6,6 +6,7 @@
 #   vm.sh OUT ssh CMD...  run CMD as the lab user (passwordless sudo)
 #   vm.sh OUT put FILE... copy files to /tmp in the VM
 #   vm.sh OUT shot PNG    screenshot through QMP
+#   vm.sh OUT key QCODES  press a key chord through QMP (e.g. alt a)
 #   vm.sh OUT down        stop QEMU (also safe when it is not running)
 #
 # Same QEMU shape as ubuntu-core-desktop's own boot gate: virtio-vga with
@@ -104,11 +105,23 @@ shot)
     running || exit 1
     qmp_cmd "{\"execute\": \"screendump\", \"arguments\": {\"filename\": \"$(realpath -m "$1")\", \"format\": \"png\"}}"
     ;;
+key)
+    running || exit 1
+    keys=$(python3 -I - "$@" <<'PY'
+import json, sys
+print(json.dumps({"execute": "send-key", "arguments": {
+    "keys": [{"type": "qcode", "data": key} for key in sys.argv[1:]],
+    "hold-time": 100}}))
+PY
+)
+    qmp_cmd "$keys"
+    sleep 0.2
+    ;;
 down)
     running || exit 0
     ssh_vm 'sudo systemctl poweroff' 2>/dev/null || true
     for _ in $(seq 60); do running || exit 0; sleep 1; done
     kill "$(cat "$pidfile")" 2>/dev/null || true
     ;;
-*) echo "usage: vm.sh OUT up|ssh|put|shot|down" >&2; exit 2 ;;
+*) echo "usage: vm.sh OUT up|ssh|put|shot|key|down" >&2; exit 2 ;;
 esac

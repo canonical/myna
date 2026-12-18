@@ -112,6 +112,8 @@ struct ServedState {
     caption_status: String,
     /// How they look, as JSON (`myna_settings::captions_look::Look::to_wire`).
     captions_look: String,
+    /// Where the shortcut stands, as JSON; empty without the portal path.
+    setup: String,
 }
 
 impl ServedState {
@@ -203,6 +205,7 @@ impl ClientRegistry {
 struct DictationObject {
     served: Arc<Mutex<ServedState>>,
     trigger: Option<crate::shortcut::control::Poke>,
+    binding: Option<crate::shortcut::portal::Binding>,
     preview: Option<Previewer>,
     clients: Arc<ClientRegistry>,
     rescan: Option<Arc<tokio::sync::Notify>>,
@@ -279,6 +282,15 @@ impl DictationObject {
         if let Some(activity) = &self.activity {
             let meant = activity.escape();
             myna_core::dbg_log!("dbus", "Escape -> {meant:?}");
+        }
+    }
+
+    /// `RequestShortcut`: ask the portal to bind the dictation shortcut. This
+    /// is the explicit setup action from Myna Settings; it opens the desktop
+    /// confirmation dialog without starting a dictation.
+    fn request_shortcut(&self) {
+        if let Some(binding) = &self.binding {
+            binding.request();
         }
     }
 
@@ -694,6 +706,18 @@ impl DictationObject {
             .clone()
     }
 
+    /// `Setup`: where the portal's shortcut stands, as JSON (`shortcut`:
+    /// `unbound`, `pending`, `bound`, `declined` or `unavailable`); Settings
+    /// shows its setup row from it. Dictation is not gated on it.
+    #[zbus(property)]
+    fn setup(&self) -> String {
+        self.served
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .setup
+            .clone()
+    }
+
     /// `Activity`: what the daemon is doing, as JSON
     /// (`myna_core::activity::Activity`); empty when nothing is. A reader
     /// counts the elapsed time on its own clock.
@@ -761,12 +785,16 @@ impl ZbusBus {
     /// and the caller falls back to `NotifyIndicator` (P15);
     /// [`ServeError::AlreadyRunning`] means a second daemon and is fatal.
     pub async fn serve() -> Result<Self, ServeError> {
-        Self::serve_with(None, None, None, None, None, None, None).await
+        Self::serve_with(None, None, None, None, None, None, None, None).await
     }
 
     /// Like [`serve`](Self::serve), with `Toggle` poking `trigger`,
     /// `PreviewSounds` playing through `preview` and `ScanTextModels`
     /// notifying `rescan` and clipboard requests handled by `clipboard`.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the session surface wires these optional daemon handles in one place"
+    )]
     pub async fn serve_with(
         trigger: Option<crate::shortcut::control::Poke>,
         preview: Option<Previewer>,
@@ -775,6 +803,7 @@ impl ZbusBus {
         files: Option<Arc<crate::files::FileJobs>>,
         activity: Option<Arc<crate::activity::Tracker>>,
         captions: Option<crate::captions::Board>,
+        binding: Option<crate::shortcut::portal::Binding>,
     ) -> Result<Self, ServeError> {
         let conn = connect_session().await?;
         let served = Arc::new(Mutex::new(ServedState::new()));
@@ -786,6 +815,7 @@ impl ZbusBus {
                 DictationObject {
                     served: Arc::clone(&served),
                     trigger,
+                    binding,
                     preview,
                     clients: Arc::clone(&clients),
                     rescan,
@@ -1127,6 +1157,7 @@ impl Bus for ZbusBus {
                     ("Activity", PropertyValue::Str(s)) => served.activity.clone_from(s),
                     ("Announcement", PropertyValue::Str(s)) => served.announcement.clone_from(s),
                     ("CaptionsLook", PropertyValue::Str(s)) => served.captions_look.clone_from(s),
+                    ("Setup", PropertyValue::Str(s)) => served.setup.clone_from(s),
                     _ => {
                         myna_core::dbg_log!("dbus", "ignoring unknown property set: {name}");
                         return Ok(());
@@ -1167,6 +1198,7 @@ impl Bus for ZbusBus {
                 "Activity" => iface.activity_changed(emitter).await,
                 "Announcement" => iface.announcement_changed(emitter).await,
                 "CaptionsLook" => iface.captions_look_changed(emitter).await,
+                "Setup" => iface.setup_changed(emitter).await,
                 _ => Ok(()),
             }
         }
@@ -1188,6 +1220,27 @@ mod tests {
             .expect("player thread")
     }
 
+    /// Explicit setup asks the binding without poking a dictation.
+    #[tokio::test]
+    async fn request_shortcut_asks_the_binding_without_poking() {
+        use std::sync::{Arc, Mutex};
+        let binding = crate::shortcut::portal::Binding::new();
+        let object = super::DictationObject {
+            served: Arc::new(Mutex::new(super::ServedState::new())),
+            trigger: None,
+            binding: Some(binding.clone()),
+            preview: None,
+            clients: Arc::default(),
+            rescan: None,
+            clipboard: None,
+            files: None,
+            activity: None,
+            engine_scans: Arc::default(),
+        };
+        object.request_shortcut();
+        assert_eq!(binding.phase(), crate::shortcut::portal::Phase::Requested);
+    }
+
     /// A file is a job of its own: it never pokes the trigger, which would
     /// start a dictation (pill, cues, microphone path).
     #[tokio::test]
@@ -1206,6 +1259,7 @@ mod tests {
         let object = super::DictationObject {
             served: Arc::new(Mutex::new(super::ServedState::new())),
             trigger: Some(poke.clone()),
+            binding: None,
             preview: None,
             clients: Arc::default(),
             rescan: None,
@@ -1240,6 +1294,7 @@ mod tests {
         let object = super::DictationObject {
             served: Arc::clone(&served),
             trigger: None,
+            binding: None,
             preview: None,
             clients: Arc::default(),
             rescan: None,

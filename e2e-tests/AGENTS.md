@@ -540,9 +540,18 @@ stdin because that snap has a private `/tmp`. `hears` reads the daemon's
 `AudioPeak` with `busctl`.
 `real-model.sh` (nightly) then swaps the fake for myna-parakeet with its
 int8 model and checks that a synthesized clip (`tools/speech-clip.py`,
-espeak-ng on the host: a Core guest has none) reaches the field. Every
-daemon restart reopens the shortcut portal's dialog (myna#123), which
-takes the focus, so the field is reopened after the backend swap.
+espeak-ng on the host: a Core guest has none) reaches the field. The lane
+leaves activation at the portal default, so it exercises the
+GlobalShortcuts portal against a real confined session: login is quiet,
+and the explicit `RequestShortcut` setup action opens the desktop's "Add
+Keyboard Shortcuts" dialog, which the host accepts with its Alt+A Add
+mnemonic over QMP (`vm.sh key alt a`; the in-VM side waits for the
+shortcuts provider's `BindShortcuts` call) before waiting for the confirmed
+marker, `Activation=portal` and `Setup` saying `bound`. The marker then lets the
+real-model lane's daemon restart restore the binding quietly without
+another dialog.
+`real-model.sh` reopens the field after the backend swap, since the
+daemon restart can take its focus.
 Launch GUI apps there with an absolute `WAYLAND_DISPLAY`: `snap run`
 moves `XDG_RUNTIME_DIR`. AT-SPI is no driver here: the a11y registry
 refuses tree reads from other snaps. Denials are checked from the
