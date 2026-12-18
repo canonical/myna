@@ -1061,7 +1061,6 @@ impl ProcessingUi {
                     install,
                 );
             }
-            wrap_suffixes(&host, &row.0);
             // A pill beside the name at normal size; under the subtitle
             // when large text would squeeze the row.
             let mut pills = Vec::new();
@@ -1072,6 +1071,7 @@ impl ProcessingUi {
                 row.0
                     .set_subtitle(&format!("{line}\n{}", pills.join(" · ")));
             } else {
+            wrap_suffixes(&host, &row.0);
                 for pill in &pills {
                     // Breaks between its words when the row is narrower
                     // than the name, the pill and the buttons side by side.
@@ -1881,6 +1881,57 @@ pub(crate) mod tests {
                     .find(|w| {
                         w.downcast_ref::<gtk::Button>()
                             .is_some_and(|b| b.label().as_deref() == Some("Install"))
+    /// Controls as wide as their words, a pill or none: the arrow ends
+    /// every row, so the arrows make one column.
+    #[test]
+    fn the_arrows_of_the_setup_rows_line_up() {
+        crate::ui::on_gtk_thread(|| {
+            crate::ui::register_resources();
+            let (_ui, page) = installed(&Graphs::shipped());
+            let window = gtk::Window::builder()
+                .default_width(800)
+                .default_height(900)
+                .child(&page)
+                .build();
+            window.present();
+            settle_layout(&window);
+            if let Some(dir) = shots_dir() {
+                save_shot(&window, &dir.join("setup-rows-wide.png"));
+            }
+            let mut widgets = Vec::new();
+            all(page.upcast_ref(), &mut widgets);
+            let rows: Vec<_> = widgets
+                .iter()
+                .filter_map(|w| w.downcast_ref::<adw::ActionRow>())
+                .filter(|row| Graphs::shipped().graph(&row.widget_name()).is_some())
+                .collect();
+            assert!(rows.len() > 2, "the setups");
+            let gaps: Vec<_> = rows
+                .iter()
+                .map(|row| {
+                    let mut inside = Vec::new();
+                    all((*row).upcast_ref(), &mut inside);
+                    let arrow = inside
+                        .iter()
+                        .filter_map(|w| w.downcast_ref::<gtk::Image>())
+                        .find(|i| i.icon_name().as_deref() == Some("myna-go-next-symbolic"))
+                        .expect("the row's arrow");
+                    let at = arrow.compute_bounds(*row).unwrap();
+                    (
+                        row.widget_name(),
+                        f64::from(row.width()) - f64::from(at.x() + at.width()),
+                    )
+                })
+                .collect();
+            window.destroy();
+            assert!(
+                gaps.iter()
+                    .all(|(_, gap)| (gap - gaps[0].1).abs() < 1.0 && *gap < 24.0),
+                "pixels from each arrow to its row's end: {gaps:?}"
+            );
+        });
+    }
+
                     })
                     .expect("an Install button");
                 let wrapped = |w: &gtk::Widget| w.ancestor(gtk::FlowBox::static_type()).is_some();

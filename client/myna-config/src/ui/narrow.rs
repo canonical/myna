@@ -231,7 +231,8 @@ fn text_column(widget: &gtk::Widget) -> Option<gtk::Box> {
 /// the row is wide, and on lines of their own under the text, right-aligned,
 /// one over the next, while it is narrow, so the text keeps the row's width,
 /// no word breaks and the row fits the window. `changed` hears each switch
-/// with whether the row is now narrow. A row starts narrow, since the wide
+/// with whether the row is now narrow. Suffixes keep the order of the calls
+/// that added them, this one's among them. A row starts narrow, since the wide
 /// layout is the one that needs room.
 pub fn stack_when_narrow(
     row: &adw::ActionRow,
@@ -254,19 +255,23 @@ pub fn stack_when_narrow(
     for end in ends {
         below.append(end);
     }
+    // Holds the controls' place among the suffixes while they are below.
+    let beside = gtk::Box::builder().spacing(6).visible(false).build();
+    row.add_suffix(&beside);
     changed(true);
     let ends = ends.to_vec();
     let narrow = Cell::new(true);
-    let below = below.downgrade();
+    let (below, beside) = (below.downgrade(), beside.downgrade());
     row.add_tick_callback(move |row, _| {
-        let Some(below) = below.upgrade() else {
+        let (Some(below), Some(beside)) = (below.upgrade(), beside.upgrade()) else {
             return glib::ControlFlow::Break;
         };
+        let mut focused = None;
         if row.width() > 0 && narrow.get() != (row.width() < NARROW_ROW) {
             // Removing a focused suffix makes GTK move window focus to
             // the row. Keep the actual descendant (MenuButton's toggle,
             // for example), but never take focus from elsewhere.
-            let focused = row
+            focused = row
                 .root()
                 .and_then(|root| GtkWindowExt::focus(root.downcast_ref::<gtk::Window>()?))
                 .filter(|focus| {
@@ -276,18 +281,20 @@ pub fn stack_when_narrow(
             narrow.set(!narrow.get());
             for end in &ends {
                 if narrow.get() {
-                    row.remove(end);
+                    beside.remove(end);
                     below.append(end);
                 } else {
                     below.remove(end);
-                    row.add_suffix(end);
+                    beside.append(end);
                 }
             }
             below.set_visible(narrow.get());
             changed(narrow.get());
-            if let Some(focused) = focused {
-                focused.grab_focus();
-            }
+        }
+        // Empty, it would still take the spacing around a suffix.
+        beside.set_visible(!narrow.get() && ends.iter().any(WidgetExt::get_visible));
+        if let Some(focused) = focused {
+            focused.grab_focus();
         }
         glib::ControlFlow::Continue
     });
