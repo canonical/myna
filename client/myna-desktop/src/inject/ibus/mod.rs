@@ -563,8 +563,10 @@ impl IbusTarget {
         self.state.wrote(self.lease);
         // Read at delivery, not acquisition: the Settings switch applies
         // even to a running dictation and to text held through a focus blip.
-        let chat_newlines = content_type.chat_like()
-            && myna_settings::settings::Store::open()
+        // Ordinary streaming commits need no keyfile I/O or file monitor.
+        let chat_newlines = !content_type.chat_like()
+            || !text.contains(['\n', '\r'])
+            || myna_settings::settings::Store::open()
                 .and_then(|store| store.flag(myna_settings::settings::KEY_CHAT_NEWLINES))
                 .unwrap_or(true);
         let folded = content_type.fold(text, chat_newlines);

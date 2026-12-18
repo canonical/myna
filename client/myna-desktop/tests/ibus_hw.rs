@@ -691,6 +691,27 @@ async fn commit_until(
     false
 }
 
+/// Wait for the daemon's asynchronous content-type forwarding by observing
+/// the committed output, draining each probe before retrying.
+async fn commit_until_output(
+    field: &mut Field,
+    target: &mut dyn Target,
+    text: &str,
+    expected: &str,
+) {
+    for _ in 0..100 {
+        target
+            .commit(text)
+            .await
+            .expect("commit content-type probe");
+        if field.next().await == Seen::Commit(expected.into()) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("content-type update never produced {expected:?} for {text:?}");
+}
+
 /// The gate read both ways: unset, the suite skips and says so; set, the
 /// daemon it promises answers the connection every other case makes.
 #[tokio::test]
@@ -1557,6 +1578,19 @@ async fn pin_field_marked_hidden_text_is_refused() {
 /// Turning the switch off folds them immediately on the same lease.
 #[tokio::test]
 async fn chat_field_keeps_command_breaks_by_default_with_live_opt_out() {
+    struct ResetChatNewlines;
+    impl Drop for ResetChatNewlines {
+        fn drop(&mut self) {
+            // Do not panic during unwinding, but report cleanup failures.
+            let result = std::process::Command::new("gsettings")
+                .env("GSETTINGS_BACKEND", "keyfile")
+                .args(["reset", SCHEMA_ID, KEY_CHAT_NEWLINES])
+                .status();
+            if !result.as_ref().is_ok_and(std::process::ExitStatus::success) {
+                eprintln!("failed to reset {KEY_CHAT_NEWLINES}: {result:?}");
+            }
+        }
+    }
     skip_unless_ibus!();
     let _serial = exclusive().await;
     let setting = |args: &[&str]| {
@@ -1569,7 +1603,8 @@ async fn chat_field_keeps_command_breaks_by_default_with_live_opt_out() {
                 .success()
         );
     };
-
+    // Created before changing the key, and dropped before the serial lock.
+    let _reset = ResetChatNewlines;
     // gated-tests.sh gives this process an isolated keyfile and schema.
     let store = Store::open().expect("the gated suite installs the schema");
     assert_eq!(store.flag(KEY_CHAT_NEWLINES), Some(true));
@@ -1596,17 +1631,20 @@ async fn chat_field_keeps_command_breaks_by_default_with_live_opt_out() {
     // The same lease observes field-purpose changes too: documents that
     // explicitly advertise MULTILINE keep their layout with the switch off.
     field.set_content_type(0, 1 << 14).await;
-    target.commit("Hello\n\nthere").await.unwrap();
-    assert_eq!(field.next().await, Seen::Commit("Hello\n\nthere".into()));
+    commit_until_output(
+        &mut field,
+        target.as_mut(),
+        "Hello\n\nthere",
+        "Hello\n\nthere",
+    )
+    .await;
     // Terminals are protected even when the chat override is enabled.
     setting(&["reset", SCHEMA_ID, KEY_CHAT_NEWLINES]);
     field.set_content_type(0, 0).await;
     target.commit("\n").await.unwrap();
     assert_eq!(field.next().await, Seen::Commit("\n".into()));
     field.set_content_type(10, 0).await; // TERMINAL
-    target.commit("ls\n\trm\r").await.unwrap();
-    assert_eq!(field.next().await, Seen::Commit("ls  rm ".into()));
-    setting(&["reset", SCHEMA_ID, KEY_CHAT_NEWLINES]);
+    commit_until_output(&mut field, target.as_mut(), "ls\n\trm\r", "ls  rm ").await;
     drop(target.release().await);
     field.close().await;
 }
