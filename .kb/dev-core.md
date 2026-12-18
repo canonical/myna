@@ -46,7 +46,7 @@ Where the snaps are more than a wrapper.
 10. `myna-snap/snap/snapcraft.yaml:78-81`: per-app `GSETTINGS_BACKEND=keyfile`, `XDG_CONFIG_HOME=$SNAP_USER_COMMON/.config`, `XDG_DATA_DIRS`. The tree reaches the same file by default (`client/myna-core/src/settings.rs:374-390`); a custom `XDG_CONFIG_HOME` without `GSETTINGS_BACKEND` is ignored.
 11. `myna-snap/snap/snapcraft.yaml:42`, `:59`: HUD `NO_AT_BRIDGE=1`, captions `GSK_RENDERER=cairo`.
 12. `myna-snap/scripts/myna-daemon:47`, `:50-52`: passes `--backend-dir $SNAP_DATA/backend` or `--socket` from `MYNA_BACKEND_SOCKET`, maps `MYNA_LANGUAGE`. Needs: dev-up passes its own `--backend-dir`.
-13. `myna-snap/scripts/myna-runtime-links:10-15`: links `pipewire-0` into the snap's runtime dir. Harmless raw.
+13. `myna-snap/snap/snapcraft.yaml:81`, `:196`: `PIPEWIRE_RUNTIME_DIR=/run/user/$SNAP_UID` points the daemon and testbed at the session's PipeWire socket. Harmless raw.
 14. `whisper-snap/scripts/server.sh:8-9`, `parakeet-snap/scripts/server.sh:8-9`: engine from `modelctl status`, then `modelctl run -- engines/$engine/server`, which exports the model and runtime environment. Needs.
 15. `whisper-snap/engines/cpu/server:11-46`: compute type, batch policy flags (`--no-batch-condition-on-previous-text`, `--batch-vad-filter` from `MODEL_BATCH_*`), `--share-provider`, idle unload. Without them the large-model decode differs. Needs.
 16. `whisper-snap/engines/nvidia-gpu/server:34-46`, `parakeet-snap/engines/nvidia-gpu/server:29-46`: `--device cuda`, `--restart-if-late-device`, `--also-cpu`, `--cpu-model`. `whisper-snap/runtimes/faster-whisper-cuda/runtime.yaml:19` adds the component's cuBLAS to `LD_LIBRARY_PATH`. Needs for CUDA runs.
