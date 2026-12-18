@@ -27,7 +27,7 @@ pub(super) fn trigger_label(trigger: Option<&Trigger>) -> String {
 
 /// What starts a dictation setup: the dictation shortcut, or one recorded
 /// for it alone.
-pub(super) fn trigger_chip(ui: &Rc<ProcessingUi>, graph: &Graph) -> gtk::Widget {
+pub(crate) fn trigger_chip(ui: &Rc<ProcessingUi>, graph: &Graph) -> gtk::MenuButton {
     let current = graphs_view::trigger_of(graph);
     let label = trigger_label(current.as_ref());
     // TRANSLATORS: the trigger chip read aloud; {trigger} is what starts the setup.
@@ -80,7 +80,7 @@ pub(super) fn trigger_chip(ui: &Rc<ProcessingUi>, graph: &Graph) -> gtk::Widget 
         .css_classes(["chip", "trigger"])
         .build();
     name_menu(&button, &frame.replace("{trigger}", &label));
-    button.upcast()
+    button
 }
 
 /// Ask for the keys that start graph `id`: a chord with Ctrl, Alt or Super,

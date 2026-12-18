@@ -298,7 +298,7 @@ pub(super) fn steps_menu(
 }
 
 /// The button that picks the file this file setup transcribes.
-pub(super) fn choose_file_button(id: &str, name: &str) -> gtk::Button {
+pub(crate) fn choose_file_button(id: &str, name: &str) -> gtk::Button {
     let button = gtk::Button::builder()
         .child(&chip_content(
             &gettextrs::gettext("Choose File…"),
@@ -317,7 +317,7 @@ pub(super) fn choose_file_button(id: &str, name: &str) -> gtk::Button {
 }
 
 /// Each speech model in use and its memory now, in a line.
-pub(super) fn memory(models: &[String]) -> gtk::Label {
+pub(crate) fn memory(models: &[String]) -> gtk::Label {
     let parts: Vec<String> = models
         .iter()
         .map(|snap| {
@@ -340,6 +340,7 @@ pub(super) fn memory(models: &[String]) -> gtk::Label {
         )
     );
     gtk::Label::builder()
+        .name("speech-model-memory")
         .label(text)
         .xalign(0.0)
         .wrap(true)
@@ -365,7 +366,12 @@ pub(super) fn sink_icon(sink: &Sink) -> &'static str {
     }
 }
 
-fn dictation_switch(ui: &Rc<ProcessingUi>, graph: &Graph, name: &str, on: bool) -> gtk::Switch {
+pub(crate) fn dictation_switch(
+    ui: &Rc<ProcessingUi>,
+    graph: &Graph,
+    name: &str,
+    on: bool,
+) -> gtk::Switch {
     let switch = gtk::Switch::builder()
         .active(on)
         .valign(gtk::Align::Center)

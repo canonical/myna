@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-18 10:17+0000\n"
+"POT-Creation-Date: 2026-12-18 11:23+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -87,13 +87,13 @@ msgstr ""
 msgid "Installed"
 msgstr ""
 
-#: data/install-control.blp:71
+#: data/install-control.blp:71 src/graph_editor_ui.rs:492
 msgid "In use"
 msgstr ""
 
 #: data/main-window.blp:9 src/app/mod.rs:84 src/diagnostics/render.rs:33
 #: data/com.canonical.Myna.Config.metainfo.xml:8
-#: data/com.canonical.Myna.Config.desktop:4
+#: data/com.canonical.Myna.Config.desktop:3
 msgid "Myna Settings"
 msgstr ""
 
@@ -149,7 +149,7 @@ msgstr ""
 
 #: data/myna-page.blp:57 data/onboarding-components.blp:121
 #: data/onboarding-shortcut.blp:142 src/shortcut_ui.rs:519
-#: src/graphs_ui/start.rs:96 src/graphs_ui/start.rs:179 src/plugins_ui.rs:462
+#: src/graphs_ui/start.rs:96 src/graphs_ui/start.rs:179 src/plugins_ui.rs:474
 msgid "Cancel"
 msgstr ""
 
@@ -235,7 +235,7 @@ msgstr ""
 
 #. TRANSLATORS: the name of a setting of a processing step.
 #: src/app/mod.rs:183 src/backend_apply.rs:391 src/diagnostics/render.rs:231
-#: src/presentation.rs:168 src/graph_editor_ui.rs:470 po/task-labels.rs:13
+#: src/presentation.rs:168 src/graph_editor_ui.rs:539 po/task-labels.rs:13
 msgid "Model"
 msgstr ""
 
@@ -462,8 +462,8 @@ msgstr ""
 
 #. TRANSLATORS: a column heading of a table in a step's settings.
 #: src/backend_ui/catalog.rs:285 src/list_editor_ui.rs:160
-#: src/step_list_view.rs:195 src/plugins_ui.rs:211 src/plugins_ui.rs:307
-#: src/plugins_ui.rs:333 src/plugins_ui.rs:463 po/task-labels.rs:23
+#: src/step_list_view.rs:195 src/plugins_ui.rs:223 src/plugins_ui.rs:319
+#: src/plugins_ui.rs:345 src/plugins_ui.rs:475 po/task-labels.rs:23
 msgid "Remove"
 msgstr ""
 
@@ -486,9 +486,9 @@ msgstr ""
 msgid "Removing…"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:570 src/diarization_row.rs:110
+#: src/backend_ui/catalog.rs:570 src/diarization_row.rs:128
 #: src/voice_row.rs:123 src/voice_row.rs:131 src/step_list_view.rs:336
-#: src/add_step_ui.rs:176 src/plugins_ui.rs:342 src/plugins_ui.rs:389
+#: src/add_step_ui.rs:176 src/plugins_ui.rs:354 src/plugins_ui.rs:401
 msgid "Install"
 msgstr ""
 
@@ -701,7 +701,7 @@ msgstr ""
 msgid "Runtime"
 msgstr ""
 
-#: src/backend_ui/page.rs:464 src/graphs_ui/mod.rs:118 src/processing_ui.rs:217
+#: src/backend_ui/page.rs:464 src/graphs_ui/mod.rs:120 src/processing_ui.rs:217
 msgid "Advanced"
 msgstr ""
 
@@ -1071,7 +1071,7 @@ msgstr ""
 msgid "Change shortcut"
 msgstr ""
 
-#: src/shortcut_ui.rs:304 src/graph_editor_ui.rs:513
+#: src/shortcut_ui.rs:304 src/graph_editor_ui.rs:582
 msgid "Change"
 msgstr ""
 
@@ -1139,7 +1139,7 @@ msgstr ""
 msgid "Add a word or phrase"
 msgstr ""
 
-#: src/list_editor_ui.rs:94 src/graph_editor_ui.rs:90
+#: src/list_editor_ui.rs:94 src/graph_editor_ui.rs:97
 #: src/step_options_ui/table.rs:480
 msgid "Add"
 msgstr ""
@@ -1228,7 +1228,7 @@ msgid "CPU"
 msgstr ""
 
 #: src/diagnostics/render.rs:83 src/diagnostics/render.rs:154
-#: src/diagnostics/render.rs:255 src/graph_editor_ui.rs:414
+#: src/diagnostics/render.rs:255 src/graph_editor_ui.rs:451
 msgid "Memory"
 msgstr ""
 
@@ -1354,7 +1354,7 @@ msgstr ""
 msgid "(none installed)"
 msgstr ""
 
-#: src/diagnostics/render.rs:291 src/diarization_row.rs:76
+#: src/diagnostics/render.rs:291 src/diarization_row.rs:94
 #: src/processing_ui.rs:702
 msgid "Speaker identification"
 msgstr ""
@@ -2104,7 +2104,7 @@ msgid ""
 msgstr ""
 
 #. TRANSLATORS: the switch on a graph's card; {name} is the graph.
-#: src/graphs_ui/cards.rs:374 src/captions_live.rs:187
+#: src/graphs_ui/cards.rs:380 src/captions_live.rs:187
 msgid "Use {name}"
 msgstr ""
 
@@ -2113,19 +2113,19 @@ msgstr ""
 msgid "{item}, in use"
 msgstr ""
 
-#: src/graphs_ui/mod.rs:119
+#: src/graphs_ui/mod.rs:121
 msgid "Caption Setups"
 msgstr ""
 
-#: src/graphs_ui/mod.rs:120
+#: src/graphs_ui/mod.rs:122
 msgid "Transcribe Setups"
 msgstr ""
 
-#: src/graphs_ui/mod.rs:141
+#: src/graphs_ui/mod.rs:143
 msgid "Your Setups"
 msgstr ""
 
-#: src/graphs_ui/mod.rs:201 src/graphs_ui/models.rs:262
+#: src/graphs_ui/mod.rs:203 src/graphs_ui/models.rs:262
 msgid "No speech model"
 msgstr ""
 
@@ -2222,8 +2222,8 @@ msgstr ""
 msgid "{output}, output, choose another"
 msgstr ""
 
-#: src/graphs_ui/outputs.rs:356 src/graph_editor_ui.rs:588
-#: src/graph_editor_ui.rs:589
+#: src/graphs_ui/outputs.rs:356 src/graph_editor_ui.rs:657
+#: src/graph_editor_ui.rs:658
 msgid "Add Output"
 msgstr ""
 
@@ -2630,19 +2630,19 @@ msgstr ""
 msgid "{n} MB"
 msgstr ""
 
-#: src/diarization_row.rs:53
+#: src/diarization_row.rs:71
 msgid "Restarting…"
 msgstr ""
 
-#: src/diarization_row.rs:69
+#: src/diarization_row.rs:87
 msgid "Not installed. Speakers stay unlabelled until it is."
 msgstr ""
 
-#: src/diarization_row.rs:72
+#: src/diarization_row.rs:90
 msgid "Not running, so speakers stay unlabelled until it starts."
 msgstr ""
 
-#: src/diarization_row.rs:94
+#: src/diarization_row.rs:112
 msgid "Restart"
 msgstr ""
 
@@ -2658,7 +2658,7 @@ msgstr ""
 msgid "Voices are installed, but Myna is not connected to them"
 msgstr ""
 
-#: src/voice_row.rs:127 src/plugins_ui.rs:299
+#: src/voice_row.rs:127 src/plugins_ui.rs:311
 msgid "Connect"
 msgstr ""
 
@@ -2714,7 +2714,7 @@ msgstr ""
 msgid "Could not remove {addon}"
 msgstr ""
 
-#: src/processing_ui.rs:700 src/plugins_ui.rs:279
+#: src/processing_ui.rs:700 src/plugins_ui.rs:291
 msgid "Piper Voices"
 msgstr ""
 
@@ -2838,86 +2838,94 @@ msgstr ""
 msgid "Not enough memory: {free} free."
 msgstr ""
 
-#: src/graph_editor_ui.rs:62
+#: src/graph_editor_ui.rs:65
 msgid "Name"
 msgstr ""
 
-#: src/graph_editor_ui.rs:82
+#: src/graph_editor_ui.rs:89
 msgid "1. Input"
 msgstr ""
 
-#: src/graph_editor_ui.rs:83
+#: src/graph_editor_ui.rs:90
 msgid "2. Speech model"
 msgstr ""
 
-#: src/graph_editor_ui.rs:84
+#: src/graph_editor_ui.rs:91
 msgid "4. Outputs"
 msgstr ""
 
-#: src/graph_editor_ui.rs:97 src/add_step_ui.rs:42
+#: src/graph_editor_ui.rs:104 src/add_step_ui.rs:42
 msgid "Add Step"
 msgstr ""
 
-#: src/graph_editor_ui.rs:110
+#: src/graph_editor_ui.rs:117
 msgid "3. Steps (optional)"
 msgstr ""
 
-#: src/graph_editor_ui.rs:112
+#: src/graph_editor_ui.rs:119
 msgid "Each step works on what the one above it wrote."
 msgstr ""
 
-#: src/graph_editor_ui.rs:118
+#: src/graph_editor_ui.rs:125
 msgid "Delete Setup"
 msgstr ""
 
-#: src/graph_editor_ui.rs:264
+#: src/graph_editor_ui.rs:140
+msgid "Reset to how it shipped"
+msgstr ""
+
+#: src/graph_editor_ui.rs:298
 msgid "None"
 msgstr ""
 
-#: src/graph_editor_ui.rs:347 src/graph_editor_ui.rs:357
+#: src/graph_editor_ui.rs:384 src/graph_editor_ui.rs:394
 msgid "Same as everyone"
 msgstr ""
 
 #. TRANSLATORS: the Runs on button read aloud; {choice} is Same as everyone, CPU or GPU.
-#: src/graph_editor_ui.rs:401
+#: src/graph_editor_ui.rs:438
 msgid "Runs on {choice}, choose where this setup runs the model"
 msgstr ""
 
-#: src/graph_editor_ui.rs:403
+#: src/graph_editor_ui.rs:440
 msgid "Runs on"
 msgstr ""
 
-#: src/graph_editor_ui.rs:448
+#: src/graph_editor_ui.rs:495
+msgid "On"
+msgstr ""
+
+#: src/graph_editor_ui.rs:510
+msgid "Started by"
+msgstr ""
+
+#: src/graph_editor_ui.rs:520
 msgid "The file you transcribe"
 msgstr ""
 
-#: src/graph_editor_ui.rs:450
-msgid "Choose it on the Transcribe tab, or drop it on this window"
-msgstr ""
-
-#: src/graph_editor_ui.rs:460
+#: src/graph_editor_ui.rs:529
 msgid "Listen to"
 msgstr ""
 
-#: src/graph_editor_ui.rs:477
+#: src/graph_editor_ui.rs:546
 msgid "Start a new paragraph for each speaker (Speaker 1, Speaker 2, …)"
 msgstr ""
 
-#: src/graph_editor_ui.rs:479
+#: src/graph_editor_ui.rs:548
 msgid "Show a Speaker N chip at the start of each speaker's line"
 msgstr ""
 
-#: src/graph_editor_ui.rs:482
+#: src/graph_editor_ui.rs:551
 msgid "Label speakers"
 msgstr ""
 
 #. TRANSLATORS: the Change button of an output, read aloud; {output} is where text goes.
-#: src/graph_editor_ui.rs:520
+#: src/graph_editor_ui.rs:589
 msgid "Change {output}"
 msgstr ""
 
 #. TRANSLATORS: removes an output; {output} is where text goes.
-#: src/graph_editor_ui.rs:537
+#: src/graph_editor_ui.rs:606
 msgid "Remove {output}"
 msgstr ""
 
@@ -2998,58 +3006,58 @@ msgstr ""
 msgid "Used by {chains}. It will need a download again."
 msgstr ""
 
-#: src/plugins_ui.rs:154
+#: src/plugins_ui.rs:166
 msgid "It can reach the internet."
 msgstr ""
 
 #. TRANSLATORS: {steps} is a list of processing steps.
-#: src/plugins_ui.rs:158
+#: src/plugins_ui.rs:170
 msgid "Steps: {steps}"
 msgstr ""
 
 #. TRANSLATORS: {name} is what is removed, such as "Translation".
-#: src/plugins_ui.rs:216 src/plugins_ui.rs:256 src/plugins_ui.rs:309
-#: src/plugins_ui.rs:338
+#: src/plugins_ui.rs:228 src/plugins_ui.rs:268 src/plugins_ui.rs:321
+#: src/plugins_ui.rs:350
 msgid "Remove {name}"
 msgstr ""
 
-#: src/plugins_ui.rs:241
+#: src/plugins_ui.rs:253
 msgid "Downloaded model"
 msgstr ""
 
-#: src/plugins_ui.rs:243
+#: src/plugins_ui.rs:255
 msgid "Needs a model to work"
 msgstr ""
 
-#: src/plugins_ui.rs:280
+#: src/plugins_ui.rs:292
 msgid "Reads text aloud for the setups that speak, offline."
 msgstr ""
 
-#: src/plugins_ui.rs:284
+#: src/plugins_ui.rs:296
 msgid "Myna is not connected to it."
 msgstr ""
 
 #. TRANSLATORS: {name} is a plugin, such as "Piper Voices".
-#: src/plugins_ui.rs:303
+#: src/plugins_ui.rs:315
 msgid "Connect {name}"
 msgstr ""
 
-#: src/plugins_ui.rs:323
+#: src/plugins_ui.rs:335
 msgid "Installed voice"
 msgstr ""
 
 #. TRANSLATORS: {name} is a plugin, such as "Translation".
-#: src/plugins_ui.rs:346 src/plugins_ui.rs:393
+#: src/plugins_ui.rs:358 src/plugins_ui.rs:405
 msgid "Install {name}"
 msgstr ""
 
 #. TRANSLATORS: {chains} is a list of setup names.
-#: src/plugins_ui.rs:442
+#: src/plugins_ui.rs:454
 msgid "Used by {chains}. Its steps will need a download again."
 msgstr ""
 
 #. TRANSLATORS: {name} is what is removed, such as "Translation".
-#: src/plugins_ui.rs:459
+#: src/plugins_ui.rs:471
 msgid "Remove {name}?"
 msgstr ""
 
@@ -3612,24 +3620,24 @@ msgid ""
 "configures dictation and its speech models."
 msgstr ""
 
-#: data/com.canonical.Myna.Config.desktop:5
+#: data/com.canonical.Myna.Config.desktop:4
 msgid "Dictation Settings"
 msgstr ""
 
-#: data/com.canonical.Myna.Config.desktop:6
+#: data/com.canonical.Myna.Config.desktop:5
 msgid "Configure Myna dictation and its speech models"
 msgstr ""
 
 #. TRANSLATORS: Search terms for this application. Keep every semicolon, including the last.
-#: data/com.canonical.Myna.Config.desktop:13
+#: data/com.canonical.Myna.Config.desktop:12
 msgid "dictation;speech;transcription;voice;model;"
 msgstr ""
 
-#: data/com.canonical.Myna.Transcribe.desktop:4
+#: data/com.canonical.Myna.Transcribe.desktop:3
 msgid "Transcribe with Myna"
 msgstr ""
 
-#: data/com.canonical.Myna.Transcribe.desktop:5
+#: data/com.canonical.Myna.Transcribe.desktop:4
 msgid "Turn an audio or video file into text"
 msgstr ""
 

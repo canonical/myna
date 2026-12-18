@@ -26,6 +26,9 @@ use crate::step_list_view;
 pub struct Editor {
     pub id: String,
     pub(crate) page: adw::NavigationPage,
+    name: adw::EntryRow,
+    named: adw::PreferencesGroup,
+    resetting: adw::PreferencesGroup,
     input: adw::PreferencesGroup,
     model: adw::PreferencesGroup,
     outputs: adw::PreferencesGroup,
@@ -68,7 +71,11 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
         let (ui, id, renaming) = (Rc::downgrade(ui), id.to_owned(), Rc::clone(&renaming));
         move |entry| {
             let name = entry.text().to_string();
-            if !name.trim().is_empty() {
+            if !name.trim().is_empty()
+                && ui
+                    .upgrade()
+                    .is_some_and(|ui| ui.processing().graph(&id).is_some_and(|g| g.name != name))
+            {
                 renaming.set(true);
                 edit(&ui, &id, Edit::Rename(name));
                 renaming.set(false);
@@ -129,6 +136,25 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
             }
         }
     });
+    let reset = gtk::Button::builder()
+        .label(gettextrs::gettext("Reset to how it shipped"))
+        .name("reset-setup")
+        .halign(gtk::Align::Center)
+        .build();
+    reset.connect_clicked({
+        let (ui, id) = (Rc::downgrade(ui), id.to_owned());
+        move |_| {
+            if let Some(ui) = ui.upgrade() {
+                let mut processing = ui.processing();
+                if let Some(graph) = processing.graph_mut(&id) {
+                    graph.reset();
+                    ui.write(&processing);
+                }
+            }
+        }
+    });
+    let resetting = adw::PreferencesGroup::new();
+    resetting.add(&reset);
     let deleting = adw::PreferencesGroup::new();
     deleting.add(&delete);
 
@@ -144,6 +170,7 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
     content.add(&model);
     content.add(&steps);
     content.add(&outputs);
+    content.add(&resetting);
     content.add(&deleting);
     let page = crate::processing_ui::subpage(&graph.name, &content);
     // Hidden by a page pushed over it too; only gone once off the stack.
@@ -160,6 +187,9 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
     ui.editors.borrow_mut().push(Rc::new(Editor {
         id: id.to_owned(),
         page: page.clone(),
+        name: name.clone(),
+        named,
+        resetting,
         input,
         model,
         outputs,
@@ -181,11 +211,10 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
             return;
         }
         name.select_region(0, 0);
-        let first = ["input", "model"]
-            .iter()
-            .find_map(|name| find_named(page.upcast_ref(), name));
-        if let Some(first) = first {
-            first.grab_focus();
+        for part in ["setup-on", "trigger", "input", "choose-file", "model"] {
+            if find_named(page.upcast_ref(), part).is_some_and(|widget| widget.grab_focus()) {
+                break;
+            }
         }
     });
 }
@@ -224,6 +253,7 @@ fn refresh_one(ui: &Rc<ProcessingUi>, editor: &Editor) {
         return;
     };
     editor.page.set_title(&graph.name);
+    editor.resetting.set_visible(graph.modified());
     // Only focus on this page: another editor's parts have the same names.
     let focused = editor
         .page
@@ -240,6 +270,9 @@ fn refresh_one(ui: &Rc<ProcessingUi>, editor: &Editor) {
         return;
     }
 
+    if editor.name.text() != graph.name {
+        editor.name.set_text(&graph.name);
+    }
     for (group, row) in editor.shown.borrow_mut().drain(..) {
         group.remove(&row);
     }
@@ -285,6 +318,9 @@ fn named_part(widget: &gtk::Widget) -> Option<String> {
         let name = w.widget_name();
         if [
             "graph-name",
+            "setup-on",
+            "trigger",
+            "choose-file",
             "step-",
             "input",
             "model",
@@ -321,7 +357,7 @@ fn part_row(title: &str, note: Option<&str>, control: &impl IsA<gtk::Widget>) ->
     if let Some(note) = note {
         row.set_subtitle(note);
     }
-    row.add_suffix(control);
+    crate::ui::narrow::stack_when_narrow(&row, &[control.as_ref().clone()], |_| {});
     row.set_activatable_widget(Some(control));
     row
 }
@@ -443,15 +479,47 @@ fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
         shown.push((group.clone(), row));
     };
 
+    let processing = ui.processing();
+    let on = processing.active().is_some_and(|g| g.id == graph.id);
+    let switch = match graph.kind {
+        Kind::Dictation if graphs_view::own_keys(graph).is_none() => {
+            let switch = graphs_ui::dictation_switch(ui, graph, &graph.name, on);
+            // The existing handover uses the shipped default. If it cannot
+            // take over, the current setup must stay on.
+            let mut after = processing.clone();
+            switch.set_sensitive(!on || after.deactivate(&graph.id));
+            Some((gettextrs::gettext("In use"), switch))
+        }
+        Kind::Captions => Some((
+            gettextrs::gettext("On"),
+            crate::captions_live::switch(ui, graph, &graph.name),
+        )),
+        Kind::Dictation | Kind::File => None,
+    };
+    if let Some((title, switch)) = switch {
+        switch.set_widget_name("setup-on");
+        put(&editor.named, part_row(&title, None, &switch).upcast());
+    }
+    if graph.kind == Kind::Dictation {
+        let chip = graphs_ui::trigger_chip(ui, graph);
+        chip.set_widget_name("trigger");
+        plain(&chip);
+        put(
+            &editor.input,
+            part_row(&gettextrs::gettext("Started by"), None, &chip).upcast(),
+        );
+    }
     if graph.kind == Kind::File {
-        let row = adw::ActionRow::builder()
-            .title(gettextrs::gettext("The file you transcribe"))
-            .subtitle(gettextrs::gettext(
-                "Choose it on the Transcribe tab, or drop it on this window",
-            ))
-            .subtitle_lines(0)
-            .use_markup(false)
-            .build();
+        let choose = graphs_ui::choose_file_button(&graph.id, &graph.name);
+        choose.set_widget_name("choose-file");
+        choose.remove_css_class("chip");
+        choose.add_css_class("flat");
+        choose.set_valign(gtk::Align::Center);
+        let row = part_row(
+            &gettextrs::gettext("The file you transcribe"),
+            None,
+            &choose,
+        );
         put(&editor.input, row.upcast());
     } else {
         let chip = graphs_ui::source_chip_with(ui, graph, false);
@@ -682,6 +750,14 @@ pub(crate) mod tests {
         (ui, button.upcast(), content)
     }
 
+    fn modified() -> Built {
+        let (ui, _) = installed(&Graphs::shipped());
+        graphs_ui::change(&ui, "clean-and-tidy", |g| g.steps[0].on = false);
+        open(&ui, "clean-and-tidy");
+        let page = ui.editor().unwrap().page.clone().upcast();
+        (Rc::clone(&ui), ui.nav().upcast(), page)
+    }
+
     /// Every page a person can open, shown in a 360 px window at 200%
     /// text: none may need more.
     #[test]
@@ -692,6 +768,7 @@ pub(crate) mod tests {
                 ("Captions tab", Box::new(|| whole(Kind::Captions, tab))),
                 ("Transcribe tab", Box::new(|| whole(Kind::File, tab))),
                 ("Dictation setup", Box::new(|| pushed(Kind::Dictation))),
+                ("Modified ready-made setup", Box::new(modified)),
                 ("Captions setup", Box::new(|| pushed(Kind::Captions))),
                 ("Transcribe setup", Box::new(|| pushed(Kind::File))),
                 (
@@ -802,6 +879,101 @@ pub(crate) mod tests {
                 .map(|t| position(&shown, t));
                 assert!(order.windows(2).all(|w| w[0] < w[1]), "{kind:?} {shown:?}");
             }
+        });
+    }
+
+    #[test]
+    fn each_kind_has_its_own_start_controls() {
+        crate::ui::on_gtk_thread(|| {
+            for kind in [Kind::Dictation, Kind::Captions, Kind::File] {
+                let (_ui, page) = open_new(kind);
+                let shown = texts(&page);
+                assert_eq!(
+                    shown.contains(&"Started by".to_owned()),
+                    kind == Kind::Dictation
+                );
+                assert_eq!(find_named(&page, "setup-on").is_some(), kind != Kind::File);
+                assert_eq!(
+                    find_named(&page, "choose-file").is_some(),
+                    kind == Kind::File
+                );
+            }
+        });
+    }
+
+    #[test]
+    fn the_editor_switch_uses_the_existing_dictation_handover() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page) = open_new(Kind::Dictation);
+            let id = ui.editor().unwrap().id.clone();
+            let switch = || {
+                find_named(&page, "setup-on")
+                    .and_downcast::<gtk::Switch>()
+                    .unwrap()
+            };
+            switch().set_active(true);
+            assert_eq!(ui.processing().active().unwrap().id, id);
+            switch().set_active(false);
+            assert_eq!(
+                ui.processing().active().unwrap().id,
+                myna_graphs::graphs::DEFAULT_PRESET
+            );
+            graphs_ui::change(&ui, &id, |g| {
+                g.trigger = Some(myna_graphs::graphs::Trigger::Shortcut {
+                    keys: Some("<Control>F8".into()),
+                });
+            });
+            assert!(find_named(&page, "setup-on").is_none());
+            assert!(texts(&page).contains(&crate::shortcut_ui::key_label("<Control>F8")));
+        });
+    }
+
+    #[test]
+    fn the_last_dictation_setup_is_locked_on() {
+        crate::ui::on_gtk_thread(|| {
+            let mut graphs = Graphs::shipped();
+            graphs
+                .graphs
+                .retain(|g| g.id == myna_graphs::graphs::DEFAULT_PRESET);
+            graphs.activate(Some(myna_graphs::graphs::DEFAULT_PRESET));
+            let (ui, _) = installed(&graphs);
+            open(&ui, myna_graphs::graphs::DEFAULT_PRESET);
+            let page = ui.editor().unwrap().page.clone();
+            let switch = find_named(page.upcast_ref(), "setup-on")
+                .and_downcast::<gtk::Switch>()
+                .unwrap();
+            assert!(switch.is_active());
+            assert!(!switch.is_sensitive());
+        });
+    }
+
+    #[test]
+    fn a_modified_ready_made_setup_can_be_reset_in_the_editor() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _) = installed(&Graphs::shipped());
+            open(&ui, "clean-and-tidy");
+            let page = ui.editor().unwrap().page.clone();
+            assert!(!ui.editor().unwrap().resetting.is_visible());
+            graphs_ui::change(&ui, "clean-and-tidy", |g| {
+                g.name = "My tidy setup".into();
+                g.steps[0].on = false;
+            });
+            assert!(ui.editor().unwrap().resetting.is_visible());
+            let reset = find_named(page.upcast_ref(), "reset-setup")
+                .and_downcast::<gtk::Button>()
+                .expect("reset");
+            reset.emit_clicked();
+            assert!(!ui.processing().graph("clean-and-tidy").unwrap().modified());
+            assert!(!ui.editor().unwrap().resetting.is_visible());
+            let name = find_named(page.upcast_ref(), "graph-name")
+                .and_downcast::<adw::EntryRow>()
+                .unwrap();
+            assert_eq!(
+                name.text(),
+                ui.processing().graph("clean-and-tidy").unwrap().name
+            );
+            let (custom, _) = open_new(Kind::Dictation);
+            assert!(!custom.editor().unwrap().resetting.is_visible());
         });
     }
 
@@ -1218,9 +1390,15 @@ pub(crate) mod tests {
             let start = std::time::Instant::now();
             while GtkWindowExt::focus(&win)
                 .and_then(|w| named_part(&w))
-                .is_none_or(|part| !["input", "model"].contains(&part.as_str()))
+                .is_none_or(|part| {
+                    !["setup-on", "trigger", "input", "model"].contains(&part.as_str())
+                })
             {
-                assert!(start.elapsed().as_secs() < 30, "the page took no focus");
+                assert!(
+                    start.elapsed().as_secs() < 30,
+                    "the page took no choice focus: {:?}",
+                    GtkWindowExt::focus(&win).and_then(|w| named_part(&w))
+                );
                 pump(20);
             }
             let id = ui.editor().unwrap().id.clone();
@@ -1238,6 +1416,10 @@ pub(crate) mod tests {
             type_keys(&win, "My mail");
             pump(500);
             assert_eq!(entry.text(), "My mail");
+            assert_eq!(entry.position(), 7);
+            assert_eq!(entry.selection_bounds(), None);
+            let focus = GtkWindowExt::focus(&win).expect("caret in Name");
+            assert!(focus.is_ancestor(&entry), "focus went to {focus:?}");
             assert_eq!(ui.processing().graph(&id).unwrap().name, "My mail");
             win.destroy();
             drop(std::fs::remove_file(&file));

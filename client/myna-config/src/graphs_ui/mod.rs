@@ -24,13 +24,15 @@ mod outputs;
 mod sources;
 mod start;
 
-use cards::{card, memory};
+use cards::card;
+pub(crate) use cards::{choose_file_button, dictation_switch, memory};
 pub(crate) use chips::{change, menu_item_noted, name_menu, popover_list};
 pub(crate) use models::model_chip_with;
 #[cfg(test)]
 pub(crate) use models::pick_model;
 pub(crate) use outputs::sink_menu;
 pub(crate) use sources::source_chip_with;
+pub(crate) use start::trigger_chip;
 
 /// An open Advanced page and the groups a refresh refills.
 #[derive(Debug)]

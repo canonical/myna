@@ -128,6 +128,18 @@ pub(crate) fn refresh(ui: &Rc<ProcessingUi>) {
         }
         groups.push(group);
     }
+    // Include models named by any kind of setup, not just dictation.
+    let mut snaps = ui.models.borrow().clone();
+    for graph in &ui.processing().graphs {
+        if let Some(snap) = &graph.model.snap {
+            if !snaps.contains(snap) {
+                snaps.push(snap.clone());
+            }
+        }
+    }
+    let footer = adw::PreferencesGroup::new();
+    footer.add(&crate::graphs_ui::memory(&snaps));
+    groups.push(footer);
     for group in &groups {
         manage.content.add(group);
     }
@@ -550,7 +562,11 @@ pub(crate) mod tests {
             .clone()
             .expect("the Plugins page is open");
         let groups = page.groups.borrow();
-        groups.iter().map(|g| g.title().to_string()).collect()
+        groups
+            .iter()
+            .map(|g| g.title().to_string())
+            .filter(|title| !title.is_empty())
+            .collect()
     }
 
     fn button_in_row(ui: &ProcessingUi, row: &str, label: &str) -> gtk::Button {
@@ -574,6 +590,33 @@ pub(crate) mod tests {
             let (ui, _hub) = with_hub();
             open(&ui, None);
             assert_eq!(headings(&ui), ["Speech Models", "Text plugins", "Voices"]);
+        });
+    }
+
+    #[test]
+    fn the_memory_footer_follows_connected_and_setup_models() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub) = with_hub();
+            open(&ui, None);
+            let footer = || {
+                widgets(&ui)
+                    .into_iter()
+                    .filter_map(|w| w.downcast::<gtk::Label>().ok())
+                    .find(|l| l.widget_name() == "speech-model-memory")
+                    .expect("memory footer")
+                    .label()
+                    .to_string()
+            };
+            assert!(footer().contains("No speech model is connected."));
+            ui.models.borrow_mut().push("myna-whisper".into());
+            crate::graphs_ui::change(&ui, "clean-and-tidy", |g| {
+                g.model.snap = Some("myna-parakeet".into());
+            });
+            refresh(&ui);
+            let line = footer();
+            assert!(line.contains("Whisper"), "{line}");
+            assert!(line.contains("Parakeet"), "{line}");
+            assert!(line.contains("A model loads once"), "{line}");
         });
     }
 
