@@ -71,20 +71,27 @@ jobs:
           arch: ${{ matrix.arch }}
 
       # --no-clean-source: the host lacks noble's build-deps, which a clean
-      # on the host would demand. The autopkgtest installs the built deb in a
-      # fresh chroot, the only place its maintainer scripts run before a user's
-      # machine. sbuild exits 0 whatever lintian and autopkgtest say, so their
-      # verdicts are read from its log. The two suppressed tags are noble's
+      # on the host would demand. sbuild exits 0 whatever lintian says, so its
+      # verdict is read from the log. The two suppressed tags are noble's
       # lintian not knowing the current Standards-Version and watch format.
-      - name: Build, lintian and autopkgtest
+      - name: Build and lintian
         run: |
           series=${{ matrix.series }}
           SERIES=$series make build-deb \
-            SBUILD_ARGS="--chroot-mode=unshare --no-clean-source --run-lintian --lintian-opt=--suppress-tags=newer-standards-version,unknown-debian-watch-file-standard --run-autopkgtest --autopkgtest-virt-server=unshare --autopkgtest-virt-server-opts=--release=$series --autopkgtest-virt-server-opts=--arch=${{ matrix.arch }}"
+            SBUILD_ARGS="--chroot-mode=unshare --no-clean-source --run-lintian --lintian-opt=--suppress-tags=newer-standards-version,unknown-debian-watch-file-standard"
           log=$(ls target/deb/"$series"/myna-config_*_${{ matrix.arch }}.build)
-          grep -E '^([EW]: |[a-z-]+ +(PASS|FAIL|SKIP)|(Lintian|Autopkgtest): )' "$log"
+          grep -E '^([EW]: |Lintian: )' "$log"
           grep -qx 'Lintian: pass' "$log"
-          grep -qx 'Autopkgtest: pass' "$log"
+
+      # The built deb in a fresh chroot of the series, the only place its
+      # maintainer scripts run before a user's machine. Not through sbuild: how
+      # it is told where to test differs by version, and the arm64 runner's
+      # tested on the runner itself, whatever series that is.
+      - name: Autopkgtest
+        run: |
+          cd target/deb/${{ matrix.series }}
+          autopkgtest ./myna-config_*.dsc ./myna-config_*_${{ matrix.arch }}.changes \
+            -- unshare --release=${{ matrix.series }} --arch=${{ matrix.arch }}
 
       # sbuild prints only "dpkg-buildpackage died"; the why is in its log,
       # whose own name carries a timestamp with colons, which artifacts refuse.
