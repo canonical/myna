@@ -102,6 +102,15 @@ pub fn plan(wanted: &[(String, Accelerator, String)], held: &[(String, Accelerat
     ops
 }
 
+/// Reconcile the desktop against the setups in the settings store. Newer
+/// documents are opaque, so their shortcuts must be left untouched too.
+pub fn reconcile_stored(desktop: &dyn Activation, settings: &gio::Settings) -> Vec<String> {
+    if myna_settings::graphs::newer_version(settings).is_some() {
+        return Vec::new();
+    }
+    reconcile(desktop, &myna_settings::graphs::read(settings))
+}
+
 /// Bring `desktop`'s setup shortcuts to what `processing` stores. The ids of
 /// the setups it could not change.
 pub fn reconcile(desktop: &dyn Activation, processing: &Graphs) -> Vec<String> {

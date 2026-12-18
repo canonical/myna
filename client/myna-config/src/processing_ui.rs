@@ -379,7 +379,7 @@ impl ProcessingUi {
         let Some(desktop) = crate::platform::Platform::current().activation() else {
             return;
         };
-        let failed = crate::setup_keys::reconcile(desktop.as_ref(), &self.processing());
+        let failed = crate::setup_keys::reconcile_stored(desktop.as_ref(), &self.settings);
         if !failed.is_empty() {
             glib::g_warning!(crate::LOG_DOMAIN, "shortcuts not set for {failed:?}");
             if say {

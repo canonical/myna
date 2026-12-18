@@ -29,6 +29,12 @@ fn schemas(tag: &str) -> (Schemas, gio::SettingsSchemaSource) {
         dir.join("media-keys.gschema.xml"),
     )
     .unwrap();
+    std::fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml"),
+        dir.join("myna.gschema.xml"),
+    )
+    .unwrap();
     assert!(
         std::process::Command::new("glib-compile-schemas")
             .arg(&dir)
@@ -70,6 +76,54 @@ fn list(source: &gio::SettingsSchemaSource, backend: &gio::SettingsBackend) -> g
         Some(backend),
         None,
     )
+}
+
+#[test]
+fn newer_setups_preserve_desktop_shortcuts_until_a_readable_store_replaces_them() {
+    let (_dir, source) = schemas("newer-setups");
+    let backend = gio::functions::memory_settings_backend_new();
+    let desktop = GnomeActivation::open_with(&source, Some(&backend)).unwrap();
+    let settings = gio::Settings::new_full(
+        &source
+            .lookup(myna_settings::settings::SCHEMA_ID, false)
+            .unwrap(),
+        Some(&backend),
+        None,
+    );
+    let action = Action {
+        name: "Myna: Future setup".into(),
+        command: myna_config::shortcut::setup_command("future"),
+    };
+    desktop
+        .bind_setup("future", &key("<Super>k"), &action)
+        .unwrap();
+    let held = desktop.setups().unwrap();
+    assert_eq!(held.len(), 1);
+    let newer = format!(
+        r#"{{"version":{},"graphs":[{{"future":"opaque"}}]}}"#,
+        myna_graphs::graph_store::CURRENT_VERSION + 1
+    );
+    settings.set_string("graphs", &newer).unwrap();
+    assert!(myna_settings::graphs::newer_version(&settings).is_some());
+    assert_eq!(
+        myna_config::setup_keys::reconcile_stored(&desktop, &settings),
+        <[String; 0]>::default()
+    );
+    assert_eq!(desktop.setups().unwrap(), held);
+    assert_eq!(settings.string("graphs"), newer);
+
+    // A readable, deliberately empty store must still remove stale shortcuts.
+    settings
+        .set_string("graphs", &myna_graphs::graph_store::to_json(&[]))
+        .unwrap();
+    assert_eq!(
+        myna_config::setup_keys::reconcile_stored(&desktop, &settings),
+        <[String; 0]>::default()
+    );
+    assert_eq!(
+        desktop.setups().unwrap(),
+        <[(String, Accelerator); 0]>::default()
+    );
 }
 
 #[test]
