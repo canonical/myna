@@ -263,6 +263,16 @@ pub fn stack_when_narrow(
             return glib::ControlFlow::Break;
         };
         if row.width() > 0 && narrow.get() != (row.width() < NARROW_ROW) {
+            // Removing a focused suffix makes GTK move window focus to
+            // the row. Keep the actual descendant (MenuButton's toggle,
+            // for example), but never take focus from elsewhere.
+            let focused = row
+                .root()
+                .and_then(|root| GtkWindowExt::focus(root.downcast_ref::<gtk::Window>()?))
+                .filter(|focus| {
+                    ends.iter()
+                        .any(|end| focus == end || focus.is_ancestor(end))
+                });
             narrow.set(!narrow.get());
             for end in &ends {
                 if narrow.get() {
@@ -275,9 +285,51 @@ pub fn stack_when_narrow(
             }
             below.set_visible(narrow.get());
             changed(narrow.get());
+            if let Some(focused) = focused {
+                focused.grab_focus();
+            }
         }
         glib::ControlFlow::Continue
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn responsive_controls_keep_focus_when_reparented() {
+        crate::ui::on_gtk_thread(|| {
+            let row = adw::ActionRow::builder().title("Input").build();
+            let button = gtk::MenuButton::builder()
+                .label("Choose input")
+                .popover(&gtk::Popover::new())
+                .build();
+            stack_when_narrow(&row, &[button.clone().upcast()], |_| {});
+            let list = gtk::ListBox::new();
+            list.append(&row);
+            let window = gtk::Window::builder()
+                .child(&list)
+                .default_width(800)
+                .build();
+            window.present();
+            // Focus before the initial wide tick moves the control out of
+            // its starting narrow layout, just as an editor does on open.
+            assert!(button.grab_focus());
+            let focused = GtkWindowExt::focus(&window).expect("control focus");
+            assert!(focused == button || focused.is_ancestor(&button));
+            crate::processing_ui::tests::pump(200);
+            assert!(row.width() >= NARROW_ROW);
+            assert_eq!(GtkWindowExt::focus(&window), Some(focused.clone()));
+            for width in [360, 800] {
+                window.set_default_size(width, 200);
+                crate::processing_ui::tests::pump(200);
+                assert_eq!(row.width() < NARROW_ROW, width < NARROW_ROW);
+                assert_eq!(GtkWindowExt::focus(&window), Some(focused.clone()));
+            }
+            window.destroy();
+        });
+    }
 }
 
 /// What a narrow window must never show, read off the laid-out labels.

@@ -144,7 +144,7 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
     reset.add_css_class("pill");
     reset.connect_clicked({
         let (ui, id) = (Rc::downgrade(ui), id.to_owned());
-        move |button| {
+        move |_| {
             if let Some(ui) = ui.upgrade() {
                 let mut processing = ui.processing();
                 if let Some(graph) = processing.graph_mut(&id) {
@@ -152,7 +152,7 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
                     let said = gettextrs::gettext("{setup} reset")
                         .replace("{setup}", &graphs_view::name(graph));
                     ui.write(&processing);
-                    button.announce(&said, gtk::AccessibleAnnouncementPriority::Medium);
+                    ui.toast(adw::Toast::new(&said));
                     if let Some(editor) = ui.editor() {
                         editor.name.grab_focus();
                     }
