@@ -6,24 +6,13 @@ use gtk4 as gtk;
 use libadwaita::prelude::*;
 use myna_graphs::graphs::Graph;
 
-/// A decorative arrow between chips, hidden from assistive technology.
-pub(super) fn arrow() -> gtk::Label {
-    let arrow = gtk::Label::builder()
-        .label("→")
-        .accessible_role(gtk::AccessibleRole::Presentation)
-        .css_classes(["graph-arrow"])
-        .build();
-    arrow.set_direction(gtk::TextDirection::Ltr);
-    arrow
-}
-
 pub(crate) fn chip_content(label: &str, icon: Option<&str>) -> gtk::Box {
     chip_content_with(label, icon, true)
 }
 
-/// A chip's content; `wrap` lets its words break over lines, as on a
-/// card, where the chips share a line. In a row the label keeps its
-/// whole width instead and the row's own title gives way.
+/// A chip's content; `wrap` lets its words break over lines. In an editor
+/// row the label keeps its whole width instead and the row's own title
+/// gives way.
 pub(crate) fn chip_content_with(label: &str, icon: Option<&str>, wrap: bool) -> gtk::Box {
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     if let Some(icon) = icon {
@@ -39,13 +28,6 @@ pub(crate) fn chip_content_with(label: &str, icon: Option<&str>, wrap: bool) -> 
             .build(),
     );
     content
-}
-
-pub(super) fn chip(label: &str, icon: Option<&str>, class: &str) -> gtk::Button {
-    gtk::Button::builder()
-        .child(&chip_content(label, icon))
-        .css_classes(["chip", class])
-        .build()
 }
 
 pub(crate) fn name_menu(button: &gtk::MenuButton, name: &str) {

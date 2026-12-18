@@ -39,7 +39,6 @@ src/ui/install_control.rs
 src/ui/status_page.rs
 src/step_view.rs
 src/graph_edit.rs
-src/graphs_ui/cards.rs
 src/graphs_ui/chips.rs
 src/graphs_ui/mod.rs
 src/graphs_ui/models.rs

@@ -1,5 +1,5 @@
-//! The Captions and Transcribe tabs: what each is for, the setups of its
-//! kind and the way to edit only those (`graphs_ui::open` with the kind).
+//! The Captions and Transcribe tabs: what each is for and the setups of
+//! its kind, whose rows open the setup editor (`graph_editor_ui::open`).
 //! Captions say what they listen to, switch on per setup and open the
 //! caption window; Transcribe says how to hand it a file and has a button
 //! for it.
@@ -21,7 +21,6 @@ use crate::step_view;
 pub(crate) struct Tab {
     kind: Kind,
     group: adw::PreferencesGroup,
-    edit: adw::ActionRow,
     rows: RefCell<Vec<adw::ActionRow>>,
 }
 
@@ -75,13 +74,9 @@ pub(crate) fn install_on(
     let tab = Rc::new(Tab {
         kind,
         group,
-        edit: edit_row(ui, kind),
         rows: RefCell::default(),
     });
 
-    let edit = adw::PreferencesGroup::new();
-    edit.add(&tab.edit);
-    page.add(&edit);
     if kind == Kind::Captions {
         if let Some(appearance) = crate::captions_look_ui::group(ui, surface) {
             page.add(&appearance);
@@ -235,34 +230,6 @@ fn choose_row() -> adw::ActionRow {
     row
 }
 
-/// The row that pushes the editor of `kind`'s setups.
-fn edit_row(ui: &Rc<ProcessingUi>, kind: Kind) -> adw::ActionRow {
-    let row = adw::ActionRow::builder()
-        .title(gettextrs::gettext("Edit Setups"))
-        .subtitle(match kind {
-            Kind::Captions => {
-                gettextrs::gettext("Choose what captions listen to and do to the words")
-            }
-            Kind::Dictation | Kind::File => {
-                gettextrs::gettext("Choose what a file goes through and where the text is saved")
-            }
-        })
-        .activatable(true)
-        .build();
-    let arrow = crate::ui::chevron();
-    arrow.set_accessible_role(gtk::AccessibleRole::Presentation);
-    row.add_suffix(&arrow);
-    row.connect_activated({
-        let ui = Rc::downgrade(ui);
-        move |_| {
-            if let Some(ui) = ui.upgrade() {
-                crate::graphs_ui::open(&ui, kind);
-            }
-        }
-    });
-    row
-}
-
 impl Tab {
     pub(crate) fn refresh(&self, ui: &Rc<ProcessingUi>) {
         let focused = self.focused_row();
@@ -270,7 +237,6 @@ impl Tab {
             self.group.remove(&row);
         }
         let notice = ui.newer_setups_notice();
-        self.edit.set_visible(notice.is_none());
         if let Some(add) = self.group.header_suffix() {
             add.set_visible(notice.is_none());
         }
@@ -413,13 +379,6 @@ mod tests {
                             .filter(|g| g.title() == "Setups")
                     })
                     .unwrap();
-                let edit = widgets
-                    .iter()
-                    .find_map(|w| {
-                        w.downcast_ref::<adw::ActionRow>()
-                            .filter(|r| r.title() == "Edit Setups")
-                    })
-                    .unwrap();
                 assert!(
                     group
                         .description()
@@ -427,10 +386,8 @@ mod tests {
                         .contains("newer version of Myna")
                 );
                 assert!(!group.header_suffix().unwrap().is_visible());
-                assert!(!edit.is_visible());
                 ui.settings.reset(KEY_GRAPHS);
                 assert!(group.header_suffix().unwrap().is_visible());
-                assert!(edit.is_visible());
             }
         });
     }
@@ -447,7 +404,7 @@ mod tests {
                 !shown.iter().any(|t| t.contains("not run yet")),
                 "{shown:?}"
             );
-            assert!(shown.contains(&"Edit Setups".to_owned()));
+            assert!(!shown.contains(&"Edit Setups".to_owned()));
         });
     }
 
@@ -505,23 +462,6 @@ mod tests {
             let shown = texts(&nav);
             assert!(!shown.contains(&"No setups yet".to_owned()), "{shown:?}");
             assert!(shown.contains(&"New caption setup".to_owned()));
-        });
-    }
-
-    #[test]
-    fn edit_setups_opens_only_that_kinds_page() {
-        crate::ui::on_gtk_thread(|| {
-            let (ui, nav) = tab_of(&with_kinds(), Kind::File);
-            let mut widgets = Vec::new();
-            all(nav.visible_page().unwrap().upcast_ref(), &mut widgets);
-            let edit = widgets
-                .into_iter()
-                .filter_map(|w| w.downcast::<adw::ActionRow>().ok())
-                .find(|r| r.title() == "Edit Setups")
-                .expect("the row");
-            ActionRowExt::activate(&edit);
-            assert_eq!(ui.advanced.borrow().len(), 1);
-            assert_eq!(ui.advanced.borrow()[0].kind(), Kind::File);
         });
     }
 

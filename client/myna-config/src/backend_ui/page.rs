@@ -63,12 +63,12 @@ impl BackendUi {
             }
             ActiveBackendState::Disconnected => (
                 gettextrs::gettext("No active model"),
-                gettextrs::gettext("Choose a model in a setup's model menu, under Advanced."),
+                gettextrs::gettext("Choose a model in a setup's model menu."),
             ),
             ActiveBackendState::MultiplyConnected(_) => (
                 gettextrs::gettext("No model chosen for dictation"),
                 gettextrs::gettext(
-                    "Several models are connected. Choose the one dictation uses in a dictation setup's model menu, under Advanced.",
+                    "Several models are connected. Choose the one dictation uses in a dictation setup's model menu.",
                 ),
             ),
         };

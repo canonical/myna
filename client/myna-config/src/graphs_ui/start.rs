@@ -26,12 +26,8 @@ pub(super) fn trigger_label(trigger: Option<&Trigger>) -> String {
 }
 
 /// What starts a dictation setup: the dictation shortcut, or one recorded
-/// for it alone.
-pub(crate) fn trigger_chip(ui: &Rc<ProcessingUi>, graph: &Graph) -> gtk::MenuButton {
-    trigger_chip_with(ui, graph, true)
-}
-
-/// Editor rows spell out the shared shortcut and need no decorative icon.
+/// for it alone. Editor rows spell out the shared shortcut and need no
+/// decorative icon.
 pub(crate) fn trigger_chip_with(
     ui: &Rc<ProcessingUi>,
     graph: &Graph,

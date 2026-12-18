@@ -91,16 +91,7 @@ row.blocked label.title {
     opacity: 0.5;
 }
 
-/* The Advanced page's graph cards, as the agreed mockup: a flow of chips,
-   the source tinted, the model outlined, steps light and outputs dark. */
-.graph-card {
-  padding: 12px;
-}
-
-.graph-card .heading {
-  font-size: 1.15em;
-}
-
+/* Chips in the setup editor: the source and model outlined, outputs dark. */
 button.chip,
 menubutton.chip > button {
   border-radius: 9999px;
@@ -132,22 +123,6 @@ menubutton.chip.source > button,
 menubutton.chip.model > button {
   background-color: transparent;
   border: 1px solid alpha(currentColor, 0.25);
-}
-
-.graph-arrow {
-  opacity: 0.45;
-  min-height: 30px;
-}
-
-.graph-note {
-  font-size: smaller;
-}
-
-.graph-drop {
-  border: 1px dashed alpha(@accent_color, 0.6);
-  background-color: alpha(@accent_bg_color, 0.06);
-  border-radius: 10px;
-  padding: 14px;
 }
 
 .graph-footer {
@@ -189,13 +164,11 @@ menubutton.chip.add > button {
 .high-contrast button.chip.add,
 .high-contrast menubutton.chip > button,
 .high-contrast .recommended-pill,
-.high-contrast .caveat-pill,
-.high-contrast .graph-drop {
+.high-contrast .caveat-pill {
   border-color: currentColor;
 }
 
-.high-contrast .caveat-pill,
-.high-contrast .graph-arrow {
+.high-contrast .caveat-pill {
   opacity: 1;
 }
 

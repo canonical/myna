@@ -1,6 +1,5 @@
-//! What the setups screen and the Advanced page show of a graph, without
-//! GTK: its name as shown, what it does in a line, the path it reads as
-//! to a screen reader, and a speech model's memory in use.
+//! What the setups lists and editor show of a graph, without GTK: its name
+//! as shown, what it does in a line, and a speech model's memory in use.
 
 use std::path::Path;
 
@@ -86,20 +85,12 @@ pub fn blurb(graph: &Graph) -> Option<String> {
     })
 }
 
-pub fn kind(kind: Kind) -> String {
-    match kind {
-        Kind::Dictation => gettextrs::gettext("Dictation"),
-        Kind::Captions => gettextrs::gettext("Captions"),
-        Kind::File => gettextrs::gettext("Files"),
-    }
-}
-
 pub fn source(source: &Source) -> String {
     match source {
         Source::DefaultMic => gettextrs::gettext("Default microphone"),
         Source::Mic { node } => node.clone(),
         Source::App { name } => name.clone(),
-        // A file setup names no source: the card has a button for the file.
+        // A file setup names no source: the editor has a button for the file.
         Source::File => String::new(),
     }
 }
@@ -242,14 +233,6 @@ pub fn shows_output(graph: &Graph, sink: &Sink) -> bool {
     }
 }
 
-/// The sentence for a captions setup that still stores outputs it hides.
-pub fn hidden_outputs_note(graph: &Graph) -> Option<String> {
-    (graph.kind == Kind::Captions && graph.outputs.iter().any(|o| !shows_output(graph, &o.sink)))
-        .then(|| {
-            gettextrs::gettext("Captions do not type or copy yet, so those outputs do nothing")
-        })
-}
-
 /// Whether a file setup saves a text file named after the recording
 /// because none of its outputs takes the transcript.
 pub fn saves_text_file(graph: &Graph) -> bool {
@@ -301,74 +284,6 @@ pub fn large_text(xft_dpi: i32) -> bool {
     xft_dpi > 96 * 1024 * 5 / 4
 }
 
-/// The outputs in a line.
-pub fn outputs(graph: &Graph) -> String {
-    let sinks: Vec<String> = graph.outputs.iter().map(|o| sink(&o.sink)).collect();
-    if sinks.is_empty() {
-        gettextrs::gettext("Nowhere")
-    } else {
-        sinks.join(", ")
-    }
-}
-
-/// The whole graph in one sentence, for a screen reader after the graph's
-/// name: the card's order is the only arrow.
-pub fn path(graph: &Graph, model: &str, steps: &str, active: bool) -> String {
-    let frame = if graph.kind == Kind::File {
-        // TRANSLATORS: a setup for files read aloud after its name; {kind},
-        // {model}, {steps} and {outputs} are as above, with no trigger or source.
-        gettextrs::gettext("{kind}: {model}, then {steps}, then {outputs}.")
-    } else {
-        // TRANSLATORS: a processing graph read aloud after its name. {kind} is
-        // "Dictation" or "Captions", {trigger} what starts it, {source} where
-        // audio comes from, {model} the speech model, {steps} its steps,
-        // {outputs} where text goes.
-        gettextrs::gettext(
-            "{kind}, {trigger}: {source}, then {model}, then {steps}, then {outputs}.",
-        )
-    };
-    let steps = if graph.steps.is_empty() {
-        gettextrs::gettext("no steps")
-    } else {
-        steps.to_string()
-    };
-    let mut said = frame
-        .replace("{kind}", &kind(graph.kind))
-        .replace(
-            "{trigger}",
-            &trigger_of(graph).as_ref().map(trigger).unwrap_or_default(),
-        )
-        .replace("{source}", &source(&graph.source))
-        .replace("{model}", model)
-        .replace("{steps}", &steps)
-        .replace("{outputs}", &outputs(graph));
-    if active {
-        said.push(' ');
-        said.push_str(&gettextrs::gettext("In use."));
-    }
-    said
-}
-
-/// The line under a graph's name: what it does now, never a dot alone.
-pub fn status(graph: &Graph, on: bool) -> String {
-    let mut said = match (graph.kind, on) {
-        (Kind::Dictation, true) if graph.outputs.iter().any(|o| o.sink == Sink::Type) => {
-            gettextrs::gettext("Press your shortcut and speak · types into the app you are in")
-        }
-        (Kind::Dictation, true) => gettextrs::gettext("Press your shortcut and speak"),
-        (Kind::Dictation, false) | (Kind::Captions, _) => gettextrs::gettext("Off"),
-        // The card's drop zone says it; a file setup has no state to report.
-        (Kind::File, _) => String::new(),
-    };
-    if graph.modified() {
-        if !said.is_empty() {
-            said.push_str(" · ");
-        }
-        said.push_str(&gettextrs::gettext("Modified"));
-    }
-    said
-}
-
 /// The keys a setup was given of its own, as stored: such a setup runs
 /// whenever they are pressed, beside whichever one the dictation shortcut
 /// runs.
@@ -377,18 +292,6 @@ pub fn own_keys(graph: &Graph) -> Option<&str> {
         Some(Trigger::Shortcut { keys: Some(keys) }) => Some(keys),
         _ => None,
     }
-}
-
-/// The status line of a setup with keys of its own, `keys` as shown.
-pub fn status_with_keys(graph: &Graph, keys: &str) -> String {
-    // TRANSLATORS: {keys} is a shortcut, such as "Super + K".
-    let frame = gettextrs::gettext("Press {keys} and speak");
-    let mut said = frame.replace("{keys}", keys);
-    if graph.outputs.iter().any(|o| o.sink == Sink::Type) {
-        said.push_str(" · ");
-        said.push_str(&gettextrs::gettext("types into the app you are in"));
-    }
-    said
 }
 
 /// What a setup says when none of its steps runs in the dictated language.
@@ -418,31 +321,6 @@ pub fn ask_for_described(step: &str, language: &str) -> String {
     gettextrs::gettext("Ask for {step} in {language}")
         .replace("{step}", step)
         .replace("{language}", language)
-}
-
-/// The steps chip: the first step, and how many more.
-pub fn steps_chip(steps: &[String]) -> Option<String> {
-    let first = steps.first()?;
-    Some(match steps.len() - 1 {
-        0 => first.clone(),
-        more => format!("{first} +{more}"),
-    })
-}
-
-/// The small print under a graph's chips, if any.
-pub fn note(graph: &Graph) -> Option<String> {
-    if own_keys(graph).is_some() {
-        return Some(gettextrs::gettext("Runs whenever you press its keys"));
-    }
-    if graph.kind == Kind::Captions {
-        return hidden_outputs_note(graph);
-    }
-    None
-}
-
-/// Said once under the Dictation page's list of setups, not on each card.
-pub fn dictation_list_note() -> String {
-    gettextrs::gettext("One dictation setup is always on")
 }
 
 /// Bytes of memory the services of `snap` use now, from their cgroups under
@@ -595,19 +473,6 @@ mod tests {
     }
 
     #[test]
-    fn captions_with_stored_hidden_outputs_say_so() {
-        let mut graph = with_outputs(&[Sink::Captions]);
-        graph.kind = Kind::Captions;
-        graph.source = Source::App {
-            name: "Meet".into(),
-        };
-        assert_eq!(note(&graph), None);
-        graph.outputs = with_outputs(&[Sink::Captions, Sink::Clipboard]).outputs;
-        let said = note(&graph).unwrap();
-        assert!(said.contains("so those outputs do nothing"), "{said}");
-    }
-
-    #[test]
     fn dictation_listening_to_a_call_cannot_run_yet_but_captions_can_be_listed() {
         let mut graph = with_outputs(&[Sink::Type]);
         assert!(!cannot_run_yet(&graph));
@@ -706,43 +571,6 @@ mod tests {
         );
     }
 
-    /// The spoken path names every part in order and says when in use.
-    #[test]
-    fn the_path_reads_the_whole_graph() {
-        let tidy = presets().remove(1);
-        let said = path(&tidy, "Parakeet", "Tidy up speech", true);
-        let at = |part: &str| {
-            said.find(part)
-                .unwrap_or_else(|| panic!("{part} in {said}"))
-        };
-        assert!(at("Dictation") < at("Default microphone"));
-        assert!(at("Parakeet") < at("Tidy up speech"));
-        assert!(at("Type into the app") < at("In use."));
-        assert!(!path(&tidy, "Parakeet", "x", false).contains("In use."));
-        let words = presets().remove(0);
-        assert!(path(&words, "Parakeet", "As spoken", false).contains("then no steps, then"));
-    }
-
-    /// The status says what the graph does now, in words.
-    #[test]
-    fn the_status_is_words() {
-        let tidy = presets().remove(1);
-        assert!(status(&tidy, true).contains("types into the app"));
-        assert_eq!(status(&tidy, false), "Off");
-        let mut changed = tidy;
-        changed.steps.push(GraphStep::new("text.emoji"));
-        assert!(status(&changed, false).ends_with("Modified"));
-        assert_eq!(note(&changed), None);
-    }
-
-    #[test]
-    fn a_file_setup_has_no_status_line_unless_modified() {
-        let mut graph = Graph::new("f", "Files", vec![]);
-        graph.kind = Kind::File;
-        graph.preset = None;
-        assert_eq!(status(&graph, false), "");
-    }
-
     /// A graph's trigger is its own, else its kind's, in words.
     #[test]
     fn a_trigger_falls_back_to_the_kind() {
@@ -775,20 +603,14 @@ mod tests {
         assert!(caveat(&presets().remove(0)).is_none());
     }
 
-    /// The steps chip names the first step and counts the rest.
     #[test]
-    fn the_steps_chip_counts_the_rest() {
-        assert_eq!(steps_chip(&[]), None);
-        assert_eq!(steps_chip(&["Tidy".into()]).as_deref(), Some("Tidy"));
-        let three = ["Tidy".into(), "Numbers".into(), "Emoji".into()];
-        assert_eq!(steps_chip(&three).as_deref(), Some("Tidy +2"));
+    fn own_keys_reads_a_setups_recorded_shortcut() {
         let mut graph = Graph::new("g", "Mine", vec![]);
         assert_eq!(own_keys(&graph), None);
         graph.trigger = Some(Trigger::Shortcut {
             keys: Some("<Super>k".into()),
         });
         assert_eq!(own_keys(&graph), Some("<Super>k"));
-        assert!(status_with_keys(&graph, "Super + K").starts_with("Press Super + K"));
     }
 
     /// Memory sums every service and scope of the snap, and only its own.

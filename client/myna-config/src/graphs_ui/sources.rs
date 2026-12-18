@@ -12,10 +12,6 @@ use std::rc::Rc;
 /// Where the audio comes from. The menu lists what the sound server has now,
 /// by what the setup can use, and follows it while open; a source that is
 /// stored but gone stays on it, flagged.
-pub(crate) fn source_chip(ui: &Rc<ProcessingUi>, graph: &Graph) -> gtk::MenuButton {
-    source_chip_with(ui, graph, true)
-}
-
 pub(crate) fn source_chip_with(
     ui: &Rc<ProcessingUi>,
     graph: &Graph,

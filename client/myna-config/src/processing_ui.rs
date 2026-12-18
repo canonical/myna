@@ -1,10 +1,9 @@
 //! The dictation setups as a radio list, each saying
-//! what it does and whether it runs as things stand, a ready-made one that
-//! was changed marked Modified with a Reset. Picking one writes
+//! what it does and whether it runs as things stand. Picking one writes
 //! `active-dictation-graph`; every write goes straight to the store, which
 //! the daemon reads, and the list follows the store and the daemon's
-//! `TextModels` whoever changes them. Below it, the way to the graphs
-//! (Advanced, `graphs_ui`) and to the add-ons.
+//! `TextModels` whoever changes them. Activating a row opens the setup
+//! editor (`graph_editor_ui`); below the list, the way to the Plugins page.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -82,8 +81,6 @@ pub struct ProcessingUi {
     radios: gtk::CheckButton,
     /// The speech model snaps Myna is connected to, as snapd last said.
     pub(crate) models: RefCell<Vec<String>>,
-    /// The open Advanced pages, one per kind of setup.
-    pub(crate) advanced: RefCell<Vec<crate::graphs_ui::Advanced>>,
     /// Shows Model Settings; the window sets it.
     open_model: RefCell<Option<OpenModel>>,
     /// Model Settings' installed models, its switch and its installs.
@@ -94,7 +91,7 @@ pub struct ProcessingUi {
     /// The audio nodes a source chip lists; connected once, at startup.
     sources: RefCell<Option<Rc<dyn crate::sources::SourceCatalog>>>,
     /// Each model's name, whether in use and whether switching to, as the
-    /// Advanced page last drew them.
+    /// open setup editors last drew them.
     model_summary: RefCell<Vec<(String, bool, bool)>>,
     /// Read-only snapd port wired by the composition root.
     snapd: RefCell<Option<Arc<dyn SnapdObserver>>>,
@@ -129,7 +126,7 @@ pub struct ModelChoice {
     pub best: Option<String>,
 }
 
-/// What Model Settings offers the Advanced page's model chips: the same
+/// What Model Settings offers the setup editor's model chips: the same
 /// list, the same switch and the Speech Models of the Plugins page.
 pub trait ModelHub {
     /// Installed models, the recommended first.
@@ -201,7 +198,6 @@ impl ProcessingUi {
             requested: RefCell::default(),
             radios: gtk::CheckButton::new(),
             models: RefCell::default(),
-            advanced: RefCell::default(),
             open_model: RefCell::default(),
             model_hub: RefCell::default(),
             live: RefCell::default(),
@@ -210,28 +206,30 @@ impl ProcessingUi {
             snapd: RefCell::default(),
             configurator: RefCell::default(),
         });
+        ui.group
+            .set_header_suffix(Some(&crate::add_setup_ui::button(&ui, Kind::Dictation)));
         #[cfg(not(test))]
         Self::connect_sources(&ui);
         let more = adw::PreferencesGroup::new();
-        let advanced = adw::ActionRow::builder()
-            .title(gettextrs::gettext("Advanced"))
+        let plugins = adw::ActionRow::builder()
+            .title(gettextrs::gettext("Plugins"))
             .subtitle(gettextrs::gettext(
-                "Make your own setups, change what one does, or manage plugins",
+                "What steps can be added, and the memory models use",
             ))
             .activatable(true)
             .build();
         let arrow = crate::ui::chevron();
         arrow.set_accessible_role(gtk::AccessibleRole::Presentation);
-        advanced.add_suffix(&arrow);
-        advanced.connect_activated({
+        plugins.add_suffix(&arrow);
+        plugins.connect_activated({
             let ui = Rc::downgrade(&ui);
             move |_| {
                 if let Some(ui) = ui.upgrade() {
-                    crate::graphs_ui::open(&ui, Kind::Dictation);
+                    crate::plugins_ui::open(&ui, None);
                 }
             }
         });
-        more.add(&advanced);
+        more.add(&plugins);
         page.add(&more);
         // Where a pill goes depends on the text size.
         if let Some(display) = gtk::Settings::default() {
@@ -444,7 +442,6 @@ impl ProcessingUi {
     pub(crate) fn set_models(self: &Rc<Self>, models: Vec<String>) {
         if *self.models.borrow() != models {
             *self.models.borrow_mut() = models;
-            crate::graphs_ui::refresh(self);
             crate::plugins_ui::refresh(self);
             crate::graph_editor_ui::refresh(self);
         }
@@ -814,8 +811,8 @@ impl ProcessingUi {
         *self.model_hub.borrow_mut() = Some(hub);
     }
 
-    /// The models or the one in use changed: redraw the Advanced page when
-    /// what its chips show did, not on every install percentage.
+    /// The models or the one in use changed: redraw open setup editors when
+    /// what their chips show did, not on every install percentage.
     pub fn models_changed(self: &Rc<Self>) {
         let Some(hub) = self.model_hub() else { return };
         let summary: Vec<_> = hub
@@ -825,7 +822,7 @@ impl ProcessingUi {
             .collect();
         if *self.model_summary.borrow() != summary {
             *self.model_summary.borrow_mut() = summary;
-            crate::graphs_ui::refresh(self);
+            crate::graph_editor_ui::refresh(self);
             crate::plugins_ui::refresh(self);
         }
     }
@@ -996,10 +993,13 @@ impl ProcessingUi {
         for row in self.rows.borrow_mut().drain(..) {
             self.group.remove(&row);
         }
-        self.group
-            .set_description(Some(&self.newer_setups_notice().unwrap_or_else(|| {
-                gettextrs::gettext("Configure how Myna behaves with your audio.")
-            })));
+        let notice = self.newer_setups_notice();
+        if let Some(add) = self.group.header_suffix() {
+            add.set_visible(notice.is_none());
+        }
+        self.group.set_description(Some(&notice.unwrap_or_else(|| {
+            gettextrs::gettext("Configure how Myna behaves with your audio.")
+        })));
         let processing = self.processing();
         let (world, dictated) = (self.world(), self.dictated());
         let active = processing.active().map(|graph| graph.id.clone());
@@ -1082,10 +1082,6 @@ impl ProcessingUi {
                     row.0.add_suffix(&pill);
                 }
             }
-            if graph.modified() {
-                self.mark_modified(&row.0, &row.1, graph);
-            }
-            self.add_delete(&row.0, graph);
             row.0.add_suffix(&crate::ui::chevron());
             // Focus lands on the row, not its radio, so the row says which
             // setup is on: a screen reader hears no checked state otherwise.
@@ -1156,7 +1152,6 @@ impl ProcessingUi {
             self.refocus(&name);
         }
         crate::graph_editor_ui::refresh(self);
-        crate::graphs_ui::refresh(self);
         crate::plugins_ui::refresh(self);
     }
 
@@ -1209,30 +1204,6 @@ impl ProcessingUi {
         row.add_suffix(&dropdown);
     }
 
-    /// A button that deletes the setup, undone from the toast it leaves.
-    fn add_delete(self: &Rc<Self>, row: &adw::ActionRow, graph: &Graph) {
-        let delete = gtk::Button::builder()
-            .icon_name("user-trash-symbolic")
-            .valign(gtk::Align::Center)
-            .name(format!("delete-{}", graph.id))
-            .build();
-        delete.add_css_class("flat");
-        // TRANSLATORS: {setup} is a setup's name, such as "Clean and tidy".
-        let frame = gettextrs::gettext("Delete {setup}");
-        let named = frame.replace("{setup}", &crate::graphs_view::name(graph));
-        name_button(&delete, &named);
-        delete.set_tooltip_text(Some(&named));
-        delete.connect_clicked({
-            let (ui, id) = (Rc::downgrade(self), graph.id.clone());
-            move |_| {
-                if let Some(ui) = ui.upgrade() {
-                    ui.delete(&id);
-                }
-            }
-        });
-        row.add_suffix(&delete);
-    }
-
     /// Delete setup `id`, with a toast whose Undo puts every setup back as
     /// it was, the one in use included.
     pub(crate) fn delete(self: &Rc<Self>, id: &str) {
@@ -1262,48 +1233,6 @@ impl ProcessingUi {
         self.overlay.add_toast(toast);
     }
 
-    /// "Modified" in words, not a dot, and the Reset that undoes it.
-    fn mark_modified(
-        self: &Rc<Self>,
-        row: &adw::ActionRow,
-        check: &gtk::CheckButton,
-        graph: &Graph,
-    ) {
-        let name = crate::graphs_view::name(graph);
-        let reset = gtk::Button::builder()
-            .icon_name("edit-undo-symbolic")
-            .valign(gtk::Align::Center)
-            .name(format!("reset-{}", graph.id))
-            .build();
-        reset.add_css_class("flat");
-        // TRANSLATORS: {setup} is a ready-made setup, such as "Clean and tidy".
-        let frame = gettextrs::gettext("Reset {setup} to how it shipped");
-        let named = frame.replace("{setup}", &name);
-        name_button(&reset, &named);
-        reset.set_tooltip_text(Some(&named));
-        reset.connect_clicked({
-            let (ui, id, check) = (Rc::downgrade(self), graph.id.clone(), check.downgrade());
-            move |button| {
-                let Some(ui) = ui.upgrade() else { return };
-                let mut processing = ui.processing();
-                let Some(graph) = processing.graph_mut(&id) else {
-                    return;
-                };
-                graph.reset();
-                // TRANSLATORS: said by the screen reader; {setup} is a setup's name.
-                let said = gettextrs::gettext("{setup} reset")
-                    .replace("{setup}", &crate::graphs_view::name(graph));
-                // The button goes with the refresh: focus its row's radio.
-                if let Some(check) = check.upgrade() {
-                    check.grab_focus();
-                }
-                button.announce(&said, gtk::AccessibleAnnouncementPriority::Medium);
-                ui.write(&processing);
-            }
-        });
-        row.add_suffix(&reset);
-    }
-
     fn focused_name(&self) -> Option<String> {
         let root = self.group.root()?;
         let window = root.downcast_ref::<gtk::Window>()?;
@@ -1311,14 +1240,13 @@ impl ProcessingUi {
     }
 
     /// Give focus back to the control named `name` after a rebuild, or to
-    /// its row once the control is gone (a Reset after resetting).
+    /// its row once the control is gone.
     fn refocus(&self, name: &str) {
         if let Some(widget) = crate::graph_editor_ui::find_named(self.group.upcast_ref(), name) {
             widget.grab_focus();
             return;
         }
-        let id = name.strip_prefix("reset-").unwrap_or(name);
-        if let Some(row) = self.rows.borrow().iter().find(|r| r.widget_name() == id) {
+        if let Some(row) = self.rows.borrow().iter().find(|r| r.widget_name() == name) {
             row.grab_focus();
         }
     }
@@ -1974,18 +1902,119 @@ pub(crate) mod tests {
             let subtitle = row.subtitle().unwrap().to_string();
             assert!(subtitle.contains('K'), "keys in the subtitle: {subtitle}");
             assert!(subtitle.ends_with("Modified"), "{subtitle}");
-            // No separate Modified label or keycaps beside the controls.
+            // No separate Modified label, keycaps, reset or delete buttons
+            // beside the controls: resetting and deleting live in the editor.
             assert!(!labels(&row).iter().any(|l| l == "Modified"));
             let mut widgets = Vec::new();
             all(row.upcast_ref(), &mut widgets);
-            let reset = widgets
+            assert!(
+                !widgets
+                    .iter()
+                    .any(|w| w.widget_name() == "reset-another-language")
+            );
+            assert!(
+                !widgets
+                    .iter()
+                    .any(|w| w.widget_name() == "delete-another-language")
+            );
+            assert!(!widgets.iter().any(|w| {
+                w.downcast_ref::<gtk::Button>().is_some_and(|b| {
+                    matches!(
+                        b.icon_name().as_deref(),
+                        Some("edit-undo-symbolic" | "user-trash-symbolic")
+                    )
+                })
+            }));
+        });
+    }
+
+    #[test]
+    fn the_dictation_tab_has_add_setup_and_plugins_instead_of_advanced() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page) = installed(&Graphs::shipped());
+            let mut widgets = Vec::new();
+            all(page.upcast_ref(), &mut widgets);
+            let group = widgets
                 .iter()
-                .find(|w| w.widget_name() == "reset-another-language")
-                .and_then(|w| w.downcast_ref::<gtk::Button>())
-                .expect("reset");
-            assert_eq!(reset.icon_name().as_deref(), Some("edit-undo-symbolic"));
-            assert!(reset.label().is_none());
-            assert!(reset.tooltip_text().unwrap().contains("Reset"));
+                .find_map(|w| {
+                    w.downcast_ref::<adw::PreferencesGroup>()
+                        .filter(|g| g.title() == "What Myna Does to Your Words")
+                })
+                .expect("the setups group");
+            let add = group.header_suffix().expect("Add Setup in header");
+            assert!(add.is_visible());
+            let rows: Vec<_> = widgets
+                .iter()
+                .filter_map(|w| w.downcast_ref::<adw::ActionRow>())
+                .collect();
+            assert!(!rows.iter().any(|r| r.title() == "Advanced"));
+            let plugins = rows
+                .iter()
+                .find(|r| r.title() == "Plugins")
+                .expect("the Plugins row");
+            assert_eq!(
+                plugins.subtitle().as_deref(),
+                Some("What steps can be added, and the memory models use")
+            );
+            ActionRowExt::activate(*plugins);
+            assert!(ui.managing.borrow().is_some(), "Plugins page opened");
+
+            ui.settings
+                .set_string(myna_graphs::graphs::KEY_GRAPHS, r#"{"version":99}"#)
+                .unwrap();
+            assert!(!add.is_visible());
+            ui.settings.reset(myna_graphs::graphs::KEY_GRAPHS);
+            assert!(add.is_visible());
+        });
+    }
+
+    #[test]
+    fn models_changed_refreshes_an_open_setup_editor() {
+        struct Hub(Cell<&'static str>);
+        impl ModelHub for Hub {
+            fn choices(&self) -> Vec<ModelChoice> {
+                vec![ModelChoice {
+                    snap: self.0.get().into(),
+                    name: self.0.get().into(),
+                    connected: true,
+                    in_use: true,
+                    switching: false,
+                    installing: None,
+                    best: None,
+                }]
+            }
+            fn switch_to(&self, _: &str) {}
+            fn connect(&self, _: &str) {}
+            fn speech_models(
+                &self,
+                _: crate::backend_ui::AskRemove,
+            ) -> Option<crate::ui::SpeechModels> {
+                None
+            }
+            fn hint(&self) -> Option<String> {
+                None
+            }
+        }
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _page) = installed(&Graphs::shipped());
+            let hub = Rc::new(Hub(Cell::new("myna-parakeet")));
+            let trait_hub: Rc<dyn ModelHub> = Rc::<Hub>::clone(&hub);
+            ui.set_model_hub(Rc::downgrade(&trait_hub));
+            crate::graph_editor_ui::open(&ui, "clean-and-tidy");
+            let editor_labels = || {
+                let page = ui.editor().expect("open editor").page.clone();
+                let mut widgets = Vec::new();
+                all(page.upcast_ref(), &mut widgets);
+                widgets
+                    .into_iter()
+                    .filter_map(|w| w.downcast::<gtk::Label>().ok())
+                    .map(|l| l.label().to_string())
+                    .collect::<Vec<_>>()
+            };
+            assert!(editor_labels().contains(&"Parakeet".to_owned()));
+            hub.0.set("myna-whisper");
+            ui.models_changed();
+            assert!(editor_labels().contains(&"Whisper".to_owned()));
         });
     }
 

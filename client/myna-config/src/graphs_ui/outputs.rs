@@ -1,9 +1,6 @@
 //! Output choices and file grants.
 
-use super::cards::sink_icon;
-use super::chips::{
-    change, chip_content, menu_item, menu_item_noted, name_menu, popover_list, popover_note,
-};
+use super::chips::{change, menu_item, menu_item_noted, popover_list, popover_note};
 use crate::graphs_view;
 use crate::processing_ui::ProcessingUi;
 use gtk4 as gtk;
@@ -13,6 +10,16 @@ use libadwaita::prelude::*;
 use myna_graphs::graphs::{self, Graph, Kind, Output, Sink};
 use std::path::Path;
 use std::rc::Rc;
+
+fn sink_icon(sink: &Sink) -> &'static str {
+    match sink {
+        Sink::Type => "input-keyboard-symbolic",
+        Sink::Captions => "media-view-subtitles-symbolic",
+        Sink::Clipboard => "edit-copy-symbolic",
+        Sink::File { .. } => "document-save-symbolic",
+        Sink::Speak => "audio-volume-high-symbolic",
+    }
+}
 
 /// Under the greyed clipboard row: turn on its owner, then refill the menu.
 pub(super) fn turn_on_button(
@@ -310,60 +317,4 @@ pub(crate) fn file_granted(
             ui.toast(adw::Toast::new(&said.replace("{file}", &file)));
         }
     }
-}
-
-/// Where the text goes; its menu switches it to another output.
-pub(super) fn output_chip(
-    ui: &Rc<ProcessingUi>,
-    graph: &Graph,
-    index: usize,
-    sink: &Sink,
-) -> gtk::MenuButton {
-    let label = graphs_view::sink_short(sink);
-    let popover = gtk::Popover::new();
-    popover.set_child(Some(&sink_menu(ui, graph, Some(index), &popover)));
-    let button = gtk::MenuButton::builder()
-        .child(&chip_content(&label, Some(sink_icon(sink))))
-        .always_show_arrow(true)
-        .popover(&popover)
-        .css_classes(["chip", "output"])
-        .build();
-    // TRANSLATORS: an output's chip read aloud; {output} is where text goes.
-    let frame = gettextrs::gettext("{output}, output, choose another");
-    name_menu(
-        &button,
-        &frame.replace("{output}", &graphs_view::sink(sink)),
-    );
-    button
-}
-
-/// What a file setup with no output of its own does: it saves a text file.
-pub(super) fn text_file_chip() -> gtk::Box {
-    let label = graphs_view::text_file_output();
-    let chip = chip_content(&label, Some("document-save-symbolic"));
-    chip.add_css_class("chip");
-    chip.add_css_class("output");
-    chip.set_tooltip_text(Some(&graphs_view::text_file_note()));
-    chip
-}
-
-/// The chip that adds another output: the same menu, for a new one.
-pub(super) fn add_output_chip(ui: &Rc<ProcessingUi>, graph: &Graph) -> gtk::MenuButton {
-    let popover = gtk::Popover::new();
-    popover.set_child(Some(&sink_menu(ui, graph, None, &popover)));
-    let button = gtk::MenuButton::builder()
-        .child(&chip_content(
-            &gettextrs::gettext("Add Output"),
-            Some("list-add-symbolic"),
-        ))
-        .popover(&popover)
-        .css_classes(["chip", "add"])
-        .build();
-    // TRANSLATORS: the add-output chip read aloud; {setup} is the setup's name.
-    let frame = gettextrs::gettext("Add an output to {setup}");
-    name_menu(
-        &button,
-        &frame.replace("{setup}", &graphs_view::name(graph)),
-    );
-    button
 }

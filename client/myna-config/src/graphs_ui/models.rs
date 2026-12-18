@@ -8,16 +8,6 @@ use myna_graphs::graphs::{Graph, Kind};
 use std::rc::Rc;
 
 /// The speech model: pick another installed one, or open its settings.
-pub(crate) fn model_chip(
-    ui: &Rc<ProcessingUi>,
-    graph: &Graph,
-    _models: &[String],
-    _current: Option<&str>,
-    name: &str,
-) -> gtk::MenuButton {
-    model_chip_with(ui, graph, name, true)
-}
-
 pub(crate) fn model_chip_with(
     ui: &Rc<ProcessingUi>,
     graph: &Graph,

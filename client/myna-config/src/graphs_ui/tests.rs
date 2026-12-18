@@ -1,48 +1,12 @@
 #![cfg(test)]
 
+use std::cell::RefCell;
+
 use super::*;
-use super::{models::*, outputs::*, sources::source_chip};
+use super::{models::*, outputs::*};
 use crate::processing_ui::tests::{all, installed};
-use myna_graphs::graphs::{self, Output, Sink, Source};
-use myna_graphs::graphs::{GraphStep, Graphs};
+use myna_graphs::graphs::{self, Graphs, Kind, Output, Sink, Source};
 use std::path::Path;
-
-#[test]
-fn newer_setups_show_a_notice_instead_of_editing_controls() {
-    crate::ui::on_gtk_thread(|| {
-        let (ui, page) = installed(&Graphs::shipped());
-        let newer = r#"{"version":99,"future":true}"#;
-        ui.settings.set_string(graphs::KEY_GRAPHS, newer).unwrap();
-        open(&ui, Kind::Dictation);
-        let advanced = ui.advanced.borrow();
-        let group = advanced[0].groups.borrow()[0].clone();
-        assert!(
-            group
-                .description()
-                .unwrap_or_default()
-                .contains("newer version of Myna")
-        );
-        assert!(group.header_suffix().is_none());
-        let mut widgets = Vec::new();
-        all(page.upcast_ref(), &mut widgets);
-        assert!(!widgets.iter().any(ObjectExt::is::<gtk::CheckButton>));
-        assert_eq!(ui.settings.string(graphs::KEY_GRAPHS), newer);
-    });
-}
-
-fn card_of(graph: &Graph) -> gtk::Box {
-    let (ui, _page) = installed(&Graphs::shipped());
-    card(&ui, graph, &[], false)
-}
-
-fn chips(card: &gtk::Box, class: &str) -> Vec<gtk::Widget> {
-    let mut widgets = Vec::new();
-    all(card.upcast_ref(), &mut widgets);
-    widgets
-        .into_iter()
-        .filter(|w| w.is::<gtk::MenuButton>() && w.has_css_class(class))
-        .collect()
-}
 
 fn with_sinks(sinks: &[Sink]) -> Graph {
     let mut graph = Graph::new("g", "Mine", vec![]);
@@ -67,36 +31,18 @@ fn chip_words_wrap(chip: &gtk::MenuButton) -> bool {
 }
 
 #[test]
-fn a_chip_breaks_its_words_on_a_card_and_keeps_them_whole_in_a_row() {
+fn a_chip_wraps_only_when_asked_and_keeps_words_whole_in_an_editor_row() {
     crate::ui::on_gtk_thread(|| {
         let (ui, _page) = installed(&Graphs::shipped());
         let graph = ui.processing().graphs[0].clone();
-        assert!(chip_words_wrap(&source_chip(&ui, &graph)));
+        assert!(chip_words_wrap(&source_chip_with(&ui, &graph, true)));
         assert!(!chip_words_wrap(&source_chip_with(&ui, &graph, false)));
-        assert!(chip_words_wrap(&model_chip(
-            &ui,
-            &graph,
-            &[],
-            None,
-            "Firefox"
+        assert!(chip_words_wrap(&model_chip_with(
+            &ui, &graph, "Firefox", true
         )));
         assert!(!chip_words_wrap(&model_chip_with(
             &ui, &graph, "Firefox", false
         )));
-    });
-}
-
-#[test]
-fn a_setup_shows_a_chip_per_output_and_one_to_add_another() {
-    crate::ui::on_gtk_thread(|| {
-        let card = card_of(&with_sinks(&[Sink::Type]));
-        assert_eq!(chips(&card, "output").len(), 1);
-        let add = chips(&card, "add");
-        assert_eq!(add.len(), 1, "an Add Output chip");
-
-        let card = card_of(&with_sinks(&[Sink::Type, Sink::Speak]));
-        assert_eq!(chips(&card, "output").len(), 2);
-        assert_eq!(chips(&card, "add").len(), 1);
     });
 }
 
@@ -125,16 +71,14 @@ fn a_picked_file_is_an_output_only_once_the_daemon_can_open_it() {
 }
 
 #[test]
-fn the_add_chip_offers_only_outputs_not_there_yet() {
+fn adding_an_output_offers_only_outputs_not_there_yet() {
     crate::ui::on_gtk_thread(|| {
-        let card = card_of(&with_sinks(&[Sink::Type]));
-        let add = chips(&card, "add")
-            .remove(0)
-            .downcast::<gtk::MenuButton>()
-            .unwrap();
-        let popover = add.popover().expect("a menu");
+        let (ui, _page) = installed(&Graphs::shipped());
+        let graph = with_sinks(&[Sink::Type]);
+        let popover = gtk::Popover::new();
+        let menu = sink_menu(&ui, &graph, None, &popover);
         let mut widgets = Vec::new();
-        all(popover.child().unwrap().upcast_ref(), &mut widgets);
+        all(menu.upcast_ref(), &mut widgets);
         let item = |label: &str| {
             widgets
                 .iter()
@@ -160,130 +104,19 @@ fn the_add_chip_offers_only_outputs_not_there_yet() {
 #[test]
 fn the_last_output_cannot_be_removed_and_others_can() {
     crate::ui::on_gtk_thread(|| {
+        let (ui, _page) = installed(&Graphs::shipped());
         let remove = |graph: &Graph| {
-            let card = card_of(graph);
-            let mut found = false;
-            for chip in chips(&card, "output") {
-                let button = chip.downcast::<gtk::MenuButton>().unwrap();
-                let mut widgets = Vec::new();
-                all(
-                    button.popover().unwrap().child().unwrap().upcast_ref(),
-                    &mut widgets,
-                );
-                found |= widgets.iter().any(|w| {
-                    w.downcast_ref::<gtk::Label>()
-                        .is_some_and(|l| l.label() == "Remove This Output")
-                });
-            }
-            found
+            let popover = gtk::Popover::new();
+            let menu = sink_menu(&ui, graph, Some(0), &popover);
+            let mut widgets = Vec::new();
+            all(menu.upcast_ref(), &mut widgets);
+            widgets.iter().any(|w| {
+                w.downcast_ref::<gtk::Label>()
+                    .is_some_and(|l| l.label() == "Remove This Output")
+            })
         };
         assert!(!remove(&with_sinks(&[Sink::Type])));
         assert!(remove(&with_sinks(&[Sink::Type, Sink::Speak])));
-    });
-}
-
-#[test]
-fn every_output_in_use_leaves_no_add_chip() {
-    crate::ui::on_gtk_thread(|| {
-        let card = card_of(&with_sinks(&[
-            Sink::Type,
-            Sink::Clipboard,
-            Sink::Speak,
-            Sink::File {
-                path: "a.md".into(),
-                grant: None,
-            },
-        ]));
-        assert_eq!(chips(&card, "add"), <[gtk4::Widget; 0]>::default());
-    });
-}
-
-#[test]
-fn a_setup_that_cannot_run_yet_is_left_off_the_page_not_the_store() {
-    crate::ui::on_gtk_thread(|| {
-        let mut graphs = Graphs::shipped();
-        let mut call = Graph::new("call", "Call", vec![]);
-        call.source = Source::App {
-            name: "Meet".into(),
-        };
-        graphs.graphs.push(call);
-        let (ui, _page) = installed(&graphs);
-        open(&ui, Kind::Dictation);
-        assert!(!cards_of(&ui, Kind::Dictation).contains(&"Call".to_owned()));
-        assert!(ui.processing().graphs.iter().any(|g| g.id == "call"));
-    });
-}
-
-fn cards_of(ui: &Rc<ProcessingUi>, kind: Kind) -> Vec<String> {
-    let advanced = ui.advanced.borrow();
-    let page = advanced.iter().find(|a| a.kind == kind).expect("open");
-    let mut widgets = Vec::new();
-    all(page.content.upcast_ref(), &mut widgets);
-    widgets
-        .iter()
-        .filter(|w| w.has_css_class("heading"))
-        .filter(|w| {
-            std::iter::successors(w.parent(), WidgetExt::parent)
-                .any(|p| p.has_css_class("graph-card"))
-        })
-        .filter_map(|w| {
-            w.downcast_ref::<gtk::Label>()
-                .map(|l| l.label().to_string())
-        })
-        .collect()
-}
-
-#[test]
-fn the_dictation_page_says_once_that_one_setup_is_always_on() {
-    crate::ui::on_gtk_thread(|| {
-        let (ui, _page) = installed(&Graphs::shipped());
-        open(&ui, Kind::Dictation);
-        let advanced = ui.advanced.borrow();
-        let page = advanced.iter().find(|a| a.kind == Kind::Dictation).unwrap();
-        let said = texts(page.content.upcast_ref())
-            .iter()
-            .filter(|t| t.contains("always on"))
-            .count();
-        assert!(cards_of(&ui, Kind::Dictation).len() > 1);
-        assert_eq!(said, 1);
-    });
-}
-
-#[test]
-fn the_list_heading_is_in_title_case_like_its_siblings() {
-    crate::ui::on_gtk_thread(|| {
-        let (ui, _page) = installed(&Graphs::shipped());
-        open(&ui, Kind::Dictation);
-        let advanced = ui.advanced.borrow();
-        let page = advanced.iter().find(|a| a.kind == Kind::Dictation).unwrap();
-        let groups = page.groups.borrow();
-        let heading = groups[0].title();
-        assert_eq!(heading, "Your Setups");
-    });
-}
-
-fn mixed() -> Graphs {
-    let mut graphs = Graphs::shipped();
-    for (name, kind) in [("Subs", Kind::Captions), ("Files", Kind::File)] {
-        let mut other = Graph::new(name, name, vec![]);
-        other.kind = kind;
-        graphs.graphs.push(other);
-    }
-    graphs
-}
-
-#[test]
-fn a_kinds_setups_page_holds_only_that_kinds_cards() {
-    crate::ui::on_gtk_thread(|| {
-        let (ui, _page) = installed(&mixed());
-        open(&ui, Kind::Captions);
-        assert_eq!(cards_of(&ui, Kind::Captions), ["Subs"]);
-        open(&ui, Kind::File);
-        assert_eq!(cards_of(&ui, Kind::File), ["Files"]);
-        open(&ui, Kind::Dictation);
-        let dictation = cards_of(&ui, Kind::Dictation);
-        assert!(!dictation.is_empty() && !dictation.contains(&"Subs".to_owned()));
-        assert!(!dictation.contains(&"Files".to_owned()));
     });
 }
 
@@ -356,28 +189,11 @@ fn a_captions_setup_made_from_scratch_can_run_as_created() {
 }
 
 #[test]
-fn a_captions_card_has_a_switch_and_is_not_greyed() {
-    crate::ui::on_gtk_thread(|| {
-        let mut graph = with_sinks(&[Sink::Captions]);
-        graph.kind = Kind::Captions;
-        let card = card_of(&graph);
-        let mut widgets = Vec::new();
-        all(card.upcast_ref(), &mut widgets);
-        assert!(widgets.iter().any(ObjectExt::is::<gtk::Switch>));
-        assert!(
-            !texts(card.upcast_ref())
-                .iter()
-                .any(|t| t.contains("not run yet"))
-        );
-    });
-}
-
-#[test]
 fn a_source_chip_says_what_it_is_in_a_tooltip() {
     crate::ui::on_gtk_thread(|| {
-        let (_ui, card) = source_card(Kind::Captions, Source::DefaultMic, Some(audio()));
+        let (_ui, chip) = source_chip_for(Kind::Captions, Source::DefaultMic, Some(audio()));
         assert_eq!(
-            source_chip_of(&card).tooltip_text().as_deref(),
+            chip.tooltip_text().as_deref(),
             Some("Where the audio comes from")
         );
     });
@@ -413,69 +229,11 @@ fn the_model_menu_manages_speech_models_at_their_category() {
     });
 }
 
-#[test]
-fn the_steps_menu_manages_plugins_at_the_category_of_its_step() {
-    crate::ui::on_gtk_thread(|| {
-        let (ui, _hub) = crate::plugins_ui::tests::with_hub();
-        let mut graph = Graph::new("g", "Mine", vec![]);
-        graph.steps.push(GraphStep::new("text.cleanup"));
-        let card = card(&ui, &graph, &[], false);
-        let steps = chips(&card, "step")
-            .remove(0)
-            .downcast::<gtk::MenuButton>()
-            .unwrap();
-        let list = steps.popover().expect("a menu").child().unwrap();
-        button_labelled(&list, "Manage Plugins").emit_clicked();
-        assert_eq!(crate::plugins_ui::tests::headings(&ui)[0], "Text plugins");
-    });
-}
-
-#[test]
-fn the_steps_menu_still_edits_the_steps() {
-    crate::ui::on_gtk_thread(|| {
-        let (ui, _hub) = crate::plugins_ui::tests::with_hub();
-        let mut graph = Graph::new("g", "Mine", vec![]);
-        graph.steps.push(GraphStep::new("text.cleanup"));
-        let card = card(&ui, &graph, &[], false);
-        let steps = chips(&card, "step")
-            .remove(0)
-            .downcast::<gtk::MenuButton>()
-            .unwrap();
-        let list = steps.popover().expect("a menu").child().unwrap();
-        drop(button_labelled(&list, "Edit Steps"));
-    });
-}
-
 fn file_setup() -> Graph {
     let mut graph = Graph::new("files", "Files", vec![]);
     graph.kind = Kind::File;
     graph.source = Source::File;
     graph
-}
-
-#[test]
-fn a_file_card_has_a_choose_button_and_no_trigger_or_source_chip() {
-    crate::ui::on_gtk_thread(|| {
-        let card = card_of(&file_setup());
-        let mut widgets = Vec::new();
-        all(card.upcast_ref(), &mut widgets);
-        assert!(!widgets.iter().any(|w| w.has_css_class("trigger")));
-        assert!(!widgets.iter().any(|w| w.has_css_class("source")));
-        assert!(widgets.iter().any(|w| w.has_css_class("choose")));
-        drop(button_labelled(card.upcast_ref(), "Choose File\u{2026}"));
-        let shown: Vec<String> = widgets
-            .iter()
-            .filter_map(|w| {
-                w.downcast_ref::<gtk::Label>()
-                    .map(|l| l.label().to_string())
-            })
-            .collect();
-        assert!(!shown.iter().any(|t| t == "Opened with Myna"), "{shown:?}");
-        assert!(
-            !shown.iter().any(|t| t == "The file you chose"),
-            "{shown:?}"
-        );
-    });
 }
 
 use crate::sources::SourceCatalog;
@@ -507,13 +265,13 @@ fn audio() -> Vec<AudioNode> {
     ]
 }
 
-/// The card of a setup of `kind` storing `source`, in a store that
+/// The source chip of a setup of `kind` storing `source`, in a store that
 /// holds it, with `audio` for the catalog.
-fn source_card(
+fn source_chip_for(
     kind: Kind,
     source: Source,
     audio: Option<Vec<AudioNode>>,
-) -> (Rc<ProcessingUi>, gtk::Box) {
+) -> (Rc<ProcessingUi>, gtk::MenuButton) {
     let mut graph = Graph::new("s", "Setup", vec![]);
     graph.kind = kind;
     graph.source = source;
@@ -521,12 +279,8 @@ fn source_card(
     graphs.graphs.push(graph.clone());
     let (ui, _page) = installed(&graphs);
     ui.set_source_catalog(Rc::new(FakeNodes(audio)));
-    let card = card(&ui, &graph, &[], false);
-    (ui, card)
-}
-
-fn source_chip_of(card: &gtk::Box) -> gtk::MenuButton {
-    chips(card, "source").remove(0).downcast().unwrap()
+    let chip = source_chip_with(&ui, &graph, false);
+    (ui, chip)
 }
 
 fn texts(root: &gtk::Widget) -> Vec<String> {
@@ -544,8 +298,8 @@ fn texts(root: &gtk::Widget) -> Vec<String> {
 #[test]
 fn a_captions_source_menu_lists_applications_only() {
     crate::ui::on_gtk_thread(|| {
-        let (_ui, card) = source_card(Kind::Captions, Source::DefaultMic, Some(audio()));
-        let menu = source_chip_of(&card).popover().unwrap().child().unwrap();
+        let (_ui, chip) = source_chip_for(Kind::Captions, Source::DefaultMic, Some(audio()));
+        let menu = chip.popover().unwrap().child().unwrap();
         let shown = texts(&menu);
         assert!(!shown.iter().any(|t| t == "Headset"), "{shown:?}");
         for want in ["Applications", "Firefox"] {
@@ -626,20 +380,9 @@ fn a_greyed_clipboard_row_offers_to_turn_its_owner_on() {
 }
 
 #[test]
-fn a_captions_card_has_no_trigger_chip_and_a_dictation_card_keeps_its() {
-    crate::ui::on_gtk_thread(|| {
-        let (_ui, card) = source_card(Kind::Captions, Source::DefaultMic, Some(audio()));
-        assert!(!texts(card.upcast_ref()).contains(&"While on".to_owned()));
-        let (_ui, card) = source_card(Kind::Dictation, Source::DefaultMic, Some(audio()));
-        assert!(texts(card.upcast_ref()).contains(&"Shortcut".to_owned()));
-    });
-}
-
-#[test]
 fn a_dictation_source_menu_lists_only_microphones() {
     crate::ui::on_gtk_thread(|| {
-        let (_ui, card) = source_card(Kind::Dictation, Source::DefaultMic, Some(audio()));
-        let chip = source_chip_of(&card);
+        let (_ui, chip) = source_chip_for(Kind::Dictation, Source::DefaultMic, Some(audio()));
         assert!(texts(chip.upcast_ref()).contains(&"Microphone".to_owned()));
         let shown = texts(&chip.popover().unwrap().child().unwrap());
         assert!(shown.iter().any(|t| t == "Headset"), "{shown:?}");
@@ -653,8 +396,8 @@ fn a_dictation_source_menu_lists_only_microphones() {
 #[test]
 fn picking_a_source_writes_it_to_that_setup_only() {
     crate::ui::on_gtk_thread(|| {
-        let (ui, card) = source_card(Kind::Captions, Source::DefaultMic, Some(audio()));
-        let menu = source_chip_of(&card).popover().unwrap().child().unwrap();
+        let (ui, chip) = source_chip_for(Kind::Captions, Source::DefaultMic, Some(audio()));
+        let menu = chip.popover().unwrap().child().unwrap();
         button_labelled(&menu, "Firefox").emit_clicked();
         let stored = ui.processing();
         assert_eq!(
@@ -674,8 +417,7 @@ fn a_gone_source_keeps_its_name_on_the_chip_and_says_not_connected_in_the_toolti
         let zoom = Source::App {
             name: "Zoom".into(),
         };
-        let (_ui, card) = source_card(Kind::Captions, zoom, Some(audio()));
-        let chip = source_chip_of(&card);
+        let (_ui, chip) = source_chip_for(Kind::Captions, zoom, Some(audio()));
         let shown = texts(chip.upcast_ref());
         assert_eq!(shown.first().map(String::as_str), Some("Zoom"), "{shown:?}");
         assert_eq!(chip.tooltip_text().as_deref(), Some("Not connected"));
@@ -690,22 +432,10 @@ fn a_source_is_not_called_gone_when_the_sound_server_cannot_be_asked() {
         let zoom = Source::App {
             name: "Zoom".into(),
         };
-        let (_ui, card) = source_card(Kind::Captions, zoom, None);
-        let shown = texts(source_chip_of(&card).upcast_ref());
+        let (_ui, chip) = source_chip_for(Kind::Captions, zoom, None);
+        let shown = texts(chip.upcast_ref());
         assert!(shown.contains(&"Zoom".to_owned()), "{shown:?}");
         assert!(!shown.contains(&"Not connected".to_owned()));
-    });
-}
-
-#[test]
-fn a_dictation_card_keeps_its_trigger_and_source_chips() {
-    crate::ui::on_gtk_thread(|| {
-        let card = card_of(&Graph::new("d", "Mine", vec![]));
-        assert_eq!(chips(&card, "trigger").len(), 1);
-        assert_eq!(chips(&card, "source").len(), 1);
-        let mut widgets = Vec::new();
-        all(card.upcast_ref(), &mut widgets);
-        assert!(!widgets.iter().any(|w| w.has_css_class("choose")));
     });
 }
 
