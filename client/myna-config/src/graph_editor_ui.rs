@@ -322,6 +322,8 @@ fn named_part(widget: &gtk::Widget) -> Option<String> {
             "model",
             "output-",
             "add-output",
+            "speaker-labels",
+            "runs-on",
         ]
         .iter()
         .any(|p| name.starts_with(p))
@@ -1448,6 +1450,28 @@ pub(crate) mod tests {
             settle();
             assert_eq!(first.page.title(), "Mail");
             assert!(find_named(first.page.upcast_ref(), "step-0-on").is_some());
+            win.destroy();
+        });
+    }
+
+    /// A switch that rebuilds the rows hands the focus back to itself: a
+    /// keyboard or screen-reader user stays where they were.
+    #[test]
+    fn label_speakers_keeps_the_focus_when_it_rebuilds_the_page() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page) = open_new(Kind::Captions);
+            let win = gtk::Window::builder().child(&ui.nav()).build();
+            win.present();
+            settle();
+            let speakers = find_named(&page, "speaker-labels")
+                .and_downcast::<adw::SwitchRow>()
+                .expect("Label speakers");
+            assert!(speakers.grab_focus());
+            speakers.set_active(!speakers.is_active());
+            refresh(&ui);
+            settle();
+            let focused = GtkWindowExt::focus(&win).and_then(|w| named_part(&w));
+            assert_eq!(focused.as_deref(), Some("speaker-labels"));
             win.destroy();
         });
     }
