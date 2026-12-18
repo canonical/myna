@@ -118,8 +118,9 @@ assert_dict "the field app is up" 'field_start'
 
 step 1 "a model picked on one dictation setup names it on that setup only"
 shot --polkit allow --monitor "choices-model-$REL" \
-    waitfor:Diagnostics "tab:Dictation" "click:Advanced" "waitfor:Add Setup" shot:$S/01-advanced.png \
-    "click:speech model" "waitfor:Same as everyone" shot:$S/02-menu-before.png \
+    waitfor:Diagnostics "tab:Dictation" "waitfor:Setups" "click:As spoken@list item" \
+    "waitfor:Delete Setup" shot:$S/01-setup.png \
+    "click:speech model, choose another or open its settings" "waitfor:Same as everyone" shot:$S/02-menu-before.png \
     "popclick:Whisper@$RADIO" \
     "$(poll "$(connected "$WHISPER")")" wait:3 shot:$S/03-after-pick.png \
     || { echo "picking Whisper on one setup failed" >&2; FAILED=1; }
@@ -149,12 +150,12 @@ if [ -n "$MODE_ON" ]; then
 else
     step 2 "the extension is off: the clipboard output offers Turn On"
     shot --monitor "choices-clipboard-$REL" \
-        waitfor:Diagnostics "tab:Dictation" "click:Advanced" "waitfor:Add an output to As spoken" \
-        "click:Add an output to As spoken" wait:2 shot:$S/03b-add-output.png dump "waitfor:Copy to the clipboard" "waitfor:Turn On Copying" shot:$S/04-turn-on.png \
+        waitfor:Diagnostics "tab:Dictation" "waitfor:Setups" "click:As spoken@list item" "waitfor:Delete Setup" \
+        "click:Add Output@toggle button" wait:2 shot:$S/03b-add-output.png dump "waitfor:Copy to the clipboard" "waitfor:Turn On Copying" shot:$S/04-turn-on.png \
         || { echo "the greyed clipboard row did not offer Turn On" >&2; FAILED=1; }
     shot --monitor "choices-clipboard-turn-on-$REL" \
-        waitfor:Diagnostics "tab:Dictation" "click:Advanced" "waitfor:Add an output to As spoken" \
-        "click:Add an output to As spoken" "waitfor:Turn On Copying" \
+        waitfor:Diagnostics "tab:Dictation" "waitfor:Setups" "click:As spoken@list item" "waitfor:Delete Setup" \
+        "click:Add Output@toggle button" "waitfor:Turn On Copying" \
         "popclick:Turn On Copying@$BTN" wait:4 shot:$S/05a-after-click.png "$(poll "$EXTENSION_INFO | grep -q \"'state': <1.0>\"")" \
         wait:2 shot:$S/05-turned-on.png \
         || { echo "Turn On did not start the extension" >&2; FAILED=1; }
@@ -163,8 +164,8 @@ else
     assert_on "the extension is listed as enabled" "gsettings get org.gnome.shell enabled-extensions | grep -q myna-shell"
 fi
 shot --monitor "choices-clipboard-pick-$REL" \
-    waitfor:Diagnostics "tab:Dictation" "click:Advanced" "waitfor:Add an output to As spoken" \
-    "click:Add an output to As spoken" "waitfor:Copy to the clipboard" "gone:Turn On Copying" shot:$S/06-live.png \
+    waitfor:Diagnostics "tab:Dictation" "waitfor:Setups" "click:As spoken@list item" "waitfor:Delete Setup" \
+    "click:Add Output@toggle button" "waitfor:Copy to the clipboard" "gone:Turn On Copying" shot:$S/06-live.png \
     "popclick:Copy to the clipboard@$BTN" "$(poll "grep -q '\"spec\":\"sink.clipboard\"' $STORE")" \
     || { echo "the clipboard output could not be chosen after Turn On" >&2; FAILED=1; }
 store_state pick

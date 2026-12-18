@@ -284,8 +284,8 @@ assertions match some of its words, not a sentence. File outputs are picked in t
 the real session, driven by the virtual keyboard's `chooser_save`) and granted
 to the daemon through the document portal, so no plug is connected for them. Settings pages are driven by the
 names the page gives its widgets; `shot-driver.py`'s `order:a|b|c` asserts
-the setup page's parts lie top to bottom (Input, Speech model, Steps,
-Outputs). `tools/captions-vs-file.py` compares a captions File output with
+the setup page's parts lie top to bottom (1. Input, 2. Speech model,
+3. Steps (optional), 4. Outputs). `tools/captions-vs-file.py` compares a captions File output with
 the committed text (`text` up to `stable`) of the daemon's `Captions`
 property, line breaks apart.
 The suite also reads Diagnostics' report text
@@ -321,9 +321,9 @@ The `backend-switch-connected` suite (`# requires: E2E_FUNASR_SNAP`, with
 `E2E_FUNASR_COMP` for its model-sensevoice component) drives what a person
 does on a machine with several models connected side by side: it stores
 Parakeet as Myna's model as Settings does, sideloads myna-funasr, connects
-Whisper, FunASR and myna-text beside Parakeet, then Dictation > Advanced > a
-model chip > Change the Shared Model > FunASR, a model already connected. No
-prompt or failure toast may appear, every chip reads FunASR and a dictation
+Whisper, FunASR and myna-text beside Parakeet, then Dictation > As spoken
+setup editor > Model > Change the Shared Model > FunASR, a model already
+connected. No prompt or failure toast may appear, the editor reads FunASR and a dictation
 runs; then a disconnected Whisper is chosen the same way and connects. The
 popover takes the keyboard (`popclick` for its buttons, one `key:Down` to
 reach the checked radio, then `popclick` on the radio, which presses Down
@@ -427,8 +427,8 @@ real speech (espeak-ng through `tools/speech-clip.py`) on every model a
 person can pick: it sideloads the tree's FunASR and Nemotron
 (`E2E_FUNASR_SNAP/COMP`, `E2E_NEMOTRON_SNAP/COMP`), connects them beside the
 snapshot's Parakeet and Whisper, and for each makes it the shared model
-through Settings (Dictation > Advanced > the model chip > Change the Shared
-Model) before dictating. A case asserts the daemon's State sequence (watched
+through Settings (Dictation > As spoken setup editor > Model > Change the
+Shared Model) before dictating. A case asserts the daemon's State sequence (watched
 with `gdbus monitor`, `tools/backends-lib.sh`) recording, finalizing, idle
 with no LastError, the field's text scored against the whole sentence by character error rate (`tools/typed-score.py`, a limit per backend: a mangled word passes, nothing, garbage and the wrong language fail), the history entry naming the model,
 that model's server journal, no AppArmor denial, and the indicator: the HUD
@@ -473,6 +473,24 @@ except `onboard`, which copies `bare` (only the myna-config deb, then a
 `onboard` snapshot a rerun restores in ~40 s) to walk onboarding by hand.
 `onboard` runs on chug through an ssh tunnel to its LXD socket (`LXD_SOCKET`),
 and builds the deb there too; see the script's header.
+
+## Single setup editor handoff
+
+The setup-editor navigation migration modifies these 16 suites. The
+coordinator's chug VM run must exercise all of them, retaining each suite's
+snapshot, desktop restrictions and required inputs:
+
+- `processing`, `choices`, `setups`, `triggers`
+- `backend-switch`, `backend-switch-connected`, `backends`, `install-switch`
+- `localized`, `model-settings`, `step-settings`
+- `screens-dictation`, `screens-plugins`, `screens-captions`
+- `transcribe-speakers`, `file-output`
+
+No machine-state assertions were removed. In particular, shared versus
+per-setup model selection, dismissed/allowed authorization, installation
+in progress, output grants, step settings, speaker-label focus/caret and
+screen accessibility remain covered. Static checks are not a desktop E2E
+pass; the coordinator still needs the VM run on the new selectors.
 
 ## Core Desktop inputs
 
@@ -577,10 +595,18 @@ not counted.
 - Accessible names are translated strings: a copy change breaks a selector
   by design, and the fix is the selector. Plain buttons are `push button` on
   noble's GTK 4.14 and `button` later (`$BTN`).
-- Settings has two tabs, Dictation and Diagnostics. Suites reach a model
-  through Advanced, a setup's model chip and the chip's popover, whose
-  items take `popclick:` (their window extents miss, so `click:` does
-  nothing there), and the model's own pages through its Model Settings.
+- Settings has Dictation, Captions, Transcribe and Diagnostics tabs. The
+  first three show their setup lists directly. Open a setup with
+  `click:<setup>@list item`, then wait for `Delete Setup`: creation and
+  later edits use the same editor. Use its `Add Step`, `Add Output`,
+  `Change <output>` and Model controls, never card chips. Reset and Delete
+  Setup belong to the editor, not the list. The Dictation tab's
+  `Plugins@list item` opens plugin management directly.
+- Model controls are named `<model>, speech model, choose another or open
+  its settings`, not `Model`. Their popover items take `popclick:` (their
+  window extents miss, so `click:` does nothing there), including Model
+  Settings and Change the Shared Model. Keep the shared-model submenu in
+  switching suites: choosing in the first menu changes only that setup.
 - The binary is built once in `myna-noble` (the GTK 4.14/adw 1.5 floor) and
   runs on every series, so Noble's bugs cannot hide behind a newer build host.
 - A dictation case ends when the daemon says so (`State`), never after a

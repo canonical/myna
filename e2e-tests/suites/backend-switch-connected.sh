@@ -3,7 +3,7 @@
 # shard: 3
 # shellcheck disable=SC2016  # the commands expand in the VM
 # requires: E2E_FUNASR_SNAP
-# Changing the shared model (a setup's model chip on Dictation > Advanced,
+# Changing the shared model (the As spoken editor's Model control,
 # Change the Shared Model) on a machine that grew one model at a time:
 # parakeet, whisper and funasr connected side by side with the curated text
 # provider. Choosing a model that is already connected needs no prompt and no
@@ -23,7 +23,7 @@ assert_dict() { # description command
 }
 
 S=shots/backend-switch-connected
-CHIP="speech model, choose another"
+CHIP="speech model, choose another or open its settings"
 SHARED_LIST="waitfor:Used by every setup that does not choose its own model"
 connected() { echo "snap connections myna | grep -q 'myna:backend.*$1:provider'"; }
 
@@ -48,7 +48,7 @@ done
 # Whisper, FunASR and Parakeet are connected: choosing FunASR as the shared
 # model connects nothing, prompts for nothing and fails nothing.
 shot --polkit cancel \
-    waitfor:Diagnostics click:Advanced "waitfor:$CHIP" shot:$S/00-start.png "waitfor:Parakeet, $CHIP" shot:$S/01-parakeet.png \
+    waitfor:Diagnostics "waitfor:Setups" "click:As spoken@list item" "waitfor:Delete Setup" "waitfor:$CHIP" shot:$S/00-start.png "waitfor:Parakeet, $CHIP" shot:$S/01-parakeet.png \
     "click:$CHIP" "popclick:Change the Shared Model" "$SHARED_LIST" wait:1 key:Down wait:1 \
     "popclick:FunASR@$RADIO" wait:3 shot:$S/02-picked.png \
     "waitfor:FunASR, $CHIP" "gone:Changing to FunASR failed" "waitfor:FunASR, $CHIP" shot:$S/03-funasr.png \
@@ -84,7 +84,7 @@ old_pid=$(on "$LIB; daemon_pid" 2>/dev/null)
 on 'sudo snap disconnect myna:backend myna-whisper:provider' || exit 1
 assert_dict "the daemon restarted without Whisper" "daemon_replaced '$old_pid'"
 shot --polkit allow \
-    waitfor:Diagnostics click:Advanced "waitfor:FunASR, $CHIP" \
+    waitfor:Diagnostics "waitfor:Setups" "click:As spoken@list item" "waitfor:Delete Setup" "waitfor:FunASR, $CHIP" \
     "click:$CHIP" "popclick:Change the Shared Model" "$SHARED_LIST" wait:1 key:Down wait:1 \
     "popclick:Whisper@$RADIO" wait:3 shot:$S/04-picked.png \
     "$(poll "$(connected myna-whisper)")" \

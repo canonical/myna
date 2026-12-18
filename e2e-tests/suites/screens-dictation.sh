@@ -7,7 +7,7 @@
 # must say it took it live.
 #
 #   1. every row of the Settings group is there, named, and the page has no
-#      unnamed control; Escape and Back return from Advanced and Plugins
+#      unnamed control; Escape and Back return from the editor and Plugins
 #   2. Sounds off greys Preview and the daemon logs it; back on re-enables
 #   3. Sound style Marimba lands in the keyfile and the daemon logs it live;
 #      Preview calls the daemon's PreviewSounds with that set
@@ -96,10 +96,10 @@ shot --polkit allow \
     "waitfor:Indicator style@combo box" "waitfor:Sounds on start, stop and error@$SW" \
     "waitfor:Sound style@combo box" "waitfor:Preview sound style" "waitfor:Vocabulary" \
     unnamed shot:$S/01-rows.png \
-    "click:Advanced" "waitfor:Add Setup" unnamed key:Escape "waitfor:Past Dictations" \
-    "click:Advanced" "waitfor:Add Setup" "click:Back" "waitfor:Past Dictations" \
-    "click:Advanced" "scrollat:550,500#40" "click:Manage Plugins" "waitfor:Speech Models" unnamed \
-    key:Escape "waitfor:Manage Plugins" key:Escape "waitfor:Past Dictations" \
+    "waitfor:Setups" "click:As spoken@list item" "waitfor:Delete Setup" unnamed key:Escape "waitfor:Past Dictations" \
+    "click:As spoken@list item" "waitfor:Delete Setup" "click:Back" "waitfor:Past Dictations" \
+    "click:Plugins@list item" "waitfor:Speech Models" unnamed \
+    key:Escape "waitfor:Plugins@list item" "waitfor:Past Dictations" \
     || { echo "the Dictation tab did not show its rows" >&2; FAILED=1; }
 
 step 2 "Sounds off greys Preview, and the daemon follows"

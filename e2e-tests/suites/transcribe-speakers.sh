@@ -94,7 +94,7 @@ assert_soon "the daemon is idle" "$LIB && dictation_state_is idle"
 assert_on "the diarization server is running" "systemctl is-active snap.myna-diarization.server.service"
 
 step 1 "a Files setup of the person's own: typing its Name keeps focus and caret"
-shot waitfor:Diagnostics "tab:Transcribe" "click:Edit Setups" \
+shot waitfor:Diagnostics "tab:Transcribe" "waitfor:Setups" \
     "click:Add Setup" "popclick:Start from scratch@$BTN" "waitfor:Delete Setup" dump \
     "click:Name@text" "key:ctrl+a" "type:Interview with Alice" wait:1 shot:$S/00-typed.png dump \
     "focused:Name@text" "caretend:Name@text" "waittext:Name@text=Interview with Alice" wait:2 \

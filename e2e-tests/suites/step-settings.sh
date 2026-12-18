@@ -146,10 +146,9 @@ typed_is "reset: Yeah. is back" 'Yeah\.'
 evidence reset
 
 step 6 "Settings writes the settings: the comma switch and a phrase to remove"
-STEPS='Steps: Spoken punctuation, Tidy up speech, choose what to do'
 apply "settings" '{}' '{}'
 shot --polkit allow --monitor "step-settings-$REL" \
-    waitfor:Diagnostics "click:Advanced" "click:$STEPS" "popclick:Edit Steps" \
+    waitfor:Diagnostics "waitfor:Setups" "click:Step proof@list item" "waitfor:Delete Setup" \
     "click:Settings for Spoken punctuation" "waitfor:Commas and sentence ends" \
     "click:Commas and sentence ends@$SWITCH" \
     "$(poll "grep -qE 'groups\":\"layout quotes brackets marks sentence\"' $STORE")" \

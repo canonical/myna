@@ -72,9 +72,8 @@ dict 'key escape'
 assert_dict "the field app is up" 'field_start'
 assert_on "the dictation language is English" "snap run myna.config set language en"
 
-# The setup's chips repeat per setup; the new one is the last.
-TRIGGER='Shortcut, trigger, choose another#last'
-OUTPUT='output, choose another#last'
+# These controls belong to the single open setup editor.
+TRIGGER='trigger, choose another@toggle button'
 # Myna's read-aloud stream, playing.
 STREAM='pw-dump | jq -e ".[] | select(.info.props[\"node.name\"] == \"myna-speech\" and .info.state == \"running\")"'
 # setup_id: the new setup's id in the store.
@@ -103,8 +102,8 @@ step 1 "a new setup records its own shortcut"
 shot --polkit allow --monitor "triggers-record-$REL" \
     waitfor:Diagnostics "click:Past Dictations" "click:Keep a Record" \
     "$(poll "grep -q '^processing-history=true' $STORE")" key:alt+Left \
-    "waitfor:Advanced" "click:Advanced" "click:Add Setup" "popclick:Start from scratch@$BTN" "$(poll "grep -q '\"New setup\"' $STORE")" \
-    "click:Back" "waitfor:Add Setup" "click:$TRIGGER" "waitfor:Record Shortcut…" shot:$S/01-trigger.png \
+    "waitfor:Setups" "click:Add Setup" "popclick:Start from scratch@$BTN" "$(poll "grep -q '\"New setup\"' $STORE")" \
+    "waitfor:Delete Setup" "click:$TRIGGER" "waitfor:Record Shortcut…" shot:$S/01-trigger.png \
     "popclick:Record Shortcut…" "waitfor:Press the keys to use, or Escape to cancel." shot:$S/02-recording.png \
     key:super+alt+n \
     "$(poll "grep -q -E '<(Super|Alt)><(Super|Alt)>n' $STORE")" "gone:Press the keys to use, or Escape to cancel." \
@@ -132,13 +131,13 @@ evidence keys
 
 step 3 "a File output picked in the chooser is saved and types nothing"
 shot --polkit allow --monitor "triggers-file-$REL" \
-    waitfor:Diagnostics "click:Advanced" "waitfor:Delete New setup" \
-    "click:Type into the app, $OUTPUT" "waitfor:Save to a New File…" \
+    waitfor:Diagnostics "waitfor:Setups" "click:New setup@list item" "waitfor:Delete Setup" \
+    "click:Change Type into the app@toggle button" "waitfor:Save to a New File…" \
     "popclick:Save to a New File…" wait:4 \
     "sh:mkdir -p out/$S && $PSHOT out/$S/04a-chooser.png" \
     "sh:bash -c '$INLIB; chooser_save /home/ubuntu/Documents dictations.txt'" wait:1 \
     "sh:$PSHOT out/$S/04b-typed.png; bash -c '$INLIB; key enter'" \
-    "$(poll "grep -q 'dictations.txt' $STORE")" "waitfor:$PICKED, $OUTPUT" shot:$S/05-file-set.png \
+    "$(poll "grep -q 'dictations.txt' $STORE")" "waitfor:Change Save to dictations.txt@toggle button" shot:$S/05-file-set.png \
     || { echo "choosing the file output failed" >&2; FAILED=1; dict "$PSHOT out/$S/04c-failed.png; kwin_windows | tr '\\n' '|'" || true; }
 # shellcheck disable=SC2016 # expands in the VM
 assert_on "the picked file exists" "test -f $SAVED"
@@ -161,9 +160,9 @@ fi
 assert_soon "the daemon is idle again" '. myna-shot/dictation-lib.sh; dictation_state_is idle'
 SINCE=$(on 'date "+%F %T"')
 shot --polkit allow --monitor "triggers-speak-$REL" \
-    waitfor:Diagnostics "click:Advanced" "waitfor:Delete New setup" \
-    "click:$PICKED, $OUTPUT" "waitfor:Read aloud, Spoken out loud" \
-    "popclick:Read aloud, Spoken out loud" "waitfor:Read aloud, $OUTPUT" shot:$S/06-speak.png \
+    waitfor:Diagnostics "waitfor:Setups" "click:New setup@list item" "waitfor:Delete Setup" \
+    "click:Change Save to dictations.txt@toggle button" "waitfor:Read aloud, Spoken out loud" \
+    "popclick:Read aloud, Spoken out loud" "waitfor:Change Read aloud@toggle button" shot:$S/06-speak.png \
     || { echo "choosing read aloud failed" >&2; FAILED=1; }
 assert_dict "the field is cleared" 'field_clear'
 by_keys speak

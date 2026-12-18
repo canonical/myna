@@ -77,7 +77,7 @@ assert_on "a null sink and an app named Firefox playing the clip into it" \
 
 step 1 "picking ~/Desktop/caps.txt in the chooser is the whole grant"
 shot --monitor "file-output-pick-$REL" \
-    waitfor:Diagnostics "tab:Captions" "click:Edit Setups" \
+    waitfor:Diagnostics "tab:Captions" "waitfor:Setups" \
     "click:Add Setup" "popclick:Caption a video or call@$BTN" "waitfor:Delete Setup" \
     "click:Add Output@toggle button" "popclick:Save to a New File…@$BTN" wait:4 \
     "sh:mkdir -p out/shots/$SUITE_NAME && $PSHOT out/shots/$SUITE_NAME/01-chooser.png" \
@@ -117,7 +117,7 @@ CONFIRM='; sleep 1; key enter'
 [ "$DESKTOP" != xubuntu ] || CONFIRM=''
 assert_on "the file's length now" "wc -c < $FILE > myna-shot/out/len-before-open"
 shot --monitor "file-output-existing-$REL" \
-    waitfor:Diagnostics "tab:Captions" "click:Edit Setups" \
+    waitfor:Diagnostics "tab:Captions" "waitfor:Setups" \
     "click:Add Setup" "popclick:Start from scratch@$BTN" "waitfor:Delete Setup" \
     "click:Add Output@toggle button" "popclick:Add to an Existing File…@$BTN" wait:4 \
     "sh:$PSHOT out/shots/$SUITE_NAME/06-open-chooser.png" \

@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # snapshot: dictation
 # shard: 1
-# Setups (Dictation tab, Advanced page) end to end, from the store's text snaps to the text
-# field.
+# Setups (Dictation list and single editor) end to end, from the store's
+# text snaps to the text field.
 #
 #   1. a new setup's Add Step page lists every step, those that would change
 #      English with an Install; installing a step there
 #      installs its add-on through one set-up (install + connect), and the
 #      daemon, restarted, lists its models and tasks; the other installs
-#      from Manage Plugins (foot of Advanced), which lists it as available
+#      from the Plugins row, which lists it as available
 #   1b. a provider that came back after the daemon last asked shows as soon
 #      as Settings opens, with no dictation in between (ScanTextModels)
 #   2. the setup gets Tidy up speech, Numbers as digits and Translate;
@@ -20,9 +20,9 @@
 #   4. a share taken from the running daemon (disconnect) costs no press
 #   5. a dictation types French into the field, through every step
 #   6. Past Dictations shows it to copy, and Clear forgets it
-#   7. Manage Plugins, from Advanced, removes the French model, naming the
+#   7. Plugins removes the French model, naming the
 #      setup first
-#   8. Manage Plugins removes a whole add-on, snap and models (no setup runs
+#   8. Plugins removes a whole add-on, snap and models (no setup runs
 #      its steps any more, so there is nothing to confirm), and the daemon
 #      still lists the others
 set -uo pipefail
@@ -99,14 +99,14 @@ step 1 "Add Step offers what would change English, and installs its add-on"
 # installed <snap> <task>: connected, and the daemon lists the task.
 installed() { printf "snap connections myna | grep -q 'myna:backend.*%s:provider' && %s | grep -q %s" "$1" "$MODELS" "$2"; }
 shot --polkit allow --monitor "processing-providers-$REL" \
-    waitfor:Diagnostics shot:$S/01-tab.png "click:Advanced" "click:Add Setup" "popclick:Start from scratch@$BTN" "waitfor:Delete Setup" \
-    "click:Add" "waitfor:Install Numbers as digits" "waitfor:Install Translate" \
+    waitfor:Diagnostics "waitfor:Setups" shot:$S/01-tab.png "click:Add Setup" "popclick:Start from scratch@$BTN" "waitfor:Delete Setup" \
+    "click:Add Step" "waitfor:Install Numbers as digits" "waitfor:Install Translate" \
     "waitfor:Convert Chinese characters" shot:$S/02-add-step.png \
-    "click:Back" "waitfor:Delete Setup" "click:Back" "waitfor:Add Setup" "scrollat:450,500#40" \
-    "click:Manage Plugins" "waitfor:Install Writing Tools" shot:$S/02b-available.png \
+    "click:Back" "waitfor:Delete Setup" "click:Back" "waitfor:Setups" \
+    "click:Plugins@list item" "waitfor:Install Writing Tools" shot:$S/02b-available.png \
     "click:Install Translation" "$(slowpoll "$(installed myna-translation text.translate)")" \
     "gone:Install Translation" "waitfor:Remove Translation" "click:Back" \
-    "waitfor:Add Setup" "click:Add a step to New setup" \
+    "waitfor:Setups" "click:New setup@list item" "waitfor:Delete Setup" "click:Add Step" \
     "waitfor:Install Numbers as digits" "gone:Install Translate" "enabled:Install Numbers as digits" \
     "click:Install Numbers as digits" "$(slowpoll "$(installed myna-text text.numbers)")" \
     "gone:Install Numbers as digits" shot:$S/03-add-installed.png \
@@ -129,14 +129,14 @@ shot waitfor:Diagnostics "$(poll "$MODELS | grep -q text.cleanup")" \
 assert_on "opening Settings had the daemon ask its providers again" "$MODELS | grep -q text.cleanup"
 
 step 2 "a setup of Tidy up speech, Numbers as digits and Translate into Français"
-# The setup step 1 left empty: its steps chip opens Add Step. The language
+# The setup step 1 left empty: its editor opens Add Step. The language
 # is picked on its value: the row's centre is its Install button whenever
 # the pair shown needs a download (latest/edge/main bundles none).
 shot --polkit allow --monitor "processing-setup-$REL" \
-    waitfor:Diagnostics "click:Advanced" "click:Add a step to New setup" \
+    waitfor:Diagnostics "waitfor:Setups" "click:New setup@list item" "waitfor:Delete Setup" "click:Add Step" \
     "click:Tidy up speech" "waitfor:Delete Setup" \
-    "click:Add" "click:Numbers as digits" "waitfor:Delete Setup" \
-    "click:Add" "click:Translate" \
+    "click:Add Step" "click:Numbers as digits" "waitfor:Delete Setup" \
+    "click:Add Step" "click:Translate" \
     "$(poll "grep -qF '$TRANSLATE' $STORE")" \
     "click:Español" wait:1 type:Fran wait:1 key:Down key:Return \
     "$(poll "grep -qF '$TRANSLATE_FR' $STORE")" \
@@ -210,9 +210,9 @@ shot waitfor:Diagnostics "click:Past Dictations" "click:renard" "waitfor:Copy Te
     || { echo "past dictations failed" >&2; FAILED=1; }
 assert_on "the record is gone" "! test -s $HISTORY"
 
-step 7 "Manage Plugins removes the French model, naming the setup"
+step 7 "Plugins removes the French model, naming the setup"
 shot --polkit allow --monitor "processing-remove-$REL" \
-    waitfor:Diagnostics "click:Advanced" "scrollat:450,500#40" "click:Manage Plugins" wait:1 shot:$S/08a-manage-open.png \
+    waitfor:Diagnostics "waitfor:Setups" "click:Plugins@list item" wait:1 shot:$S/08a-manage-open.png \
     "waitfor:Remove English → Français" shot:$S/08-manage.png \
     "activate:Remove English → Français" "waitfor:Used by New setup" shot:$S/09-confirm.png \
     "click:Remove#last@$BTN" \
@@ -223,9 +223,9 @@ assert_on "the French model is gone" "! $(component_in myna-translation model-tr
 assert_on "the translation add-on stays" "snap list myna-translation"
 assert_soon "the daemon still has its providers" "$MODELS | grep -q text.numbers"
 
-step 8 "Manage Plugins removes a whole add-on"
+step 8 "Plugins removes a whole add-on"
 shot --polkit allow --monitor "processing-addon-$REL" \
-    waitfor:Diagnostics "click:Advanced" "scrollat:450,500#40" "click:Manage Plugins" \
+    waitfor:Diagnostics "waitfor:Setups" "click:Plugins@list item" \
     "waitfor:Remove Translation" shot:$S/11-addon.png \
     "activate:Remove Translation" \
     "$(slowpoll "! snap list myna-translation")" \

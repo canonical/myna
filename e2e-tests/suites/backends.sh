@@ -4,7 +4,7 @@
 # shellcheck disable=SC2016  # the commands expand in the VM
 # requires: E2E_FUNASR_SNAP E2E_NEMOTRON_SNAP E2E_MYNA_DEB
 # Dictation on every speech model a person can pick, switched the way a
-# person switches (Dictation > Advanced > the model chip > Change the Shared
+# person switches (Dictation > As spoken editor > Model > Change the Shared
 # Model), with real speech (espeak-ng, tools/speech-clip.py) played through
 # the virtual microphone into the field app. The tree's Parakeet, Whisper,
 # FunASR and Nemotron are installed and connected side by side as Settings
@@ -36,7 +36,7 @@ SETTINGS='$HOME/snap/myna/common/.config/glib-2.0/settings'
 STORE="$SETTINGS/keyfile"
 HISTORY="$SETTINGS/history.jsonl"
 S=shots/backends
-CHIP="speech model, choose another"
+CHIP="speech model, choose another or open its settings"
 SHARED_LIST="waitfor:Used by every setup that does not choose its own model"
 SENTENCE='the quick brown fox jumps over the lazy dog'
 SENTENCE_ZH='今天天气很好，我们一起去公园散步。'
@@ -111,11 +111,11 @@ dictate() {
     evidence "$snap"
 }
 
-# switch LABEL SNAP FROM: the model chip's Change the Shared Model, through Settings.
+# switch LABEL SNAP FROM: the editor's Change the Shared Model, through Settings.
 switch() {
     local label=$1 snap=$2 from=$3
     shot --polkit cancel \
-        waitfor:Diagnostics click:Advanced "waitfor:$from, $CHIP" shot:$S/"$snap"-0-before.png \
+        waitfor:Diagnostics "waitfor:Setups" "click:As spoken@list item" "waitfor:Delete Setup" "waitfor:$from, $CHIP" shot:$S/"$snap"-0-before.png \
         "click:$CHIP" "popclick:Change the Shared Model" "$SHARED_LIST" wait:1 key:Down wait:1 \
         "popclick:$label@$RADIO" wait:3 shot:$S/"$snap"-1-picked.png \
         "waitfor:$label, $CHIP" "gone:Changing to $label failed" "waitfor:$label, $CHIP" shot:$S/"$snap"-2-chosen.png \

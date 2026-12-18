@@ -22,9 +22,9 @@ NEW=450
 # "Unload when idle (seconds)" is the Runtime entry row for package.sleep-idle-seconds.
 ROW="Unload when idle (seconds)"
 
-# Model Settings (Advanced, a setup's model chip) loads from snapd after it
+# Model Settings (As spoken editor, Model control) loads from snapd after it
 # shows; its rows scroll.
-OPEN_ROW=("click:Advanced" "click:speech model, choose another" "popclick:Model Settings" "waitfor:$ROW@text" "scrollat:550,700#8" "waitfor:$ROW@text")
+OPEN_ROW=("waitfor:Setups" "click:As spoken@list item" "waitfor:Delete Setup" "click:speech model, choose another or open its settings" "popclick:Model Settings" "waitfor:$ROW@text" "scrollat:550,700#8" "waitfor:$ROW@text")
 
 # Cancel: the row reverts silently, snapd keeps the old value.
 shot --polkit cancel \

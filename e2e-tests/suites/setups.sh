@@ -8,7 +8,7 @@
 # run together, the way a person's machine runs them.
 #
 #   1. side by side: Add Setup > Start from scratch opens the setup page (Input,
-#      Speech model, Steps, Outputs, in that order); its Model chip picks
+#      Speech model, Steps, Outputs, in that order); its Model control picks
 #      Whisper while Parakeet stays connected; one connect change, no
 #      disconnect, the setup keeps the pick and Myna's own model is untouched
 #   2. dictation still types, on Parakeet, with both models connected
@@ -132,13 +132,13 @@ assert_dict "the field app is up" 'field_start'
 
 step 1 "a file setup picks Whisper beside Parakeet"
 shot --polkit allow --monitor "setups-sbs-$REL" \
-    waitfor:Diagnostics shot:$S/01-transcribe.png "tab:Transcribe" "click:Edit Setups" \
+    waitfor:Diagnostics shot:$S/01-transcribe.png "tab:Transcribe" "waitfor:Setups" \
     "click:Add Setup" "waitfor:Start from scratch" shot:$S/01b-add-menu.png \
     "popclick:Start from scratch@$BTN" "waitfor:Delete Setup" \
     "order:$SETUP_PARTS" "waitfor:The file you transcribe" shot:$S/02-file-setup.png \
-    "click:Model@toggle button" wait:1 shot:$S/02b-model-menu.png "popclick:Whisper@$RADIO" wait:2 shot:$S/02c-after-click.png \
+    "click:speech model, choose another or open its settings@toggle button" wait:1 shot:$S/02b-model-menu.png "popclick:Whisper@$RADIO" wait:2 shot:$S/02c-after-click.png \
     "$(poll "$(connected "$WHISPER")")" "waitfor:Whisper@label" wait:3 shot:$S/03-whisper-picked.png \
-    "click:Model@toggle button" "popclick:Model Settings" \
+    "click:speech model, choose another or open its settings@toggle button" "popclick:Model Settings" \
     "waitfor:Whisper Settings" "waitfor:Connected to Myna." "gone:Parakeet" shot:$S/03b-whisper-settings.png \
     || { echo "picking Whisper, or its Model Settings page, failed" >&2; FAILED=1; }
 # Model Settings of a setup opens the model the setup uses, not Myna's.
@@ -236,7 +236,7 @@ assert_on "a null sink and an app playing the clip into it" \
 assert_soon "the app's stream is on the graph" \
     "pw-dump | jq -e '.[] | select(.info.props[\"application.name\"] == \"Firefox\" and .info.props[\"media.class\"] == \"Stream/Output/Audio\")'"
 shot --monitor "setups-captions-$REL" \
-    waitfor:Diagnostics shot:$S/09-captions-tab.png "tab:Captions" "click:Edit Setups" \
+    waitfor:Diagnostics shot:$S/09-captions-tab.png "tab:Captions" "waitfor:Setups" \
     "click:Add Setup" "waitfor:Caption a video or call" "waitfor:Start from scratch" shot:$S/09b-add-menu.png \
     "popclick:Start from scratch@$BTN" "waitfor:Delete Setup" \
     "order:$SETUP_PARTS" "waitfor:Listen to" "waitfor:Captions on screen" shot:$S/09c-scratch-captions.png \
@@ -302,7 +302,7 @@ on "cp $CAPFILE myna-shot/out/captions.txt" >/dev/null 2>&1
 
 if [ "$DESKTOP" = gnome ]; then
     step 4d "Captions: the tab has no overlay button, and opens no window"
-    shot waitfor:Diagnostics "tab:Captions" "waitfor:Edit Setups" shot:$S/12-show-captions.png \
+    shot waitfor:Diagnostics "tab:Captions" "waitfor:Setups" shot:$S/12-show-captions.png \
         || { echo "the Captions tab did not open" >&2; FAILED=1; }
     # The deb installed mid-session: gnome-shell only scans extensions at its
     # next start, so the overlay itself is drawn after a re-login, which this

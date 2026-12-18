@@ -37,7 +37,7 @@ echo "versions: myna $MYNA, parakeet $PARAKEET"
 
 step 1 "the look rows"
 shot --polkit allow \
-    waitfor:Diagnostics "tab:Captions" "waitfor:Appearance" "waitfor:Edit Setups" \
+    waitfor:Diagnostics "tab:Captions" "waitfor:Appearance" "waitfor:Setups" \
     "waitfor:Font@$BTN" "waitfor:Background Opacity@slider" "waitfor:Background Tint@$BTN" \
     "waitfor:Fade When Paused@$SW" "waitfor:Reset Appearance@$BTN" unnamed shot:$S/01-captions.png \
     "click:Background Opacity@slider" key:Home "$(poll "$(stored captions-opacity 0)")" \
@@ -59,7 +59,7 @@ assert_on "Escape on the font and tint dialogs stored no font or tint" \
 step 2 "the Caption Window button, or the shell's overlay"
 if [ "$DESKTOP" = gnome ]; then
     shot --polkit allow \
-        waitfor:Diagnostics "tab:Captions" "waitfor:Edit Setups" "gone:Show Captions" \
+        waitfor:Diagnostics "tab:Captions" "waitfor:Setups" "gone:Show Captions" \
         shot:$S/06-gnome.png \
         || { echo "the GNOME Captions tab failed" >&2; FAILED=1; }
     assert_on "no caption window was opened" '! pgrep -x myna-captions'
@@ -69,7 +69,7 @@ else
         "disabled:Caption Window@$BTN" "waitfor:Turn on a setup below to show its words" \
         shot:$S/06-window-waits.png \
         "click:Add Setup" "popclick:Caption a video or call@$BTN" \
-        "waitfor:Delete Setup" "click:Back" "waitfor:Edit Setups" \
+        "waitfor:Delete Setup" "click:Back" "waitfor:Setups" \
         "waitfor:Use Caption a video or call@$SW" "disabled:Caption Window@$BTN" \
         "click:Use Caption a video or call@$SW" \
         "enabled:Caption Window@$BTN" "waitfor:Shows the words of the setups that are on" \
