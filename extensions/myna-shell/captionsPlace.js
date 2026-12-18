@@ -90,8 +90,14 @@ function escape(text) {
 
 /** Pango markup: the settled words plain, the recogniser's guess in `guess`, grey by default. */
 export function markupOf(stable, tail, guess = GUESS) {
-    return escape(stable) +
-        (tail ? `<span foreground="${guess}">${escape(tail)}</span>` : '');
+    return escape(stable) + guessed(tail, guess);
+}
+
+// A null `guess` leaves the guess in the label's own colour.
+function guessed(tail, guess) {
+    if (!tail || guess === null)
+        return escape(tail);
+    return `<span foreground="${guess}">${escape(tail)}</span>`;
 }
 
 /** Display label for 1-based `speakerId`: session custom name or "Speaker N". */
@@ -130,7 +136,9 @@ export function speakersInTurns(turns) {
 /**
  * Render settled `stable` text with speaker chips (`Speaker N:` or custom name)
  * at each speaker change, plus unsettled `tail` in `guess` with NO speaker chip.
- * Falls back to `markupOf` when `turns` is empty.
+ * Falls back to `markupOf` when `turns` is empty. With a null `guess` it is
+ * what the halo under the words draws: the same glyphs, bold labels included,
+ * in the same places, all in one colour.
  */
 export function markupOfWithSpeakers(stable, tail, turns, names, guess = GUESS) {
     if (!Array.isArray(turns) || turns.length === 0)
@@ -160,13 +168,13 @@ export function markupOfWithSpeakers(stable, tail, turns, names, guess = GUESS) 
     let out = lines.join('\n');
     if (tail) {
         const sep = out && !/^\s/.test(tail) ? ' ' : '';
-        out += `${sep}<span foreground="${guess}">${escape(tail)}</span>`;
+        out += sep + guessed(tail, guess);
     }
     return out;
 }
 
 /**
- * Plain-text speaker-labelled body for screen readers / halo text.
+ * Plain-text speaker-labelled body for screen readers.
  */
 export function plainWithSpeakers(stable, tail, turns, names) {
     if (!Array.isArray(turns) || turns.length === 0)
