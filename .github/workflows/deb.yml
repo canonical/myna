@@ -10,18 +10,21 @@
 # source build inside the job is the gate. It skips with a notice until the
 # EDGE_PPA_GPG_KEY secret exists.
 #
-# The sbuild matrix runs on a push to any branch, main and PR branches alike,
-# that changes what the deb packs: the `changes` job's pattern is
+# The sbuild matrix runs once per merge candidate (ready.yml calls it) and on a
+# push to main that changes what the deb packs: the `changes` job's pattern is
 # myna-config-deb/build-source.sh's input list and must be kept in step with it.
 name: Deb
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # Named: in a called workflow github.workflow is the caller's.
+  group: Deb-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 on:
   workflow_dispatch:
+  workflow_call:
   push:
+    branches: [main]
 
 jobs:
   changes:
@@ -33,13 +36,13 @@ jobs:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
-      # A manual run, a new branch or an unreachable base counts as changed.
+      # A manual run, a merge candidate or an unreachable base counts as changed.
       - id: diff
         env:
           BEFORE: ${{ github.event.before }}
         run: |
           pattern='^(myna-config-deb/|client/(myna-config|myna-core|myna-graphs|myna-settings|myna-platform|myna-freedesktop|myna-audio|data|build-support)/|client/Cargo\.(toml|lock)$|extensions/myna-shell/|dev/(version|stage-extension|check-shell-version)\.sh$|\.github/actions/sbuild-chroot/|\.github/workflows/deb\.yml$)'
-          if [ "$GITHUB_EVENT_NAME" = push ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null &&
+          if [ "$GITHUB_REF" = refs/heads/main ] && [ "$GITHUB_EVENT_NAME" = push ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null &&
             ! git diff --name-only "$BEFORE" "$GITHUB_SHA" | grep -qE "$pattern"; then
             echo "deb=false" >> "$GITHUB_OUTPUT"
           else

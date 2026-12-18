@@ -7,7 +7,7 @@
 #
 # main and tags wait for snaps.yml to release the commit's backends
 # (latest/edge/main, latest/edge). Nothing else publishes, so a pull request
-# from this repository takes from its snaps run every backend that run built
+# from this repository or a landing branch takes from its snaps run every backend that run built
 # (inputs that differ from main's) and main's revision of the rest; a fork's
 # pull request has no snaps run here and gets main's with a notice, as does a
 # manual run from a branch. Empty where nothing publishes (the VM's store edge
@@ -16,7 +16,7 @@
 # in their place read as a product failure in an unrelated suite. The job is
 # evaluated again on a re-run, so a green snaps re-run is picked up.
 #
-# Reads GH_TOKEN, GITHUB_REPOSITORY, SHA, BRANCH, REF_TYPE, EVENT, UPGRADE
+# Reads GH_TOKEN, GITHUB_REPOSITORY, SHA, BRANCH, REF_TYPE, UPGRADE
 # (the upgrade_channel input), FORK (true on a fork's pull request) and
 # PUBLISH (the SNAP_PUBLISH variable).
 set -euo pipefail
@@ -52,8 +52,9 @@ fi
 # Publishing, it waits for myna's too: onboarding installs it from the
 # channel, and Settings warns when it is not the commit's.
 wait_built() {
-    local waited=$BACKENDS
-    [ "$1" != publish ] || waited="$waited myna"
+    local waited=$BACKENDS event=()
+    # A manual run of main's commit may have released it elsewhere.
+    [ "$1" != publish ] || { waited="$waited myna"; event=(--event push); }
     names=$(for s in $waited; do echo "build ($s, amd64)"; done | jq -Rnc '[inputs]')
     # shellcheck disable=SC2016 # a jq program: its $b and $n are jq's
     verdict="$names as \$names"'
@@ -69,7 +70,7 @@ wait_built() {
     state=wait id=''
     for i in $(seq 270); do
         [ "$SECONDS" -lt 5280 ] || break
-        if ! id=$(gh run list -R "$GITHUB_REPOSITORY" --workflow snaps.yml --commit "$SHA" --event push \
+        if ! id=$(gh run list -R "$GITHUB_REPOSITORY" --workflow snaps.yml --commit "$SHA" "${event[@]}" \
             --json databaseId --jq '.[0].databaseId // empty'); then
             id=''
         elif [ -z "$id" ]; then
@@ -133,8 +134,8 @@ fetch_branch_builds() {
 }
 
 # A release tag releases to edge, main to edge/main; no other branch
-# publishes. A pull request's own backends, and those of a branch run by
-# hand (a landing branch's matrix), are what its snaps run built; main's
+# publishes. A pull request's own backends, and those of a landing branch or
+# one run by hand, are what its snaps run built; main's
 # stand in for the rest. Without them a branch that changes a backend
 # is tested against main's build of it.
 if [ -n "${CHANNEL:-}" ]; then
@@ -147,12 +148,9 @@ elif [ "$BRANCH" = main ]; then
     wait_built publish
     CHANNEL=latest/edge/main
     echo "own=true" >> "$GITHUB_OUTPUT"
-elif [ "$EVENT" = pull_request ] || [ "$EVENT" = workflow_dispatch ]; then
+else
     wait_built build
     fetch_branch_builds
-    CHANNEL=latest/edge/main
-else
-    say "$BRANCH does not publish: main's backends"
     CHANNEL=latest/edge/main
 fi
 

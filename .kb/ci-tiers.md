@@ -1,0 +1,27 @@
+# Preface
+
+Read this before changing when a GitHub workflow runs, or before bringing a change to main.
+
+Read the top-level `.kb/agents.md` file before continuing below.
+
+# Overview
+
+Nothing reaches main without the full matrix green on the exact commits, and the matrix runs once per merge candidate, not once per push.
+
+| Event | What runs |
+|---|---|
+| Push to a branch | nothing |
+| Draft pull request | CI |
+| Pull request update | CI, E2E on GNOME resolute, amd64 builds of the snaps that differ from main's |
+| `ready` label on a pull request | the full E2E matrix, Spread, the deb on every series and architecture |
+| Push to `auto/land-*` | all of that, CI, and every snap on both architectures |
+| Push to main | CI unless it passed on the commit, the snaps and the edge deb, published |
+
+# Important
+
+- `ready-result` (`ready.yml`) is the check that says a commit passed the matrix. `e2e-fast-result` and `not a candidate` say nothing of the sort.
+- GitHub counts a skipped check as passed. A job whose name is, or may become, a required check always runs, and takes that name only when it has something to say.
+- The `ready` label asks for the commit the pull request has at that moment. After another push, take it off and put it on again.
+- Commits on main are signed, so a pull request lands through a branch: cherry-pick with `-S` onto `origin/main`, push as `auto/land-<name>`, and fast-forward main to it once CI, snaps and `ready-result` are green.
+- E2E takes a branch's own backends from the snaps run of its commit. To run E2E by hand on any other branch, dispatch `snaps.yml` on it first.
+- A called workflow sees its caller's `github.workflow`: its concurrency group starts with its own name, or the workflows of one run cancel each other. They also share one set of artifact names.

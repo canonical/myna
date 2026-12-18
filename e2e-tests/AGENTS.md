@@ -10,7 +10,7 @@ A suite runs on the host: `run-suite.sh` restores the LXD snapshot it
 declares, pushes the binaries and `tools/` into the VM, and the suite calls
 `shot` (the app driven by `shot-driver.py` steps) and asserts with `assert_on`
 inside the VM. CI runs the same `make e2e` per series, desktop and shard
-(`.github/workflows/e2e.yml`); the suites are desktop-aware, and the places
+(`.github/workflows/e2e.yml`; which of them when: `.kb/ci-tiers.md`); the suites are desktop-aware, and the places
 the desktops legitimately differ (`assert_shortcut_bound`,
 `assert_input_method_up`, the `shot` display) are helpers in `suites/lib.sh`.
 
@@ -175,9 +175,9 @@ components the images or suites install (its `components` list), and hands
 them to the e2e jobs as the `branch-backends` artifact, which set
 `E2E_<NAME>_SNAP/COMP` (translation into `E2E_ZH_DIR`, piper as
 `E2E_PIPER_DIR`); the rest come from `latest/edge/main`. The job summary
-names each backend "branch build <version>" or "main's rev N". A fork's pull
-request has no snaps run here (its pushes ran in the fork) and gets main's
-with a notice; a manual run from a branch gets main's too. A snaps run that
+names each backend "branch build <version>" or "main's rev N". A landing branch (`auto/land-*`) is
+treated the same. A fork's pull request has no snaps run here and gets main's
+with a notice. A snaps run that
 failed fails the job, so no suite tests older backends in its place.
 `run-suite.sh` then runs `snap refresh --channel=` on each backend the VM
 has before the suites, so they test that channel's backends, not the daily

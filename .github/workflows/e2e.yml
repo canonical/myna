@@ -7,10 +7,13 @@
 # beside main's of the rest (see the `backends` job). Each VM is the one the E2E images workflow provisioned that day from
 # the store's edge snaps (or, with no image for this tree's provisioning,
 # provisioned here); the suites refresh its backends to the commit's.
-# Blocking, on pull requests and nightly: GNOME on every supported release
-# (noble, resolute and the devel series stonking), Xubuntu on noble and
-# Kubuntu on resolute. Nobody daily-drives Xfce or Plasma here, so this is
-# what catches their regressions. Kubuntu on stonking runs nightly only.
+# The full matrix is GNOME on every supported release (noble, resolute and the
+# devel series stonking), Xubuntu on noble and Kubuntu on resolute and
+# stonking. Nobody daily-drives Xfce or Plasma here, so this is what catches
+# their regressions. It runs nightly, by hand, and once per merge candidate,
+# called by ready.yml. A pull request's own pushes run GNOME on resolute alone,
+# and a draft's none: their result is `e2e-fast-result`, so that nobody takes
+# it for the matrix.
 # Nightly, the Xubuntu and Kubuntu screenshots are laid beside the last green
 # nightly's in a contact sheet (the `contact-sheet` job); see
 # e2e-tests/AGENTS.md.
@@ -20,7 +23,8 @@
 name: E2E
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref }}-${{ inputs.upgrade_channel }}
+  # Named: in a called workflow github.workflow is the caller's.
+  group: E2E-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref }}-${{ inputs.upgrade_channel }}
   cancel-in-progress: true
 
 on:
@@ -33,6 +37,16 @@ on:
         type: string
         default: ""
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_call:
+    inputs:
+      full:
+        description: Run the full matrix for a pull request
+        type: boolean
+        default: false
+      upgrade_channel:
+        type: string
+        default: ""
 
 # What the suites test carries dev/version.sh's version, as a release does:
 # Settings compares its own with the myna snap's and warns on a mismatch. The
@@ -63,11 +77,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
+          DRAFT: ${{ github.event.pull_request.draft }}
         run: |
           run=true
-          if [ -n "$PR" ]; then
+          if [ "$DRAFT" = true ]; then
+            run=false
+          elif [ -n "$PR" ]; then
             gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename' > files
-            grep -qE '^(client|[a-z]+-snap|myna-config-deb|extensions|e2e-tests|tests/lib|server/src)/|^server/(pyproject\.toml|uv\.lock)$|^dev/(parakeet/|nemotron/|indicconformer/|stage-|model-pin\.sh$|fetch_funasr_model\.py$)|^\.github/(workflows/(e2e|snaps)\.yml$|actions/sbuild-chroot/)' files || run=false
+            grep -qE '^(client|[a-z]+-snap|myna-config-deb|extensions|e2e-tests|tests/lib|server/src)/|^server/(pyproject\.toml|uv\.lock)$|^dev/(parakeet/|nemotron/|indicconformer/|stage-|model-pin\.sh$|fetch_funasr_model\.py$)|^\.github/(workflows/(e2e|ready|snaps)\.yml$|actions/sbuild-chroot/)' files || run=false
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
 
@@ -187,7 +204,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        series: ["noble", "resolute", "stonking"]
+        series: ${{ fromJSON(github.event_name == 'pull_request' && !inputs.full && '["resolute"]' || '["noble", "resolute", "stonking"]') }}
     name: myna-deb (${{ matrix.series }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -282,7 +299,7 @@ jobs:
       # A backend's artifact holds every component it builds (parakeet's and
       # whisper's are several GB).
       - name: Free disk
-        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.ref_name != 'main')
+        if: github.ref_type != 'tag' && github.ref_name != 'main'
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
       - id: wait
         env:
@@ -290,7 +307,6 @@ jobs:
           SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           BRANCH: ${{ github.head_ref || github.ref_name }}
           REF_TYPE: ${{ github.ref_type }}
-          EVENT: ${{ github.event_name }}
           UPGRADE: ${{ inputs.upgrade_channel }}
           FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
           PUBLISH: ${{ vars.SNAP_PUBLISH }}
@@ -397,8 +413,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        release: ["noble", "resolute", "stonking"]
-        desktop: ["gnome", "xubuntu", "kde"]
+        release: ${{ fromJSON(github.event_name == 'pull_request' && !inputs.full && '["resolute"]' || '["noble", "resolute", "stonking"]') }}
+        desktop: ${{ fromJSON(github.event_name == 'pull_request' && !inputs.full && '["gnome"]' || '["gnome", "xubuntu", "kde"]') }}
         shard: ["1", "2", "3"]
         exclude:
           # An upgrade run is the one suite, which shard 1 holds.
@@ -408,7 +424,6 @@ jobs:
           - { desktop: xubuntu, release: stonking }
           # Noble's Plasma 5 is not supported.
           - { desktop: kde, release: noble }
-          - { desktop: kde, release: "${{ github.event_name == 'pull_request' && 'stonking' || 'none' }}" }
     # GNOME keeps its release-only names (artifacts, the contact sheet); the
     # others are "e2e (xubuntu, noble, 1)" and so on.
     name: ${{ matrix.desktop == 'gnome' && format('e2e ({0}, {1})', matrix.release, matrix.shard) || format('e2e ({0}, {1}, {2})', matrix.desktop, matrix.release, matrix.shard) }}
@@ -643,6 +658,7 @@ jobs:
   e2e-result:
     if: always()
     needs: [changes, e2e]
+    name: ${{ github.event_name == 'pull_request' && !inputs.full && 'e2e-fast-result' || 'e2e-result' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -696,7 +712,7 @@ jobs:
   # dispatched run on main that kept its screenshots; re-baselining is
   # dispatching E2E on main. Nothing is asserted here: the page is for a human.
   contact-sheet:
-    if: ${{ !cancelled() && github.event_name != 'pull_request' && !inputs.upgrade_channel }}
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && !inputs.upgrade_channel }}
     needs: e2e
     strategy:
       fail-fast: false

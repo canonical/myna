@@ -122,7 +122,6 @@ def _channel(
             "SHA": "abc",
             "BRANCH": "main",
             "REF_TYPE": "branch",
-            "EVENT": "push",
             "BRANCH_DIR": str(tmp_path / "branch-backends"),
             "UPGRADE": "",
             "FORK": "false",
@@ -214,7 +213,7 @@ def test_a_release_tag_publishes_to_edge(tmp_path: Path) -> None:
     assert (rc, channel) == (0, "latest/edge"), log
 
 
-PR = {"BRANCH": "feature/x", "EVENT": "pull_request"}
+PR = {"BRANCH": "feature/x"}
 PARAKEET = [
     "myna-parakeet_0.4.0+git5.abc_amd64.snap",
     "myna-parakeet+model-parakeet-int8.comp",
@@ -238,15 +237,14 @@ def test_a_pull_request_tests_the_backends_its_snaps_run_built(tmp_path: Path) -
     assert kept == [PARAKEET[1], PARAKEET[0]]
 
 
-def test_a_manual_run_from_a_branch_tests_the_backends_its_snaps_run_built(
+def test_a_landing_branch_tests_the_backends_its_snaps_run_built(
     tmp_path: Path,
 ) -> None:
     _artifacts(tmp_path, {"parakeet": PARAKEET})
     rc, channel, summary, log = _channel(
         tmp_path,
         [_job("parakeet", "success")],
-        BRANCH="feature/x",
-        EVENT="workflow_dispatch",
+        BRANCH="auto/land-x",
     )
     assert (rc, channel) == (0, "latest/edge/main"), log
     assert _outputs(tmp_path)["branch"] == "parakeet"

@@ -1,0 +1,65 @@
+# The merge bar beyond CI: the full E2E matrix, the confined Spread suites and
+# the deb on every series and architecture, once per merge candidate. A pull
+# request's pushes run the fast tier (CI, one E2E desktop, amd64 builds of the
+# snaps it changes); this runs when it gets the `ready` label, on the commit
+# it has then. A push after that is a new candidate: take the label off and
+# put it on again. A landing branch (auto/land-*) is a candidate from its push.
+#
+# `ready-result` is the check to require. GitHub counts a skipped check as
+# passed, so the job always runs, and bears that name only where the matrix
+# did: for any other label it is "not a candidate", and a commit nobody asked
+# about has no `ready-result` at all.
+name: Ready
+
+on:
+  pull_request:
+    types: [labeled]
+  push:
+    branches: ["auto/land-*"]
+
+# Another label must not cancel the matrix in progress.
+concurrency:
+  group: Ready-${{ github.event.pull_request.head.ref || github.ref }}${{ github.event_name == 'pull_request' && github.event.label.name != 'ready' && format('-{0}', github.run_id) || '' }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    if: github.event_name == 'push' || (github.event.label.name == 'ready' && !github.event.pull_request.draft)
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+      pull-requests: read
+    uses: ./.github/workflows/e2e.yml
+    with:
+      full: true
+
+  spread:
+    if: github.event_name == 'push' || (github.event.label.name == 'ready' && !github.event.pull_request.draft)
+    uses: ./.github/workflows/spread.yml
+
+  deb:
+    if: github.event_name == 'push' || (github.event.label.name == 'ready' && !github.event.pull_request.draft)
+    uses: ./.github/workflows/deb.yml
+
+  ready-result:
+    if: always()
+    needs: [e2e, spread, deb]
+    name: ${{ (github.event_name == 'push' || (github.event.label.name == 'ready' && !github.event.pull_request.draft)) && 'ready-result' || 'not a candidate' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          CANDIDATE: ${{ github.event_name == 'push' || (github.event.label.name == 'ready' && !github.event.pull_request.draft) }}
+          LABEL: ${{ github.event.label.name }}
+          RESULTS: ${{ needs.e2e.result }} ${{ needs.spread.result }} ${{ needs.deb.result }}
+        run: |
+          echo "candidate=$CANDIDATE e2e, spread, deb: $RESULTS"
+          if [ "$CANDIDATE" != true ]; then
+            [ "$LABEL" != ready ] || echo "::warning title=Not run::A draft is not a candidate. Mark it ready for review, then add the label again."
+            exit 0
+          fi
+          [ "$RESULTS" = "success success success" ]

@@ -1,7 +1,9 @@
 # Confined end-to-end tests via spread (feature 006, US5; decision record:
 # specs/006-coverage-quality-gates/spread-decision.md).
 #
-# Nightly + on changes to the snap/packaging seams. Builds the client snap
+# Nightly, and once per merge candidate, called by ready.yml: the tasks assert
+# on the *packaged* daemon, so the seams they guard (seccomp, AppArmor, the
+# user manager) are invisible to `cargo test`. Builds the client snap
 # and the fake-backend test snap, builds spread from a pinned upstream
 # commit (supply-chain choice recorded in the decision record), and runs the
 # confined-e2e, control-socket and nss-only-user tasks on a clean qemu
@@ -11,29 +13,15 @@
 name: Spread
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref }}
+  # Named: in a called workflow github.workflow is the caller's.
+  group: Spread-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref }}
   cancel-in-progress: true
 
 on:
   schedule:
     - cron: "41 4 * * *" # nightly 04:41 UTC
   workflow_dispatch:
-  pull_request:
-    paths:
-      - "myna-snap/**"
-      # The client sources the snap is built from. Broad on purpose, and it
-      # does mean a VM boot on every Rust PR: the tasks here assert on the
-      # *packaged* daemon, so the seams they guard - seccomp, AppArmor, the
-      # user manager - are invisible to `cargo test`, and a change that breaks
-      # one of them arrives through this directory, not through myna-snap/.
-      # Control-socket activation reached a user broken for exactly that
-      # reason. Nightly would catch it a day later; this catches it in review.
-      - "client/**"
-      - "fake-snap/**"
-      - "spread.yaml"
-      - "tests/spread/**"
-      - "tests/lib/**"
-      - ".github/workflows/spread.yml"
+  workflow_call:
 
 # Pinned upstream commit (decision record; bump deliberately).
 env:
@@ -101,7 +89,7 @@ jobs:
           path: myna-snap
       - uses: actions/upload-artifact@v7
         with:
-          name: myna-snap
+          name: spread-myna-snap
           path: ${{ steps.client.outputs.snap }}
           retention-days: 14
 

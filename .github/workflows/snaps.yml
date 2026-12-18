@@ -5,8 +5,10 @@
 # refresh before tagging it, and a tag whose commit was never a candidate is
 # refused before anything is built. A push to main releases to edge/main,
 # which is what the Testflinger nightly installs. Only main and release tags
-# publish: a push to any other branch builds and smoke-tests, never enters
-# the store-edge environment and never reads its credential, and a manual
+# publish: a pull request (amd64 alone, its drafts and forks not at all) and a
+# landing branch (auto/land-*) build and smoke-test, and a push to any other
+# branch does nothing. Neither ever enters
+# the store-edge environment or reads its credential, and a manual
 # publish run from a branch fails at once. The store holds a snap's every
 # upload behind one in manual review, so a branch upload once blocked main's
 # (2026-12-12). Bots' branches (dependabot, bump-pins) do not run this at all.
@@ -40,7 +42,7 @@ name: snaps
 # review; tags and manual runs never cancel each other.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch') }}
 
 on:
   workflow_dispatch:
@@ -53,8 +55,10 @@ on:
         description: Channel to release to, e.g. edge or edge/rc1
         type: string
         default: edge
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
-    branches: ["**", "!dependabot/**", "!bump-pins"]
+    branches: [main, "auto/land-*"]
     tags: ["v[0-9]+.[0-9]+.[0-9]+"]
 
 jobs:
@@ -66,6 +70,10 @@ jobs:
   # credential, the store's review and the refresh before edge users get
   # the tag.
   policy:
+    # A fork's runs its own; a draft and the bots' build none.
+    if: >-
+      github.event_name != 'pull_request'
+      || (github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft && !startsWith(github.head_ref, 'dependabot/') && github.head_ref != 'bump-pins')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -101,6 +109,7 @@ jobs:
         exclude:
           - snap: translation
             arch: arm64
+          - arch: ${{ github.event_name == 'pull_request' && 'arm64' || 'none' }}
         include:
           - snap: myna
             name: myna
@@ -191,7 +200,7 @@ jobs:
 
       - uses: actions/cache/restore@v6
         id: released
-        if: matrix.reuse && github.event_name == 'push' && github.ref_type == 'branch'
+        if: matrix.reuse && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch'))
         with:
           path: released
           key: released-${{ matrix.name }}-${{ matrix.arch }}-${{ steps.inputs.outputs.hash }}
@@ -236,7 +245,7 @@ jobs:
               msg="skipped: inputs published as rev ${{ steps.store.outputs.revision }}"
           elif [ -n "${{ steps.store.outputs.revision }}" ]; then
               msg="reused rev ${{ steps.store.outputs.revision }}"
-          elif [ "$GITHUB_EVENT_NAME" != push ] || [ "$GITHUB_REF_TYPE" != branch ]; then
+          elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ "$GITHUB_REF_TYPE" = tag ]; then
               msg="built: tags and manual runs always build"
           elif [ "${{ steps.released.outputs.cache-hit }}" = true ]; then
               msg="built: revision $(cat released/revision) left the store"

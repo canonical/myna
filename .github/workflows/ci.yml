@@ -19,7 +19,7 @@ concurrency:
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, "auto/land-*"]
   workflow_dispatch:
 
 jobs:
