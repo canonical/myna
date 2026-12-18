@@ -1053,6 +1053,12 @@ pub(crate) mod tests {
     #[test]
     fn output_controls_keep_change_before_remove_in_a_wide_window() {
         crate::ui::on_gtk_thread(|| {
+            // Use an explicit normal text scale. Earlier large-text tests
+            // restore the Xft sentinel (-1), which GTK 4.14's AdwClamp can
+            // interpret as a tiny scale rather than the desktop default.
+            let settings = gtk::Settings::default().unwrap();
+            let dpi = settings.gtk_xft_dpi();
+            settings.set_gtk_xft_dpi(96 * 1024);
             let (ui, page) = open_new(Kind::Captions);
             let id = ui.editor().unwrap().id.clone();
             graphs_ui::change(&ui, &id, |g| {
@@ -1064,10 +1070,14 @@ pub(crate) mod tests {
             let window = gtk::Window::builder()
                 .child(&ui.nav())
                 .default_width(900)
+                .default_height(700)
                 .build();
             window.present();
-            settle();
             let change = find_named(&page, "output-0").unwrap();
+            // Bring Outputs into the viewport: GTK 4.14 leaves offscreen
+            // rows at their provisional allocation, even after a paint.
+            assert!(change.grab_focus());
+            crate::processing_ui::tests::settle_layout(&window);
             let remove = find_named(&page, "output-0-remove").unwrap();
             let row = change.ancestor(adw::ActionRow::static_type()).unwrap();
             assert!(
@@ -1078,6 +1088,7 @@ pub(crate) mod tests {
             assert_eq!(change.parent(), remove.parent());
             assert_eq!(change.next_sibling(), Some(remove));
             window.destroy();
+            settings.set_gtk_xft_dpi(dpi);
         });
     }
 
