@@ -254,6 +254,29 @@ fn running(nodes: &[AudioNode], target: &Target) -> bool {
     nodes.iter().any(|n| n.running && names(n, target))
 }
 
+/// Whether a session heard for `a` serves `b` as it is: they differ only in
+/// their name, their voice and where the words go.
+fn heard_alike(a: &Graph, b: &Graph) -> bool {
+    let has_own_steps = |g: &Graph| g.outputs.iter().any(|o| !o.steps.is_empty());
+    let with_outputs_of_b = Graph {
+        name: b.name.clone(),
+        outputs: b.outputs.clone(),
+        voice: b.voice.clone(),
+        ..a.clone()
+    };
+    // What cannot be listened to only ever says why.
+    with_outputs_of_b == *b
+        && !has_own_steps(a)
+        && !has_own_steps(b)
+        && refusal(&b.source).is_none()
+}
+
+/// A setup being followed, and the way to tell its task of an edit.
+struct Running {
+    graph: watch::Sender<Graph>,
+    _task: Task,
+}
+
 /// A running task that stops with its owner.
 struct Task(JoinHandle<()>);
 
@@ -264,8 +287,8 @@ impl Drop for Task {
 }
 
 /// Run the captions graphs `wanted` names for as long as they stay named:
-/// one task each, started when one appears, replaced when it changes and
-/// stopped when it goes. Nothing runs while nothing is wanted.
+/// one task each, started when one appears, told when only its outputs
+/// change, replaced when anything else does and stopped when it goes. Nothing runs while nothing is wanted.
 pub async fn serve(
     mut wanted: watch::Receiver<Vec<Graph>>,
     nodes: watch::Receiver<Vec<AudioNode>>,
@@ -273,11 +296,22 @@ pub async fn serve(
     board: Board,
     timing: Timing,
 ) {
-    let mut running: HashMap<String, (Graph, Task)> = HashMap::new();
+    let mut running: HashMap<String, Running> = HashMap::new();
     loop {
         let want = wanted.borrow_and_update().clone();
-        running.retain(|id, (graph, _)| {
-            let keep = want.iter().any(|g| g == graph);
+        running.retain(|id, running| {
+            let edited = want.iter().find(|g| g.id == *id);
+            let keep = edited.is_some_and(|edited| {
+                let same = heard_alike(&running.graph.borrow(), edited);
+                if same {
+                    running.graph.send_if_modified(|graph| {
+                        let changed = graph != edited;
+                        graph.clone_from(edited);
+                        changed
+                    });
+                }
+                same
+            });
             if !keep {
                 myna_core::info_log!("captions", "{id}: stopped");
                 board.remove(id);
@@ -289,14 +323,16 @@ pub async fn serve(
                 continue;
             }
             myna_core::info_log!("captions", "{}: started", graph.id);
+            let id = graph.id.clone();
+            let (graph, edits) = watch::channel(graph);
             let task = Task(tokio::spawn(follow(
-                graph.clone(),
+                edits,
                 nodes.clone(),
                 Arc::clone(&sessions),
                 board.clone(),
                 timing,
             )));
-            running.insert(graph.id.clone(), (graph, task));
+            running.insert(id, Running { graph, _task: task });
         }
         if wanted.changed().await.is_err() {
             break;

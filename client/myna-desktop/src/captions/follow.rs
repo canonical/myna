@@ -45,6 +45,10 @@ enum End {
 )]
 struct Follow {
     graph: Graph,
+    /// The setup as it is edited, where a session in progress can go on.
+    edits: watch::Receiver<Graph>,
+    /// Counts what changed beside the session, for [`Follow::apply`].
+    bump: watch::Sender<u64>,
     nodes: watch::Receiver<Vec<AudioNode>>,
     sessions: Arc<dyn CaptionSessions>,
     board: Board,
@@ -76,6 +80,8 @@ struct Follow {
     stale: bool,
     /// Reads the finished sentences aloud, when the setup has Read aloud.
     speech: Option<Reader>,
+    /// Passes on what `speech` has to say.
+    spoke: Option<Task>,
     /// The language the speech model last reported.
     heard: Option<String>,
     /// Timed words received from the speech backend when speaker labels are on.
@@ -84,48 +90,35 @@ struct Follow {
     speaker_turns: Vec<SpeakerTurn>,
 }
 
-fn merge_updates(
-    steps_said: Option<watch::Receiver<u64>>,
-    spoke: Option<watch::Receiver<u64>>,
-) -> (watch::Receiver<u64>, Option<Task>) {
-    match (steps_said, spoke) {
-        (None, None) => (watch::channel(0).1, None),
-        (Some(only), None) | (None, Some(only)) => (only, None),
-        (Some(mut steps), Some(mut voice)) => {
-            let (tx, rx) = watch::channel(0u64);
-            let task = Task(tokio::spawn(async move {
-                let mut n = 0;
-                loop {
-                    tokio::select! {
-                        stepped = steps.changed() => if stepped.is_err() { break },
-                        spoke = voice.changed() => if spoke.is_err() { break },
-                    }
-                    n += 1;
-                    tx.send_replace(n);
-                }
-            }));
-            (rx, Some(task))
+/// Count every change of `from` on `bump`, so one wait covers all that can
+/// change beside a session: the steps, the voice and the setup itself.
+fn forward<T: Send + Sync + 'static>(
+    mut from: watch::Receiver<T>,
+    bump: &watch::Sender<u64>,
+) -> Task {
+    let bump = bump.clone();
+    Task(tokio::spawn(async move {
+        while from.changed().await.is_ok() {
+            bump.send_modify(|n| *n += 1);
         }
-    }
+    }))
 }
 
 pub(super) async fn follow(
-    graph: Graph,
+    edits: watch::Receiver<Graph>,
     nodes: watch::Receiver<Vec<AudioNode>>,
     sessions: Arc<dyn CaptionSessions>,
     board: Board,
     timing: Timing,
 ) {
-    let mut run = Follow::new(graph, nodes, sessions, board, timing);
+    let (bump, mut answers) = watch::channel(0);
+    let _edited = forward(edits.clone(), &bump);
+    let mut run = Follow::new(edits, nodes, sessions, board, timing, bump);
     if let Some(why) = refusal(&run.graph.source) {
         run.show(Status::Unavailable, why);
         std::future::pending::<()>().await;
     }
-    run.init_pipeline();
-    let (mut answers, _joined) = merge_updates(
-        run.steps.as_ref().map(Steps::updates),
-        run.speech.as_ref().map(Reader::updates),
-    );
+    let _stepped = run.init_pipeline();
     loop {
         let Some(target) = run.await_flowing_target(&mut answers).await else {
             return;
@@ -138,14 +131,18 @@ pub(super) async fn follow(
 
 impl Follow {
     fn new(
-        graph: Graph,
+        mut edits: watch::Receiver<Graph>,
         nodes: watch::Receiver<Vec<AudioNode>>,
         sessions: Arc<dyn CaptionSessions>,
         board: Board,
         timing: Timing,
+        bump: watch::Sender<u64>,
     ) -> Self {
+        let graph = edits.borrow_and_update().clone();
         Self {
             graph,
+            edits,
+            bump,
             nodes,
             sessions,
             board,
@@ -163,25 +160,54 @@ impl Follow {
             draining: false,
             stale: false,
             speech: None,
+            spoke: None,
             heard: None,
             timed_words: Vec::new(),
             speaker_turns: Vec::new(),
         }
     }
 
-    fn init_pipeline(&mut self) {
-        if self.graph.outputs.iter().any(|o| o.sink == Sink::Speak) {
-            self.speech = self
-                .sessions
-                .speaker()
-                .map(|speaker| Reader::new(self.graph.clone(), speaker));
-        }
+    /// Start the voice and the steps the setup has; the task passes on the
+    /// steps' answers.
+    fn init_pipeline(&mut self) -> Option<Task> {
+        self.init_speech();
         let processor = self.sessions.processor(&self.graph);
         if processor.holds() {
             let german = self.graph.steps.iter().any(|step| {
                 step.on && step.params.get("to").is_some_and(|to| to.starts_with("de"))
             });
             self.steps = Some(Steps::spawn(processor, german));
+        }
+        let updates = self.steps.as_ref().map(Steps::updates)?;
+        Some(forward(updates, &self.bump))
+    }
+
+    fn init_speech(&mut self) {
+        self.speech = speaks(&self.graph)
+            .then(|| self.sessions.speaker())
+            .flatten()
+            .map(|speaker| Reader::new(self.graph.clone(), speaker));
+        self.spoke = self
+            .speech
+            .as_ref()
+            .map(|speech| forward(speech.updates(), &self.bump));
+    }
+
+    /// Take on an edit that leaves what is heard alone: the words go on, to
+    /// where they go now.
+    fn adopt(&mut self, edited: Graph) {
+        let was = std::mem::replace(&mut self.graph, edited);
+        if speaks(&was) != speaks(&self.graph) || was.voice != self.graph.voice {
+            if self.speech.take().is_some() {
+                if let Some(speaker) = self.sessions.speaker() {
+                    speaker.hush();
+                }
+            }
+            self.init_speech();
+        }
+        // Why the last save failed may be about a file that is gone.
+        if was.outputs != self.graph.outputs {
+            self.notice.clear();
         }
     }
 
@@ -267,8 +293,13 @@ impl Follow {
         }
     }
 
-    /// Settle what the steps answered: show it and save it.
+    /// Take on what changed beside the session: an edit of the setup, and
+    /// what the steps answered, which is shown and saved.
     fn apply(&mut self) {
+        if self.edits.has_changed().unwrap_or(false) {
+            let edited = self.edits.borrow_and_update().clone();
+            self.adopt(edited);
+        }
         if let Some(steps) = &mut self.steps {
             let text = steps.apply();
             let out = self.lines.feed(&text);
@@ -676,6 +707,10 @@ impl Drop for Follow {
     fn drop(&mut self) {
         self.break_line();
     }
+}
+
+fn speaks(graph: &Graph) -> bool {
+    graph.outputs.iter().any(|o| o.sink == Sink::Speak)
 }
 
 /// The language the saved sentences are in: what the last step that

@@ -891,6 +891,7 @@ fn saving_graph(home: &std::path::Path) -> Graph {
 #[derive(Default)]
 struct Heard {
     said: Mutex<Vec<(String, Option<String>)>>,
+    hushed: std::sync::atomic::AtomicBool,
 }
 
 #[async_trait::async_trait]
@@ -906,6 +907,10 @@ impl Speaker for Heard {
             .unwrap()
             .push((text.to_owned(), language.map(str::to_owned)));
         Ok(())
+    }
+
+    fn hush(&self) {
+        self.hushed.store(true, Ordering::SeqCst);
     }
 }
 
@@ -1456,6 +1461,72 @@ async fn a_session_is_rotated_and_the_transcript_carries_on() {
     assert_eq!(rig.fake.started.lock().unwrap().len(), 2);
     assert_eq!(rig.fake.live.load(Ordering::SeqCst), 1);
     assert_eq!(status(&rig, "talk").unwrap().text, "One. One.");
+}
+
+/// Outputs are where the words go, not how they are heard.
+#[tokio::test(start_paused = true)]
+async fn an_output_changed_on_a_running_setup_keeps_its_session_and_words() {
+    let home = std::env::temp_dir().join(format!("myna-captions-edit-{}", std::process::id()));
+    std::fs::create_dir_all(&home).unwrap();
+    let file = home.join("meeting-notes.md");
+    std::fs::write(&file, "").unwrap();
+    let graph = reading_graph();
+    let rig = rig(vec![app(7, "Firefox")], vec![]);
+    let voice = Arc::new(Heard::default());
+    let speaker = Arc::clone(&voice);
+    *rig.fake.speaker.lock().unwrap() = Some(speaker);
+    *rig.fake.script.lock().unwrap() = vec![
+        OrchestratorEvent::Ready,
+        OrchestratorEvent::Final("One is said. ".into()),
+        OrchestratorEvent::Final("Two is not. ".into()),
+        OrchestratorEvent::Final("Three is again. ".into()),
+        OrchestratorEvent::Final("Four".into()),
+    ];
+    *rig.fake.pace.lock().unwrap() = Duration::from_secs(1);
+    rig.wanted.send_replace(vec![graph.clone()]);
+    settle().await;
+    let said = || -> Vec<String> {
+        let said = voice.said.lock().unwrap();
+        said.iter().map(|(text, ..)| text.clone()).collect()
+    };
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    assert_eq!(said(), ["One is said."]);
+
+    // Read aloud goes: silent at once, and the box stays with its words.
+    let mut seen = rig.board.subscribe();
+    let mut quiet = graph.clone();
+    quiet.outputs.retain(|o| o.sink != Sink::Speak);
+    quiet.name = "Video".into();
+    rig.wanted.send_replace(vec![quiet]);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(voice.hushed.load(Ordering::SeqCst), "what plays is cut too");
+    assert!(!seen.borrow_and_update().is_empty());
+    let caption = status(&rig, &graph.id).unwrap();
+    assert_eq!(caption.name, "Video");
+    assert!(
+        caption.text.starts_with("One is said. Two is not."),
+        "{}",
+        caption.text
+    );
+    assert_eq!(said(), ["One is said."]);
+
+    // And it comes back, with a file beside it.
+    let mut both = graph.clone();
+    both.outputs.extend(saving_graph(&home).outputs);
+    rig.wanted.send_replace(vec![both]);
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert_eq!(said(), ["One is said.", "Three is again."]);
+    assert_eq!(
+        std::fs::read_to_string(file).unwrap(),
+        "Three is again.\nFour"
+    );
+
+    assert_eq!(
+        rig.fake.started.lock().unwrap().len(),
+        1,
+        "one session throughout"
+    );
+    std::fs::remove_dir_all(home).unwrap();
 }
 
 #[tokio::test(start_paused = true)]
