@@ -16,6 +16,9 @@
 #   - sway          : a headless wlroots compositor for its e2e test.
 #   GTK suites on Wayland (ui-check, cov, through dev/headless-gtk.sh):
 #   - mutter        : a headless instance of the compositor our users run.
+#   fcitx5 addon (client/fcitx5-addon) and its gated suite, fcitx5_hw:
+#   - fcitx5, libfcitx5core-dev, fcitx5-modules-dev, cmake : the daemon the
+#                     suite runs headless, and what the addon builds against.
 # The extension's *test* dependencies are no longer here. This SDK sits on the
 # main workshop's ubuntu@24.04 base, which is the snap's core24 and cannot have
 # the Shell 50/51 the extension targets, so its suites moved to the `myna-shell`
@@ -34,6 +37,10 @@ apt-retry install --yes --no-install-recommends \
   libgl1-mesa-dev \
   pkg-config \
   ibus \
+  fcitx5 \
+  libfcitx5core-dev \
+  fcitx5-modules-dev \
+  cmake \
   xdg-desktop-portal \
   xdg-desktop-portal-gnome \
   dbus \
