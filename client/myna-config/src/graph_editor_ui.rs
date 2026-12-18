@@ -43,6 +43,8 @@ pub struct Editor {
     /// True while `name.connect_changed` is writing a rename so `refresh()`
     /// updates only the page title without tearing down rows or stealing focus.
     renaming: Rc<std::cell::Cell<bool>>,
+    /// A refresh came while a menu was open and is made once it closes.
+    waiting: std::cell::Cell<bool>,
 }
 
 impl std::fmt::Debug for Editor {
@@ -206,6 +208,7 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
         idle,
         banner,
         renaming,
+        waiting: std::cell::Cell::default(),
     }));
     ui.nav().push(&page);
     refresh(ui);
@@ -243,7 +246,7 @@ pub fn refresh(ui: &Rc<ProcessingUi>) {
 }
 
 /// Show `editor`'s graph as stored; close it once the graph is gone.
-fn refresh_one(ui: &Rc<ProcessingUi>, editor: &Editor) {
+fn refresh_one(ui: &Rc<ProcessingUi>, editor: &Rc<Editor>) {
     let Some(graph) = ui.processing().graph(&editor.id).cloned() else {
         ui.close(&editor.page);
         return;
@@ -263,6 +266,26 @@ fn refresh_one(ui: &Rc<ProcessingUi>, editor: &Editor) {
     if !editor.shown.borrow().is_empty()
         && (editor.renaming.get() || focused.as_deref() == Some("graph-name"))
     {
+        return;
+    }
+    if let Some(menu) = open_menu(editor) {
+        if !editor.waiting.replace(true) {
+            let (ui, editor) = (Rc::downgrade(ui), Rc::downgrade(editor));
+            menu.connect_visible_notify(move |menu| {
+                if menu.is_visible() {
+                    return;
+                }
+                let (ui, editor) = (Weak::clone(&ui), Weak::clone(&editor));
+                // Not inside the menu's own signal: the refresh drops it.
+                gtk::glib::idle_add_local_once(move || {
+                    if let (Some(ui), Some(editor)) = (ui.upgrade(), editor.upgrade())
+                        && editor.waiting.replace(false)
+                    {
+                        refresh_one(&ui, &editor);
+                    }
+                });
+            });
+        }
         return;
     }
 
@@ -305,6 +328,20 @@ fn refresh_one(ui: &Rc<ProcessingUi>, editor: &Editor) {
     if let Some(widget) = focused.and_then(|name| find_named(editor.page.upcast_ref(), &name)) {
         widget.grab_focus();
     }
+}
+
+/// The menu open on one of `editor`'s rows. A refresh would take the row out
+/// and the menu with it, from under the person choosing: the models change by
+/// themselves some seconds after one is picked.
+fn open_menu(editor: &Editor) -> Option<gtk::Popover> {
+    let opened = |button: &gtk::MenuButton| button.popover().filter(WidgetExt::is_visible);
+    editor.shown.borrow().iter().find_map(|(_, row)| {
+        find(row.upcast_ref(), &|w| {
+            w.downcast_ref().and_then(opened).is_some()
+        })
+        .and_downcast_ref()
+        .and_then(opened)
+    })
 }
 
 /// The name of the part of the page `widget` is in or is, if it has one.
@@ -1450,6 +1487,37 @@ pub(crate) mod tests {
             settle();
             assert_eq!(first.page.title(), "Mail");
             assert!(find_named(first.page.upcast_ref(), "step-0-on").is_some());
+            win.destroy();
+        });
+    }
+
+    /// The models change by themselves some seconds after one is picked: that
+    /// must not close the menu a person has opened since.
+    #[test]
+    fn a_refresh_waits_for_the_open_menu_to_close() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page) = open_new(Kind::Dictation);
+            let win = gtk::Window::builder().child(&ui.nav()).build();
+            win.present();
+            settle();
+            let model = || {
+                find_named(&page, "model")
+                    .and_downcast::<gtk::MenuButton>()
+                    .expect("the model")
+            };
+            let before = model();
+            let menu = before.popover().expect("its menu");
+            before.popup();
+            settle();
+            assert!(menu.is_visible(), "the menu opens");
+            ui.set_models(vec!["myna-whisper".into()]);
+            settle();
+            assert!(menu.is_visible(), "the refresh closed the menu");
+            assert_eq!(model(), before, "the row was replaced under its menu");
+            menu.popdown();
+            settle();
+            assert_ne!(model(), before, "the refresh was never made");
+            assert!(texts(&page).contains(&"Whisper".to_owned()));
             win.destroy();
         });
     }
