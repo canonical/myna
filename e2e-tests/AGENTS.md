@@ -423,7 +423,7 @@ checked by `tools/typed-check.py` against the pieces the daemon logged as
 committed (its debug tier). Clips are synthesized, never a person's voice.
 
 The `backends` suite (`# requires: E2E_FUNASR_SNAP`, snapshot `rig`) dictates
-real speech (espeak-ng through `tools/speech-clip.py`) on every model a
+real speech (`tools/en-sentence.wav`, a person's) on every model a
 person can pick: it sideloads the tree's FunASR and Nemotron
 (`E2E_FUNASR_SNAP/COMP`, `E2E_NEMOTRON_SNAP/COMP`), connects them beside the
 snapshot's Parakeet and Whisper, and for each makes it the shared model

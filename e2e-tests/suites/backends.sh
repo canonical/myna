@@ -5,7 +5,7 @@
 # requires: E2E_FUNASR_SNAP E2E_NEMOTRON_SNAP E2E_MYNA_DEB
 # Dictation on every speech model a person can pick, switched the way a
 # person switches (Dictation > As spoken editor > Model > Change the Shared
-# Model), with real speech (espeak-ng, tools/speech-clip.py) played through
+# Model), with a person's voice (tools/en-sentence.wav) played through
 # the virtual microphone into the field app. The tree's Parakeet, Whisper,
 # FunASR and Nemotron are installed and connected side by side as Settings
 # connects them (E2E_FUNASR_SNAP/COMP, E2E_NEMOTRON_SNAP/COMP, and the two
@@ -69,12 +69,6 @@ indicator_check() { # description
     if [ -n "$HOSTED" ]; then
         assert_dict "$1: the pill is mapped while listening" 'wait_until 10 pill_shows'
     fi
-}
-
-# clip FILE LANGUAGE-VOICE TEXT: synthesized in the VM (see speech-clip.py).
-clip() {
-    on "python3 -I myna-shot/speech-clip.py myna-shot/$1 0.5 1.5 $(printf '%q' "$2") >/dev/null" \
-        || { echo "FAIL: synthesizing $1"; FAILED=1; }
 }
 
 # dictate LABEL SNAP CLIPFILE LANGUAGE SENTENCE: one dictation as a person does it.
@@ -157,8 +151,6 @@ done
 GS='GSETTINGS_BACKEND=keyfile XDG_CONFIG_HOME=$HOME/snap/myna/common/.config GSETTINGS_SCHEMA_DIR=$HOME/myna-shot/schemas gsettings set com.canonical.Myna.Dictation'
 assert_on "Myna's model is Parakeet (what Settings stored when the first was connected), and a record is kept" \
     "glib-compile-schemas myna-shot/schemas && mkdir -p snap/myna/common/.config && $GS speech-model myna-parakeet && $GS processing-history true"
-assert_on "espeak-ng is installed" \
-    'command -v espeak-ng || { sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq espeak-ng; }'
 assert_on "the dictation language is English" "snap run myna.config set language en"
 dict journal_mark
 assert_on "the daemon is restarted on the new connections" \
@@ -177,12 +169,13 @@ assert_dict "the virtual microphone is made the default source" 'mic_make_defaul
 assert_dict "the virtual keyboard is up" 'keys_start'
 dict 'key escape'
 assert_dict "the field app is up" 'field_start'
-clip en.wav "$SENTENCE"
-assert_dict "the clip is playable" 'test -s myna-shot/en.wav'
+# tools/en-sentence.wav: a person, recorded for this. Parakeet now and then
+# heard "a quick round thought" in espeak-ng's voice on CI's guests.
+assert_dict "the clip is playable" 'test -s myna-shot/en-sentence.wav'
 
 CUR=Parakeet
 step 1 "Parakeet, the model Myna starts on"
-dictate Parakeet myna-parakeet en.wav en "$SENTENCE"
+dictate Parakeet myna-parakeet en-sentence.wav en "$SENTENCE"
 
 # The radios of the list are Parakeet, FunASR, Nemotron, Whisper: Down from
 # the focused one selects the next (popclick), so the switches go down the list.
@@ -202,11 +195,11 @@ assert_on "the dictation language is English again" "snap run myna.config set la
 
 step 3 "Nemotron"
 switch Nemotron myna-nemotron "$CUR"; CUR=Nemotron
-dictate Nemotron myna-nemotron en.wav en "$SENTENCE"
+dictate Nemotron myna-nemotron en-sentence.wav en "$SENTENCE"
 
 step 4 "Whisper (it finalizes in a batch)"
 switch Whisper myna-whisper "$CUR"; CUR=Whisper
-dictate Whisper myna-whisper en.wav en "$SENTENCE"
+dictate Whisper myna-whisper en-sentence.wav en "$SENTENCE"
 
 step 5 "the indicator through the states of a real model"
 if [ -n "$HOSTED" ]; then
@@ -219,7 +212,7 @@ if [ -n "$HOSTED" ]; then
     dict 'checkpoint 01-listening'
     assert_dict "the server is held still" 'sudo systemctl kill -s STOP --kill-whom=all snap.myna-whisper.server.service'
     dict 'sleep 1'
-    assert_dict "the clip played" 'timeout 120 pw-cat --playback --target $MIC_SINK myna-shot/en.wav'
+    assert_dict "the clip played" 'timeout 120 pw-cat --playback --target $MIC_SINK myna-shot/en-sentence.wav'
     dict dictation_toggle
     assert_dict "finalizing while the server is held" 'wait_until 20 dictation_state_is finalizing'
     assert_dict "the pill shows while finishing" 'wait_until 10 pill_shows'
