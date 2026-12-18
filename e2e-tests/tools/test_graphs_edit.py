@@ -59,7 +59,7 @@ class GraphsEditTests(unittest.TestCase):
             }
             document = {"version": 1, "graphs": [graph]}
             path.write_text(
-                "[com/canonical/myna/dictation]\\ngraphs='" + json.dumps(document) + "'\\n"
+                "[com/canonical/myna/dictation]\ngraphs='" + json.dumps(document) + "'\n"
             )
             subprocess.run([sys.executable, str(EDITOR), str(path), "remove", "absent"], check=True)
             migrated = json.loads(path.read_text().split("graphs=", 1)[1].strip()[1:-1])
