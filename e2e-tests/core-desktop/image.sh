@@ -48,6 +48,8 @@ while read -r pin; do revisions+=(--revision "$pin"); done \
     --snap "$s/ubuntu-desktop-session.snap" \
     --snap "$s/gnome-desktop-runtime.snap" \
     --snap "$s/pipewire.snap" \
+    --snap "$s/distrobox.snap" \
+    --snap "$s/ubuntu-toolbox-seed.snap" \
     --snap "$s/ubuntu-desktop-init.snap" \
     --user lab --password lab --root-password lab --autologin \
     --ssh-authorized-keys "$out/key.pub" \

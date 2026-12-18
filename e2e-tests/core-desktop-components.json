@@ -1,5 +1,5 @@
 {
-  "canonical/ubuntu-core-desktop": "ef8d98d4c9e7fe77c5391c6f40906feaf669151a",
+  "canonical/ubuntu-core-desktop": "978e12ae5c61ae4544d35b4ee291989d912fffc5",
   "snaps": [
     {
       "repo": "canonical/pc-amd64-gadget-desktop",
@@ -74,6 +74,18 @@
       "sha256": "2d45940d4260d6854eee6152b6b649a816176723160cb601a82ebafbc67532a0"
     },
     {
+      "repo": "canonical/distrobox-snap",
+      "asset": "distrobox.snap",
+      "as": "distrobox.snap",
+      "sha256": "be23cb27a38844eb5726afdc9045a06e915a7392f2938d26ad5925f5d1b19859"
+    },
+    {
+      "repo": "canonical/ubuntu-toolbox-seed",
+      "asset": "ubuntu-toolbox-seed.snap",
+      "as": "ubuntu-toolbox-seed.snap",
+      "sha256": "e0ce47492934d55c653caa7e01ca3b17dea21b21de0824572934748b9700ca86"
+    },
+    {
       "repo": "chris-bainbridge/ubuntu-desktop-provision",
       "asset": "ubuntu-desktop-init.snap",
       "as": "ubuntu-desktop-init.snap",
@@ -86,11 +98,11 @@
     "bluez": 444,
     "core24": 2322,
     "core26": 848,
-    "gnome-46-2404": 184,
+    "gnome-46-2404": 188,
     "gtk-common-themes": 1535,
     "mesa-2404": 1839,
     "network-manager": 1074,
-    "pc-kernel": 3935,
+    "pc-kernel": 4023,
     "snap-store": 1522,
     "udisks2": 126,
     "upower": 15

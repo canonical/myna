@@ -55,6 +55,8 @@ COMPONENTS = [
     ("canonical/boltd-snap", "bolt.snap", "bolt.snap"),
     ("canonical/geoclue-snap", "geoclue.snap", "geoclue.snap"),
     ("canonical/ubuntu-desktop-a11y", "ubuntu-desktop-a11y.snap", "ubuntu-desktop-a11y.snap"),
+    ("canonical/distrobox-snap", "distrobox.snap", "distrobox.snap"),
+    ("canonical/ubuntu-toolbox-seed", "ubuntu-toolbox-seed.snap", "ubuntu-toolbox-seed.snap"),
     (
         "chris-bainbridge/ubuntu-desktop-provision",
         "ubuntu-desktop-init.snap",
