@@ -1,6 +1,9 @@
 Tests: cli
 Depends: myna-config, libglib2.0-bin
 
+Tests: fcitx5
+Depends: myna-config, fcitx5, dbus-daemon
+
 Tests: extension
 Depends: myna-config, python3
 

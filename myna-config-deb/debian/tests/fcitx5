@@ -1,0 +1,19 @@
+#!/bin/sh
+# The archive's fcitx5 loads the addon as packaged. It logs a refusal (a
+# missing symbol, another ABI) and runs on, so what it maps is the proof.
+set -eu
+export XDG_RUNTIME_DIR="$AUTOPKGTEST_TMP" HOME="$AUTOPKGTEST_TMP"
+dbus-run-session -- sh -eu -c '
+    fcitx5 --disable=all --enable=dbus,keyboard,myna >"$AUTOPKGTEST_TMP/log" 2>&1 &
+    pid=$!
+    for _ in $(seq 100); do
+        if grep -q /fcitx5/libmyna.so "/proc/$pid/maps"; then
+            kill "$pid"
+            exit 0
+        fi
+        sleep 0.1
+    done
+    cat "$AUTOPKGTEST_TMP/log" >&2
+    echo "fcitx5 did not load the Myna addon" >&2
+    exit 1
+'

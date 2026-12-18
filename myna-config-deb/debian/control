@@ -7,12 +7,15 @@ Build-Depends: debhelper-compat (= 13),
                appstream,
                blueprint-compiler (>= 0.12),
                cargo (>= 1.85),
+               cmake,
                dbus-daemon <!nocheck>,
+               fcitx5-modules-dev,
                gettext,
                gir1.2-adw-1,
                gir1.2-gtk-4.0,
                libadwaita-1-dev (>= 1.5),
                libclang-dev,
+               libfcitx5core-dev,
                libglib2.0-dev,
                libgtk-4-dev (>= 4.14),
                libpipewire-0.3-dev,
@@ -51,3 +54,6 @@ Description: settings and onboarding for Myna dictation
  It also ships the Myna Dictation Indicator GNOME Shell extension, which
  shows dictation status as a focus-safe overlay, and for Xfce a small
  session service that shows the same indicator while dictation is running.
+ .
+ An addon for the fcitx5 input method is included, so dictation types
+ through fcitx5 where that is in use instead of IBus.

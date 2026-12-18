@@ -31,6 +31,7 @@ PACKED = [
     "client/myna-freedesktop",
     "client/myna-audio",
     "client/data",
+    "client/fcitx5-addon",
     "client/build-support",
     "client/Cargo.toml",
     "client/Cargo.lock",

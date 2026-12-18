@@ -61,7 +61,7 @@ stage="$out/myna-config-$upstream"
 
 rm -rf "$out"
 mkdir -p "$stage"
-git -C "$root" archive HEAD client/Cargo.toml client/Cargo.lock client/build-support client/data client/myna-core client/myna-graphs client/myna-settings client/myna-platform client/myna-freedesktop client/myna-audio client/myna-config \
+git -C "$root" archive HEAD client/Cargo.toml client/Cargo.lock client/build-support client/data client/fcitx5-addon client/myna-core client/myna-graphs client/myna-settings client/myna-platform client/myna-freedesktop client/myna-audio client/myna-config \
     | tar -x -C "$stage" --strip-components=1
 # The binaries report the version build-support/version.rs finds staged here.
 echo "$upstream" > "$stage/.version"

@@ -19,6 +19,8 @@ export PATH := $(RUST_BIN):$(PATH)
 endif
 
 CARGO = cargo --offline --locked
+# The fcitx5 addon, beside the Rust workspace.
+ADDON = --buildsystem=cmake --sourcedirectory=fcitx5-addon --builddirectory=target/fcitx5-addon
 
 # The PPA the deb is built for, which picks the channel Settings installs
 # Myna's snaps from (client/myna-config/data/snap-channels); build-source.sh
@@ -34,9 +36,11 @@ override_dh_auto_configure:
 	mkdir -p $(CARGO_HOME)
 	printf '[source.crates-io]\nreplace-with = "vendored-sources"\n\n[source.vendored-sources]\ndirectory = "%s"\n' \
 	    "$(CURDIR)/vendor" > $(CARGO_HOME)/config.toml
+	dh_auto_configure $(ADDON) -- -DMYNA_VERSION=$(DEB_VERSION_UPSTREAM)
 
 override_dh_auto_build:
 	$(CARGO) build --release --workspace
+	dh_auto_build $(ADDON)
 
 override_dh_auto_test:
 	$(CARGO) test --release --workspace
@@ -45,6 +49,7 @@ override_dh_auto_install:
 	install -Dm755 target/release/myna-config debian/myna-config/usr/bin/myna-config
 	install -Dm755 target/release/myna-hud-host debian/myna-config/usr/libexec/myna-config/myna-hud-host
 	sh myna-config/build/install-translations.sh myna-config/po debian/myna-config
+	dh_auto_install $(ADDON)
 
 # dh_clean deletes *.orig, and cargo checks each vendored crate's
 # Cargo.toml.orig against the checksum in .cargo-checksum.json.
