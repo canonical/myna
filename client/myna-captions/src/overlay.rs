@@ -529,58 +529,70 @@ pub(crate) fn window(
 /// overlay is revealed (the pointer is near): then the whole of it takes
 /// input, so it can be moved, resized or closed.
 fn pass_clicks_through(window: &gtk::Window, pill: &gtk::Widget, reveal: &Rc<Reveal>) {
-    let apply = {
-        let (window, pill) = (window.downgrade(), pill.downgrade());
-        move |interactive: bool| -> bool {
-            let (Some(window), Some(pill)) = (window.upgrade(), pill.upgrade()) else {
-                return true;
-            };
+    let taken = Cell::new(None);
+    let apply = Rc::new(glib::clone!(
+        #[weak]
+        window,
+        #[weak]
+        pill,
+        move |interactive: bool| {
             let Some(surface) = window.surface() else {
-                return false;
+                return;
             };
-            if interactive {
-                surface.set_input_region(&gdk::cairo::Region::create_rectangle(
-                    &gdk::cairo::RectangleInt::new(
-                        0,
-                        0,
-                        window.width().max(1),
-                        window.height().max(1),
-                    ),
-                ));
-                return true;
-            }
-            let Some(bounds) = pill.compute_bounds(&window) else {
-                return false;
+            let area = if interactive {
+                Some((0, 0, window.width().max(1), window.height().max(1)))
+            } else {
+                pill_area(&window, &pill)
             };
-            if bounds.width() < 1.0 {
-                return false;
+            let Some((x, y, width, height)) = area.filter(|_| taken.get() != area) else {
+                return;
+            };
+            taken.set(area);
+            surface.set_input_region(&gdk::cairo::Region::create_rectangle(
+                &gdk::cairo::RectangleInt::new(x, y, width, height),
+            ));
+        }
+    ));
+    // The pill has no size until it is laid out, and grows with its title and
+    // the speakers beside it.
+    let follow = Rc::clone(&apply);
+    glib::timeout_add_local(
+        Duration::from_millis(250),
+        glib::clone!(
+            #[weak]
+            window,
+            #[weak]
+            reveal,
+            #[upgrade_or]
+            glib::ControlFlow::Break,
+            move || {
+                if window.is_mapped() {
+                    follow(reveal.shown.get());
+                }
+                glib::ControlFlow::Continue
             }
-            #[expect(
-                clippy::as_conversions,
-                clippy::cast_possible_truncation,
-                reason = "graphene widget bounds to Cairo integer pixel rectangle"
-            )]
-            let rect = gdk::cairo::RectangleInt::new(
-                bounds.x().floor() as i32,
-                bounds.y().floor() as i32,
-                bounds.width().ceil() as i32,
-                bounds.height().ceil() as i32,
-            );
-            surface.set_input_region(&gdk::cairo::Region::create_rectangle(&rect));
-            true
-        }
-    };
-    let initial = apply.clone();
-    window.add_tick_callback(move |_, _| {
-        if initial(false) {
-            glib::ControlFlow::Break
-        } else {
-            glib::ControlFlow::Continue
-        }
-    });
-    reveal.connect(move |shown| {
-        apply(shown);
-    });
+        ),
+    );
+    reveal.connect(move |shown| apply(shown));
+}
+
+/// Where the pill is in the window, once it has been laid out.
+fn pill_area(window: &gtk::Window, pill: &gtk::Widget) -> Option<(i32, i32, i32, i32)> {
+    let bounds = pill
+        .compute_bounds(window)
+        .filter(|_| pill.width() > 0 && pill.height() > 0)?;
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        reason = "graphene widget bounds to Cairo integer pixel rectangle"
+    )]
+    let area = (
+        bounds.x().floor() as i32,
+        bounds.y().floor() as i32,
+        bounds.width().ceil() as i32,
+        bounds.height().ceil() as i32,
+    );
+    Some(area)
 }
 
 type Listener = Box<dyn Fn(bool)>;
