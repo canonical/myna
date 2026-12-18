@@ -11,11 +11,14 @@ use gtk4::glib::{self, variant::Handle};
 const APP_ID: &str = "snap.myna";
 /// `reuse-existing` and `persistent`: one document per file, kept across logins.
 const FLAGS: u32 = 1 | 2;
+/// `export-directory`: the document is a folder and all it holds.
+const FOLDER: u32 = 8;
 
 /// What went wrong, in words for the person who picked.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum GrantError {
     NotAFile,
+    NotAFolder,
     Unreachable(String),
     Refused(String),
     /// The portal answered, but the shared file is not there: its file
@@ -27,6 +30,7 @@ impl std::fmt::Display for GrantError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::NotAFile => f.write_str("That is not a file Myna can save to"),
+            Self::NotAFolder => f.write_str("That is not a folder Myna can save to"),
             Self::Unreachable(e) => write!(f, "Could not open the file: {e}"),
             Self::Refused(e) => write!(f, "The desktop would not share the file with Myna: {e}"),
             Self::NotShared => f.write_str(
@@ -56,6 +60,20 @@ pub(crate) async fn grant(file: &Path, empty: bool) -> Result<PathBuf, GrantErro
         .truncate(empty)
         .open(file)
         .map_err(|e| GrantError::Unreachable(e.to_string()))?;
+    share(file, &name, FLAGS).await
+}
+
+/// Share the folder `folder` read-write with the daemon; the path the daemon
+/// finds it at.
+pub(crate) async fn grant_folder(folder: &Path) -> Result<PathBuf, GrantError> {
+    let name = folder.file_name().ok_or(GrantError::NotAFolder)?.to_owned();
+    if !folder.is_absolute() || !folder.is_dir() {
+        return Err(GrantError::NotAFolder);
+    }
+    share(folder, &name, FLAGS | FOLDER).await
+}
+
+async fn share(file: &Path, name: &std::ffi::OsStr, flags: u32) -> Result<PathBuf, GrantError> {
     let raw = {
         use std::os::unix::ffi::OsStrExt;
         let c = std::ffi::CString::new(file.as_os_str().as_bytes())
@@ -85,7 +103,7 @@ pub(crate) async fn grant(file: &Path, empty: bool) -> Result<PathBuf, GrantErro
     let bus = gio::bus_get_future(gio::BusType::Session)
         .await
         .map_err(|e| GrantError::Refused(e.to_string()))?;
-    let params = (vec![Handle(index)], FLAGS, APP_ID, vec!["read", "write"]).to_variant();
+    let params = (vec![Handle(index)], flags, APP_ID, vec!["read", "write"]).to_variant();
     let (reply, _) = bus
         .call_with_unix_fd_list_future(
             Some("org.freedesktop.portal.Documents"),
@@ -127,7 +145,7 @@ pub(crate) async fn grant(file: &Path, empty: bool) -> Result<PathBuf, GrantErro
                 PathBuf::from(std::ffi::OsString::from_vec(b))
             },
         );
-    shared(doc_path(&mountpoint, id, &name))
+    shared(doc_path(&mountpoint, id, name))
 }
 
 /// `doc`, if the portal's file system shows it: a portal whose mount is gone
@@ -176,6 +194,11 @@ mod tests {
         });
         assert_eq!(done.0, Err(GrantError::NotAFile));
         assert_eq!(done.1, Err(GrantError::NotAFile));
+        let file = std::env::current_exe().unwrap();
+        for not in [Path::new("/"), Path::new("notes"), &file] {
+            let refused = futures_lite_block(grant_folder(not));
+            assert_eq!(refused, Err(GrantError::NotAFolder), "{not:?}");
+        }
     }
 
     fn futures_lite_block<T>(f: impl Future<Output = T>) -> T {

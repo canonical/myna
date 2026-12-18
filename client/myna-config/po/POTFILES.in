@@ -46,6 +46,7 @@ src/graphs_ui/outputs.rs
 src/graphs_ui/sources.rs
 src/graphs_ui/start.rs
 src/captions_live.rs
+src/captions_audio_ui.rs
 src/captions_look_ui.rs
 src/kind_tabs.rs
 src/graphs_view.rs

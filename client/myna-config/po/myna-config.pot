@@ -2261,6 +2261,48 @@ msgstr ""
 msgid "Could not save the change"
 msgstr ""
 
+#: src/captions_audio_ui.rs:39 src/captions_audio_ui.rs:41
+msgid "Save Audio"
+msgstr ""
+
+#: src/captions_audio_ui.rs:43
+msgid ""
+"Keeps everything the captions hear, about 115 MB an hour. Nothing is deleted "
+"for you."
+msgstr ""
+
+#: src/captions_audio_ui.rs:53
+msgid "Audio Folder…"
+msgstr ""
+
+#: src/captions_audio_ui.rs:86
+msgid "For Developers"
+msgstr ""
+
+#: src/captions_audio_ui.rs:125
+msgid "Not chosen yet"
+msgstr ""
+
+#. TRANSLATORS: {folder} is a folder's path.
+#: src/captions_audio_ui.rs:128
+#, rust-format
+msgid "{folder} is gone. Choose another"
+msgstr ""
+
+#: src/captions_audio_ui.rs:160
+msgid "Folder for Captions Audio"
+msgstr ""
+
+#: src/captions_audio_ui.rs:161
+msgid "Save Audio Here"
+msgstr ""
+
+#. TRANSLATORS: {folder} is a folder's name.
+#: src/captions_audio_ui.rs:202
+#, rust-format
+msgid "Myna cannot save to {folder}"
+msgstr ""
+
 #: src/captions_look_ui.rs:72
 msgid "Captions Font"
 msgstr ""
@@ -3397,6 +3439,26 @@ msgid ""
 "The colour of the box behind the captions and of its title, as #rrggbb. The "
 "words turn light or dark to stay readable on it. A user value overrides the "
 "built-in look; reset the key to get it back."
+msgstr ""
+
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:151
+msgid "Save what the captions hear"
+msgstr ""
+
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:152
+msgid ""
+"For debugging: save the audio every captions setup listens to as WAV files "
+"in captions-audio-folder. Nothing is deleted on its own."
+msgstr ""
+
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:159
+msgid "The folder captions-save-audio saves to"
+msgstr ""
+
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:160
+msgid ""
+"The folder as chosen, and the path the document portal shows it under to the "
+"confined daemon. Myna Settings writes both."
 msgstr ""
 
 #: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:151

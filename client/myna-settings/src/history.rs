@@ -229,12 +229,21 @@ pub fn save_audio(
         .recursive(true)
         .mode(0o700)
         .create(&dir)?;
+    let (mut file, name) = create_wav(&dir, &time.to_string())?;
+    file.write_all(&wav_header(*format, pcm.len()))?;
+    file.write_all(pcm)?;
+    Ok(name)
+}
+
+/// Make a new, empty `STEM.wav` in `dir`, numbered when the name is taken,
+/// readable by its owner alone; the file and its name.
+pub fn create_wav(dir: &Path, stem: &str) -> std::io::Result<(std::fs::File, String)> {
     let mut n = 0u32;
     loop {
         let name = if n == 0 {
-            format!("{time}.wav")
+            format!("{stem}.wav")
         } else {
-            format!("{time}-{n}.wav")
+            format!("{stem}-{n}.wav")
         };
         match std::fs::OpenOptions::new()
             .create_new(true)
@@ -242,22 +251,21 @@ pub fn save_audio(
             .mode(0o600)
             .open(dir.join(&name))
         {
-            Ok(mut file) => {
-                file.write_all(&wav_header(*format, pcm.len()))?;
-                file.write_all(pcm)?;
-                return Ok(name);
-            }
+            Ok(file) => return Ok((file, name)),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => n += 1,
             Err(e) => return Err(e),
         }
     }
 }
 
-/// The 44-byte RIFF header of `len` bytes of integer PCM in `format`.
-fn wav_header(format: myna_core::audio::AudioFormat, len: usize) -> Vec<u8> {
+/// How long [`wav_header`] is.
+pub const WAV_HEADER_LEN: usize = 44;
+
+/// The RIFF header of `len` bytes of integer PCM in `format`.
+pub fn wav_header(format: myna_core::audio::AudioFormat, len: usize) -> Vec<u8> {
     let len = u32::try_from(len).unwrap_or(u32::MAX - 36);
     let block = u16::from(format.channels) * u16::from(format.sample_width_bytes);
-    let mut h = Vec::with_capacity(44);
+    let mut h = Vec::with_capacity(WAV_HEADER_LEN);
     h.extend_from_slice(b"RIFF");
     h.extend_from_slice(&(36 + len).to_le_bytes());
     h.extend_from_slice(b"WAVEfmt ");

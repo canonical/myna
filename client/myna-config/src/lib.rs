@@ -13,6 +13,7 @@ pub mod apply_plan;
 pub mod backend_apply;
 pub mod backend_controller;
 pub mod backend_ui;
+mod captions_audio_ui;
 pub mod captions_live;
 mod captions_look_ui;
 pub mod command;

@@ -9,7 +9,7 @@ use myna_graphs::graphs::{
 };
 
 /// The processing keys; no generic settings row shows them.
-pub const KEYS: [&str; 11] = [
+pub const KEYS: [&str; 13] = [
     KEY_GRAPHS,
     KEY_ACTIVE_DICTATION_GRAPH,
     KEY_ENABLED_CAPTIONS,
@@ -17,6 +17,8 @@ pub const KEYS: [&str; 11] = [
     crate::captions_look::KEY_OPACITY,
     crate::captions_look::KEY_TINT,
     crate::captions_look::KEY_FADE,
+    crate::captions_audio::KEY_SAVE,
+    crate::captions_audio::KEY_FOLDER,
     KEY_SPEECH_MODEL,
     crate::history::KEY_PROCESSING_HISTORY,
     crate::history::KEY_KEEP,

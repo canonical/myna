@@ -81,6 +81,9 @@ pub(crate) fn install_on(
         if let Some(appearance) = crate::captions_look_ui::group(ui, surface) {
             page.add(&appearance);
         }
+        if let Some(developer) = crate::captions_audio_ui::group(ui) {
+            page.add(&developer);
+        }
     }
 
     let title = match kind {
