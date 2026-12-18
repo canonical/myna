@@ -978,6 +978,42 @@ mod tests {
         assert_eq!(store.settings.string("active-dictation-graph"), "mine");
     }
 
+    /// One setup this Myna cannot show costs neither itself nor the others.
+    #[test]
+    fn a_setup_of_an_unknown_shape_is_left_out_and_kept() {
+        use myna_graphs::graph_store::{self, ReadOutcome, StoredGraph};
+        use myna_graphs::graphs::Graph;
+        let store = test_store();
+        let mine = Graph::new("mine", "Mine", vec![]);
+        let mut odd = StoredGraph::from_graph(&Graph::new("odd", "Odd", vec![]));
+        odd.nodes[1].id = "renamed".into();
+        odd.links[0].to = "renamed".into();
+        assert_eq!(odd.to_graph(), None);
+        let stored = || {
+            let outcome = graph_store::parse(&store.settings.string("graphs"));
+            let ReadOutcome::Current(graphs) = outcome else {
+                panic!("{outcome:?}");
+            };
+            graphs
+        };
+        let document = graph_store::to_json(&[odd.clone(), StoredGraph::from_graph(&mine)]);
+        store.settings.set_string("graphs", &document).unwrap();
+
+        let mut read = crate::graphs::read(&store.settings);
+        assert_eq!(read.graphs, std::slice::from_ref(&mine));
+        read.graphs[0].name = "Renamed".into();
+        crate::graphs::write(&read, &store.settings).unwrap();
+        assert_eq!(
+            stored(),
+            [StoredGraph::from_graph(&read.graphs[0]), odd.clone()]
+        );
+
+        let replacement = Graph::new("odd", "Plain", vec![]);
+        read.graphs = vec![replacement.clone()];
+        crate::graphs::write(&read, &store.settings).unwrap();
+        assert_eq!(stored(), [StoredGraph::from_graph(&replacement)]);
+    }
+
     /// Only a saved graph, or none, can be made active; an id that dangles
     /// reads as none.
     #[test]

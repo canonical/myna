@@ -25,7 +25,8 @@ pub const KEYS: [&str; 11] = [
 
 /// Read through the pure migration chain without changing storage. Unset or
 /// invalid documents use the ready-made setups; newer documents are opaque
-/// and read as no setups, even when the active id is set.
+/// and read as no setups, even when the active id is set. A setup of a shape
+/// this Myna cannot show is left out, and [`write`] keeps it.
 pub fn read(settings: &gio::Settings) -> Graphs {
     let has = |key| {
         settings
@@ -41,11 +42,7 @@ pub fn read(settings: &gio::Settings) -> Graphs {
         .filter(|id| !id.is_empty());
     match stored {
         ReadOutcome::Current(graphs) => Graphs {
-            graphs: graphs
-                .iter()
-                .map(StoredGraph::to_graph)
-                .collect::<Option<_>>()
-                .unwrap_or_default(),
+            graphs: graphs.iter().filter_map(StoredGraph::to_graph).collect(),
             active,
         },
         ReadOutcome::Newer { .. } => Graphs::default(),
@@ -71,7 +68,8 @@ pub fn newer_version(settings: &gio::Settings) -> Option<u32> {
 }
 
 /// Write both keys in one apply: watchers see one event, and no reader
-/// sees half of it.
+/// sees half of it. Stored setups that [`read`] leaves out stay, after the
+/// others, unless one of `graphs` has their id.
 pub fn write(graphs: &Graphs, settings: &gio::Settings) -> Result<(), glib::BoolError> {
     if newer_version(settings).is_some() {
         return Err(glib::bool_error!("setups come from a newer Myna"));
@@ -85,11 +83,16 @@ pub fn write(graphs: &Graphs, settings: &gio::Settings) -> Result<(), glib::Bool
     let path = settings.property::<String>("path");
     let batch = gio::Settings::new_full(&schema, Some(&backend), Some(&path));
     batch.delay();
-    let stored = graphs
+    let mut stored = graphs
         .graphs
         .iter()
         .map(StoredGraph::from_graph)
         .collect::<Vec<_>>();
+    if let ReadOutcome::Current(before) = graph_store::parse(&settings.string(KEY_GRAPHS)) {
+        stored.extend(before.into_iter().filter(|graph| {
+            graph.to_graph().is_none() && graphs.graphs.iter().all(|g| g.id != graph.id)
+        }));
+    }
     batch.set_string(KEY_GRAPHS, &graph_store::to_json(&stored))?;
     batch.set_string(
         KEY_ACTIVE_DICTATION_GRAPH,
