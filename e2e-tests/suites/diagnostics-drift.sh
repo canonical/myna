@@ -8,7 +8,7 @@
 #
 #   1. a Files setup of the person's own that labels speakers on Parakeet,
 #      and a vocabulary word, are stored; the daemon publishes what each
-#      connected model says it does (Features)
+#      connected model says it does (Features) on an explicit scan request
 #   2. the Diagnostics tab names the myna snap and Parakeet with version,
 #      revision and channel, and Parakeet's word timings and vocabulary;
 #      a Parakeet that does not say it times words is a warning naming it,
@@ -39,6 +39,8 @@ on 'mkdir -p myna-shot/out' >/dev/null 2>&1
 assert_soon "the daemon is up" "$LIB && wait_until 60 dictation_state_is idle"
 assert_on "the setup and the vocabulary are stored" \
     "$EDIT add '$SETUP' set vocabulary \"['Oyelaran']\""
+assert_on "an on-demand scan publishes model capabilities" \
+    "busctl --user call com.canonical.Myna.Dictation /com/canonical/Myna/Dictation com.canonical.Myna.Dictation ScanModelEngines"
 assert_soon "the daemon publishes what Parakeet says it does" \
     "$FEATURES | jq -e '.speech[] | select(.snap == \"myna-parakeet\" and .answered)'"
 on "$FEATURES > myna-shot/out/features.json" >/dev/null 2>&1
