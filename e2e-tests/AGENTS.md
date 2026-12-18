@@ -375,6 +375,17 @@ identification as a warning (the images carry none), a timing warning
 exactly when Parakeet does not say it times words, and no setup name,
 vocabulary word or home path in the text.
 
+The `fcitx5` suite (`# requires: E2E_MYNA_SNAP E2E_MYNA_DEB`, snapshot
+`dictation`, GNOME and Plasma) has fcitx5 with pinyin running before the
+tree's deb is installed over it, as a Chinese user has it, and dictates
+through the addon into the field app (helpers in `tools/fcitx5-lib.sh`). Never
+call `fcitx5-remote` to see whether fcitx5 is up: while it starts, the call
+has the bus start a second one with no display. Run it in a scope, not a
+service, which would kill the child fcitx5 restarts into. A desktop that has
+just moved to another fcitx5 tells it of the next focus change only, so
+`field_fresh` refocuses until fcitx5 sees the field. KWin lets no window take
+focus from one that was typed in, so the case that types comes last.
+
 The `soak` suite (`# requires: E2E_SOAK`, so no CI shard runs it) dictates
 for `E2E_SOAK_MINUTES` (default 20) through the real daemon on the tree's
 Parakeet with the shipped Clean and tidy setup (the tree's myna-text,

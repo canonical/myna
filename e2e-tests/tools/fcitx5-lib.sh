@@ -1,0 +1,105 @@
+# shellcheck shell=bash
+# VM-side helpers for the fcitx5 suite, sourced after dictation-lib.sh.
+
+# fcitx5 with pinyin beside the keyboard, as the session's input method: KWin
+# runs it on Plasma; on GNOME the user autostarts it and it takes the place of
+# GNOME's IBus daemon. In a scope, as an autostart entry is: fcitx5 restarts by
+# leaving a child behind, which a service would take down with it.
+fcitx5_start() {
+    mkdir -p "$HOME/.config/fcitx5"
+    cat > "$HOME/.config/fcitx5/profile" <<'PROFILE'
+[Groups/0]
+Name=Default
+Default Layout=us
+DefaultIM=pinyin
+
+[Groups/0/Items/0]
+Name=keyboard-us
+Layout=
+
+[Groups/0/Items/1]
+Name=pinyin
+Layout=
+
+[GroupOrder]
+0=Default
+PROFILE
+    if plasma; then
+        kwin_input_method /usr/share/applications/org.fcitx.Fcitx5.desktop
+    else
+        setsid systemd-run --user --scope --collect --quiet /usr/bin/fcitx5 \
+            >"$HOME/myna-shot/out/fcitx5.log" 2>&1 </dev/null &
+    fi
+    wait_until 30 fcitx5_serves
+}
+
+kwin_input_method() { # DESKTOP_FILE, or nothing for none
+    kwriteconfig6 --file kwinrc --group Wayland --key InputMethod --notify "${1:-}"
+    gdbus call --session --dest org.kde.KWin --object-path /KWin --method org.kde.KWin.reconfigure >/dev/null
+}
+
+# Asked of the bus, never of fcitx5: calling its name while it is starting has
+# the bus start another, outside the session and with no display.
+fcitx5_serves() {
+    pgrep -u "$USER" -x fcitx5 >/dev/null && gdbus call --session --dest org.freedesktop.DBus \
+        --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.NameHasOwner org.fcitx.Fcitx5 | grep -q true
+}
+# fcitx5 has a focused input context: the desktop talks to it, not to the
+# input method it replaced.
+fcitx5_sees_focus() {
+    gdbus call --session --dest org.fcitx.Fcitx5 --object-path /controller \
+        --method org.fcitx.Fcitx.Controller1.DebugInfo | grep -q 'focus:1'
+}
+fcitx5_pid() { pgrep -u "$USER" -x fcitx5 | head -n 1; }
+fcitx5_has_addon() { grep -q /fcitx5/libmyna.so "/proc/$(fcitx5_pid)/maps"; }
+
+# KWin now and then misses two changes this close together (5 of some 190 on
+# 26.10) and then runs no input method. No person makes them: this stands in
+# for a login, so it is asked again.
+kwin_restart_fcitx5() {
+    local was
+    was=$(fcitx5_pid)
+    for _ in 1 2 3; do
+        kwin_input_method
+        wait_until 10 sh -c "! kill -0 $was 2>/dev/null" || return 1
+        kwin_input_method /usr/share/applications/org.fcitx.Fcitx5.desktop
+        wait_until 6 fcitx5_serves && return
+    done
+    return 1
+}
+
+# The call Myna Settings makes (platform/host.rs): fcitx5 replaces itself. The
+# one KWin runs ignores it, so KWin starts another, as a login does.
+fcitx5_restart() {
+    if plasma; then
+        kwin_restart_fcitx5
+        return
+    fi
+    gdbus call --session --dest=org.fcitx.Fcitx5 --object-path=/controller \
+        --method=org.fcitx.Fcitx.Controller1.Restart >/dev/null && wait_until 20 fcitx5_serves
+}
+
+# The newest word the daemon has on the addon is that it is connected.
+fcitx5_connected() {
+    journalctl --user -u snap.myna.myna.service --no-pager -o cat \
+        | grep -E 'fcitx5 addon (connected|disconnected)' | tail -n 1 | grep -q 'addon connected'
+}
+
+# The plain field, empty and focused anew, as fcitx5 sees it. A desktop that
+# has just moved to another fcitx5 tells it of the next focus change only.
+field_fresh() {
+    field_clear
+    wait_until 40 field_refocused
+}
+field_refocused() { field_focus other && field_focus plain && sleep 0.3 && fcitx5_sees_focus; }
+
+fcitx5_engine_is() { [ "$(fcitx5-remote -n)" = "$1" ]; }
+fcitx5_pinyin_on() { fcitx5-remote -o; wait_until 5 fcitx5_engine_is pinyin; }
+
+# fcitx5 gone and GNOME's own IBus daemon back.
+fcitx5_quit() {
+    fcitx5-remote -e
+    wait_until 10 sh -c '! pgrep -x fcitx5 >/dev/null' || return 1
+    systemctl --user restart org.freedesktop.IBus.session.GNOME.service
+    wait_until 20 pgrep -u "$USER" -x ibus-daemon
+}
