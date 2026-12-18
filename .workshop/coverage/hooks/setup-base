@@ -13,7 +13,7 @@ apt-retry install --yes --no-install-recommends ca-certificates curl xz-utils
 GH=https://github.com
 # url sha256 path-of-the-binary-in-the-archive
 while read -r url sha256 member; do
-  curl -fsSLo /tmp/tool "$url"
+  curl --retry 5 -fsSLo /tmp/tool "$url"
   echo "$sha256 /tmp/tool" | sha256sum -c -
   tar -xaf /tmp/tool -C /usr/local/bin --strip-components="$(tr -cd / <<<"$member" | wc -c)" "$member"
   rm /tmp/tool
