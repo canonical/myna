@@ -168,9 +168,10 @@ pub use self::extension::{
     ExtensionCopies, ExtensionCopy, ExtensionInfo, ExtensionListing, ExtensionReport, ExtensionRun,
     extension_state,
 };
+pub(crate) use self::offer::is_model_component;
 pub use self::offer::{
-    DownloadSize, MYNA_DOWNLOAD_BYTES, ModelOffer, family_offer, model_offer, seed_spoken_language,
-    spoken_language,
+    DownloadSize, MYNA_DOWNLOAD_BYTES, ModelOffer, family_offer, family_offer_for_language,
+    model_offer, seed_spoken_language, spoken_language,
 };
 
 /// The observations onboarding is assessed from. `backend_discovered` is
@@ -327,7 +328,15 @@ pub fn set_up_plan(steps: &[ComponentId], offer: &ModelOffer) -> crate::ports::S
         flag: steps.contains(&ComponentId::UserDaemons),
         installs: steps
             .iter()
-            .filter_map(|id| installs(*id, offer).map(|(snap, _)| snap.to_owned()))
+            .filter_map(|id| {
+                installs(*id, offer).map(|(snap, _)| {
+                    if *id == ComponentId::Model {
+                        offer.install_target()
+                    } else {
+                        snap.to_owned()
+                    }
+                })
+            })
             .collect(),
         connect: steps
             .contains(&ComponentId::Model)

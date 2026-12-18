@@ -163,15 +163,33 @@ impl SnapdClient for UnixSocketSnapdClient {
         snap: &str,
         cancellation: CancellationToken,
     ) -> Result<Option<String>, SnapdError> {
-        if !is_valid_snap_name(snap) {
+        let (name, component) = match snap.split_once('+') {
+            Some((name, component)) if crate::onboarding::is_model_component(name, component) => {
+                (name, Some(component))
+            }
+            Some(_) => {
+                return Err(SnapdError::Transport {
+                    message: format!("invalid model component: {snap}"),
+                });
+            }
+            None => (snap, None),
+        };
+        if !is_valid_snap_name(name) {
             return Err(SnapdError::Transport {
                 message: format!("invalid snap name: {snap}"),
             });
         }
         let socket_path = self.socket_path.clone();
         let timeouts = self.timeouts;
-        let path = format!("/v2/snaps/{snap}");
-        let body = install_body();
+        let path = format!("/v2/snaps/{name}");
+        let body = match component {
+            Some(component) => serde_json::json!({
+                "action": "install", "channel": crate::snap_install::INSTALL_CHANNEL,
+                "components": [component],
+            })
+            .to_string(),
+            None => install_body(),
+        };
         let handle = gio::spawn_blocking(move || {
             blocking_start(&socket_path, timeouts, "POST", &path, &body, &cancellation)
         });

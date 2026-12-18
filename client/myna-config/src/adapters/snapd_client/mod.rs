@@ -372,7 +372,8 @@ pub trait SnapdClient {
 
     /// Start installing `snap` from the deb's channel; snapd asks polkit
     /// for `manage`. The change it started, none when the snap is already
-    /// installed.
+    /// installed. A curated `snap+component` target adds the component to the
+    /// same request, without a second polkit prompt.
     async fn install_snap(
         &self,
         snap: &str,

@@ -24,7 +24,12 @@ pub const INSTALL_FLAG: &str = concat!("--channel=", env!("MYNA_SNAP_CHANNEL"));
 
 /// How a failure report names the request that installs `snap`.
 pub fn install_request(snap: &str) -> String {
-    format!("POST /v2/snaps/{snap} (install, {INSTALL_CHANNEL})")
+    match snap.split_once('+') {
+        Some((snap, component)) => {
+            format!("POST /v2/snaps/{snap} (install {component}, {INSTALL_CHANNEL})")
+        }
+        None => format!("POST /v2/snaps/{snap} (install, {INSTALL_CHANNEL})"),
+    }
 }
 
 /// How a failure report names the request that installs components of

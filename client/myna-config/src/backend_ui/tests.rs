@@ -51,6 +51,15 @@ pub(super) fn test_ui_ports(
     follows_model: Vec<FollowsModel>,
     configurator: Rc<dyn SystemConfigurator>,
 ) -> TestUi {
+    test_ui_ports_settings(controller, follows_model, configurator, None)
+}
+
+pub(super) fn test_ui_ports_settings(
+    controller: Rc<BackendController>,
+    follows_model: Vec<FollowsModel>,
+    configurator: Rc<dyn SystemConfigurator>,
+    client_settings: Option<Rc<crate::myna_settings::MynaSettingsController>>,
+) -> TestUi {
     let view_stack = adw::ViewStack::new();
     let backend_slot = adw::Bin::new();
     let diagnostics_nav = adw::NavigationView::new();
@@ -77,7 +86,7 @@ pub(super) fn test_ui_ports(
         diagnostics_nav,
         overlay: adw::ToastOverlay::new(),
         follows_model,
-        client_settings: None,
+        client_settings,
         active_backend: ActiveBackendController::with_coordinator(
             ConnectionSnapshot::new(Vec::new(), ActiveBackendState::Disconnected),
             operation_coordinator.clone(),

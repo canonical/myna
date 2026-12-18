@@ -14,7 +14,9 @@ use crate::model_family::{
     coverage_summary, families_recommended_first, model_family, recommendation,
     recommendation_label,
 };
-use crate::onboarding::{ModelOffer, family_offer};
+#[cfg(test)]
+use crate::onboarding::family_offer;
+use crate::onboarding::{ModelOffer, family_offer_for_language};
 use crate::ports::SystemConfigurator;
 use crate::ui;
 
@@ -185,6 +187,7 @@ pub(super) struct InstallOffer {
     families: Vec<myna_core::language::ModelFamily>,
     recommended: Option<myna_core::language::ModelFamily>,
     user_language: Option<String>,
+    spoken_language: Option<String>,
 }
 
 /// A family's row, its install control and its remove button.
@@ -235,6 +238,7 @@ fn offer_install(
         families,
         recommended,
         user_language,
+        spoken_language,
     } = offer;
     let recommended = *recommended;
     let mut offered = Vec::new();
@@ -250,7 +254,7 @@ fn offer_install(
             .build();
         let subtitle = offer_subtitle(
             shown.description.as_deref(),
-            family_offer(family, nvidia_gpu),
+            family_offer_for_language(family, nvidia_gpu, spoken_language.as_deref()),
         );
         row.set_subtitle(&subtitle);
         let pill = (recommended == Some(family)).then(|| {
@@ -402,6 +406,21 @@ impl BackendUi {
             .and_then(myna_core::language::user_language)
     }
 
+    /// An explicit spoken language overrides the desktop's language.
+    /// Automatic detection needs a model covering more than English.
+    fn install_language(&self) -> Option<String> {
+        match self
+            .client_settings
+            .as_ref()
+            .and_then(|settings| settings.shown_value(myna_settings::settings::KEY_LANGUAGE))
+        {
+            Some(crate::domain::ClientSettingValue::Text(language)) => {
+                myna_core::language::user_language(&[language])
+            }
+            _ => self.user_language(),
+        }
+    }
+
     /// Every family, the recommended one not yet installed first.
     fn install_offer(&self) -> InstallOffer {
         let recommended = self.recommendation().and_then(|found| found.better);
@@ -409,6 +428,7 @@ impl BackendUi {
             families: families_recommended_first(recommended),
             recommended,
             user_language: self.user_language(),
+            spoken_language: self.install_language(),
         }
     }
 
@@ -627,12 +647,13 @@ impl BackendUi {
             .borrow_mut()
             .insert(family, ModelInstall::Running(None));
         self.render_installs();
-        let offer = family_offer(family, self.nvidia_gpu);
+        let offer =
+            family_offer_for_language(family, self.nvidia_gpu, self.install_language().as_deref());
         self.follow_install(family, move |configurator, follow, report| {
             Box::pin(async move {
                 crate::snap_install::install(
                     configurator.as_ref(),
-                    family.snap_name(),
+                    &offer.install_target(),
                     offer.download_bytes,
                     &follow,
                     &report,
@@ -673,7 +694,11 @@ impl BackendUi {
                 ui.model_installs
                     .borrow_mut()
                     .insert(family, ModelInstall::Running(None));
-                let offer = family_offer(family, ui.nvidia_gpu);
+                let offer = family_offer_for_language(
+                    family,
+                    ui.nvidia_gpu,
+                    ui.install_language().as_deref(),
+                );
                 ui.follow_install(family, move |configurator, follow, report| {
                     Box::pin(async move {
                         crate::snap_install::follow_change(
@@ -1127,9 +1152,13 @@ pub(super) mod tests {
                 "{}\u{a0}·\u{a0}218\u{a0}MB",
                 gettextrs::gettext("Best for Hindi")
             );
-            let nemotron = format!(
+            let nemotron_en = format!(
                 "{}\u{a0}·\u{a0}849\u{a0}MB",
                 gettextrs::gettext("Shows each word as you say it, in 35 languages")
+            );
+            let nemotron = offer_subtitle(
+                model_family("myna-nemotron").description.as_deref(),
+                family_offer_for_language(myna_core::language::ModelFamily::Nemotron, false, None),
             );
             let parakeet = (
                 "Parakeet".to_owned(),
@@ -1171,6 +1200,7 @@ pub(super) mod tests {
                 "Hindi puts the pill on IndicConformer"
             );
             ui.set_preferred_languages(vec!["en_US".to_owned()]);
+            let nemotron = nemotron_en;
             assert_eq!(
                 offered(&open_speech(&ui)),
                 [
@@ -1214,6 +1244,7 @@ pub(super) mod tests {
                 families: vec![Family::Whisper, Family::FunAsr],
                 recommended: None,
                 user_language: None,
+                spoken_language: None,
             };
             let rows = offer_install(
                 &dialog,
@@ -1404,6 +1435,17 @@ pub(super) mod tests {
         ui::SpeechModels,
         adw::Window,
     ) {
+        installing_ui_language(None)
+    }
+
+    fn installing_ui_language(
+        language: Option<&str>,
+    ) -> (
+        Rc<BackendUi>,
+        Rc<InstallMachine>,
+        ui::SpeechModels,
+        adw::Window,
+    ) {
         ui::register_resources();
         let repository = Rc::new(ChangingRepository {
             machine: RefCell::new(PARAKEET_CONNECTED),
@@ -1412,7 +1454,23 @@ pub(super) mod tests {
         let snapd = Rc::new(InstallMachine::new(Rc::clone(&repository)));
         let controller = BackendController::new(repository);
         let snapd_dyn = Rc::clone(&snapd);
-        let TestUi { ui, .. } = test_ui_ports(controller, Vec::new(), snapd_dyn);
+        let settings = language.map(|language| {
+            use crate::ports::ClientSettings;
+            let backend = gio::functions::memory_settings_backend_new();
+            let settings = crate::adapters::client_settings::GioClientSettings::open_with_backend(
+                &crate::processing_ui::tests::schema_source(),
+                &backend,
+            )
+            .unwrap();
+            settings
+                .set(
+                    myna_settings::settings::KEY_LANGUAGE,
+                    crate::domain::ClientSettingValue::Text(language.to_owned()),
+                )
+                .unwrap();
+            crate::myna_settings::MynaSettingsController::load(Rc::new(settings))
+        });
+        let TestUi { ui, .. } = test_ui_ports_settings(controller, Vec::new(), snapd_dyn, settings);
         ui.controller.observe({
             let ui = Rc::downgrade(&ui);
             move |event| {
@@ -1507,6 +1565,7 @@ pub(super) mod tests {
             families: ModelFamily::ALL.to_vec(),
             recommended: Some(ModelFamily::ALL[2]),
             user_language: Some("en".into()),
+            spoken_language: Some("en".into()),
         };
         let nothing: InstallFamily = Rc::new(|_| {});
         let rows = offer_install(&list, &offer, false, Rc::clone(&nothing), nothing);
@@ -1695,6 +1754,7 @@ pub(super) mod tests {
                 families: ModelFamily::ALL.to_vec(),
                 recommended: None,
                 user_language: Some("en".into()),
+                spoken_language: Some("en".into()),
             };
             let nothing: InstallFamily = Rc::new(|_| {});
             let rows = offer_install(&list, &offer, false, Rc::clone(&nothing), nothing);
@@ -1749,6 +1809,47 @@ pub(super) mod tests {
             assert_eq!(model_titles(&ui), ["Parakeet", "Whisper"]);
             assert_eq!(install_hint(&ui), None);
             assert!(toasts(&ui).is_empty(), "a success says nothing");
+            window.destroy();
+        });
+    }
+
+    #[test]
+    fn choosing_nemotron_for_german_installs_the_sized_multilingual_offer() {
+        on_gtk_thread(|| {
+            let (ui, snapd, _first, window) = installing_ui_language(Some("de"));
+            ui.set_preferred_languages(vec!["en_US.UTF-8".to_owned()]);
+            let dialog = open_speech(&ui);
+            let row = offered_rows(&dialog)
+                .into_iter()
+                .find(|row| row.title() == "Nemotron")
+                .unwrap();
+            let offer = family_offer_for_language(
+                myna_core::language::ModelFamily::Nemotron,
+                false,
+                Some("de"),
+            );
+            assert_eq!(offer.download_bytes, 1_679_548_416);
+            assert_eq!(
+                row.subtitle().as_deref(),
+                Some(
+                    offer_subtitle(model_family("myna-nemotron").description.as_deref(), offer)
+                        .as_str()
+                )
+            );
+            snapd.downloading.set(Some(42));
+            click_install(&dialog, "Nemotron");
+            settle(|| !snapd.installs.borrow().is_empty());
+            assert_eq!(
+                *snapd.installs.borrow(),
+                ["myna-nemotron+model-nemotron-3-5"]
+            );
+            snapd.downloading.set(None);
+            settle(|| {
+                !matches!(
+                    ui.model_installs.borrow().get(&offer.family),
+                    Some(ModelInstall::Running(_))
+                )
+            });
             window.destroy();
         });
     }

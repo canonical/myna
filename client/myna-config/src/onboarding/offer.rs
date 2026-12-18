@@ -10,11 +10,21 @@ pub struct ModelOffer {
     /// The install hook may still pick the CPU engine, as it does for a GPU
     /// with no driver, and download less.
     pub upper_bound: bool,
+    /// An additional component not fetched by the snap's install hook.
+    pub component: Option<&'static str>,
 }
 
 impl ModelOffer {
     pub fn snap(&self) -> &'static str {
         self.family.snap_name()
+    }
+
+    /// `snap install`'s target, also accepted by the snapd adapter.
+    pub fn install_target(&self) -> String {
+        match self.component {
+            Some(component) => format!("{}+{component}", self.snap()),
+            None => self.snap().to_owned(),
+        }
     }
 }
 
@@ -49,6 +59,33 @@ const INDICCONFORMER_HI_BYTES: u64 = 172_711_936;
 // (store API, 2026-12-04).
 const NEMOTRON_SNAP_BYTES: u64 = 45_514_752;
 const NEMOTRON_EN_BYTES: u64 = 803_487_744;
+// Multilingual component, revision 7 (store API, 2026-12-18).
+const NEMOTRON_MULTILINGUAL_BYTES: u64 = 830_545_920;
+pub(crate) const NEMOTRON_MULTILINGUAL_COMPONENT: &str = "model-nemotron-3-5";
+
+/// The only extra speech-model component Settings installs explicitly.
+pub(crate) fn is_model_component(snap: &str, component: &str) -> bool {
+    snap == ModelFamily::Nemotron.snap_name() && component == NEMOTRON_MULTILINGUAL_COMPONENT
+}
+
+/// Size and install target for the spoken language. Nemotron's hook still
+/// fetches English; non-English speech also needs the multilingual component.
+/// Unknown or automatic language needs it too, since speech may not be English.
+pub fn family_offer_for_language(
+    family: ModelFamily,
+    nvidia_gpu: bool,
+    language: Option<&str>,
+) -> ModelOffer {
+    let mut offer = family_offer(family, nvidia_gpu);
+    let english = language
+        .and_then(|language| myna_core::language::user_language(&[language]))
+        .is_some_and(|language| language == "en");
+    if family == ModelFamily::Nemotron && !english {
+        offer.component = Some(NEMOTRON_MULTILINGUAL_COMPONENT);
+        offer.download_bytes += NEMOTRON_MULTILINGUAL_BYTES;
+    }
+    offer
+}
 
 /// The family recommended for `preferred` languages, most preferred first,
 /// sized for the machine.
@@ -108,5 +145,6 @@ pub fn family_offer(family: ModelFamily, nvidia_gpu: bool) -> ModelOffer {
         family,
         download_bytes: snap + gpu.unwrap_or(cpu),
         upper_bound: gpu.is_some(),
+        component: None,
     }
 }

@@ -139,7 +139,8 @@ pub trait SystemConfigurator {
 
     /// Start installing `snap` from the deb's channel, as the user: snapd
     /// raises polkit's prompt itself. The change it started, none when it is
-    /// installed already, whatever channel it follows.
+    /// installed already, whatever channel it follows. A curated speech model
+    /// may use `snap+component` to install both in this same authorized change.
     async fn install_snap(
         &self,
         snap: &str,

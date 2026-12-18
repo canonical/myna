@@ -251,7 +251,12 @@ fn validate_set_up(args: &[&str]) -> Result<(), String> {
         ["set", "system", "experimental.user-daemons=true"] => Ok(()),
         ["install", INSTALL_FLAG, snap] if is_mynas(snap) => Ok(()),
         ["install", INSTALL_FLAG, spec] if spec.contains('+') => match spec.split_once('+') {
-            Some((snap, component)) if is_addon_component(snap, component) => Ok(()),
+            Some((snap, component))
+                if is_addon_component(snap, component)
+                    || crate::onboarding::is_model_component(snap, component) =>
+            {
+                Ok(())
+            }
             _ => Err(format!("{spec} is not a download of Myna's")),
         },
         ["connect", "myna:backend", slot] => match slot.strip_suffix(":provider") {
@@ -568,6 +573,7 @@ mod tests {
             op(&["install", INSTALL_FLAG, "myna-text+model-disfluency-en"]),
             op(&["connect", "myna:backend", "myna-translation:provider"]),
             op(&["install", INSTALL_FLAG, "myna-piper"]),
+            op(&["install", INSTALL_FLAG, "myna-nemotron+model-nemotron-3-5"]),
             op(&["install", INSTALL_FLAG, "myna-piper+voice-en-us-norman"]),
             op(&["connect", "myna:backend", "myna-piper:provider"]),
         ];
@@ -587,6 +593,8 @@ mod tests {
             op(&["connect", "myna:pipewire", "myna-parakeet:provider"]),
             op(&["disconnect", "myna:backend", "myna-parakeet:provider"]),
             op(&["install", INSTALL_FLAG, "myna-parakeet+model-x"]),
+            op(&["install", INSTALL_FLAG, "myna-nemotron+model-arbitrary"]),
+            op(&["install", INSTALL_FLAG, "myna-whisper+model-nemotron-3-5"]),
             op(&["install", INSTALL_FLAG, "myna-text+../x"]),
             op(&["install", INSTALL_FLAG, "myna-text+gpu"]),
             op(&["install", INSTALL_FLAG, "gemma4+model-x"]),

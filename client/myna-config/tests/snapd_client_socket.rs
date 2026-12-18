@@ -1143,6 +1143,46 @@ fn every_myna_snap_installs_from_the_deb_s_channel() {
 }
 
 #[test]
+fn nemotron_installs_its_multilingual_component_in_one_request() {
+    let fake = FakeSnapd::start(vec![step(
+        "POST /v2/snaps/myna-nemotron ",
+        http_body(202, "Accepted", CHANGE_12_ACCEPTED),
+        None,
+    )]);
+    block_on(
+        fake.client()
+            .install_snap("myna-nemotron+model-nemotron-3-5", CancellationToken::new()),
+    )
+    .unwrap();
+    let calls = fake.calls.lock().unwrap().clone();
+    assert_eq!(calls.len(), 1);
+    let body: serde_json::Value =
+        serde_json::from_str(calls[0].split_once("\r\n\r\n").unwrap().1).unwrap();
+    assert_eq!(
+        body,
+        serde_json::json!({
+            "action": "install", "channel": INSTALL_CHANNEL,
+            "components": ["model-nemotron-3-5"]
+        })
+    );
+}
+
+#[test]
+fn uncurated_model_components_never_reach_snapd() {
+    let client = UnixSocketSnapdClient::with_socket(PathBuf::from("/no/snapd.socket"));
+    for target in [
+        "myna-nemotron+model-arbitrary",
+        "myna-whisper+model-nemotron-3-5",
+        "myna-nemotron+model-nemotron-3-5+extra",
+    ] {
+        assert!(matches!(
+            block_on(client.install_snap(target, CancellationToken::new())),
+            Err(SnapdError::Transport { message }) if message.contains("invalid model component")
+        ));
+    }
+}
+
+#[test]
 fn an_install_prompt_may_outlast_a_request() {
     let fake = FakeSnapd::start(vec![step(
         "POST /v2/snaps/myna-parakeet ",
