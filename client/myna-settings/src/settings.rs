@@ -923,6 +923,28 @@ mod tests {
         assert_eq!(Settings::from_store(&store).processing, saved);
         crate::graphs::write(&saved, &store.settings).unwrap();
         assert_eq!(store.settings.string("graphs"), current);
+        let formatted = format!("\n{current}\n");
+        store.settings.set_string("graphs", &formatted).unwrap();
+        crate::graphs::activate_in(&store.settings, Some("mine")).unwrap();
+        assert_eq!(store.settings.string("graphs"), formatted);
+        assert_eq!(Settings::from_store(&store).processing, saved);
+        store
+            .settings
+            .set_string("graphs", r#"{"version":2}"#)
+            .unwrap();
+        assert_eq!(
+            Settings::from_store(&store).processing.graphs,
+            Graphs::shipped().graphs
+        );
+        crate::graphs::activate_in(&store.settings, None).unwrap();
+        assert!(matches!(
+            graph_store::parse(&store.settings.string("graphs")),
+            graph_store::ReadOutcome::Current(_)
+        ));
+        store
+            .settings
+            .set_string("active-dictation-graph", "mine")
+            .unwrap();
 
         let newer = r#"{"version":99,"graphs":[{"id":"mine","future":true}]}"#;
         store.settings.set_string("graphs", newer).unwrap();

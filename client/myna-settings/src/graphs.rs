@@ -111,10 +111,11 @@ pub fn activate_in(settings: &gio::Settings, id: Option<&str>) -> Result<(), Str
         return Err(format!("no graph {}", id.unwrap_or_default()));
     }
     let json = settings.string(KEY_GRAPHS);
-    let is_current = serde_json::from_str::<serde_json::Value>(&json)
-        .ok()
-        .and_then(|document| document.get("version").and_then(serde_json::Value::as_u64))
-        == Some(u64::from(graph_store::CURRENT_VERSION));
+    let is_current = matches!(graph_store::parse(&json), ReadOutcome::Current(_))
+        && serde_json::from_str::<serde_json::Value>(&json)
+            .ok()
+            .and_then(|document| document.get("version").and_then(serde_json::Value::as_u64))
+            == Some(u64::from(graph_store::CURRENT_VERSION));
     if is_current {
         settings
             .set_string(KEY_ACTIVE_DICTATION_GRAPH, id.unwrap_or_default())

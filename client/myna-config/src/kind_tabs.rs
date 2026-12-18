@@ -397,6 +397,45 @@ mod tests {
     }
 
     #[test]
+    fn newer_setups_hide_tab_edit_controls_until_a_supported_document_returns() {
+        crate::ui::on_gtk_thread(|| {
+            for kind in [Kind::Captions, Kind::File] {
+                let (ui, nav) = tab_of(&with_kinds(), kind);
+                ui.settings
+                    .set_string(KEY_GRAPHS, r#"{"version":99}"#)
+                    .unwrap();
+                let mut widgets = Vec::new();
+                all(nav.visible_page().unwrap().upcast_ref(), &mut widgets);
+                let group = widgets
+                    .iter()
+                    .find_map(|w| {
+                        w.downcast_ref::<adw::PreferencesGroup>()
+                            .filter(|g| g.title() == "Setups")
+                    })
+                    .unwrap();
+                let edit = widgets
+                    .iter()
+                    .find_map(|w| {
+                        w.downcast_ref::<adw::ActionRow>()
+                            .filter(|r| r.title() == "Edit Setups")
+                    })
+                    .unwrap();
+                assert!(
+                    group
+                        .description()
+                        .unwrap()
+                        .contains("newer version of Myna")
+                );
+                assert!(!group.header_suffix().unwrap().is_visible());
+                assert!(!edit.is_visible());
+                ui.settings.reset(KEY_GRAPHS);
+                assert!(group.header_suffix().unwrap().is_visible());
+                assert!(edit.is_visible());
+            }
+        });
+    }
+
+    #[test]
     fn the_captions_tab_lists_caption_setups() {
         crate::ui::on_gtk_thread(|| {
             let (_ui, nav) = tab_of(&with_kinds(), Kind::Captions);
