@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 03:05+0000\n"
+"POT-Creation-Date: 2026-12-19 12:14+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1992,7 +1992,7 @@ msgid "Rewriting"
 msgstr ""
 
 #: src/step_view.rs:503
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:236
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:247
 msgid "Vocabulary"
 msgstr ""
 
@@ -2325,55 +2325,65 @@ msgstr ""
 msgid "Myna cannot save to {folder}. {reason}"
 msgstr ""
 
-#: src/captions_look_ui.rs:72
+#: src/captions_look_ui.rs:73
 msgid "Captions Font"
 msgstr ""
 
-#: src/captions_look_ui.rs:87
+#: src/captions_look_ui.rs:88
 msgid "Captions Tint"
 msgstr ""
 
-#: src/captions_look_ui.rs:99 src/captions_look_ui.rs:102
+#: src/captions_look_ui.rs:100 src/captions_look_ui.rs:103
 msgid "Fade When Paused"
 msgstr ""
 
-#: src/captions_look_ui.rs:104
+#: src/captions_look_ui.rs:105
 msgid ""
 "The words fade a few seconds after the sound stops. Off, they stay until it "
 "plays again."
 msgstr ""
 
-#: src/captions_look_ui.rs:114 src/step_options_ui/renderer.rs:42
+#: src/captions_look_ui.rs:115 src/step_options_ui/renderer.rs:42
 #: src/step_options_ui/table.rs:440
 msgid "Reset"
 msgstr ""
 
-#: src/captions_look_ui.rs:135
+#: src/captions_look_ui.rs:136
 msgid "Appearance"
 msgstr ""
 
-#: src/captions_look_ui.rs:137
+#: src/captions_look_ui.rs:138
 msgid "How the captions look. The words stay readable on any tint."
 msgstr ""
 
-#: src/captions_look_ui.rs:143 src/captions_look_ui.rs:149
+#: src/captions_look_ui.rs:144 src/captions_look_ui.rs:150
 msgid "Font"
 msgstr ""
 
-#: src/captions_look_ui.rs:146 src/captions_look_ui.rs:152
+#: src/captions_look_ui.rs:147 src/captions_look_ui.rs:153
 msgid "Background Opacity"
 msgstr ""
 
-#: src/captions_look_ui.rs:148 src/captions_look_ui.rs:156
+#: src/captions_look_ui.rs:149 src/captions_look_ui.rs:157
 msgid "Background Tint"
 msgstr ""
 
-#: src/captions_look_ui.rs:164
+#: src/captions_look_ui.rs:168
 msgid "Reset Appearance"
 msgstr ""
 
-#: src/captions_look_ui.rs:165
+#: src/captions_look_ui.rs:169
 msgid "Back to the built-in look"
+msgstr ""
+
+#: src/captions_look_ui.rs:205
+msgid "Scrollback"
+msgstr ""
+
+#: src/captions_look_ui.rs:213
+msgid ""
+"How many characters of earlier captions you can scroll back to. 50000 is "
+"about an hour of speech."
 msgstr ""
 
 #: src/kind_tabs.rs:48
@@ -3452,112 +3462,123 @@ msgid ""
 "the last words stay until the source plays again or the box is closed."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:141
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:142
+msgid "How far captions scroll back"
+msgstr ""
+
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:143
+msgid ""
+"How many characters of what each captions setup said before the words it "
+"shows are kept, to be scrolled back to. They are kept in memory only, until "
+"the setup is switched off. About 50000 is an hour of speech; 0 keeps none."
+msgstr ""
+
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:152
 msgid "Background tint of the captions"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:142
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:153
 msgid ""
 "The colour of the box behind the captions and of its title, as #rrggbb. The "
 "words turn light or dark to stay readable on it. A user value overrides the "
 "built-in look; reset the key to get it back."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:151
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:162
 msgid "Save what the captions hear"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:152
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:163
 msgid ""
 "For debugging: save the audio every captions setup listens to as WAV files "
 "in captions-audio-folder. Nothing is deleted on its own."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:159
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:170
 msgid "The folder captions-save-audio saves to"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:160
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:171
 msgid ""
 "The folder as chosen, and the path the document portal shows it under to the "
 "confined daemon. Myna Settings writes both."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:167
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:178
 msgid "Allow line breaks in chat fields"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:168
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:179
 msgid ""
 "Keep line breaks inserted by commands such as “new paragraph” in chat-like "
 "fields. On by default; turn off if a line break sends the message. Terminals "
 "always replace line breaks with spaces."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:176
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:187
 msgid "Sounds on start, stop and error"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:177
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:188
 msgid ""
 "Play a short sound when dictation starts listening, when it stops, and when "
 "it fails."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:185
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:196
 msgid "Sound style"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:186
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:197
 msgid ""
 "Which sounds play: Chime is a struck bar, Bird whistled chirps, Voice the "
 "hums people make while listening, Marimba a rising fifth, Water falling "
 "drops, Radio a walkie-talkie and Strings a plucked koto."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:195
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:206
 msgid "When to transcribe"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:196
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:207
 msgid ""
 "As you speak shows partial text in the field while you talk; When you stop "
 "injects the whole transcript once the utterance ends."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:204
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:215
 msgid "Spoken language"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:205
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:216
 msgid ""
 "A BCP-47-ish code (en, fr, zh) for the language you dictate in. The model "
 "skips language detection and decodes in this language; a code that does not "
 "match what is spoken degrades the transcript. Empty lets the model decide."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:215
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:226
 msgid "Indicator style"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:216
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:227
 msgid ""
 "All three render the same calibrated audio envelope: Default is a level bar "
 "in the accent colour, Ribbon a flowing GPU wave, VU meter a segmented meter."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:226
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:237
 msgid "Stop after silence (seconds)"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:227
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:238
 msgid ""
 "With tap-to-start activation, end the dictation session on its own after "
 "this many seconds without speech. 0 keeps it running until the next tap. "
 "Hold-to-talk always ends with the key."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:237
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:248
 msgid ""
 "Names and terms you use that speech recognition might get wrong, such as a "
 "colleague's name, a product or a term from your field: \"Nguyen\", "

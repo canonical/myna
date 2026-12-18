@@ -31,6 +31,39 @@ pub(crate) struct Caption {
     /// does not say is taken to have it.
     #[serde(default = "yes")]
     pub overlay: bool,
+    /// What to ask `CaptionsPast` for to get the words before `text`; 0 when
+    /// there are none.
+    #[serde(default)]
+    pub past: u64,
+}
+
+#[derive(Deserialize)]
+struct Said {
+    speaker: Option<u32>,
+    text: String,
+}
+
+/// A page of what was said before, as the daemon's `CaptionsPast` gives it:
+/// its words, a line for each speaker's, and what to ask for next.
+#[derive(Deserialize)]
+pub(crate) struct Page {
+    said: Vec<Said>,
+    pub before: u64,
+}
+
+impl Page {
+    /// None for what is no page, as from a daemon with no past to give.
+    pub(crate) fn parse(json: &str) -> Option<Self> {
+        serde_json::from_str(json).ok()
+    }
+
+    pub(crate) fn text(&self, names: &HashMap<u32, String>) -> String {
+        let line = |said: &Said| match said.speaker {
+            Some(id) => format!("{}: {}", resolved_speaker_name(id, names), said.text),
+            None => said.text.clone(),
+        };
+        self.said.iter().map(line).collect::<Vec<_>>().join("\n")
+    }
 }
 
 fn yes() -> bool {
@@ -225,6 +258,17 @@ fn describe(chosen: &Caption, names: &HashMap<u32, String>) -> View {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_page_of_the_past_names_who_spoke() {
+        let json = r#"{"said":[{"speaker":2,"text":"Hi."},{"text":"Well."}],"before":4}"#;
+        let page = Page::parse(json).unwrap();
+        assert_eq!(page.before, 4);
+        assert_eq!(page.text(&HashMap::new()), "Speaker 2: Hi.\nWell.");
+        let names = HashMap::from([(2, "Ann".to_owned())]);
+        assert_eq!(page.text(&names), "Ann: Hi.\nWell.");
+        assert!(Page::parse("").is_none());
+    }
+
     fn caption(id: &str, text: &str, message: &str) -> Caption {
         Caption {
             id: id.into(),
@@ -237,6 +281,7 @@ mod tests {
             playing: None,
             turns: Vec::new(),
             overlay: true,
+            past: 0,
         }
     }
 

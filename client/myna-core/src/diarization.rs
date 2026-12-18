@@ -394,6 +394,22 @@ pub fn align_caption_turns(
     out
 }
 
+/// How many of `words`, from the first, were said in `text`: those are spent
+/// once `text` has left the caption, and would only be found again in later
+/// words that happen to be the same.
+pub fn words_said(text: &str, words: &[Segment]) -> usize {
+    let (mut cursor, mut said) = (0, 0);
+    for (n, word) in words.iter().enumerate() {
+        let needle = word.text.trim();
+        let found = text.get(cursor..).and_then(|rest| rest.find(needle));
+        if let Some(at) = found.filter(|_| !needle.is_empty()) {
+            cursor += at + needle.len();
+            said = n + 1;
+        }
+    }
+    said
+}
+
 /// Append `word` to `dest` with natural spacing (no space before closing
 /// punctuation).
 fn append_word(dest: &mut String, word: &str) {
@@ -529,6 +545,25 @@ mod tests {
             serde_json::from_str::<ServerMessage>(&encoded).ok(),
             Some(done)
         );
+    }
+
+    #[test]
+    fn words_that_left_the_caption_are_spent() {
+        let words = [
+            seg(0.0, 0.4, "the"),
+            seg(0.5, 0.8, "cat."),
+            seg(1.0, 1.4, "the"),
+            seg(1.5, 1.8, "dog."),
+        ];
+        let turns = [turn(0.0, 0.9, 0), turn(0.9, 2.0, 1)];
+        // Not dropped, the first speaker's "the" claims the second's.
+        assert_eq!(align_caption_turns("the dog.", &words, &turns).len(), 2);
+        let spent = words_said("the cat.", &words);
+        assert_eq!(spent, 2);
+        let left = align_caption_turns("the dog.", &words[spent..], &turns);
+        assert_eq!(left.len(), 1);
+        assert_eq!((left[0].start, left[0].end), (0, 8));
+        assert_eq!(words_said("", &words), 0);
     }
 
     #[test]

@@ -499,6 +499,16 @@ impl Steps {
         }
     }
 
+    /// The processed text now shown.
+    pub fn settled(&self) -> String {
+        self.shown.display(Revisions::Final).0
+    }
+
+    /// The processed text that left the start of what is shown.
+    pub fn take_trimmed(&mut self) -> String {
+        self.shown.take_trimmed()
+    }
+
     /// Settle every answer that came; the text they make, as a file output
     /// should hold it.
     pub fn apply(&mut self) -> String {

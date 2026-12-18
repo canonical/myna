@@ -8,8 +8,8 @@ use tokio::sync::{mpsc, watch};
 
 use myna_audio::{AudioNode, Resolved, Target, TargetKind, resolve};
 use myna_core::Segment;
-use myna_core::diarization::{SpeakerTurn, align_caption_turns};
-use myna_core::transcript::{Revisions, Transcript};
+use myna_core::diarization::{SpeakerTurn, align_caption_turns, words_said};
+use myna_core::transcript::{Revisions, Transcript, push_words};
 use myna_graphs::graphs::{Graph, Sink};
 use myna_orchestrator::{BackendError, OrchestratorEvent, SessionOutcome};
 
@@ -86,6 +86,8 @@ struct Follow {
     heard: Option<String>,
     /// Timed words received from the speech backend when speaker labels are on.
     timed_words: Vec<Segment>,
+    /// Words that left the caption since it was last shown.
+    left: String,
     /// Latest speaker turns from the live diarization provider (RAM-only).
     speaker_turns: Vec<SpeakerTurn>,
 }
@@ -163,6 +165,7 @@ impl Follow {
             spoke: None,
             heard: None,
             timed_words: Vec::new(),
+            left: String::new(),
             speaker_turns: Vec::new(),
         }
     }
@@ -340,13 +343,22 @@ impl Follow {
             }
             None => self.transcript.display(Revisions::Draft),
         };
+        let trimmed = match &mut self.steps {
+            Some(steps) => steps.take_trimmed(),
+            None => self.transcript.take_trimmed(),
+        };
+        if !trimmed.is_empty() {
+            let spent = words_said(&trimmed, &self.timed_words);
+            self.timed_words.drain(..spent);
+            push_words(&mut self.left, &trimmed);
+        }
         let turns = if self.graph.speaker_labels && !self.speaker_turns.is_empty() && stable > 0 {
             let settled = text.get(..stable).unwrap_or("");
             align_caption_turns(settled, &self.timed_words, &self.speaker_turns)
         } else {
             Vec::new()
         };
-        self.board.put(Caption {
+        let caption = Caption {
             id: self.graph.id.clone(),
             name: self.graph.name.clone(),
             source: describe(&self.graph.source),
@@ -368,11 +380,19 @@ impl Follow {
             playing: self.playing,
             turns,
             overlay: self.graph.outputs.iter().any(|o| o.sink == Sink::Captions),
-        });
+            past: 0,
+        };
+        self.board.put(caption, &std::mem::take(&mut self.left));
     }
 
-    /// Drop the words of an earlier playback, heard and processed.
+    /// Drop the words of an earlier playback, heard and processed: they can
+    /// still be scrolled back to.
     fn forget(&mut self) {
+        let shown = match &self.steps {
+            Some(steps) => steps.settled(),
+            None => self.transcript.display(Revisions::Final).0,
+        };
+        push_words(&mut self.left, &shown);
         self.transcript = Transcript::default();
         self.timed_words.clear();
         self.speaker_turns.clear();

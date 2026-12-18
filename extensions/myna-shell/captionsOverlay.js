@@ -17,7 +17,8 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {
     DEFAULT_LINES, DEFAULT_WIDTH, applyLiveSpeakerRename, bodyOf, boxHeight, clampWidth,
-    layoutFromRect, markupOf, markupOfWithSpeakers, nearRect, parseCaptions,
+    layoutFromRect, markupOf, markupOfPast, markupOfWithSpeakers, nearRect, parseCaptions,
+    parsePast, scrolledTo,
     placeBox, plainWithSpeakers, resizedBox, speakerLabel,
     speakersInTurns, linesForMessage, stackDefault, titleOf, trackPresence, fadeDue,
 } from './captionsPlace.js';
@@ -64,6 +65,11 @@ class CaptionBox {
         this._chipKey = '';
         this._renamePopup = null;
         this._prevFocus = null;
+        // Scrolled up: the words stand still and older ones are above them.
+        this._past = null;
+        this._room = 0;
+        this._content = 0;
+        this._line = 1;
 
         this.actor = new St.Widget({
             style: styles.box,
@@ -133,13 +139,24 @@ class CaptionBox {
         bar(CORNER - 7, CORNER - 22, 3, 18);
         bar(CORNER - 22, CORNER - 7, 18, 3);
 
+        // Over the words while the box is revealed, to take the wheel: the
+        // box itself lets every event through to what is under it.
+        this.pane = new St.Widget({reactive: true, visible: false, can_focus: false});
+        // In the strip with the title, so it never covers a word.
+        this.latest = new St.Button({style: `${styles.pill}; padding: 3px 8px`, reactive: true, visible: false,
+            can_focus: false, accessible_name: 'Latest captions',
+            child: new St.Icon({icon_name: 'go-bottom-symbolic', icon_size: 14})});
+        this.latest.connectObject('clicked', () => this._backToLatest(), this);
+
         Main.layoutManager.uiGroup.add_child(this.actor);
-        const chrome = [this.pill, this.chipBar, this.close, this.corner].map(handle => this._addHandle(handle));
+        const chrome = [this.pane, this.pill, this.chipBar, this.close, this.corner, this.latest].map(handle => this._addHandle(handle));
         this._chrome = chrome.every(Boolean);
         this.pill.connectObject('enter-event', () => {
             this._reveal(true);
             return Clutter.EVENT_PROPAGATE;
         }, this);
+        for (const handle of [this.pane, this.pill, this.chipBar, this.close, this.corner, this.latest])
+            handle.connectObject('scroll-event', (_actor, event) => this._wheel(event), this);
         this._wire(this.pill, 'move');
         this._wire(this.corner, 'size');
     }
@@ -152,11 +169,16 @@ class CaptionBox {
         this._dragging = null;
         this._closeRenamePopup(false);
         this._speakerNames.clear();
-        for (const handle of [this.pill, this.chipBar, this.close, this.corner]) {
+        this._leavePast();
+        for (const handle of [this.pane, this.pill, this.chipBar, this.close, this.corner, this.latest]) {
             handle.disconnectObject(this);
             if (this._chrome)
                 Main.layoutManager.removeChrome(handle);
         }
+        this.pane.destroy();
+        this.pane = null;
+        this.latest.destroy();
+        this.latest = null;
         this.chipBar.destroy();
         this.chipBar = null;
         for (const bar of this._bars)
@@ -201,6 +223,101 @@ class CaptionBox {
         return this._dragging !== null;
     }
 
+    get scrolled() {
+        return this._past !== null;
+    }
+
+    _wheel(event) {
+        if (event.is_pointer_emulated?.())
+            return Clutter.EVENT_STOP;
+        const lines = {
+            [Clutter.ScrollDirection.UP]: 1,
+            [Clutter.ScrollDirection.DOWN]: -1,
+            [Clutter.ScrollDirection.SMOOTH]: -event.get_scroll_delta()[1],
+        }[event.get_scroll_direction()] ?? 0;
+        this.scroll(lines * this._line);
+        return Clutter.EVENT_STOP;
+    }
+
+    /** Scroll the words by `by` pixels, up when positive. */
+    scroll(by) {
+        if (!this._past) {
+            const more = this.caption?.past > 0 || this._content > this._room;
+            if (by <= 0 || this.body?.kind !== 'words' || !more)
+                return;
+            this._past = {offset: 0, pages: [], before: this.caption?.past ?? 0, asking: false};
+            this.latest.visible = true;
+        }
+        const past = this._past;
+        const content = () => past.pages.reduce((sum, page) => sum + page.height, this._content);
+        past.offset = scrolledTo({offset: past.offset, by, content: content(), room: this._room});
+        if (by < 0 && past.offset === 0) {
+            this._backToLatest();
+            return;
+        }
+        this._placeWords();
+        // A box's height ahead, so the next turn of the wheel finds words.
+        if (past.before > 0 && !past.asking && content() - this._room - past.offset < this._room) {
+            past.asking = true;
+            this._overlay.past(this.id, past.before, page => {
+                if (this._past !== past)
+                    return;
+                past.asking = false;
+                past.before = page.before;
+                if (page.said.length)
+                    past.pages.push(this._page(page.said));
+                this.scroll(0);
+            });
+        }
+    }
+
+    _page(said) {
+        const markup = markupOfPast(said, this._speakerNames);
+        const inner = this.view.width;
+        const label = style => {
+            const made = new St.Label({style, reactive: false});
+            made.clutter_text.line_wrap = true;
+            made.clutter_text.line_wrap_mode = Pango.WrapMode.WORD_CHAR;
+            made.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
+            made.clutter_text.set_markup(markup);
+            this.view.add_child(made);
+            made.set_width(inner);
+            return made;
+        };
+        const labels = this.styles.halo ? [label(this.styles.halo)] : [];
+        labels.push(label(this.styles.body));
+        return {labels, height: labels[0].get_preferred_height(inner)[1]};
+    }
+
+    // The words, and the pages above them, where the scrolling puts them.
+    _placeWords() {
+        let y = this._room - this._content + (this._past?.offset ?? 0);
+        this.words.set_position(0, y);
+        this.halo.set_position(0, y);
+        for (const page of this._past?.pages ?? []) {
+            y -= page.height;
+            for (const label of page.labels) {
+                label.set_position(0, y);
+                label.visible = y < this._room && y + page.height > 0;
+            }
+        }
+    }
+
+    _leavePast() {
+        if (!this._past)
+            return;
+        for (const page of this._past.pages)
+            page.labels.forEach(label => label.destroy());
+        this._past = null;
+        this.latest.visible = false;
+        this._placeWords();
+    }
+
+    _backToLatest() {
+        this._leavePast();
+        this._overlay.relayout();
+    }
+
     show(on, fade = false) {
         // The chips are chrome of their own beside the pill, not its children:
         // they go with the box, or they stay on the screen after it.
@@ -215,6 +332,7 @@ class CaptionBox {
             return;
         }
         this._reveal(false);
+        this._leavePast();
         this._closeRenamePopup(false);
         if (!fade || !this.actor.visible) {
             for (const part of parts)
@@ -232,7 +350,9 @@ class CaptionBox {
 
     /** Draw in `styles`: the look the user gave, or the one the overlay always had. */
     restyle(styles) {
+        this._leavePast();
         this.styles = styles;
+        this.latest.style = `${styles.pill}; padding: 3px 8px`;
         this.actor.style = styles.box;
         this.words.style = styles.body;
         this.halo.style = styles.halo ?? styles.body;
@@ -337,8 +457,10 @@ class CaptionBox {
         entry.clutter_text.connect('activate', () => {
             applyLiveSpeakerRename(this._speakerNames, speakerId, entry.text);
             this._closeRenamePopup(true);
+            this._leavePast();
             if (this.caption && this.body)
                 this.set(this.caption, this.body);
+            this._overlay.relayout();
         });
         entry.clutter_text.connect('key-press-event', (_actor, event) => {
             if (event.get_key_symbol() === Clutter.KEY_Escape) {
@@ -368,6 +490,7 @@ class CaptionBox {
 
     /** Lay the box out for `geometry`; returns its size. A message shows whole. */
     size({width, lines, geometry}) {
+        this._leavePast();
         const inner = width - 2 * PADDING_X;
         this.words.set_width(inner);
         this.halo.set_width(inner);
@@ -384,8 +507,10 @@ class CaptionBox {
         const spill = this.halo.visible && content > room ? GLOW : 0;
         this.view.set_position(PADDING_X, PADDING_Y + this.noteHeight + spill);
         this.view.set_size(inner, room - spill);
-        this.words.set_position(0, room - spill - content);
-        this.halo.set_position(0, room - spill - content);
+        this._room = room - spill;
+        this._content = content;
+        this._line = geometry.lineHeight;
+        this._placeWords();
         this.actor.set_size(width, height);
         this.strip = geometry.strip;
         this.pill.set_width(-1);
@@ -401,9 +526,12 @@ class CaptionBox {
         this.chipBar.set_position(x + 16 + this.pill.width, y - this.strip);
         this.close.set_position(x + this.rect.width - CLOSE - 6, y + 6);
         this.corner.set_position(x + this.rect.width - CORNER - 4, y + this.rect.height - CORNER - 4);
+        this.pane.set_position(x, y);
+        this.pane.set_size(this.rect.width, this.rect.height);
+        this.latest.set_position(x + this.rect.width - this.latest.get_preferred_width(-1)[1] - 10, y - this.strip);
         const group = this.actor.get_parent();
         group?.set_child_above_sibling(this.actor, null);
-        for (const handle of [this.pill, this.chipBar, this.close, this.corner])
+        for (const handle of [this.pane, this.pill, this.chipBar, this.close, this.corner, this.latest])
             group?.set_child_above_sibling(handle, null);
     }
 
@@ -415,6 +543,7 @@ class CaptionBox {
         this._revealed = on;
         this.close.visible = on;
         this.corner.visible = on;
+        this.pane.visible = on;
         this.grab.opacity = on ? 255 : DIM;
         if (on) {
             this._lastNear = GLib.get_monotonic_time() / 1000;
@@ -548,6 +677,22 @@ export class CaptionsOverlay {
         return this._proxy.proxy?.get_cached_property(name)?.unpack();
     }
 
+    /** Ask the daemon for what the setup `id` said before `before`. */
+    past(id, before, done) {
+        this._proxy.proxy?.call('CaptionsPast', new GLib.Variant('(st)', [id, before]),
+            Gio.DBusCallFlags.NO_AUTO_START, 2000, this._cancellable, (proxy, res) => {
+                let json = '';
+                try {
+                    [json] = proxy.call_finish(res).deepUnpack();
+                } catch (e) {
+                    if (e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
+                        return;
+                    // A daemon from before it, or none: nothing further back.
+                }
+                done(parsePast(json));
+            });
+    }
+
     _geometry() {
         // The probes track text scaling: their style is resolved afresh.
         return {
@@ -659,6 +804,11 @@ export class CaptionsOverlay {
             }
             if (this._closed.has(c.id))
                 continue;
+            // Being read: it stays as it is until its reader is done.
+            if (box.scrolled) {
+                placed.push(box);
+                continue;
+            }
             const body = bodyOf(c, this._presence.get(c.id), now, this._fade);
             if (!body)
                 continue;

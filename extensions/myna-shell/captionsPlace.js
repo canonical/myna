@@ -54,6 +54,7 @@ export function parseCaptions(json) {
             // Absent from a daemon that does not say: it has Captions on screen.
             overlay: typeof c.overlay === 'boolean' ? c.overlay : true,
             ...(turns.length ? {turns} : {}),
+            ...(Number.isInteger(c.past) && c.past > 0 ? {past: c.past} : {}),
         };
     });
 }
@@ -204,6 +205,37 @@ export function plainWithSpeakers(stable, tail, turns, names) {
     if (tail)
         out += (out && !/^\s/.test(tail) ? ' ' : '') + tail;
     return out;
+}
+
+/** A page of the daemon's `CaptionsPast`; anything unreadable is the end of it. */
+export function parsePast(json) {
+    let wire;
+    try {
+        wire = JSON.parse(json);
+    } catch {
+        wire = null;
+    }
+    const said = Array.isArray(wire?.said) ? wire.said : [];
+    return {
+        said: said.filter(s => typeof s?.text === 'string' && s.text)
+            .map(s => ({text: s.text, speaker: Number.isInteger(s.speaker) ? s.speaker : null})),
+        before: Number.isInteger(wire?.before) && wire.before > 0 ? wire.before : 0,
+    };
+}
+
+/** Pango markup of a page of the past: a line for each speaker's words. */
+export function markupOfPast(said, names) {
+    return said.map(({text, speaker}) => speaker === null
+        ? escape(text)
+        : `<b>${escape(speakerLabel(speaker, names))}:</b> ${escape(text)}`).join('\n');
+}
+
+/**
+ * How far up the words stand after scrolling by `by` pixels (up is more) in a
+ * box `room` high with `content` pixels of words: 0 is the newest words.
+ */
+export function scrolledTo({offset, by, content, room}) {
+    return clamp(offset + by, 0, Math.max(0, content - room));
 }
 
 /**

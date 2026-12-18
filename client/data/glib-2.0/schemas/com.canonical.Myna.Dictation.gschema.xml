@@ -136,6 +136,17 @@
         or the box is closed.
       </description>
     </key>
+    <key name="captions-scrollback" type="i">
+      <default>50000</default>
+      <range min="0" max="500000"/>
+      <summary>How far captions scroll back</summary>
+      <description>
+        How many characters of what each captions setup said before the
+        words it shows are kept, to be scrolled back to. They are kept in
+        memory only, until the setup is switched off. About 50000 is an
+        hour of speech; 0 keeps none.
+      </description>
+    </key>
     <key name="captions-tint" type="s">
       <default>'#2f2f2f'</default>
       <summary>Background tint of the captions</summary>

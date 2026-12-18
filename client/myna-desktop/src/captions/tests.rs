@@ -92,8 +92,8 @@ impl CaptionSessions for Fake {
         let graph = graph.clone();
         let mut pipeline = crate::process::pipeline::Pipeline::new(
             watch::channel(None).1,
-            crate::live::Live::new(Some("en".to_owned())),
-            crate::live::Live::new(None),
+            Live::new(Some("en".to_owned())),
+            Live::new(None),
             move || {
                 vec![crate::process::providers::Source {
                     snap: "myna-translation".into(),
@@ -1173,6 +1173,21 @@ async fn the_board_is_served_on_the_bus_as_captions_and_as_caption_status() {
     }
     assert_eq!(ids(&read("CaptionStatus").await), ["talk", "other"]);
     assert_eq!(ids(&read("Captions").await), ["other"]);
+
+    let caption = rig.board.snapshot().remove(1);
+    rig.board.put(caption, "Said before.");
+    let reply = conn
+        .call_method(
+            Some(crate::dbus::BUS_NAME),
+            crate::dbus::OBJECT_PATH,
+            Some(crate::dbus::BUS_NAME),
+            "CaptionsPast",
+            &("other", 1_u64),
+        )
+        .await
+        .expect("CaptionsPast answers");
+    let page: String = reply.body().deserialize().unwrap();
+    assert_eq!(page, r#"{"before":0,"said":[{"text":"Said before."}]}"#);
 }
 
 /// Charles, 2026-12-13: with Captions on screen removed and only Read
@@ -1462,6 +1477,54 @@ async fn a_session_is_rotated_and_the_transcript_carries_on() {
     assert_eq!(rig.fake.started.lock().unwrap().len(), 2);
     assert_eq!(rig.fake.live.load(Ordering::SeqCst), 1);
     assert_eq!(status(&rig, "talk").unwrap().text, "One. One.");
+}
+
+/// The words that leave the box can be had back, with who said them, and so
+/// can an earlier playback's.
+#[tokio::test(start_paused = true)]
+async fn what_left_the_box_can_be_scrolled_back_to() {
+    let rig = rig(vec![app(7, "Firefox")], vec![]);
+    let spoken: Vec<String> = (0..400).map(|n| format!("Sentence number {n}.")).collect();
+    let mut script = vec![OrchestratorEvent::Ready];
+    for chunk in spoken.chunks(40) {
+        script.push(OrchestratorEvent::Done(chunk.join(" ")));
+    }
+    *rig.fake.script.lock().unwrap() = script;
+    rig.wanted.send_replace(firefox());
+    settle().await;
+    let everything = |caption: &Caption| {
+        let (mut text, mut before) = (caption.text.clone(), caption.past);
+        while before > 0 {
+            let json = rig.board.past_json("talk", before);
+            let page: serde_json::Value = serde_json::from_str(&json).unwrap();
+            for said in page["said"].as_array().unwrap().iter().rev() {
+                text = format!("{} {text}", said["text"].as_str().unwrap());
+            }
+            before = page["before"].as_u64().unwrap();
+        }
+        text.trim().to_owned()
+    };
+    let caption = status(&rig, "talk").unwrap();
+    assert!(caption.text.len() <= 4000, "the box itself stays small");
+    assert!(caption.past > 0);
+    assert_eq!(everything(&caption), spoken.join(" "));
+
+    *rig.fake.script.lock().unwrap() = vec![];
+    rig.nodes.send(vec![]).unwrap();
+    settle().await;
+    rig.nodes.send(vec![app(9, "Firefox")]).unwrap();
+    settle().await;
+    let caption = status(&rig, "talk").unwrap();
+    assert_eq!(caption.text, "", "a new playback starts with an empty box");
+    assert_eq!(everything(&caption), spoken.join(" "));
+
+    rig.wanted.send_replace(vec![]);
+    settle().await;
+    let none = rig.board.past_json("talk", caption.past);
+    assert_eq!(
+        none, r#"{"before":0,"said":[]}"#,
+        "switched off, it is gone"
+    );
 }
 
 /// Outputs are where the words go, not how they are heard.
@@ -2136,13 +2199,14 @@ fn the_board_publishes_only_what_changed() {
         playing: false,
         turns: Vec::new(),
         overlay: true,
+        past: 0,
     };
-    board.put(caption("a"));
+    board.put(caption("a"), "");
     assert!(seen.has_changed().unwrap(), "a new caption");
     seen.mark_unchanged();
-    board.put(caption("a"));
+    board.put(caption("a"), "");
     assert!(!seen.has_changed().unwrap(), "the same caption again");
-    board.put(caption("b"));
+    board.put(caption("b"), "");
     assert!(seen.has_changed().unwrap());
     assert_eq!(board.snapshot()[0].text, "b");
     seen.mark_unchanged();
@@ -2169,6 +2233,7 @@ fn the_property_is_json_a_window_can_read() {
         playing: false,
         turns: Vec::new(),
         overlay: true,
+        past: 0,
     }]);
     assert_eq!(
         serde_json::from_str::<serde_json::Value>(&json).unwrap(),
@@ -2194,6 +2259,7 @@ fn the_property_is_json_a_window_can_read() {
             end: 12,
         }],
         overlay: true,
+        past: 0,
     }]);
     let parsed: serde_json::Value = serde_json::from_str(&with_turns).unwrap();
     assert_eq!(parsed["captions"][0]["turns"][0]["speaker"], 1);

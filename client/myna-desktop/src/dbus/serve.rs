@@ -213,6 +213,7 @@ struct DictationObject {
     clipboard: Option<Arc<Broker>>,
     files: Option<Arc<crate::files::FileJobs>>,
     activity: Option<Arc<crate::activity::Tracker>>,
+    captions: Option<crate::captions::Board>,
 }
 
 /// Why `PreviewSounds` played nothing, as
@@ -390,6 +391,17 @@ impl DictationObject {
             .as_ref()
             .and_then(|broker| broker.take(id))
             .ok_or_else(|| zbus::fdo::Error::InvalidArgs(format!("no clipboard request {id:?}")))
+    }
+
+    /// `CaptionsPast`: what the captions setup `id` said before the words it
+    /// shows, a page at a time, as JSON (`{"said": [{speaker?, text}],
+    /// "before": n}`, oldest first). `before` is the caption's own `past`
+    /// for the newest page, then what each page says, until that is 0.
+    fn captions_past(&self, id: &str, before: u64) -> String {
+        self.captions
+            .as_ref()
+            .map(|board| board.past_json(id, before))
+            .unwrap_or_default()
     }
 
     /// `ClipboardOwned`: whether the desktop now holds request `id`'s text.
@@ -823,6 +835,7 @@ impl ZbusBus {
                     clipboard: clipboard.clone(),
                     files: files.clone(),
                     activity,
+                    captions: captions.clone(),
                 },
             )
             .await?;
@@ -1235,6 +1248,7 @@ mod tests {
             clipboard: None,
             files: None,
             activity: None,
+            captions: None,
             engine_scans: Arc::default(),
         };
         object.request_shortcut();
@@ -1267,6 +1281,7 @@ mod tests {
             clipboard: None,
             files: Some(Arc::clone(&files)),
             activity: None,
+            captions: None,
         };
         let (read, _write) = std::os::unix::net::UnixStream::pair().unwrap();
         let fd = zbus::zvariant::OwnedFd::from(std::os::fd::OwnedFd::from(read));
@@ -1302,6 +1317,7 @@ mod tests {
             clipboard: None,
             files: Some(Arc::new(crate::files::FileJobs::default())),
             activity: None,
+            captions: None,
         };
         let (read, _write) = std::os::unix::net::UnixStream::pair().unwrap();
         let fd = zbus::zvariant::OwnedFd::from(std::os::fd::OwnedFd::from(read));
