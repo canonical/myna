@@ -192,10 +192,12 @@ install_myna_snap() {
     pkill -x myna-hud-host || true
     # One still starting is not called myna-hud yet, but snapd already counts
     # its scope: gone means no launch, no scope and no process, twice running.
+    # A scope that failed holds no process, but stays listed until it is reset.
+    scopes() { systemctl --user list-units --no-legend --state=active,activating,deactivating "snap.myna.hud*.scope"; }
     gone=0
     for _ in $(seq 40); do
         if pgrep -x myna-hud >/dev/null || pgrep -f "[s]nap run myna\.hud" >/dev/null \
-            || systemctl --user list-units --no-legend "snap.myna.hud*.scope" | grep . >/dev/null; then
+            || scopes | grep . >/dev/null; then
             gone=0
             systemctl --user stop "snap.myna.hud*.scope" || true
             pkill -x myna-hud || true
@@ -205,7 +207,7 @@ install_myna_snap() {
         fi
         sleep 0.5
     done
-    echo "the HUD did not stop" >&2; exit 1'
+    { echo "the HUD did not stop"; scopes; pgrep -af "myna[-.]hud"; } >&2; exit 1'
     lxc exec "$1" -- snap install --dangerous /root/myna.snap
     on_vm "$1" 'systemctl --user start snap.myna.myna.service'
 }
