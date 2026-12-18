@@ -190,7 +190,21 @@ install_myna_snap() {
     # shellcheck disable=SC2016 # expands in the VM
     on_vm "$1" 'systemctl --user stop snap.myna.myna.service
     pkill -x myna-hud-host || true
-    for _ in $(seq 40); do pgrep -x myna-hud >/dev/null || exit 0; pkill -x myna-hud; sleep 0.5; done
+    # One still starting is not called myna-hud yet, but snapd already counts
+    # its scope: gone means no launch, no scope and no process, twice running.
+    gone=0
+    for _ in $(seq 40); do
+        if pgrep -x myna-hud >/dev/null || pgrep -f "[s]nap run myna\.hud" >/dev/null \
+            || systemctl --user list-units --no-legend "snap.myna.hud*.scope" | grep . >/dev/null; then
+            gone=0
+            systemctl --user stop "snap.myna.hud*.scope" || true
+            pkill -x myna-hud || true
+        else
+            gone=$((gone + 1))
+            [ "$gone" -lt 2 ] || exit 0
+        fi
+        sleep 0.5
+    done
     echo "the HUD did not stop" >&2; exit 1'
     lxc exec "$1" -- snap install --dangerous /root/myna.snap
     on_vm "$1" 'systemctl --user start snap.myna.myna.service'
