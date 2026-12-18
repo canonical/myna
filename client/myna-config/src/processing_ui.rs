@@ -2057,7 +2057,7 @@ pub(crate) mod tests {
 
     /// GTK 4.14 sized a box of a wrapping name and this pill 22 high at no
     /// width and 23 at a huge one, and warned "Expect overlapping widgets"
-    /// each time the Advanced page opened; aligned on the name's baseline
+    /// each time the setups page opened; aligned on the name's baseline
     /// the two agree.
     #[test]
     fn the_name_and_its_caveat_pill_measure_the_same_at_any_width() {

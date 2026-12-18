@@ -63,11 +63,9 @@ step requires a new custom registration.
 `step_options_ui/mod.rs` owns page lifetime, storage, search and redraws;
 `renderer.rs` dispatches standard bodies, `table.rs` renders descriptor columns,
 `command_output.rs` edits readable command cells, and `focus.rs` restores the
-caret and viewport. `graphs_ui/mod.rs` owns the setups page, with focused card,
-chip, trigger, source, output and model modules. These boundaries preserve the
-existing controls rather than introducing per-step pages. The `mod.rs` layout
-also follows the workspace's `self_named_module_files` rule.
-
-The setup-editor decision calls for removing the Advanced chain cards in a
-separate UX change. This refactor preserves the current editing surfaces and
-their public module facade; it does not pre-empt that approved design.
+caret and viewport. `graphs_ui/mod.rs` owns the list of setups on each tab,
+with trigger, source, output and model modules; `graph_editor_ui.rs` is the
+one editor a setup opens in. The Advanced page and its chain cards are gone:
+every control they had lives in the editor or, for the speech-model memory
+footer, on Plugins. The `mod.rs` layout follows the workspace's
+`self_named_module_files` rule.
