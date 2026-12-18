@@ -18,6 +18,9 @@ pub enum Revisions {
 /// How much committed text to keep. The overlay shows a few lines from the
 /// end, so older text is only memory.
 const KEEP_CHARS: usize = 4000;
+/// How far on the next space is looked for when old text is cut: none that
+/// near means a script that writes without them.
+const LONGEST_WORD: usize = 40;
 
 #[derive(Default, Debug)]
 pub struct Transcript {
@@ -250,9 +253,18 @@ impl Transcript {
         if self.committed.len() > KEEP_CHARS {
             let cut = self.committed.len() - KEEP_CHARS;
             let cut = (cut..self.committed.len())
-                .find(|&i| self.committed.get(i..).is_some_and(|s| s.starts_with(' ')))
-                .unwrap_or(cut);
-            self.committed.drain(..cut);
+                .find(|&i| self.committed.is_char_boundary(i))
+                .unwrap_or(self.committed.len());
+            // From a whole word, where the script puts spaces between them.
+            let word = self
+                .committed
+                .get(cut..)
+                .and_then(|kept| {
+                    let mut near = kept.char_indices().take(LONGEST_WORD);
+                    near.find(|(_, c)| c.is_whitespace())
+                })
+                .map_or(0, |(at, _)| at);
+            self.committed.drain(..cut + word);
             self.committed = self.committed.trim_start().to_owned();
         }
     }
@@ -451,6 +463,26 @@ mod tests {
 
     /// A reader should not wait for the backend's commit: sentences two
     /// hypotheses in a row agree on, with more words after them, are taken.
+    #[test]
+    fn old_text_without_spaces_is_trimmed_between_characters() {
+        for lead in ["", "a", "ab"] {
+            let mut t = Transcript::default();
+            let said = format!("{lead}{}", "\u{96ea}".repeat(KEEP_CHARS));
+            t.completed("1", &said);
+            let (text, _) = t.display(Revisions::Draft);
+            assert!(said.ends_with(&text));
+            assert!(
+                (KEEP_CHARS - 3..=KEEP_CHARS).contains(&text.len()),
+                "{}",
+                text.len()
+            );
+        }
+        // One space far on is not where the words start.
+        let mut t = Transcript::default();
+        t.completed("1", &format!("{} end", "\u{96ea}".repeat(KEEP_CHARS)));
+        assert!(t.display(Revisions::Draft).0.len() > KEEP_CHARS - 4);
+    }
+
     #[test]
     fn sentences_two_drafts_agree_on_are_taken_before_the_commit() {
         let mut t = Transcript::default();
