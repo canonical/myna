@@ -128,8 +128,13 @@ at the next, so the run starts it at once as a transient user unit
 holds it (issue #79). On Plasma the input method is IBus as KWin's: kwinrc's
 `[Wayland] InputMethod` naming IBus' panel and its daemon running is satisfied; nothing
 named is fixed at once with `ibus start --type kde-wayland`, so no re-login;
-fcitx5 or plasma-keyboard named (or fcitx5 running) blocks the step with a
-line saying to choose IBus, and is never switched.
+plasma-keyboard named, or an fcitx5 that does not run, blocks the step with a
+line saying to choose IBus or Fcitx 5, and is never switched.
+A running fcitx5 is the input method on every desktop, GNOME included, unless
+IBus is set up and working. It is satisfied once the fcitx5 process maps Myna's
+addon (`/proc/<pid>/maps`), which the myna-config deb installs; one that started
+before the install is restarted over its own D-Bus `Restart`, at once. The one
+KWin starts ignores that call, so on Plasma it is set for the next login.
 
 The settings window's main menu reopens the wizard (Set Up Dictation), modal
 over the window. It refuses while a backend operation is in flight: the wizard

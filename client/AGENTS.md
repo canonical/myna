@@ -30,6 +30,7 @@ The client is a Rust workspace that turns activation events into bounded microph
 - `myna-piper/` - The `myna-voice-v1` provider the `myna-piper` snap runs: Piper voice graphs on ONNX Runtime, phonemized by `espeak-ng`.
 - `myna-config/` - Myna Settings, the unconfined GTK onboarding and configuration application.
 - `data/` - Shared schemas and packaged client data.
+- `fcitx5-addon/` - The C++ addon fcitx5 loads so the daemon can type through it; built by the myna-config deb.
 - `build-support/` - Build-script logic shared across crates: the `MYNA_VERSION` the binaries report, `dev/version.sh`'s.
 
 # Documents

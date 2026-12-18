@@ -47,9 +47,11 @@ workshop exec myna -- bash -lc 'cd /project/client && cargo build --release --lo
 | Xubuntu (Xfce, X11) | 24.04 | Settings makes IBus (which myna-config recommends) the input method, effective at next login. |
 | Kubuntu (KDE Plasma 6, Wayland) | 26.04 and later | Settings makes IBus (which myna-config recommends) KWin's input method, effective at once. |
 
-Myna types through IBus only. On Plasma, fcitx5 as the input method is not
-supported yet: Settings says so and leaves it in place. Plasma on X11 is best
-effort; Plasma 5 (Kubuntu 24.04) is not supported.
+Myna types through IBus, or through Fcitx 5 where you run that instead: its
+addon comes with myna-config, and your Fcitx 5 input method stays active while
+you dictate. If Fcitx 5 was already running when myna-config was installed,
+Settings restarts it; on Plasma, log out and back in. Plasma on X11 is best effort; Plasma 5 (Kubuntu 24.04) is
+not supported.
 
 ## Develop
 
