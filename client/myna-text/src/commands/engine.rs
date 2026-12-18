@@ -293,8 +293,17 @@ fn mark_pairs(table: &Table, groups: &[String], text: &str) -> String {
     out
 }
 
-/// `text` with the commands of the `groups` that are on typed out.
-pub(super) fn apply(table: &Table, groups: &[String], text: &str) -> String {
+/// What applying a table produced: the typed text and the phrases of the
+/// commands that fired, in order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Applied {
+    pub text: String,
+    pub fired: Vec<String>,
+}
+
+/// `text` with the commands of the `groups` that are on typed out, and the
+/// phrases of those that fired.
+pub(super) fn apply(table: &Table, groups: &[String], text: &str) -> Applied {
     let marked = mark_pairs(table, groups, text);
     apply_marked(table, groups, &marked)
 }
@@ -491,11 +500,12 @@ fn assemble_output(
     out
 }
 
-fn apply_marked(table: &Table, groups: &[String], text: &str) -> String {
+fn apply_marked(table: &Table, groups: &[String], text: &str) -> Applied {
     let toks = tokens(text, table.spaces);
     let commands = commands(table, groups);
     let mut cuts: Vec<(usize, usize)> = Vec::new();
     let mut fired: Vec<Typed> = Vec::new();
+    let mut phrases: Vec<String> = Vec::new();
     let mut at = 0;
     let mut open = 0usize;
     let tok_text = |t: &Tok| text.get(t.start..t.end).unwrap_or_default();
@@ -536,6 +546,7 @@ fn apply_marked(table: &Table, groups: &[String], text: &str) -> String {
             };
             let done = build_fired_command(table, text, &toks, &fired, &run, first, last);
             for entry in &run {
+                phrases.push(entry.phrase(table.spaces));
                 open = if is_opener(entry) {
                     open + 1
                 } else if is_closer(entry) {
@@ -549,7 +560,13 @@ fn apply_marked(table: &Table, groups: &[String], text: &str) -> String {
         at = end.max(at + 1);
     }
     if fired.is_empty() && cuts.is_empty() {
-        return text.to_owned();
+        return Applied {
+            text: text.to_owned(),
+            fired: Vec::new(),
+        };
     }
-    assemble_output(text, table.spaces, &fired, &cuts)
+    Applied {
+        text: assemble_output(text, table.spaces, &fired, &cuts),
+        fired: phrases,
+    }
 }

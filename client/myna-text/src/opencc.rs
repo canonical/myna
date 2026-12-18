@@ -10,7 +10,7 @@ use myna_graphs::text_wire::Capability;
 use opencc_jieba_rs::{OpenCC, OpenccConfig};
 
 use crate::models::Manifest;
-use crate::provider::{Model, Params, Refused};
+use crate::provider::{Model, Output, Params, Refused};
 
 pub struct Opencc {
     capability: Capability,
@@ -63,11 +63,13 @@ impl Model for Opencc {
         Ok(())
     }
 
-    fn run(&mut self, text: &str, params: &Params, _: Instant) -> Result<String, Refused> {
+    fn run(&mut self, text: &str, params: &Params, _: Instant) -> Result<Output, Refused> {
         let to = params.get("to").map(String::as_str).unwrap_or_default();
         let config = config(to).ok_or_else(|| Refused("no target script".into()))?;
         let opencc = self.opencc.get_or_insert_with(OpenCC::new);
-        Ok(opencc.convert_with_config(text, config, false))
+        Ok(Output::text(
+            opencc.convert_with_config(text, config, false),
+        ))
     }
 }
 
@@ -94,7 +96,7 @@ mod tests {
         let mut model = build(Path::new("."), manifest(&to)).unwrap();
         let mut convert = |text: &str, to: &str| {
             let params = Params::from([("to".into(), to.into())]);
-            model.run(text, &params, Instant::now()).unwrap()
+            model.run(text, &params, Instant::now()).unwrap().text
         };
         assert_eq!(convert("我的头发", "zh-Hant"), "我的頭髮");
         assert_eq!(convert("我们出发", "zh-Hant"), "我們出發");

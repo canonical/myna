@@ -319,16 +319,17 @@ pub(super) async fn run(
             None => Some(wire::ask(&model.socket, call, left).await),
         };
         let skipped = match asked {
-            Some(Ok(Some(answer))) => match check::verdict(imp.class, &text, &answer) {
+            Some(Ok(Some(answer))) => match check::verdict(imp.class, &text, &answer.text) {
                 Ok(()) => {
-                    text = answer;
+                    text = answer.text;
                     step.output.clone_from(&text);
+                    step.fired = answer.fired;
                     step.ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
                     trace.push(step);
                     continue;
                 }
                 Err(why) => {
-                    step.output = answer;
+                    step.output = answer.text;
                     format!("{why:?}")
                 }
             },

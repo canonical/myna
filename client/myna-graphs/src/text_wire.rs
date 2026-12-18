@@ -137,6 +137,9 @@ pub struct StepProgress {
 pub struct Reply {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// Spoken command phrases that fired while producing `text`, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fired: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -195,5 +198,28 @@ mod tests {
         assert!(!progress);
         let cap: Capability = serde_json::from_str(r#"{"id":"m","task":"t"}"#).unwrap();
         assert_eq!(cap.budget_ms, None);
+    }
+
+    #[test]
+    fn fired_commands_round_trip_and_are_omitted_when_empty() {
+        let plain = Reply {
+            text: Some("Hi.".into()),
+            ..Default::default()
+        };
+        let plain_json = serde_json::to_string(&plain).unwrap();
+        assert_eq!(plain_json, r#"{"text":"Hi."}"#);
+        assert_eq!(serde_json::from_str::<Reply>(&plain_json).unwrap(), plain);
+
+        let with_fired = Reply {
+            text: Some("Hi\n".into()),
+            fired: vec!["new line".into()],
+            ..Default::default()
+        };
+        let fired_json = serde_json::to_string(&with_fired).unwrap();
+        assert_eq!(fired_json, r#"{"text":"Hi\n","fired":["new line"]}"#);
+        assert_eq!(
+            serde_json::from_str::<Reply>(&fired_json).unwrap(),
+            with_fired
+        );
     }
 }

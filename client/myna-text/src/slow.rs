@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use myna_graphs::text_wire::{Capability, StepProgress};
 
 use crate::models::Manifest;
-use crate::provider::{Model, Params, Refused};
+use crate::provider::{Model, Output, Params, Refused};
 
 pub(crate) struct Slow {
     capability: Capability,
@@ -49,7 +49,7 @@ impl Model for Slow {
         Ok(())
     }
 
-    fn run(&mut self, text: &str, params: &Params, deadline: Instant) -> Result<String, Refused> {
+    fn run(&mut self, text: &str, params: &Params, deadline: Instant) -> Result<Output, Refused> {
         self.run_reporting(text, params, deadline, &mut |_| true)
     }
 
@@ -59,7 +59,7 @@ impl Model for Slow {
         _: &Params,
         deadline: Instant,
         report: &mut dyn FnMut(StepProgress) -> bool,
-    ) -> Result<String, Refused> {
+    ) -> Result<Output, Refused> {
         let each =
             (self.seconds / u64::try_from(self.statuses.len().max(1)).unwrap_or(u64::MAX)).max(1);
         for second in 0..self.seconds {
@@ -76,6 +76,6 @@ impl Model for Slow {
             }
             std::thread::sleep(Duration::from_secs(1));
         }
-        Ok(text.to_owned())
+        Ok(Output::text(text.to_owned()))
     }
 }

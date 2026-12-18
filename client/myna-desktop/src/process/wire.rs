@@ -18,6 +18,14 @@ pub enum WireError {
     TimedOut,
 }
 
+/// What a `run` answered with: its text, and any spoken command phrases that
+/// fired while producing it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Answer {
+    pub text: String,
+    pub fired: Vec<String>,
+}
+
 /// The reply line that ends the call; the lines of progress before it go
 /// to `report`.
 async fn call(
@@ -46,6 +54,7 @@ async fn call(
                     progress: Some(step),
                     text: None,
                     error: None,
+                    ..
                 }) => report(step),
                 _ => return Ok(reply),
             }
@@ -57,12 +66,15 @@ async fn call(
     }
 }
 
-fn answer(line: &str) -> Result<Option<String>, WireError> {
+fn answer(line: &str) -> Result<Option<Answer>, WireError> {
     let reply: Reply = serde_json::from_str(line)
         .map_err(|err| WireError::Refused(format!("unreadable reply: {err}")))?;
     match reply.error {
         Some(error) => Err(WireError::Refused(error)),
-        None => Ok(reply.text),
+        None => Ok(reply.text.map(|text| Answer {
+            text,
+            fired: reply.fired,
+        })),
     }
 }
 
@@ -74,12 +86,12 @@ pub async fn capabilities(path: &Path, within: Duration) -> Result<Capabilities,
     }
 }
 
-/// A `warm` or `run`, and the text it answered with, if any.
+/// A `warm` or `run`, and what it answered with, if any.
 pub async fn ask(
     path: &Path,
     request: Call,
     within: Duration,
-) -> Result<Option<String>, WireError> {
+) -> Result<Option<Answer>, WireError> {
     ask_reporting(path, request, within, &mut |_| {}).await
 }
 
@@ -89,7 +101,7 @@ pub async fn ask_reporting(
     request: Call,
     within: Duration,
     report: &mut (dyn FnMut(StepProgress) + Send),
-) -> Result<Option<String>, WireError> {
+) -> Result<Option<Answer>, WireError> {
     answer(&call(path, &request, within, report).await?)
 }
 
@@ -146,7 +158,21 @@ mod tests {
             ask(path, call, Duration::from_secs(1)).await
         };
         let (path, _p) = provider(r#"{"text":"hi"}"#);
-        assert_eq!(run(&path).await.unwrap().as_deref(), Some("hi"));
+        assert_eq!(
+            run(&path).await.unwrap(),
+            Some(Answer {
+                text: "hi".into(),
+                fired: Vec::new(),
+            })
+        );
+        let (path, _p) = provider(r#"{"text":"hi\n","fired":["new line"]}"#);
+        assert_eq!(
+            run(&path).await.unwrap(),
+            Some(Answer {
+                text: "hi\n".into(),
+                fired: vec!["new line".into()],
+            })
+        );
         let (path, _p) = provider(r#"{"error":"no"}"#);
         assert!(matches!(run(&path).await, Err(WireError::Refused(_))));
         let (path, _p) = provider(r#"{"protocol":"other"}"#);
@@ -171,7 +197,13 @@ mod tests {
         let answered = ask_reporting(&path, call, Duration::from_secs(1), &mut |s| said.push(s))
             .await
             .unwrap();
-        assert_eq!(answered.as_deref(), Some("hi"));
+        assert_eq!(
+            answered,
+            Some(Answer {
+                text: "hi".into(),
+                fired: Vec::new(),
+            })
+        );
         let statuses: Vec<_> = said
             .iter()
             .map(|s| (s.status.as_str(), s.percent))

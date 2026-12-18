@@ -70,6 +70,29 @@ fn say(changes: &[Change]) -> String {
         .join(". ")
 }
 
+/// The distinct spoken command phrases that fired, in the order they first
+/// appeared, formatted for display and screen readers; empty when none fired.
+pub(super) fn commands(fired: &[String]) -> String {
+    let mut seen: Vec<&str> = Vec::new();
+    for phrase in fired {
+        let phrase = phrase.trim();
+        if !phrase.is_empty() && !seen.contains(&phrase) {
+            seen.push(phrase);
+        }
+    }
+    if seen.is_empty() {
+        return String::new();
+    }
+    let list = seen.join(", ");
+    // TRANSLATORS: {commands} is one or more spoken command phrases that fired in a step.
+    gettextrs::ngettext(
+        "Command: {commands}",
+        "Commands: {commands}",
+        u32::try_from(seen.len()).unwrap_or(u32::MAX),
+    )
+    .replace("{commands}", &list)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -120,5 +143,28 @@ mod tests {
         let b = block("a <b>", "a");
         assert!(b.markup.contains("&lt;"), "{}", b.markup);
         assert!(!b.markup.contains("<b>"));
+    }
+
+    #[test]
+    fn fired_commands_format_distinct_phrases_in_order_and_are_empty_when_none() {
+        assert_eq!(commands(&[]), "");
+        assert_eq!(commands(&["  ".into()]), "");
+        assert_eq!(
+            commands(&["new paragraph".into()]),
+            "Command: new paragraph"
+        );
+        assert_eq!(
+            commands(&["new line".into(), "new line".into()]),
+            "Command: new line"
+        );
+        assert_eq!(
+            commands(&[
+                "open quote".into(),
+                "new line".into(),
+                "close quote".into(),
+                "new line".into(),
+            ]),
+            "Commands: open quote, new line, close quote"
+        );
     }
 }

@@ -15,7 +15,7 @@ use std::time::Instant;
 use myna_graphs::text_wire::Capability;
 
 use crate::models::Manifest;
-use crate::provider::{Model, Params, Refused};
+use crate::provider::{Model, Output, Params, Refused};
 
 /// What a warm-up translates: the first sentence is the slow one.
 const WARM_TEXT: &str = "Hello.";
@@ -168,11 +168,11 @@ impl Model for Bergamot {
         self.translate(WARM_TEXT, deadline).map(drop)
     }
 
-    fn run(&mut self, text: &str, _: &Params, deadline: Instant) -> Result<String, Refused> {
+    fn run(&mut self, text: &str, _: &Params, deadline: Instant) -> Result<Output, Refused> {
         if text.trim().is_empty() {
-            return Ok(text.to_owned());
+            return Ok(Output::text(text.to_owned()));
         }
-        self.translate(text, deadline)
+        self.translate(text, deadline).map(Output::text)
     }
 }
 
@@ -227,15 +227,15 @@ mod tests {
         let params = Params::new();
         model.warm(&params, soon()).unwrap();
         assert_eq!(
-            model.run("good\nmorning", &params, soon()).unwrap(),
+            model.run("good\nmorning", &params, soon()).unwrap().text,
             "GOOD MORNING"
         );
-        assert_eq!(model.run("  ", &params, soon()).unwrap(), "  ");
+        assert_eq!(model.run("  ", &params, soon()).unwrap().text, "  ");
 
         let hurried = Instant::now() + Duration::from_millis(200);
         let late = model.run("slow", &params, hurried);
         assert_eq!(late, Err(Refused("timed out".into())));
-        assert_eq!(model.run("again", &params, soon()).unwrap(), "AGAIN");
+        assert_eq!(model.run("again", &params, soon()).unwrap().text, "AGAIN");
 
         let mut broken = with_binary(dir.join("absent"), &dir, manifest("config.yml")).unwrap();
         let failed = broken.run("hi", &params, soon());
@@ -267,9 +267,12 @@ mod tests {
         let first = model.run("hello", &params, hurried());
         assert_eq!(first, Err(Refused(TIMED_OUT.into())));
         let second = model.run("hello", &params, hurried());
-        assert_eq!(second.unwrap(), "HELLO");
+        assert_eq!(second.unwrap().text, "HELLO");
         let started = Instant::now();
-        assert_eq!(model.run("again", &params, hurried()).unwrap(), "AGAIN");
+        assert_eq!(
+            model.run("again", &params, hurried()).unwrap().text,
+            "AGAIN"
+        );
         assert!(started.elapsed() < Duration::from_millis(400));
         std::fs::remove_dir_all(&dir).unwrap();
     }

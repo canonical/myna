@@ -102,6 +102,10 @@ pub struct Step {
     pub pieces: u32,
     #[serde(default)]
     pub used: u32,
+    /// Spoken command phrases that fired on the used pieces of this step, in
+    /// order. Empty when none fired or in older records.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fired: Vec<String>,
 }
 
 impl Step {
@@ -117,6 +121,9 @@ impl Step {
         self.ms += piece.ms;
         self.pieces += 1;
         self.used += u32::from(piece.skipped.is_none());
+        if piece.skipped.is_none() {
+            self.fired.extend(piece.fired);
+        }
         if self.skipped.is_none() {
             self.skipped = piece.skipped;
         }
@@ -618,5 +625,39 @@ mod tests {
             "a merged record reads as kept"
         );
         drop(std::fs::remove_dir_all(&dir));
+    }
+
+    #[test]
+    fn fired_commands_join_only_from_used_pieces_and_omit_when_empty() {
+        let plain = ran("text.punctuation", "Hi.", "Hi.", None);
+        let plain_json = serde_json::to_string(&plain).unwrap();
+        assert!(!plain_json.contains("fired"), "{plain_json}");
+
+        let mut entry = Entry::default();
+        entry.add_piece(vec![Step {
+            fired: vec!["new paragraph".into()],
+            ..ran("text.punctuation", "Hi, new paragraph.", "Hi\n\n", None)
+        }]);
+        entry.add_piece(vec![Step {
+            fired: vec!["open quote".into()],
+            ..ran(
+                "text.punctuation",
+                "Open quote, bad",
+                "Way too long",
+                Some("TooLong"),
+            )
+        }]);
+        entry.add_piece(vec![Step {
+            fired: vec!["new line".into()],
+            ..ran("text.punctuation", "Bye, new line.", "Bye\n", None)
+        }]);
+        let step = &entry.steps[0];
+        assert_eq!(step.fired, ["new paragraph", "new line"]);
+        let json = serde_json::to_string(step).unwrap();
+        assert!(
+            json.contains(r#""fired":["new paragraph","new line"]"#),
+            "{json}"
+        );
+        assert_eq!(serde_json::from_str::<Step>(&json).unwrap(), *step);
     }
 }

@@ -12,7 +12,7 @@ use std::time::Instant;
 use myna_graphs::text_wire::Capability;
 
 use crate::models::Manifest;
-use crate::provider::{Model, Params, Refused};
+use crate::provider::{Model, Output, Params, Refused};
 
 mod address;
 mod emoji;
@@ -52,8 +52,8 @@ impl Model for Rules {
         Ok(())
     }
 
-    fn run(&mut self, text: &str, _: &Params, _: Instant) -> Result<String, Refused> {
-        Ok((self.rule)(text))
+    fn run(&mut self, text: &str, _: &Params, _: Instant) -> Result<Output, Refused> {
+        Ok(Output::text((self.rule)(text)))
     }
 }
 

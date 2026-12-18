@@ -12,7 +12,7 @@ use myna_graphs::step_options::TableRow;
 use myna_graphs::text_wire::Capability;
 
 use crate::models::Manifest;
-use crate::provider::{Model, Params, Refused};
+use crate::provider::{Model, Output, Params, Refused};
 
 mod engine;
 pub(crate) mod table;
@@ -101,28 +101,33 @@ impl Model for Commands {
         vec![("table".to_owned(), by_language)]
     }
 
-    fn run(&mut self, text: &str, params: &Params, _: Instant) -> Result<String, Refused> {
+    fn run(&mut self, text: &str, params: &Params, _: Instant) -> Result<Output, Refused> {
         let language = params
             .get("language")
             .map(|l| primary(l))
             .unwrap_or_default();
         let Some(table) = self.tables.get(&language) else {
-            return Ok(text.to_owned());
+            return Ok(Output::text(text.to_owned()));
         };
         let mut groups: Vec<String> = match params.get("groups") {
             Some(groups) => groups.split_whitespace().map(str::to_owned).collect(),
             None => table.default.clone(),
         };
         let own = params.get("table").filter(|t| !t.trim().is_empty());
-        let Some(own) = own else {
-            return Ok(engine::apply(table, &groups, text));
+        let applied = if let Some(own) = own {
+            let invalid = |_: &dyn std::fmt::Display| Refused("invalid setting".into());
+            let diff = myna_graphs::table_diff::parse(own).map_err(|e| invalid(&e))?;
+            let mut table = table.clone();
+            table.apply_diff(&diff).map_err(|e| invalid(&e))?;
+            groups.push(table::CUSTOM.to_owned());
+            engine::apply(&table, &groups, text)
+        } else {
+            engine::apply(table, &groups, text)
         };
-        let invalid = |_: &dyn std::fmt::Display| Refused("invalid setting".into());
-        let diff = myna_graphs::table_diff::parse(own).map_err(|e| invalid(&e))?;
-        let mut table = table.clone();
-        table.apply_diff(&diff).map_err(|e| invalid(&e))?;
-        groups.push(table::CUSTOM.to_owned());
-        Ok(engine::apply(&table, &groups, text))
+        Ok(Output {
+            text: applied.text,
+            fired: applied.fired,
+        })
     }
 }
 
@@ -148,7 +153,7 @@ mod tests {
         for (tag, table) in &tables {
             assert!(!table.examples.is_empty(), "{tag} has no examples");
             for (said, typed) in &table.examples {
-                let got = engine::apply(table, &table.default, said);
+                let got = engine::apply(table, &table.default, said).text;
                 assert_eq!(&got, typed, "{tag}: {said}");
             }
         }
@@ -165,7 +170,7 @@ mod tests {
 
     fn say(text: &str) -> String {
         let table = english();
-        engine::apply(&table, &table.default, text)
+        engine::apply(&table, &table.default, text).text
     }
 
     /// A later format step keeps the line break a spoken command made, in
@@ -262,7 +267,7 @@ mod tests {
         let table = english();
         let mut groups = table.default.clone();
         groups.push("sentence".to_owned());
-        let said = |text: &str| engine::apply(&table, &groups, text);
+        let said = |text: &str| engine::apply(&table, &groups, text).text;
         assert_eq!(said("Tab. Comma. Good thanks."), "Tab, good thanks.");
         assert_eq!(said("Fine, full stop."), "Fine.");
         assert_eq!(
@@ -305,7 +310,7 @@ mod tests {
                 "He called it \u{201c}Greenfield (really a garage)\u{201d}.",
             ),
         ] {
-            let got = engine::apply(&table, &groups, said);
+            let got = engine::apply(&table, &groups, said).text;
             if got != typed {
                 wrong.push(format!("{said:?} gave {got:?}, not {typed:?}"));
             }
@@ -321,7 +326,7 @@ mod tests {
         let table = english();
         let mut groups = table.default.clone();
         groups.push("sentence".to_owned());
-        let said = |text: &str| engine::apply(&table, &groups, text);
+        let said = |text: &str| engine::apply(&table, &groups, text).text;
         for (heard, typed) in [
             (
                 "I like tea, semicolon. My sister prefers coffee.",
@@ -415,7 +420,7 @@ mod tests {
         let table = english();
         let on = |groups: &[&str], said: &str| {
             let groups: Vec<String> = groups.iter().map(|g| (*g).to_owned()).collect();
-            engine::apply(&table, &groups, said)
+            engine::apply(&table, &groups, said).text
         };
         let said = "Yes, comma, I am. Fine, question mark.";
         assert_eq!(on(&["layout"], said), said);
@@ -433,6 +438,7 @@ mod tests {
             model
                 .run("A, new line. B", &params, Instant::now())
                 .unwrap()
+                .text
         };
         assert_eq!(run(&mut model, "en-GB"), "A\nB");
         assert_eq!(run(&mut model, "fr"), "A, new line. B");
@@ -446,7 +452,7 @@ mod tests {
         }
     }
 
-    fn run_with(extra: &[(&str, &str)], text: &str) -> Result<String, Refused> {
+    fn run_with(extra: &[(&str, &str)], text: &str) -> Result<Output, Refused> {
         let mut params = Params::from([("language".to_owned(), "en".to_owned())]);
         params.extend(
             extra
@@ -460,10 +466,38 @@ mod tests {
     fn the_users_table_changes_what_a_phrase_types() {
         let said = "A, new line. B, smiley. C, open quote. D";
         let plain = run_with(&[], said).unwrap();
-        assert_eq!(plain, "A\nB, smiley. C \u{201c}D");
+        assert_eq!(plain.text, "A\nB, smiley. C \u{201c}D");
+        assert_eq!(plain.fired, ["new line", "open quote"]);
         let own = "-open quote\nsmiley = 🙂\n[layout]\nnew line = ~\\n\\n~\n";
         let got = run_with(&[("table", own)], said).unwrap();
-        assert_eq!(got, "A\n\nB 🙂 C, open quote. D");
+        assert_eq!(got.text, "A\n\nB 🙂 C, open quote. D");
+        assert_eq!(got.fired, ["new line", "smiley"]);
+    }
+
+    #[test]
+    fn fired_commands_are_reported_in_order_and_omitted_for_plain_or_literal_text() {
+        let fired = |text: &str| run_with(&[], text).unwrap().fired;
+        assert_eq!(
+            fired("Hi Sam, new paragraph. How are you?"),
+            ["new paragraph"]
+        );
+        assert_eq!(fired("New line new line. Fine."), ["new line", "new line"]);
+        assert_eq!(
+            fired("She said open quote I am late close quote and left."),
+            ["open quote", "close quote"]
+        );
+        assert_eq!(
+            fired("Add a new line of products."),
+            <[String; 0]>::default()
+        );
+        assert_eq!(fired("Type literal colon here"), <[String; 0]>::default());
+        assert_eq!(fired("Literal new line."), <[String; 0]>::default());
+
+        let unspaced =
+            table::parse("[meta]\nstatus = draft\nspaces = no\n[l]\n换 行 = ~\\n~\n").unwrap();
+        let applied = engine::apply(&unspaced, &["l".to_owned()], "你好，换行。再见");
+        assert_eq!(applied.text, "你好\n再见");
+        assert_eq!(applied.fired, ["换行"]);
     }
 
     #[test]

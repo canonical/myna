@@ -28,11 +28,17 @@ pub(crate) struct Entry {
 }
 
 impl Entry {
+    /// The phrase as spoken: its folded units joined by spaces when the
+    /// language separates words, or directly when it does not.
+    pub(crate) fn phrase(&self, spaces: bool) -> String {
+        self.said.join(if spaces { " " } else { "" })
+    }
+
     /// The two sides as the data file writes them, so a row can be shown and
     /// edited as text: the folded phrase and the escaped output with its
     /// markers. `entry` reads them back as this entry.
     pub(crate) fn raw(&self, spaces: bool) -> (String, String) {
-        let said = self.said.join(if spaces { " " } else { "" });
+        let said = self.phrase(spaces);
         let mut typed = String::new();
         for c in self.text.chars() {
             match c {

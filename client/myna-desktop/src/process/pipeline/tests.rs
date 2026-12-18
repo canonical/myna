@@ -1309,3 +1309,51 @@ async fn a_clipboard_output_copies_after_the_end_and_types_nothing() {
     assert!(!entries[0].delivered[0].ok);
     std::fs::remove_file(&path).unwrap();
 }
+
+#[tokio::test]
+async fn fired_commands_are_recorded_in_history_only_for_accepted_answers() {
+    let accepted = slow_provider(
+        "fired-ok",
+        1000,
+        vec![(0, r#"{"text":"Hi\n\n","fired":["new paragraph"]}"#.into())],
+    );
+    let path = std::env::temp_dir().join(format!("myna-fired-{}.jsonl", std::process::id()));
+    drop(std::fs::remove_file(&path));
+
+    let mut p = pipeline(Some(accepted), vec![GraphStep::new("text.cleanup")]).await;
+    p.record_to = Some(path.clone());
+    p.history.set(Some(history::DEFAULT_KEEP_SECS));
+    p.prepare();
+    assert_eq!(p.process("Hi, new paragraph.".into()).await, "Hi\n\n");
+    p.finished(Ending::Typed, "").await;
+
+    let rejected = slow_provider(
+        "fired-bad",
+        1000,
+        vec![(
+            0,
+            serde_json::json!({
+                "text": "way ".repeat(40),
+                "fired": ["new paragraph"],
+            })
+            .to_string(),
+        )],
+    );
+    let mut p = pipeline(Some(rejected), vec![GraphStep::new("text.cleanup")]).await;
+    p.record_to = Some(path.clone());
+    p.history.set(Some(history::DEFAULT_KEEP_SECS));
+    p.prepare();
+    assert_eq!(
+        p.process("Hi, new paragraph.".into()).await,
+        "Hi, new paragraph."
+    );
+    p.finished(Ending::Typed, "").await;
+
+    let entries = history::read(&path);
+    assert_eq!(entries.len(), 2);
+    assert_eq!(entries[0].steps[0].fired, <[String; 0]>::default());
+    assert!(entries[0].steps[0].skipped.is_some());
+    assert_eq!(entries[1].steps[0].fired, ["new paragraph"]);
+    assert!(entries[1].steps[0].skipped.is_none());
+    std::fs::remove_file(&path).unwrap();
+}

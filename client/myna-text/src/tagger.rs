@@ -19,7 +19,7 @@ use ort::value::Tensor;
 use tokenizers::Tokenizer;
 
 use crate::models::Manifest;
-use crate::provider::{Model, Params, Refused};
+use crate::provider::{Model, Output, Params, Refused};
 use crate::rule::{self, Lang};
 
 const KEEP: usize = 0;
@@ -384,8 +384,8 @@ impl Model for Tagger {
         self.edit("Um, hello there.", params).map(drop)
     }
 
-    fn run(&mut self, text: &str, params: &Params, _: Instant) -> Result<String, Refused> {
-        self.edit(text, params)
+    fn run(&mut self, text: &str, params: &Params, _: Instant) -> Result<Output, Refused> {
+        self.edit(text, params).map(Output::text)
     }
 }
 

@@ -22,7 +22,7 @@ fn the_tagger_drops_fillers_and_keeps_what_was_meant() {
     let mut model = myna_text::tagger::build(Path::new(&dir), manifest).unwrap();
     let params = Params::from([("language".into(), "en".into())]);
     let run = |model: &mut Box<dyn myna_text::provider::Model>, text: &str| {
-        model.run(text, &params, Instant::now()).unwrap()
+        model.run(text, &params, Instant::now()).unwrap().text
     };
     for (said, meant) in [
         (
@@ -73,8 +73,11 @@ fn the_translator_translates_and_stays_up_between_calls() {
     model.warm(&params, soon()).unwrap();
     let said = "Good morning, how are you?";
     assert_eq!(
-        model.run(said, &params, soon()).unwrap(),
+        model.run(said, &params, soon()).unwrap().text,
         "Bonjour, comment allez-vous ?"
     );
-    assert_eq!(model.run("Thank you.", &params, soon()).unwrap(), "Merci.");
+    assert_eq!(
+        model.run("Thank you.", &params, soon()).unwrap().text,
+        "Merci."
+    );
 }

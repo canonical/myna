@@ -3190,6 +3190,12 @@ msgstr ""
 msgid "Replaced: {removed} with: {added}"
 msgstr ""
 
+#: src/past_dictations_ui/view.rs:90
+msgid "Command: {commands}"
+msgid_plural "Commands: {commands}"
+msgstr[0] ""
+msgstr[1] ""
+
 #. TRANSLATORS: the name of a set of processing steps that is installed.
 #: po/task-labels.rs:5
 msgid "Writing Tools"

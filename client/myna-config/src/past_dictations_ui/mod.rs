@@ -277,16 +277,24 @@ fn start_of(text: &str) -> f32 {
 /// dimmed line below. The row's accessible description gives the text and
 /// its changes in words, which strike and underline cannot.
 fn marked_row(title: &str, from: Option<&str>, text: &str, meta: &str) -> gtk::ListBoxRow {
-    marked(title, from, text, meta, false)
+    marked(title, from, text, &[], meta, false)
 }
 
 /// A step's row: like [`marked_row`], but a step that changed nothing says
-/// so without repeating the text the rows above already show.
-fn step_row(title: &str, from: &str, text: &str, meta: &str) -> gtk::ListBoxRow {
-    marked(title, Some(from), text, meta, true)
+/// so without repeating the text the rows above already show, and any
+/// spoken commands that fired are named beside the diff.
+fn step_row(title: &str, from: &str, text: &str, fired: &[String], meta: &str) -> gtk::ListBoxRow {
+    marked(title, Some(from), text, fired, meta, true)
 }
 
-fn marked(title: &str, from: Option<&str>, text: &str, meta: &str, brief: bool) -> gtk::ListBoxRow {
+fn marked(
+    title: &str,
+    from: Option<&str>,
+    text: &str,
+    fired: &[String],
+    meta: &str,
+    brief: bool,
+) -> gtk::ListBoxRow {
     let block = from.map(|from| view::block(from, text));
     let text = if brief && block.as_ref().is_some_and(|b| !b.changed) {
         ""
@@ -341,6 +349,20 @@ fn marked(title: &str, from: Option<&str>, text: &str, meta: &str, brief: bool) 
     column.append(&top);
     if !text.is_empty() {
         column.append(&body);
+    }
+    let commands = view::commands(fired);
+    if !commands.is_empty() {
+        let line = gtk::Label::builder()
+            .label(&commands)
+            .xalign(0.0)
+            .wrap(true)
+            .selectable(true)
+            .build();
+        line.add_css_class("caption");
+        line.add_css_class("dim-label");
+        line.set_widget_name("fired-commands");
+        column.append(&line);
+        said.push(commands);
     }
     if !meta.is_empty() {
         let line = gtk::Label::builder()
@@ -453,7 +475,13 @@ pub(crate) fn entry_row(
         // A record from before steps kept their text cannot say.
         let known = used && !(step.input.is_empty() && step.output.is_empty());
         let line = if known {
-            step_row(&world.label(&step.task), &step.input, &step.output, &what)
+            step_row(
+                &world.label(&step.task),
+                &step.input,
+                &step.output,
+                &step.fired,
+                &what,
+            )
         } else {
             marked_row(&world.label(&step.task), None, "", &what)
         };
@@ -554,6 +582,15 @@ mod tests {
             .filter_map(|w| w.downcast::<gtk::Label>().ok())
             .filter(|l| l.widget_name() == "no-changes")
             .count()
+    }
+
+    fn fired_labels(row: &adw::ExpanderRow) -> Vec<String> {
+        widgets(row)
+            .into_iter()
+            .filter_map(|w| w.downcast::<gtk::Label>().ok())
+            .filter(|l| l.widget_name() == "fired-commands")
+            .map(|l| l.label().to_string())
+            .collect()
     }
 
     fn dictation() -> Entry {
@@ -783,6 +820,57 @@ mod tests {
             assert_eq!(side("مرحبا بالعالم"), 1.0);
             assert_eq!(side("hello world"), 0.0);
             assert_eq!(side("1. مرحبا"), 1.0);
+        });
+    }
+
+    #[test]
+    fn a_step_that_fired_commands_names_them_beside_its_diff_and_a_plain_step_adds_nothing() {
+        crate::ui::on_gtk_thread(|| {
+            let fired_entry = Entry {
+                heard: "Hi, new paragraph. Bye.".into(),
+                typed: "Hi\n\nBye.".into(),
+                steps: vec![Step {
+                    task: "text.punctuation".into(),
+                    model: "m".into(),
+                    ms: 2,
+                    input: "Hi, new paragraph. Bye.".into(),
+                    output: "Hi\n\nBye.".into(),
+                    fired: vec!["new paragraph".into()],
+                    ..Step::default()
+                }],
+                ..Entry::default()
+            };
+            let fired_row = built(&fired_entry);
+            assert_eq!(fired_labels(&fired_row), ["Command: new paragraph"]);
+            let step_rows: Vec<gtk::ListBoxRow> = widgets(&fired_row)
+                .into_iter()
+                .filter_map(|w| w.downcast::<gtk::ListBoxRow>().ok())
+                .collect();
+            let last_step = step_rows.last().unwrap();
+            assert!(gtk::test_accessible_has_property(
+                last_step,
+                gtk::AccessibleProperty::Description
+            ));
+            assert!(!gtk::test_accessible_has_relation(
+                last_step,
+                gtk::AccessibleRelation::DescribedBy
+            ));
+
+            let plain_entry = Entry {
+                heard: "um hi".into(),
+                typed: "Hi.".into(),
+                steps: vec![Step {
+                    task: "text.cleanup".into(),
+                    model: "m".into(),
+                    ms: 2,
+                    input: "um hi".into(),
+                    output: "Hi.".into(),
+                    ..Step::default()
+                }],
+                ..Entry::default()
+            };
+            let plain_row = built(&plain_entry);
+            assert_eq!(fired_labels(&plain_row), <[String; 0]>::default());
         });
     }
 }

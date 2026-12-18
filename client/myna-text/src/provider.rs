@@ -17,6 +17,29 @@ pub type Params = BTreeMap<String, String>;
 #[derive(Debug, PartialEq)]
 pub struct Refused(pub String);
 
+/// What a model's `run` answered with: the text, and the phrases of any
+/// spoken commands that fired while producing it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Output {
+    pub text: String,
+    pub fired: Vec<String>,
+}
+
+impl Output {
+    pub fn text(text: String) -> Self {
+        Self {
+            text,
+            fired: Vec::new(),
+        }
+    }
+}
+
+impl From<String> for Output {
+    fn from(text: String) -> Self {
+        Self::text(text)
+    }
+}
+
 /// One loadable model. Building one is cheap; whatever is slow to load
 /// waits for the first `warm` or `run`.
 pub trait Model: Send {
@@ -33,7 +56,7 @@ pub trait Model: Send {
     fn option_rows(&self) -> Vec<(String, BTreeMap<String, Vec<TableRow>>)> {
         Vec::new()
     }
-    fn run(&mut self, text: &str, params: &Params, deadline: Instant) -> Result<String, Refused>;
+    fn run(&mut self, text: &str, params: &Params, deadline: Instant) -> Result<Output, Refused>;
 
     /// `run`, for a model that reports what it is doing as it goes. `report`
     /// says whether the daemon is still listening: once it is not (the user
@@ -45,7 +68,7 @@ pub trait Model: Send {
         params: &Params,
         deadline: Instant,
         _report: &mut dyn FnMut(StepProgress) -> bool,
-    ) -> Result<String, Refused> {
+    ) -> Result<Output, Refused> {
         self.run(text, params, deadline)
     }
 }
@@ -196,8 +219,8 @@ impl Provider {
         task: &str,
         params: &Params,
         options: &Params,
-        op: impl FnOnce(&mut dyn Model, &Params) -> Result<Option<String>, Refused>,
-    ) -> Result<Option<String>, Refused> {
+        op: impl FnOnce(&mut dyn Model, &Params) -> Result<Option<Output>, Refused>,
+    ) -> Result<Option<Output>, Refused> {
         let entry = self
             .entry(id, task)
             .ok_or_else(|| Refused("no such model".into()))?;
@@ -312,10 +335,12 @@ impl Provider {
             }
         };
         let reply = match reply {
-            Ok(text) => Reply {
-                text,
+            Ok(Some(out)) => Reply {
+                text: Some(out.text),
+                fired: out.fired,
                 ..Default::default()
             },
+            Ok(None) => Reply::default(),
             Err(Refused(why)) => Reply {
                 error: Some(why),
                 ..Default::default()
@@ -397,8 +422,8 @@ pub(crate) mod tests {
             Ok(())
         }
 
-        fn run(&mut self, text: &str, _: &Params, _: Instant) -> Result<String, Refused> {
-            Ok(text.to_uppercase())
+        fn run(&mut self, text: &str, _: &Params, _: Instant) -> Result<Output, Refused> {
+            Ok(Output::text(text.to_uppercase()))
         }
     }
 
@@ -419,8 +444,8 @@ pub(crate) mod tests {
             Ok(())
         }
 
-        fn run(&mut self, text: &str, _: &Params, _: Instant) -> Result<String, Refused> {
-            Ok(text.to_owned())
+        fn run(&mut self, text: &str, _: &Params, _: Instant) -> Result<Output, Refused> {
+            Ok(Output::text(text.to_owned()))
         }
 
         fn run_reporting(
@@ -429,7 +454,7 @@ pub(crate) mod tests {
             _: &Params,
             _: Instant,
             report: &mut dyn FnMut(StepProgress) -> bool,
-        ) -> Result<String, Refused> {
+        ) -> Result<Output, Refused> {
             for (status, percent) in [("Thinking", 10), ("Waiting for approval", 50)] {
                 let listening = report(StepProgress {
                     status: status.into(),
@@ -439,7 +464,7 @@ pub(crate) mod tests {
                     return Err(Refused("stopped".into()));
                 }
             }
-            Ok(text.to_owned())
+            Ok(Output::text(text.to_owned()))
         }
     }
 
@@ -502,8 +527,8 @@ pub(crate) mod tests {
             Ok(())
         }
 
-        fn run(&mut self, text: &str, _: &Params, _: Instant) -> Result<String, Refused> {
-            Ok(text.to_owned())
+        fn run(&mut self, text: &str, _: &Params, _: Instant) -> Result<Output, Refused> {
+            Ok(Output::text(text.to_owned()))
         }
     }
 
@@ -603,8 +628,8 @@ pub(crate) mod tests {
         fn warm(&mut self, _: &Params, _: Instant) -> Result<(), Refused> {
             Ok(())
         }
-        fn run(&mut self, _: &str, params: &Params, _: Instant) -> Result<String, Refused> {
-            Ok(format!("{params:?}"))
+        fn run(&mut self, _: &str, params: &Params, _: Instant) -> Result<Output, Refused> {
+            Ok(Output::text(format!("{params:?}")))
         }
         fn option_rows(&self) -> Vec<(String, BTreeMap<String, Vec<TableRow>>)> {
             let row = TableRow {
@@ -804,5 +829,48 @@ pub(crate) mod tests {
             r#"{"error":"request too long"}"#
         );
         handle.join().unwrap();
+    }
+
+    struct Firing;
+
+    impl Model for Firing {
+        fn capability(&self) -> Capability {
+            Capability {
+                id: "firing".into(),
+                task: "text.punctuation".into(),
+                class: "edit".into(),
+                ..Default::default()
+            }
+        }
+
+        fn warm(&mut self, _: &Params, _: Instant) -> Result<(), Refused> {
+            Ok(())
+        }
+
+        fn run(&mut self, text: &str, _: &Params, _: Instant) -> Result<Output, Refused> {
+            if text.contains("new line") {
+                Ok(Output {
+                    text: text.replace("new line", "\n"),
+                    fired: vec!["new line".into()],
+                })
+            } else {
+                Ok(Output::text(text.to_owned()))
+            }
+        }
+    }
+
+    #[test]
+    fn fired_commands_travel_in_the_reply_and_are_omitted_when_none_fired() {
+        let provider = Provider::new(Box::new(|| one(Firing)), Catalog::default());
+        let call = |text: &str| {
+            format!(
+                r#"{{"op":"run","model":"firing","task":"text.punctuation","text":"{text}","deadline_ms":100}}"#
+            )
+        };
+        assert_eq!(
+            provider.handle(&call("a new line b")),
+            r#"{"text":"a \n b","fired":["new line"]}"#
+        );
+        assert_eq!(provider.handle(&call("plain")), r#"{"text":"plain"}"#);
     }
 }
