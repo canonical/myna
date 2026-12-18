@@ -1168,6 +1168,26 @@ fn nemotron_installs_its_multilingual_component_in_one_request() {
 }
 
 #[test]
+fn an_already_installed_nemotron_component_needs_no_change() {
+    let fake = FakeSnapd::start(vec![step(
+        "POST /v2/snaps/myna-nemotron ",
+        http_body(
+            200,
+            "OK",
+            r#"{"type":"sync","status-code":200,"result":{}}"#,
+        ),
+        None,
+    )]);
+    assert_eq!(
+        block_on(
+            fake.client()
+                .install_snap("myna-nemotron+model-nemotron-3-5", CancellationToken::new(),)
+        ),
+        Ok(None),
+    );
+}
+
+#[test]
 fn uncurated_model_components_never_reach_snapd() {
     let client = UnixSocketSnapdClient::with_socket(PathBuf::from("/no/snapd.socket"));
     for target in [

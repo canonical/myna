@@ -1009,10 +1009,10 @@ fn every_family_is_sized_for_the_engine_it_will_pick() {
 }
 
 #[test]
-fn nemotron_language_selects_the_component_and_counts_both_downloads() {
+fn nemotron_language_selects_and_sizes_the_component() {
     for language in [Some("de_DE.UTF-8"), Some("ja"), Some("auto"), None] {
         let offer = family_offer_for_language(ModelFamily::Nemotron, true, language);
-        assert_eq!(offer.download_bytes, 1_679_548_416);
+        assert_eq!(offer.download_bytes, 876_060_672);
         assert!(!offer.upper_bound);
         let plan = set_up_plan(&[ComponentId::Model], &offer);
         assert_eq!(plan.installs, ["myna-nemotron+model-nemotron-3-5"]);

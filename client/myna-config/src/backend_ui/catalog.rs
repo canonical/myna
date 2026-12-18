@@ -414,7 +414,7 @@ impl BackendUi {
             .as_ref()
             .and_then(|settings| settings.shown_value(myna_settings::settings::KEY_LANGUAGE))
         {
-            Some(crate::domain::ClientSettingValue::Text(language)) => {
+            Some(crate::domain::ClientSettingValue::Text(language)) if !language.is_empty() => {
                 myna_core::language::user_language(&[language])
             }
             _ => self.user_language(),
@@ -486,7 +486,7 @@ impl BackendUi {
 
     /// Keeps the Speech Models list current, with the recommendation's pill
     /// where it now belongs.
-    fn sync_speech_models(&self) {
+    pub(super) fn sync_speech_models(&self) {
         let wanted = self.install_offer();
         let rebuild = {
             let mut open = self.speech_models.borrow_mut();
@@ -1454,7 +1454,7 @@ pub(super) mod tests {
         let snapd = Rc::new(InstallMachine::new(Rc::clone(&repository)));
         let controller = BackendController::new(repository);
         let snapd_dyn = Rc::clone(&snapd);
-        let settings = language.map(|language| {
+        let settings = Some({
             use crate::ports::ClientSettings;
             let backend = gio::functions::memory_settings_backend_new();
             let settings = crate::adapters::client_settings::GioClientSettings::open_with_backend(
@@ -1462,15 +1462,18 @@ pub(super) mod tests {
                 &backend,
             )
             .unwrap();
-            settings
-                .set(
-                    myna_settings::settings::KEY_LANGUAGE,
-                    crate::domain::ClientSettingValue::Text(language.to_owned()),
-                )
-                .unwrap();
+            if let Some(language) = language {
+                settings
+                    .set(
+                        myna_settings::settings::KEY_LANGUAGE,
+                        crate::domain::ClientSettingValue::Text(language.to_owned()),
+                    )
+                    .unwrap();
+            }
             crate::myna_settings::MynaSettingsController::load(Rc::new(settings))
         });
         let TestUi { ui, .. } = test_ui_ports_settings(controller, Vec::new(), snapd_dyn, settings);
+        ui.observe_spoken_language();
         ui.controller.observe({
             let ui = Rc::downgrade(&ui);
             move |event| {
@@ -1814,6 +1817,69 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn unset_spoken_language_installs_nemotron_for_the_desktop_language() {
+        on_gtk_thread(|| {
+            for (desktop, target) in [
+                ("en_US", "myna-nemotron"),
+                ("de_DE", "myna-nemotron+model-nemotron-3-5"),
+            ] {
+                let (ui, snapd, dialog, window) = installing_ui_language(None);
+                ui.set_preferred_languages(vec![desktop.to_owned()]);
+                click_install(&dialog, "Nemotron");
+                settle(|| !snapd.installs.borrow().is_empty());
+                assert_eq!(*snapd.installs.borrow(), [target], "{desktop}");
+                settle(|| {
+                    ui.model_installs
+                        .borrow()
+                        .values()
+                        .all(|state| !matches!(state, ModelInstall::Running(_)))
+                });
+                window.destroy();
+            }
+        });
+    }
+
+    #[test]
+    fn an_open_speech_list_follows_spoken_language_changes() {
+        on_gtk_thread(|| {
+            let (ui, _snapd, dialog, window) = installing_ui_language(Some("en"));
+            let row = offered_rows(&dialog)
+                .into_iter()
+                .find(|row| row.title() == "Nemotron")
+                .unwrap();
+            let english = row.subtitle();
+            ui.client_settings
+                .as_ref()
+                .unwrap()
+                .set(
+                    myna_settings::settings::KEY_LANGUAGE,
+                    crate::domain::ClientSettingValue::Text("de".to_owned()),
+                )
+                .unwrap();
+            let current_row = || {
+                offered_rows(&dialog)
+                    .into_iter()
+                    .find(|row| row.title() == "Nemotron")
+                    .unwrap()
+            };
+            settle(|| current_row().subtitle() != english);
+            let offer = family_offer_for_language(
+                myna_core::language::ModelFamily::Nemotron,
+                false,
+                Some("de"),
+            );
+            assert_eq!(
+                current_row().subtitle().as_deref(),
+                Some(
+                    offer_subtitle(model_family("myna-nemotron").description.as_deref(), offer)
+                        .as_str()
+                )
+            );
+            window.destroy();
+        });
+    }
+
+    #[test]
     fn choosing_nemotron_for_german_installs_the_sized_multilingual_offer() {
         on_gtk_thread(|| {
             let (ui, snapd, _first, window) = installing_ui_language(Some("de"));
@@ -1828,7 +1894,7 @@ pub(super) mod tests {
                 false,
                 Some("de"),
             );
-            assert_eq!(offer.download_bytes, 1_679_548_416);
+            assert_eq!(offer.download_bytes, 876_060_672);
             assert_eq!(
                 row.subtitle().as_deref(),
                 Some(

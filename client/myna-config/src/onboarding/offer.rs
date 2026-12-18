@@ -68,8 +68,8 @@ pub(crate) fn is_model_component(snap: &str, component: &str) -> bool {
     snap == ModelFamily::Nemotron.snap_name() && component == NEMOTRON_MULTILINGUAL_COMPONENT
 }
 
-/// Size and install target for the spoken language. Nemotron's hook still
-/// fetches English; non-English speech also needs the multilingual component.
+/// Size and install target for the spoken language. Nemotron's hook selects
+/// the pre-installed multilingual component instead of fetching English.
 /// Unknown or automatic language needs it too, since speech may not be English.
 pub fn family_offer_for_language(
     family: ModelFamily,
@@ -82,7 +82,7 @@ pub fn family_offer_for_language(
         .is_some_and(|language| language == "en");
     if family == ModelFamily::Nemotron && !english {
         offer.component = Some(NEMOTRON_MULTILINGUAL_COMPONENT);
-        offer.download_bytes += NEMOTRON_MULTILINGUAL_BYTES;
+        offer.download_bytes = NEMOTRON_SNAP_BYTES + NEMOTRON_MULTILINGUAL_BYTES;
     }
     offer
 }

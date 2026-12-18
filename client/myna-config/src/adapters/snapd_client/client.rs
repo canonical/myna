@@ -196,6 +196,7 @@ impl SnapdClient for UnixSocketSnapdClient {
         let started = handle.await.map_err(worker_panicked)?;
         match started {
             Ok(Started::Change(change_id)) => Ok(Some(change_id)),
+            Ok(Started::Sync) if component.is_some() => Ok(None),
             Ok(Started::Sync) => Err(SnapdError::Protocol {
                 message: "snapd answered an install synchronously".to_owned(),
                 body: String::new(),

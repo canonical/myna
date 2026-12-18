@@ -257,6 +257,7 @@ impl BackendUi {
         });
 
         ui.connect_view_stack_selection();
+        ui.observe_spoken_language();
 
         ui.controller.observe({
             let ui = Rc::downgrade(&ui);
@@ -270,6 +271,24 @@ impl BackendUi {
         ui.trigger_discovery();
 
         ui
+    }
+
+    fn observe_spoken_language(self: &Rc<Self>) {
+        if let Some(settings) = &self.client_settings {
+            settings.observe({
+                let ui = Rc::downgrade(self);
+                move |event| {
+                    if matches!(
+                        event,
+                        crate::myna_settings::SettingsEvent::RowChanged { key, .. }
+                            if key == myna_settings::settings::KEY_LANGUAGE
+                    ) && let Some(ui) = ui.upgrade()
+                    {
+                        ui.sync_speech_models();
+                    }
+                }
+            });
+        }
     }
 
     /// A toast whose Details button opens the full report.
