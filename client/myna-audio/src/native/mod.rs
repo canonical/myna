@@ -21,6 +21,7 @@
 mod continuity;
 mod datapath;
 mod session;
+pub(crate) use session::connect_core;
 mod stream;
 mod supervisor;
 #[cfg(test)]

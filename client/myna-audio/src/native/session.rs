@@ -124,7 +124,7 @@ pub(super) fn capture_session(
     final_ending(why, loss).and_then(Ending::into_fault)
 }
 
-fn connect_core(
+pub(crate) fn connect_core(
     main_loop: &MainLoopRc,
     remote: Option<&str>,
 ) -> Result<(ContextRc, CoreRc), CaptureError> {

@@ -185,7 +185,10 @@ struct NoSmDaemon {
 
 impl NoSmDaemon {
     fn spawn() -> Self {
-        let runtime_dir = scratch_dir("nosm");
+        Self::spawn_in(scratch_dir("nosm"))
+    }
+
+    fn spawn_in(runtime_dir: PathBuf) -> Self {
         let mut child = Command::new("pipewire")
             .env("PIPEWIRE_RUNTIME_DIR", &runtime_dir)
             // Bare means no user drop-ins either: the harness declares its
@@ -209,6 +212,13 @@ impl NoSmDaemon {
             "the private pipewire daemon never bound {}. {HOW_TO_RUN}",
             runtime_dir.join("pipewire-0").display()
         );
+    }
+
+    /// End the daemon, leaving its runtime dir for the next one.
+    fn stop(&mut self) {
+        drop(self.child.kill());
+        drop(self.child.wait());
+        drop(std::fs::remove_file(self.runtime_dir.join("pipewire-0")));
     }
 
     /// The remote clients connect to (libpipewire accepts an absolute socket
@@ -1782,6 +1792,62 @@ async fn nodes_list_an_app_and_drop_it() {
         n.iter().all(|x| x.name != "myna-test-nodes-sink")
     })
     .await;
+}
+
+/// An application with a stream on the private daemon `remote`. Nothing links
+/// it there, which the node list does not need.
+fn app_on(remote: &str, app: &str) -> Killed {
+    let pcm = scratch_dir("app-on").join("tone.raw");
+    write_stereo_probe(&pcm, 440.0, 440.0, 20.0);
+    Killed(
+        Command::new("pw-cat")
+            .env("PIPEWIRE_REMOTE", remote)
+            .args(["--playback", "--raw", "--format", "s16", "--channels", "2"])
+            .args(["--rate", &PROBE_RATE.to_string()])
+            .args(["-P", &format!("{{ application.name = \"{app}\" }}")])
+            .arg(&pcm)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap_or_else(|e| panic!("spawn pw-cat ({e}). {HOW_TO_RUN}")),
+    )
+}
+
+/// `PipeWire` restarts under a watcher that lives as long as the session: the
+/// old graph's nodes go, and the new graph's are listed.
+#[tokio::test]
+async fn the_node_watcher_survives_a_pipewire_restart() {
+    skip_unless_enabled!();
+    let has =
+        |title: &'static str| move |n: &[myna_audio::AudioNode]| n.iter().any(|x| x.title == title);
+    let mut daemon = NoSmDaemon::spawn();
+    let nodes = AudioNodes::with_remote(daemon.remote()).expect("registry connect");
+    let before = app_on(&daemon.remote(), "myna-test-before");
+    nodes_until(&nodes, has("myna-test-before")).await;
+
+    daemon.stop();
+    nodes_until(&nodes, <[_]>::is_empty).await;
+    assert!(!nodes.connected(), "nothing answers while it is down");
+    drop(before);
+
+    let daemon = NoSmDaemon::spawn_in(daemon.runtime_dir.clone());
+    let _after = app_on(&daemon.remote(), "myna-test-after");
+    nodes_until(&nodes, has("myna-test-after")).await;
+    assert!(nodes.connected());
+}
+
+/// The daemon can start before `PipeWire` at login: the watcher waits for it.
+#[tokio::test]
+async fn the_node_watcher_waits_for_a_pipewire_that_is_not_up_yet() {
+    skip_unless_enabled!();
+    let dir = scratch_dir("late");
+    let remote = dir.join("pipewire-0").display().to_string();
+    let nodes = AudioNodes::with_remote(&remote).expect("watch before the daemon is up");
+    assert!(!nodes.connected());
+    let _daemon = NoSmDaemon::spawn_in(dir);
+    let _app = app_on(&remote, "myna-test-late");
+    nodes_until(&nodes, |n| n.iter().any(|x| x.title == "myna-test-late")).await;
 }
 
 /// Audit risk 1, the app half: a stored application name resolves to the
