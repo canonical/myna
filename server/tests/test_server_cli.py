@@ -437,7 +437,8 @@ def test_a_snapped_server_reports_its_snaps_version(monkeypatch):
     assert build_pool(parse("--adapter", "fake")).capabilities().version is None
 
 
-def test_without_also_cpu_the_server_has_one_pair():
+def test_without_also_cpu_the_server_has_one_pair(monkeypatch):
+    monkeypatch.delenv("SNAP_VERSION", raising=False)  # set in a snapped terminal
     pool = build_pool(parse("--adapter", "fake"))
 
     assert pool.capabilities() == build_adapter(parse("--adapter", "fake")).capabilities()
