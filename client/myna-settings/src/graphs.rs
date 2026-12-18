@@ -53,6 +53,26 @@ pub fn read(settings: &gio::Settings) -> Graphs {
     }
 }
 
+/// The ids of the stored setups [`read`] leaves out for a shape this Myna
+/// cannot show: [`write`] keeps them, and so must whatever acts on the setups
+/// read, such as their desktop shortcuts.
+pub fn unshown(settings: &gio::Settings) -> Vec<String> {
+    if !settings
+        .settings_schema()
+        .is_some_and(|s| s.has_key(KEY_GRAPHS))
+    {
+        return Vec::new();
+    }
+    match graph_store::parse(&settings.string(KEY_GRAPHS)) {
+        ReadOutcome::Current(graphs) => graphs
+            .into_iter()
+            .filter(|graph| graph.to_graph().is_none())
+            .map(|graph| graph.id)
+            .collect(),
+        ReadOutcome::Unset | ReadOutcome::Invalid | ReadOutcome::Newer { .. } => Vec::new(),
+    }
+}
+
 /// The version of an opaque document written by a newer Myna, if present.
 pub fn newer_version(settings: &gio::Settings) -> Option<u32> {
     if !settings

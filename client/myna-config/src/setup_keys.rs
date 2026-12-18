@@ -108,17 +108,32 @@ pub fn reconcile_stored(desktop: &dyn Activation, settings: &gio::Settings) -> V
     if myna_settings::graphs::newer_version(settings).is_some() {
         return Vec::new();
     }
-    reconcile(desktop, &myna_settings::graphs::read(settings))
+    let keep = myna_settings::graphs::unshown(settings);
+    reconcile_keeping(desktop, &myna_settings::graphs::read(settings), &keep)
 }
 
 /// Bring `desktop`'s setup shortcuts to what `processing` stores. The ids of
 /// the setups it could not change.
 pub fn reconcile(desktop: &dyn Activation, processing: &Graphs) -> Vec<String> {
+    reconcile_keeping(desktop, processing, &[])
+}
+
+/// [`reconcile`], leaving the shortcuts of the setups in `keep` as they are:
+/// those stored that this Myna cannot show, and so are not in `processing`.
+fn reconcile_keeping(
+    desktop: &dyn Activation,
+    processing: &Graphs,
+    keep: &[String],
+) -> Vec<String> {
     let dictation = desktop.binding().ok().flatten();
     let Ok(held) = desktop.setups() else {
         return Vec::new();
     };
     let mut failed = Vec::new();
+    let held: Vec<_> = held
+        .into_iter()
+        .filter(|(id, _)| !keep.contains(id))
+        .collect();
     for op in plan(&wanted(processing, dictation.as_ref()), &held) {
         let (id, done) = match &op {
             Op::Clear { id } => (id, desktop.clear_setup(id)),

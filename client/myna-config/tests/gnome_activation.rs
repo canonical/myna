@@ -127,6 +127,55 @@ fn newer_setups_preserve_desktop_shortcuts_until_a_readable_store_replaces_them(
 }
 
 #[test]
+fn a_setup_settings_cannot_show_keeps_its_shortcut() {
+    use myna_graphs::graph_store::{self, StoredGraph};
+    use myna_graphs::graphs::Graph;
+    let (_dir, source) = schemas("unshown-setup");
+    let backend = gio::functions::memory_settings_backend_new();
+    let desktop = GnomeActivation::open_with(&source, Some(&backend)).unwrap();
+    let settings = gio::Settings::new_full(
+        &source
+            .lookup(myna_settings::settings::SCHEMA_ID, false)
+            .unwrap(),
+        Some(&backend),
+        None,
+    );
+    let bind = |id: &str, keys: &str| {
+        let action = Action {
+            name: format!("Myna: {id}"),
+            command: myna_config::shortcut::setup_command(id),
+        };
+        desktop.bind_setup(id, &key(keys), &action).unwrap();
+    };
+    bind("odd", "<Super>k");
+    bind("gone", "<Super>j");
+    let mut odd = StoredGraph::from_graph(&Graph::new("odd", "Odd", vec![]));
+    odd.nodes[1].id = "renamed".into();
+    odd.links[0].to = "renamed".into();
+    assert_eq!(odd.to_graph(), None);
+    settings
+        .set_string("graphs", &graph_store::to_json(&[odd]))
+        .unwrap();
+    assert_eq!(myna_settings::graphs::unshown(&settings), ["odd"]);
+
+    assert_eq!(
+        myna_config::setup_keys::reconcile_stored(&desktop, &settings),
+        <[String; 0]>::default()
+    );
+    let held: Vec<String> = desktop
+        .setups()
+        .unwrap()
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    assert_eq!(
+        held,
+        ["odd"],
+        "the orphan goes, the unshown setup's shortcut stays"
+    );
+}
+
+#[test]
 fn nothing_installed_reads_as_no_binding() {
     let (_dir, source) = schemas("empty");
     let backend = gio::functions::memory_settings_backend_new();
