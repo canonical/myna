@@ -893,6 +893,48 @@ mod tests {
         assert_eq!(Settings::from_store(&store).processing, processing);
     }
 
+    #[test]
+    fn versioned_setups_migrate_without_writing_and_reject_newer_documents() {
+        use myna_graphs::{graph_store, graphs::Graph};
+        let store = test_store();
+        let saved = Graphs {
+            graphs: vec![Graph::new("mine", "Mine", vec![])],
+            active: Some("mine".into()),
+        };
+        store
+            .settings
+            .set_string("graphs", &saved.to_json())
+            .unwrap();
+        store
+            .settings
+            .set_string("active-dictation-graph", "mine")
+            .unwrap();
+        assert_eq!(Settings::from_store(&store).processing, saved);
+        assert_eq!(store.settings.string("graphs"), saved.to_json());
+        crate::graphs::activate_in(&store.settings, Some("mine")).unwrap();
+        let current = graph_store::to_json(
+            &saved
+                .graphs
+                .iter()
+                .map(graph_store::StoredGraph::from_graph)
+                .collect::<Vec<_>>(),
+        );
+        assert_eq!(store.settings.string("graphs"), current);
+        assert_eq!(Settings::from_store(&store).processing, saved);
+        crate::graphs::write(&saved, &store.settings).unwrap();
+        assert_eq!(store.settings.string("graphs"), current);
+
+        let newer = r#"{"version":99,"graphs":[{"id":"mine","future":true}]}"#;
+        store.settings.set_string("graphs", newer).unwrap();
+        assert_eq!(crate::graphs::newer_version(&store.settings), Some(99));
+        assert_eq!(Settings::from_store(&store).processing, Graphs::default());
+        assert!(crate::graphs::write(&saved, &store.settings).is_err());
+        assert!(crate::graphs::activate_in(&store.settings, Some("mine")).is_err());
+        assert!(crate::graphs::activate_in(&store.settings, None).is_err());
+        assert_eq!(store.settings.string("graphs"), newer);
+        assert_eq!(store.settings.string("active-dictation-graph"), "mine");
+    }
+
     /// Only a saved graph, or none, can be made active; an id that dangles
     /// reads as none.
     #[test]

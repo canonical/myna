@@ -7,6 +7,29 @@ use myna_graphs::graphs::{self, Output, Sink, Source};
 use myna_graphs::graphs::{GraphStep, Graphs};
 use std::path::Path;
 
+#[test]
+fn newer_setups_show_a_notice_instead_of_editing_controls() {
+    crate::ui::on_gtk_thread(|| {
+        let (ui, page) = installed(&Graphs::shipped());
+        let newer = r#"{"version":99,"future":true}"#;
+        ui.settings.set_string(graphs::KEY_GRAPHS, newer).unwrap();
+        open(&ui, Kind::Dictation);
+        let advanced = ui.advanced.borrow();
+        let group = advanced[0].groups.borrow()[0].clone();
+        assert!(
+            group
+                .description()
+                .unwrap_or_default()
+                .contains("newer version of Myna")
+        );
+        assert!(group.header_suffix().is_none());
+        let mut widgets = Vec::new();
+        all(page.upcast_ref(), &mut widgets);
+        assert!(!widgets.iter().any(ObjectExt::is::<gtk::CheckButton>));
+        assert_eq!(ui.settings.string(graphs::KEY_GRAPHS), newer);
+    });
+}
+
 fn card_of(graph: &Graph) -> gtk::Box {
     let (ui, _page) = installed(&Graphs::shipped());
     card(&ui, graph, &[], false)

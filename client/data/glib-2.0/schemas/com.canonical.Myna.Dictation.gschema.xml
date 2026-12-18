@@ -40,10 +40,12 @@
       <default>''</default>
       <summary>Processing graphs</summary>
       <description>
-        A versioned JSON document listing every processing graph: where its
-        audio comes from, its speech model, its steps in the order they run
-        and where its text goes. Empty for the ready-made setups as shipped.
-        Edited by Myna Settings.
+        The single versioned JSON document listing every processing graph.
+        Version 2 stores nodes and links: audio sources, speech models,
+        processing steps and text outputs. Version 1 is migrated in memory
+        when read, and every edit writes version 2. Empty for the ready-made
+        setups as shipped. A document from a newer Myna is preserved, not
+        run by the daemon, and cannot be edited by older Myna Settings.
       </description>
     </key>
     <key name="processing-history" type="b">

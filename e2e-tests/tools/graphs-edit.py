@@ -46,15 +46,70 @@ def unquote(value):
     return inner.replace("\\'", "'").replace("\\\\", "\\")
 
 
+def migrate_graph(graph):
+    """The v1 tree's stable node ids, matching graph_store::from_graph."""
+    if "nodes" in graph:
+        return graph
+    source = graph.get("source", {"kind": "default-mic"})
+    nodes = [
+        {"id": "source", "spec": "source", "params": source, "on": True},
+        {"id": "speech", "spec": "speech", "on": True},
+    ]
+    model = dict(graph.get("model", {}))
+    if graph.get("language"):
+        model["language"] = graph["language"]
+    if model:
+        nodes[1]["params"] = model
+    links = [{"from": "source", "to": "speech"}]
+
+    def append(node, after):
+        node.setdefault("on", True)
+        nodes.append(node)
+        links.append({"from": after, "to": node["id"]})
+        return node["id"]
+
+    def step_node(step, name):
+        node = {"id": name, "spec": step["task"], "on": step.get("on", True)}
+        if step.get("params"):
+            node["params"] = step["params"]
+        return node
+
+    last = "speech"
+    for index, step in enumerate(graph.get("steps", [])):
+        last = append(step_node(step, f"step-{index}"), last)
+    for index, output in enumerate(graph.get("outputs", [{"sink": {"kind": "type"}}])):
+        after = last
+        for number, step in enumerate(output.get("steps", [])):
+            after = append(step_node(step, f"out-{index}-step-{number}"), after)
+        sink = dict(output["sink"])
+        node = {"id": f"out-{index}", "spec": "sink." + sink.pop("kind")}
+        if sink:
+            node["params"] = sink
+        append(node, after)
+    metadata = {
+        key: value
+        for key, value in graph.items()
+        if key in {"id", "name", "kind", "preset", "trigger", "speaker_labels", "voice"}
+    }
+    return {**metadata, "nodes": nodes, "links": links}
+
+
 def main(argv):
     path, args = argv[1], argv[2:]
     keys = read(path)
-    stored = unquote(keys["graphs"]) if "graphs" in keys else '{"version":1,"graphs":[]}'
+    stored = unquote(keys["graphs"]) if "graphs" in keys else '{"version":2,"graphs":[]}'
     document = json.loads(stored)
+    if document["version"] > 2:
+        sys.exit("graphs-edit.py: setups come from a newer Myna")
+    if document["version"] not in (1, 2):
+        sys.exit("graphs-edit.py: unsupported setups version")
+    if document["version"] == 1:
+        document["graphs"] = [migrate_graph(graph) for graph in document["graphs"]]
+    document["version"] = 2
     while args:
         command = args.pop(0)
         if command == "add":
-            graph = json.loads(args.pop(0))
+            graph = migrate_graph(json.loads(args.pop(0)))
             document["graphs"] = [g for g in document["graphs"] if g["id"] != graph["id"]]
             document["graphs"].append(graph)
         elif command == "remove":

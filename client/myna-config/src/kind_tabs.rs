@@ -21,6 +21,7 @@ use crate::step_view;
 pub(crate) struct Tab {
     kind: Kind,
     group: adw::PreferencesGroup,
+    edit: adw::ActionRow,
     rows: RefCell<Vec<adw::ActionRow>>,
 }
 
@@ -74,11 +75,12 @@ pub(crate) fn install_on(
     let tab = Rc::new(Tab {
         kind,
         group,
+        edit: edit_row(ui, kind),
         rows: RefCell::default(),
     });
 
     let edit = adw::PreferencesGroup::new();
-    edit.add(&edit_row(ui, kind));
+    edit.add(&tab.edit);
     page.add(&edit);
     if kind == Kind::Captions {
         if let Some(appearance) = crate::captions_look_ui::group(ui, surface) {
@@ -266,6 +268,15 @@ impl Tab {
         let focused = self.focused_row();
         for row in self.rows.borrow_mut().drain(..) {
             self.group.remove(&row);
+        }
+        let notice = ui.newer_setups_notice();
+        self.edit.set_visible(notice.is_none());
+        if let Some(add) = self.group.header_suffix() {
+            add.set_visible(notice.is_none());
+        }
+        self.group.set_description(notice.as_deref());
+        if notice.is_some() {
+            return;
         }
         let (world, dictated) = (ui.world(), ui.dictated());
         if self.kind == Kind::File {

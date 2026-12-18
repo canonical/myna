@@ -747,6 +747,15 @@ impl ProcessingUi {
         snaps.any(|snap| standings.get(snap).is_some_and(|s| s.network))
     }
 
+    /// Newer setups are opaque: show this instead of editing controls.
+    pub(crate) fn newer_setups_notice(&self) -> Option<String> {
+        myna_settings::graphs::newer_version(&self.settings).map(|_| {
+            gettextrs::gettext(
+                "These setups come from a newer version of Myna. Update Myna Settings to edit them.",
+            )
+        })
+    }
+
     pub fn processing(&self) -> Graphs {
         myna_settings::graphs::read(&self.settings)
     }
@@ -980,6 +989,10 @@ impl ProcessingUi {
         for row in self.rows.borrow_mut().drain(..) {
             self.group.remove(&row);
         }
+        self.group
+            .set_description(Some(&self.newer_setups_notice().unwrap_or_else(|| {
+                gettextrs::gettext("Configure how Myna behaves with your audio.")
+            })));
         let processing = self.processing();
         let (world, dictated) = (self.world(), self.dictated());
         let active = processing.active().map(|graph| graph.id.clone());

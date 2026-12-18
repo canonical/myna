@@ -2,6 +2,7 @@
 
 use gio::glib::{self, prelude::ObjectExt, value::ToValue};
 use gio::prelude::SettingsExt;
+use myna_graphs::graph_store::{self, ReadOutcome, StoredGraph};
 use myna_graphs::graphs::{
     DEFAULT_PRESET, Graphs, KEY_ACTIVE_DICTATION_GRAPH, KEY_ENABLED_CAPTIONS, KEY_GRAPHS,
     KEY_SPEECH_MODEL,
@@ -22,9 +23,9 @@ pub const KEYS: [&str; 11] = [
     crate::history::KEY_KEEP_UNIT,
 ];
 
-/// Read both keys. A schema without them reads as no graphs; an unset
-/// `graphs` as the ready-made setups, and an unset active id as Nothing
-/// while those stand in.
+/// Read through the pure migration chain without changing storage. Unset or
+/// invalid documents use the ready-made setups; newer documents are opaque
+/// and read as no setups, even when the active id is set.
 pub fn read(settings: &gio::Settings) -> Graphs {
     let has = |key| {
         settings
@@ -34,22 +35,47 @@ pub fn read(settings: &gio::Settings) -> Graphs {
     if !has(KEY_GRAPHS) {
         return Graphs::default();
     }
-    let stored = Graphs::parse(&settings.string(KEY_GRAPHS));
+    let stored = graph_store::parse(&settings.string(KEY_GRAPHS));
     let active = has(KEY_ACTIVE_DICTATION_GRAPH)
         .then(|| settings.string(KEY_ACTIVE_DICTATION_GRAPH).to_string())
         .filter(|id| !id.is_empty());
     match stored {
-        Some(graphs) => Graphs { graphs, active },
-        None => Graphs {
+        ReadOutcome::Current(graphs) => Graphs {
+            graphs: graphs
+                .iter()
+                .map(StoredGraph::to_graph)
+                .collect::<Option<_>>()
+                .unwrap_or_default(),
+            active,
+        },
+        ReadOutcome::Newer { .. } => Graphs::default(),
+        ReadOutcome::Unset | ReadOutcome::Invalid => Graphs {
             active: active.or_else(|| Some(DEFAULT_PRESET.to_owned())),
             ..Graphs::shipped()
         },
     }
 }
 
+/// The version of an opaque document written by a newer Myna, if present.
+pub fn newer_version(settings: &gio::Settings) -> Option<u32> {
+    if !settings
+        .settings_schema()
+        .is_some_and(|s| s.has_key(KEY_GRAPHS))
+    {
+        return None;
+    }
+    match graph_store::parse(&settings.string(KEY_GRAPHS)) {
+        ReadOutcome::Newer { version } => Some(version),
+        ReadOutcome::Unset | ReadOutcome::Invalid | ReadOutcome::Current(_) => None,
+    }
+}
+
 /// Write both keys in one apply: watchers see one event, and no reader
 /// sees half of it.
 pub fn write(graphs: &Graphs, settings: &gio::Settings) -> Result<(), glib::BoolError> {
+    if newer_version(settings).is_some() {
+        return Err(glib::bool_error!("setups come from a newer Myna"));
+    }
     // Delay mode never ends on an object, so a throwaway one over the
     // same backend takes the batch.
     let schema = settings
@@ -59,7 +85,12 @@ pub fn write(graphs: &Graphs, settings: &gio::Settings) -> Result<(), glib::Bool
     let path = settings.property::<String>("path");
     let batch = gio::Settings::new_full(&schema, Some(&backend), Some(&path));
     batch.delay();
-    batch.set_string(KEY_GRAPHS, &graphs.to_json())?;
+    let stored = graphs
+        .graphs
+        .iter()
+        .map(StoredGraph::from_graph)
+        .collect::<Vec<_>>();
+    batch.set_string(KEY_GRAPHS, &graph_store::to_json(&stored))?;
     batch.set_string(
         KEY_ACTIVE_DICTATION_GRAPH,
         graphs.active.as_deref().unwrap_or_default(),
@@ -70,13 +101,21 @@ pub fn write(graphs: &Graphs, settings: &gio::Settings) -> Result<(), glib::Bool
 
 /// Make `id` (or none) the active dictation graph in `settings`; refused for
 /// an id no dictation graph has. Writes only the active key while the
-/// graphs are stored, so it never races a writer of the list.
+/// current v2 graphs are stored. A v1 document is migrated on activation.
 pub fn activate_in(settings: &gio::Settings, id: Option<&str>) -> Result<(), String> {
+    if newer_version(settings).is_some() {
+        return Err("setups come from a newer Myna".to_owned());
+    }
     let mut processing = read(settings);
     if !processing.activate(id) {
         return Err(format!("no graph {}", id.unwrap_or_default()));
     }
-    if Graphs::parse(&settings.string(KEY_GRAPHS)).is_some() {
+    let json = settings.string(KEY_GRAPHS);
+    let is_current = serde_json::from_str::<serde_json::Value>(&json)
+        .ok()
+        .and_then(|document| document.get("version").and_then(serde_json::Value::as_u64))
+        == Some(u64::from(graph_store::CURRENT_VERSION));
+    if is_current {
         settings
             .set_string(KEY_ACTIVE_DICTATION_GRAPH, id.unwrap_or_default())
             .map_err(|e| e.to_string())?;

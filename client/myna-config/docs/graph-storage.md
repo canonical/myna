@@ -17,13 +17,16 @@ store JSON or that the current document lacks a version.
 
 ## Current contract
 
-- `myna-graphs/src/graphs.rs` serializes a version-1 document in `graphs`.
-  An unset or unreadable document falls back to shipped presets.
-- `myna-settings/src/graphs.rs` writes the document and active setup together
-  using a delayed GSettings batch; readers watch `change-event`.
-- `myna-graphs/src/graph_store.rs` already defines a version-2 topology document
-  and version-1 migration. It is not the persistence backend: its proposed
-  `graphs-v2` key must not be mistaken for an implemented file migration.
+- The single `graphs` key holds a versioned JSON document, currently version 2
+  with nodes and links. There is no separate topology key or file backend.
+- `myna-settings/src/graphs.rs` reads through `myna-graphs::graph_store`'s pure
+  migration chain, including v1 to v2 in memory. Reading never writes. Unset or
+  invalid documents fall back to shipped presets; an opaque newer document
+  reads as no setups in the daemon and shows a newer-Myna notice in Settings.
+- Every edit writes v2 and refuses to replace a newer document. The document
+  and active setup are written together using a delayed GSettings batch;
+  readers watch `change-event`. Activating an existing v2 setup changes only
+  the separate active key; activating a v1 setup persists its migration.
 - Step parameters omit defaults; language-table edits are diffs. Secrets stay
   in the desktop keyring. Changing the storage medium must preserve all three.
 

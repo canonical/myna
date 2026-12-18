@@ -143,6 +143,12 @@ fn refresh_page(ui: &Rc<ProcessingUi>, advanced: &Advanced) {
     if kind == Kind::Dictation {
         graphs.set_description(Some(&graphs_view::dictation_list_note()));
     }
+    if let Some(notice) = ui.newer_setups_notice() {
+        graphs.set_description(Some(&notice));
+        advanced.content.append(&graphs);
+        advanced.groups.borrow_mut().push(graphs);
+        return;
+    }
     let add = crate::add_setup_ui::button(ui, kind);
     graphs.set_header_suffix(Some(&add));
     let cards = gtk::Box::new(gtk::Orientation::Vertical, 18);
