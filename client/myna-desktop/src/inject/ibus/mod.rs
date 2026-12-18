@@ -27,24 +27,26 @@
 
 mod address;
 mod engine;
-mod lease;
+mod quirks;
 
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use futures_util::stream::BoxStream;
 use zbus::zvariant::{OwnedValue, Str, Value};
 use zbus::{Address, Connection};
 
-use super::{
-    Activation, FocusEvent, InjectError, Injector, Support, Target, TextInputCapabilities,
-};
+use super::{Activation, InjectError, Injector, Support, Target, TextInputCapabilities};
 
 use address::discover_address;
-use engine::{EngineObject, EngineState, FactoryObject, activation_for};
-use lease::{CONTENT_TYPE_GRACE, FOCUS_WAIT, Retired, Standing, Switched, commit_pieces, reclaims};
+use engine::{EngineObject, EngineState, FactoryObject};
+use quirks::{Switched, commit_pieces, reclaims};
+
+use super::field::activation_for;
+use super::lease::{CONTENT_TYPE_GRACE, FOCUS_WAIT, Retired};
+use super::target::{HeldTarget, Wire, Wrote};
+
 const IBUS_SERVICE: &str = "org.freedesktop.IBus";
 const IBUS_PATH: &str = "/org/freedesktop/IBus";
 const IBUS_IFACE: &str = "org.freedesktop.IBus";
@@ -445,14 +447,14 @@ impl Injector for IbusInjector {
             "inject",
             "acquire ok: focus_received={focus_received} {content_type:?}"
         );
-        Ok(Box::new(IbusTarget {
-            conn: self.conn.clone(),
-            state: Arc::clone(&self.state),
+        Ok(Box::new(HeldTarget::new(
+            &self.state,
             lease,
-            preedit_active: false,
-            held: Vec::new(),
-            held_preedit: None,
-        }))
+            IbusWire {
+                conn: self.conn.clone(),
+                state: Arc::clone(&self.state),
+            },
+        )))
     }
 
     fn capabilities(&self) -> TextInputCapabilities {
@@ -464,32 +466,14 @@ impl Injector for IbusInjector {
     }
 }
 
-/// One utterance's hold on the engine: writes only while its lease is held,
-/// and on release hands back the input method the connection displaced, unless
-/// a newer lease superseded it.
-struct IbusTarget {
+/// Writes as the global engine, and on release hands back the input method the
+/// connection displaced, unless a newer lease superseded it.
+struct IbusWire {
     conn: Connection,
     state: Arc<EngineState>,
-    lease: u64,
-    /// True while a preedit region is showing in the target (so `commit` and
-    /// release clear it exactly when needed, never emitting redundant
-    /// `HidePreeditText` signals).
-    preedit_active: bool,
-    /// Commits made while focus was away with no activation yet, in order.
-    held: Vec<String>,
-    /// The preedit asked for then, shown once they land.
-    held_preedit: Option<String>,
 }
 
-impl std::fmt::Debug for IbusTarget {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("IbusTarget")
-            .field("lease", &self.lease)
-            .finish_non_exhaustive()
-    }
-}
-
-impl IbusTarget {
+impl IbusWire {
     async fn emit(
         &self,
         member: &str,
@@ -499,78 +483,27 @@ impl IbusTarget {
             .emit_signal(None::<&str>, ENGINE_PATH, ENGINE_IFACE, member, body)
             .await
     }
+}
 
-    /// Emit `HidePreeditText` if a preedit region is up and still ours.
-    /// Best-effort; focus-out already discards it (`PREEDIT_MODE_CLEAR`).
-    async fn hide_preedit(&mut self) {
-        if std::mem::take(&mut self.preedit_active) && self.state.holds(self.lease) {
-            drop(self.emit("HidePreeditText", &()).await);
-        }
-    }
-
+#[async_trait]
+impl Wire for IbusWire {
     /// Whether another engine took the global one from us, which ends the
     /// lease. An engine the daemon cannot name is taken as still ours.
-    async fn taken(&mut self) -> Result<bool, InjectError> {
+    async fn taken(&mut self, lease: u64) -> Result<bool, InjectError> {
         match global_engine_of(&self.conn).await? {
             Some(name) if name != ENGINE_NAME => {
                 myna_core::dbg_log!(
                     "inject",
                     "IBus global engine is now {name:?}: ours was taken"
                 );
-                self.state.taken(self.lease);
+                self.state.taken(lease);
                 Ok(true)
             }
             _ => Ok(false),
         }
     }
 
-    /// Write what a blip held, now that focus is back.
-    async fn flush(&mut self) -> Result<(), InjectError> {
-        for text in std::mem::take(&mut self.held) {
-            self.write(&text).await?;
-        }
-        if let Some(text) = self.held_preedit.take() {
-            self.show_preedit(&text).await;
-        }
-        Ok(())
-    }
-
-    async fn write(&mut self, text: &str) -> Result<(), InjectError> {
-        // A commit clears the preedit region (contract injector.md): the
-        // volatile tail is superseded by stable text. The text goes first:
-        // IBus's Wayland frontend turns each signal into its own
-        // input-method transaction, and a client that acknowledges the
-        // cleared preedit in between makes the compositor drop the commit
-        // as stale. Clearing after the commit is safe there because
-        // text-input-v3 drops the preedit with the commit. GTK, Qt and XIM
-        // keep the preedit on CommitText, so the trailing hide is required.
-        if !self.state.holds(self.lease) {
-            myna_core::dbg_log!("inject", "commit REFUSED: focus lost");
-            self.preedit_active = false;
-            return Err(InjectError::FocusLost);
-        }
-        if text.is_empty() {
-            self.hide_preedit().await;
-            return Ok(());
-        }
-        // The content type can change after `acquire` (I5, FR-021).
-        let content_type = self.state.content_type();
-        if content_type.is_secure() {
-            myna_core::dbg_log!("inject", "commit REFUSED: secure field {content_type:?}");
-            self.hide_preedit().await;
-            return Err(InjectError::SecureField);
-        }
-        self.state.wrote(self.lease);
-        // Read at delivery, not acquisition: the Settings switch applies
-        // even to a running dictation and to text held through a focus blip.
-        // Ordinary streaming commits need no keyfile I/O or file monitor.
-        let chat_newlines = !content_type.chat_like()
-            || !text.contains(['\n', '\r'])
-            || myna_settings::settings::Store::open()
-                .and_then(|store| store.flag(myna_settings::settings::KEY_CHAT_NEWLINES))
-                .unwrap_or(true);
-        let folded = content_type.fold(text, chat_newlines);
-        let text: &str = &folded;
+    async fn commit(&mut self, text: &str) -> Result<Wrote, InjectError> {
         // One commit elsewhere: mutter keeps only the last of back-to-back
         // commits (mutter#5087), and XIM never reaches mutter's text-input.
         let pieces = match self.state.commit_limit() {
@@ -582,33 +515,16 @@ impl IbusTarget {
                 .await
                 .map_err(|e| classify("CommitText", e))?;
         }
-        self.hide_preedit().await;
-        Ok(())
+        Ok(Wrote::Yes)
     }
 
-    async fn show_preedit(&mut self, text: &str) {
-        if !self.state.holds(self.lease) {
-            myna_core::dbg_log!("inject", "preedit REFUSED: focus lost");
-            return;
-        }
-        // Same guard as `commit` (F2/I5): never render even volatile text into
-        // a known-secure field — preedit is still text in the target.
-        let content_type = self.state.content_type();
-        if content_type.is_secure() {
-            myna_core::dbg_log!("inject", "preedit REFUSED: secure field {content_type:?}");
-            return;
-        }
-        if text.is_empty() {
-            self.hide_preedit().await;
-            return;
-        }
-        // `UpdatePreeditText(IBusText, cursor_pos, visible, mode)` — the
-        // region is *replaced* on each update (replacement-safe, R9), so
-        // successive unstable hypotheses never accumulate. Cursor at the end
-        // (chars). Mode is PREEDIT_CLEAR: focus-out must discard the volatile
-        // text, never commit it.
+    /// `UpdatePreeditText(IBusText, cursor_pos, visible, mode)`: the region is
+    /// *replaced* on each update (replacement-safe, R9), so successive
+    /// unstable hypotheses never accumulate. Cursor at the end (chars). Mode
+    /// is `PREEDIT_CLEAR`: focus-out must discard the volatile text, never
+    /// commit it.
+    async fn show_preedit(&mut self, text: &str) -> bool {
         let cursor = u32::try_from(text.chars().count()).unwrap_or(u32::MAX);
-        self.state.wrote(self.lease);
         match self
             .emit(
                 "UpdatePreeditText",
@@ -621,91 +537,25 @@ impl IbusTarget {
             )
             .await
         {
-            Ok(()) => self.preedit_active = true,
-            Err(e) => myna_core::dbg_log!("inject", "UpdatePreeditText failed: {e}"),
-        }
-    }
-}
-
-#[async_trait]
-impl Target for IbusTarget {
-    async fn commit(&mut self, text: &str) -> Result<(), InjectError> {
-        // Before anything is held: held text would otherwise wait out a focus
-        // blip that never ends.
-        if self.taken().await? {
-            self.held.clear();
-            self.held_preedit = None;
-            return Err(InjectError::FocusLost);
-        }
-        match self.state.standing(self.lease, false).await {
-            Standing::Unsure => {
-                self.held.push(text.to_owned());
-                self.held_preedit = None;
-                return Ok(());
+            Ok(()) => true,
+            Err(e) => {
+                myna_core::dbg_log!("inject", "UpdatePreeditText failed: {e}");
+                false
             }
-            Standing::Lost => {
-                self.held.clear();
-                self.held_preedit = None;
-                myna_core::dbg_log!("inject", "commit REFUSED: focus lost");
-                return Err(InjectError::FocusLost);
-            }
-            Standing::Held => {}
-        }
-        self.flush().await?;
-        self.write(text).await
-    }
-
-    async fn set_preedit(&mut self, text: &str) {
-        match self.state.standing(self.lease, false).await {
-            Standing::Unsure => self.held_preedit = Some(text.to_owned()),
-            Standing::Held if !self.held.is_empty() => {
-                self.held_preedit = Some(text.to_owned());
-            }
-            Standing::Held => self.show_preedit(text).await,
-            Standing::Lost => self.held_preedit = None,
         }
     }
 
-    fn activated(&self) {
-        self.state.activated(Some(self.lease));
+    async fn hide_preedit(&mut self) {
+        drop(self.emit("HidePreeditText", &()).await);
     }
 
-    fn char_before_cursor(&self) -> Option<char> {
-        self.state.before_cursor(self.lease)
-    }
-
-    fn focus_events(&self) -> BoxStream<'static, FocusEvent> {
-        self.state.loss(self.lease)
-    }
-
-    /// Flushes any commit held for a blip, clears the preedit, and restores
-    /// the displaced input method unless a newer lease superseded this one.
-    async fn release(mut self: Box<Self>) -> Result<(), InjectError> {
-        let taken = self.taken().await;
-        let result = if self.held.is_empty() {
-            Ok(())
-        } else {
-            match taken {
-                Err(err) => Err(err),
-                Ok(false) if self.state.standing(self.lease, true).await == Standing::Held => {
-                    self.held_preedit = None;
-                    self.flush().await
-                }
-                Ok(_) => Err(InjectError::FocusLost),
-            }
-        };
-        // Retired first: the restore focuses our engine out.
-        let retired = self.state.retire(self.lease);
-        if std::mem::take(&mut self.preedit_active) && retired == Retired::Held {
-            drop(self.emit("HidePreeditText", &()).await);
-        }
+    async fn hand_back(&mut self, retired: Retired) {
         match self.state.reclaim(retired) {
             Some(displaced) => {
                 drop(call(&self.conn, "SetGlobalEngine", &(displaced,)).await);
             }
             None => myna_core::dbg_log!("inject", "release: nothing to restore ({retired:?})"),
         }
-        result
     }
 }
 

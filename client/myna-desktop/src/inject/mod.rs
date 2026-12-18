@@ -8,7 +8,10 @@ pub use myna_platform::text_input::{
     Activation, FocusEvent, InjectError, Injector, Support, Target, TextInputCapabilities,
 };
 
+mod field;
 pub mod ibus;
 pub mod lazy;
+mod lease;
 #[cfg(any(test, feature = "test-support"))]
 pub mod mock;
+mod target;
