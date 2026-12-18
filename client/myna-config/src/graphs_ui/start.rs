@@ -10,36 +10,15 @@ use libadwaita::prelude::*;
 use myna_graphs::graphs::{Graph, Trigger};
 use std::rc::Rc;
 
-pub(super) fn trigger_icon(trigger: Option<&Trigger>) -> &'static str {
-    match trigger {
-        Some(Trigger::Shortcut { .. }) => "input-keyboard-symbolic",
-        _ => "media-playback-start-symbolic",
-    }
-}
-
-/// A trigger as the chip says it: a recorded shortcut by its keys.
-pub(super) fn trigger_label(trigger: Option<&Trigger>) -> String {
-    match trigger {
-        Some(Trigger::Shortcut { keys: Some(keys) }) => crate::shortcut_ui::key_label(keys),
-        other => other.map(graphs_view::trigger).unwrap_or_default(),
-    }
-}
-
 /// What starts a dictation setup: the dictation shortcut, or one recorded
-/// for it alone. Editor rows spell out the shared shortcut and need no
-/// decorative icon.
-pub(crate) fn trigger_chip_with(
-    ui: &Rc<ProcessingUi>,
-    graph: &Graph,
-    icon: bool,
-) -> gtk::MenuButton {
+/// for it alone.
+pub(crate) fn trigger_chip_with(ui: &Rc<ProcessingUi>, graph: &Graph) -> gtk::MenuButton {
     // TRANSLATORS: the trigger chip read aloud; {trigger} is what starts the setup.
     let frame = gettextrs::gettext("{trigger}, trigger, choose another");
     let current = graphs_view::trigger_of(graph);
-    let label = if !icon && matches!(current, Some(Trigger::Shortcut { keys: None })) {
-        gettextrs::gettext("Dictation Shortcut")
-    } else {
-        trigger_label(current.as_ref())
+    let label = match &current {
+        Some(Trigger::Shortcut { keys: Some(keys) }) => crate::shortcut_ui::key_label(keys),
+        _ => gettextrs::gettext("Dictation Shortcut"),
     };
     let popover = gtk::Popover::new();
     let list = popover_list();
@@ -83,10 +62,7 @@ pub(crate) fn trigger_chip_with(
     )));
     popover.set_child(Some(&list));
     let button = gtk::MenuButton::builder()
-        .child(&chip_content(
-            &label,
-            icon.then(|| trigger_icon(current.as_ref())),
-        ))
+        .child(&chip_content(&label, None))
         .always_show_arrow(true)
         .popover(&popover)
         .css_classes(["chip", "trigger"])

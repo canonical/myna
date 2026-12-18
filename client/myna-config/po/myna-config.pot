@@ -2451,14 +2451,6 @@ msgstr ""
 msgid "For Captions setups"
 msgstr ""
 
-#: src/graphs_view.rs:171
-msgid "Shortcut"
-msgstr ""
-
-#: src/graphs_view.rs:173
-msgid "While on"
-msgstr ""
-
 #. TRANSLATORS: an output; {file} is a file's name, such as "notes.md".
 #: src/graphs_view.rs:185
 msgid "Save to {file}"

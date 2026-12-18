@@ -1,8 +1,7 @@
 //! A setup's page, for making one and for changing it later: its name,
 //! then its input, speech model, steps (optional, one row each, see
-//! `step_list_view`) and outputs, in the order they run. The choices are
-//! the ones the cards' chips offer. Steps are added on the Add Step page.
-//! Every change is written at once.
+//! `step_list_view`) and outputs, in the order they run. Steps are added
+//! on the Add Step page. Every change is written at once.
 
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
@@ -227,16 +226,6 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
 }
 
 /// Make `change` to graph `id` and write it.
-/// Push the editor of graph `id` and its Add Step page over it, so Back
-/// lands on the steps with the one just added.
-pub fn open_adding(ui: &Rc<ProcessingUi>, id: &str) {
-    open(ui, id);
-    if let Some(editor) = ui.editor() {
-        editor.adding.reset();
-        ui.nav().push(&editor.adding.page);
-    }
-}
-
 pub fn edit(ui: &Weak<ProcessingUi>, id: &str, change: Edit) {
     let Some(ui) = ui.upgrade() else { return };
     let mut processing = ui.processing();
@@ -513,7 +502,7 @@ fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
         put(&editor.named, part_row(&title, None, &switch).upcast());
     }
     if graph.kind == Kind::Dictation {
-        let chip = graphs_ui::trigger_chip_with(ui, graph, false);
+        let chip = graphs_ui::trigger_chip_with(ui, graph);
         chip.set_widget_name("trigger");
         plain(&chip);
         put(

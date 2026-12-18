@@ -91,61 +91,10 @@ row.blocked label.title {
     opacity: 0.5;
 }
 
-/* Chips in the setup editor: the source and model outlined, outputs dark. */
-button.chip,
-menubutton.chip > button {
-  border-radius: 9999px;
-  padding: 2px 9px;
-  min-height: 24px;
-  font-weight: normal;
-  font-size: 0.93em;
-}
-
-button.chip.step {
-  background-color: alpha(currentColor, 0.08);
-}
-
-button.chip.output {
-  background-color: @view_fg_color;
-  color: @view_bg_color;
-}
-
-button.chip.add.image-button {
-  padding: 2px 5px;
-}
-
-button.chip.add {
-  background-color: transparent;
-  border: 1px dashed alpha(currentColor, 0.35);
-}
-
-menubutton.chip.source > button,
-menubutton.chip.model > button {
-  background-color: transparent;
-  border: 1px solid alpha(currentColor, 0.25);
-}
-
 .graph-footer {
   background-color: alpha(currentColor, 0.05);
   border-radius: 10px;
   padding: 12px 16px;
-}
-
-menubutton.chip.trigger > button,
-button.chip.trigger {
-  background-color: transparent;
-  border: 1px dashed alpha(currentColor, 0.35);
-}
-
-menubutton.chip.output > button {
-  background-color: @view_fg_color;
-  color: @view_bg_color;
-}
-
-menubutton.chip.add > button {
-  background-color: transparent;
-  border: 1px dashed alpha(currentColor, 0.35);
-  padding: 2px 5px;
 }
 
 /* What a ready-made setup's user should know first, such as English only. */
@@ -161,8 +110,6 @@ menubutton.chip.add > button {
    page is drawn in the text colour, and nothing is faded. */
 .high-contrast .keycap,
 .high-contrast button.outlined,
-.high-contrast button.chip.add,
-.high-contrast menubutton.chip > button,
 .high-contrast .recommended-pill,
 .high-contrast .caveat-pill {
   border-color: currentColor;

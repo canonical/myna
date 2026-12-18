@@ -164,16 +164,6 @@ pub fn trigger_of(graph: &Graph) -> Option<Trigger> {
     })
 }
 
-/// A trigger in a few words; a recorded shortcut by its keys as stored,
-/// which the page shows by their labels.
-pub fn trigger(trigger: &Trigger) -> String {
-    match trigger {
-        Trigger::Shortcut { keys: None } => gettextrs::gettext("Shortcut"),
-        Trigger::Shortcut { keys: Some(keys) } => keys.clone(),
-        Trigger::WhileOn => gettextrs::gettext("While on"),
-    }
-}
-
 /// An output's chip: a file by its name, not its whole path.
 pub fn sink_short(sink: &Sink) -> String {
     match sink {
@@ -571,12 +561,11 @@ mod tests {
         );
     }
 
-    /// A graph's trigger is its own, else its kind's, in words.
+    /// A graph's trigger is its own, else its kind's.
     #[test]
     fn a_trigger_falls_back_to_the_kind() {
         let mut graph = Graph::new("g", "Mine", vec![]);
         assert_eq!(trigger_of(&graph), Some(Trigger::Shortcut { keys: None }));
-        assert_eq!(trigger(&trigger_of(&graph).unwrap()), "Shortcut");
         graph.kind = Kind::Captions;
         assert_eq!(trigger_of(&graph), Some(Trigger::WhileOn));
         graph.kind = Kind::File;
