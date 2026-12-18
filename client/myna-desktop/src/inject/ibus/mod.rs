@@ -566,7 +566,7 @@ impl IbusTarget {
         let chat_newlines = content_type.chat_like()
             && myna_settings::settings::Store::open()
                 .and_then(|store| store.flag(myna_settings::settings::KEY_CHAT_NEWLINES))
-                .unwrap_or(false);
+                .unwrap_or(true);
         let folded = content_type.fold(text, chat_newlines);
         let text: &str = &folded;
         // One commit elsewhere: mutter keeps only the last of back-to-back

@@ -54,8 +54,8 @@ pub const KEY_SILENCE_TIMEOUT: &str = "silence-timeout";
 /// fails.
 pub const KEY_SOUNDS: &str = "sounds";
 
-/// Allow command-generated line breaks in chat-like fields. Off by default
-/// because a break can send the message.
+/// Allow command-generated line breaks in chat-like fields. On by default;
+/// users can turn this off where a break sends the message.
 pub const KEY_CHAT_NEWLINES: &str = "chat-newlines";
 
 /// The schema default for [`KEY_SOUNDS`], and what a machine with no schema
@@ -175,7 +175,7 @@ impl Default for Settings {
             hud_style: None,
             silence_timeout: DEFAULT_SILENCE_TIMEOUT_SECS,
             sounds: DEFAULT_SOUNDS,
-            chat_newlines: false,
+            chat_newlines: true,
             sound_set: SoundSet::default(),
             vocabulary: Vec::new(),
             processing: Graphs::default(),
@@ -667,10 +667,10 @@ mod tests {
     }
 
     #[test]
-    fn chat_newlines_are_off_by_default_and_round_trip() {
+    fn chat_newlines_are_on_by_default_and_round_trip() {
         let store = test_store();
-        assert!(!Settings::default().chat_newlines);
-        assert!(!Settings::from_store(&store).chat_newlines);
+        assert!(Settings::default().chat_newlines);
+        assert!(Settings::from_store(&store).chat_newlines);
         assert!(store.settings.set_boolean(KEY_CHAT_NEWLINES, true).is_ok());
         assert!(Settings::from_store(&store).chat_newlines);
         assert!(store.settings.set_boolean(KEY_CHAT_NEWLINES, false).is_ok());

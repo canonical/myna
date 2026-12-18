@@ -147,11 +147,11 @@
       </description>
     </key>
     <key name="chat-newlines" type="b">
-      <default>false</default>
+      <default>true</default>
       <summary>Allow line breaks in chat fields</summary>
       <description>
         Keep line breaks inserted by commands such as “new paragraph” in
-        chat-like fields. Off by default because a line break may send the
+        chat-like fields. On by default; turn off if a line break sends the
         message. Terminals always replace line breaks with spaces.
       </description>
     </key>

@@ -574,14 +574,14 @@ fn chat_newlines_are_a_switch_that_persists_immediately() {
     let adapter = open_adapter(&files);
     assert_eq!(
         adapter.get("chat-newlines").unwrap(),
-        ClientSettingValue::Boolean(false)
+        ClientSettingValue::Boolean(true)
     );
     adapter
-        .set("chat-newlines", ClientSettingValue::Boolean(true))
+        .set("chat-newlines", ClientSettingValue::Boolean(false))
         .unwrap();
     assert_eq!(
         open_adapter(&files).get("chat-newlines").unwrap(),
-        ClientSettingValue::Boolean(true)
+        ClientSettingValue::Boolean(false)
     );
 }
 

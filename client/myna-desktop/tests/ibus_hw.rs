@@ -1553,10 +1553,10 @@ async fn pin_field_marked_hidden_text_is_refused() {
     field.close().await;
 }
 
-/// Spoken layout commands produce these breaks. A real chat-like input
-/// context must receive spaces, not the breaks that can send its message.
+/// A FREE_FORM context without hints keeps command breaks by default.
+/// Turning the switch off folds them immediately on the same lease.
 #[tokio::test]
-async fn chat_field_receives_spaces_instead_of_command_breaks() {
+async fn chat_field_keeps_command_breaks_by_default_with_live_opt_out() {
     skip_unless_ibus!();
     let _serial = exclusive().await;
     let setting = |args: &[&str]| {
@@ -1572,7 +1572,7 @@ async fn chat_field_receives_spaces_instead_of_command_breaks() {
 
     // gated-tests.sh gives this process an isolated keyfile and schema.
     let store = Store::open().expect("the gated suite installs the schema");
-    assert_eq!(store.flag(KEY_CHAT_NEWLINES), Some(false));
+    assert_eq!(store.flag(KEY_CHAT_NEWLINES), Some(true));
     // IBus FREE_FORM is 0, not 1 (ALPHA). Without MULTILINE this
     // may be a chat composer where a newline sends the message.
     let (mut field, mut injector) = session(0, 0).await;
@@ -1581,17 +1581,16 @@ async fn chat_field_receives_spaces_instead_of_command_breaks() {
         .commit("Hello\n\nthere")
         .await
         .expect("commit paragraph command output");
-    assert_eq!(field.next().await, Seen::Commit("Hello  there".into()));
+    assert_eq!(field.next().await, Seen::Commit("Hello\n\nthere".into()));
     target
         .commit("\n")
         .await
         .expect("commit new line command output");
-    assert_eq!(field.next().await, Seen::Commit(" ".into()));
+    assert_eq!(field.next().await, Seen::Commit("\n".into()));
     // Settings applies without reacquiring the field or restarting Myna.
-    setting(&["set", SCHEMA_ID, KEY_CHAT_NEWLINES, "true"]);
+    setting(&["set", SCHEMA_ID, KEY_CHAT_NEWLINES, "false"]);
     target.commit("Hello\n\nthere").await.unwrap();
-    assert_eq!(field.next().await, Seen::Commit("Hello\n\nthere".into()));
-    setting(&["reset", SCHEMA_ID, KEY_CHAT_NEWLINES]);
+    assert_eq!(field.next().await, Seen::Commit("Hello  there".into()));
     target.commit("\n").await.unwrap();
     assert_eq!(field.next().await, Seen::Commit(" ".into()));
     // The same lease observes field-purpose changes too: documents that
@@ -1600,7 +1599,10 @@ async fn chat_field_receives_spaces_instead_of_command_breaks() {
     target.commit("Hello\n\nthere").await.unwrap();
     assert_eq!(field.next().await, Seen::Commit("Hello\n\nthere".into()));
     // Terminals are protected even when the chat override is enabled.
-    setting(&["set", SCHEMA_ID, KEY_CHAT_NEWLINES, "true"]);
+    setting(&["reset", SCHEMA_ID, KEY_CHAT_NEWLINES]);
+    field.set_content_type(0, 0).await;
+    target.commit("\n").await.unwrap();
+    assert_eq!(field.next().await, Seen::Commit("\n".into()));
     field.set_content_type(10, 0).await; // TERMINAL
     target.commit("ls\n\trm\r").await.unwrap();
     assert_eq!(field.next().await, Seen::Commit("ls  rm ".into()));

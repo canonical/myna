@@ -58,15 +58,15 @@ pub(super) struct ContentType {
 
 impl ContentType {
     /// `IBus` has no dedicated chat purpose. A free-form field that does not
-    /// advertise multiline input may send on Enter, so prefer safety there.
-    /// Older toolkits that omit MULTILINE need the explicit user override.
+    /// advertise multiline input may send on Enter. This heuristic also
+    /// matches older editors, so line breaks remain enabled by default.
     pub(super) fn chat_like(self) -> bool {
         self.purpose == PURPOSE_FREE_FORM && self.hints & HINT_MULTILINE == 0
     }
 
     /// Fold processing steps' breaks before injection: terminals always
-    /// suppress controls; chat-like fields suppress line breaks unless the
-    /// user explicitly allows them. Ordinary documents keep their layout.
+    /// suppress controls; chat-like fields suppress line breaks only when
+    /// the user turns them off. Ordinary documents keep their layout.
     pub(super) fn fold(self, text: &str, chat_newlines: bool) -> std::borrow::Cow<'_, str> {
         if self.purpose == PURPOSE_TERMINAL && text.contains(char::is_control) {
             text.replace(char::is_control, " ").into()

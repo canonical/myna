@@ -1228,7 +1228,7 @@ fn a_terminal_is_never_given_a_line_break() {
 }
 
 #[test]
-fn chat_fields_fold_command_breaks_unless_explicitly_enabled() {
+fn chat_fields_keep_command_breaks_by_default_and_fold_when_disabled() {
     let chat = ContentType::default(); // IBus FREE_FORM = 0, no MULTILINE
     let document = ContentType {
         purpose: 0,
@@ -1244,6 +1244,13 @@ fn chat_fields_fold_command_breaks_unless_explicitly_enabled() {
     for answer in ["\n", "\n\n", "Hello\n\nthere", "Hello\r\nthere"] {
         assert_eq!(chat.fold(answer, false), answer.replace(['\n', '\r'], " "));
         assert_eq!(chat.fold(answer, true), answer);
+        assert_eq!(
+            chat.fold(
+                answer,
+                myna_settings::settings::Settings::default().chat_newlines
+            ),
+            answer
+        );
         assert_eq!(document.fold(answer, false), answer);
         assert_eq!(
             ContentType {
