@@ -2,6 +2,8 @@ use std::path::PathBuf;
 
 use async_trait::async_trait;
 
+use myna_core::language::ModelFamily;
+
 use crate::addons::{is_addon, is_addon_component};
 use crate::command::CancellationToken;
 use crate::diagnostics::InstalledSnap;
@@ -241,11 +243,15 @@ impl SnapdClient for UnixSocketSnapdClient {
         component: Option<&str>,
         cancellation: CancellationToken,
     ) -> Result<Option<String>, SnapdError> {
-        // Only an add-on this application offers is ever removed.
-        let invalid = !is_addon(snap) || component.is_some_and(|c| !is_addon_component(snap, c));
+        // Only what this application offers is ever removed: an add-on, one
+        // of its downloads, or a speech model whole.
+        let invalid = match component {
+            Some(component) => !is_addon_component(snap, component),
+            None => !is_addon(snap) && ModelFamily::from_snap_name(snap).is_none(),
+        };
         if invalid {
             return Err(SnapdError::Transport {
-                message: format!("not an add-on Myna removes: {snap} {component:?}"),
+                message: format!("not something Myna removes: {snap} {component:?}"),
             });
         }
         let body = removal_body(component);

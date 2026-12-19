@@ -1349,6 +1349,41 @@ fn an_install_snapd_rejects_reports_its_reason() {
     );
 }
 
+#[test]
+fn a_speech_model_is_removed_whole_and_no_other_snap_is() {
+    let fake = FakeSnapd::start(vec![step(
+        "POST /v2/snaps/myna-parakeet ",
+        http_body(
+            202,
+            "Accepted",
+            r#"{"type":"async","status-code":202,"change":"12","result":null}"#,
+        ),
+        None,
+    )]);
+    let remove = |snap, component| {
+        block_on(
+            fake.client()
+                .remove(snap, component, CancellationToken::new()),
+        )
+    };
+    for (snap, component) in [
+        ("firefox", None),
+        ("myna", None),
+        ("myna-parakeet", Some("model-parakeet-int8")),
+    ] {
+        let refused = remove(snap, component);
+        assert!(
+            matches!(refused, Err(SnapdError::Transport { .. })),
+            "{snap} {component:?}: {refused:?}"
+        );
+    }
+    assert!(fake.calls.lock().unwrap().is_empty());
+    assert_eq!(
+        remove("myna-parakeet", None).unwrap().as_deref(),
+        Some("12")
+    );
+}
+
 fn change_answered(response: String) -> Result<ChangeInProgress, SnapdError> {
     let fake = FakeSnapd::start(vec![step("GET /v2/changes/12 ", response, None)]);
     block_on(fake.client().change("12", CancellationToken::new()))
