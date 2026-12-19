@@ -337,7 +337,7 @@ fn offer_install(
             .build();
         // TRANSLATORS: the Remove button's name to assistive technology; {model} is a model family, such as "Whisper".
         let what = gettextrs::gettext("Remove {model}").replace("{model}", &shown.name);
-        remove_button.update_property(&[gtk::accessible::Property::Label(&what)]);
+        crate::processing_ui::name_button(&remove_button, &what);
         remove_button.connect_clicked({
             let remove = Rc::clone(&remove);
             move |_| remove(family)
