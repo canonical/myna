@@ -29,7 +29,7 @@ pub(crate) use outputs::sink_menu;
 pub(crate) use sources::source_chip_with;
 pub(crate) use start::trigger_chip_with;
 
-const CGROUPS: &str = "/sys/fs/cgroup/system.slice";
+pub(crate) const CGROUPS: &str = "/sys/fs/cgroup/system.slice";
 
 /// The graph's own model snap, or else the one Myna is connected to.
 pub(crate) fn model_snap(ui: &ProcessingUi, graph: &Graph, models: &[String]) -> Option<String> {

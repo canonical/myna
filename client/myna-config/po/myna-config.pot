@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 12:57+0000\n"
+"POT-Creation-Date: 2026-12-19 13:48+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -441,82 +441,88 @@ msgstr ""
 msgid "{key}: asked for {requested}, read back {actual}"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:39 src/model_family.rs:286
+#: src/backend_ui/catalog.rs:41 src/model_family.rs:286
 msgid "Recommended"
 msgstr ""
 
 #. TRANSLATORS: names a button listing a model's languages; {languages} is a summary such as "English, Deutsch +23".
-#: src/backend_ui/catalog.rs:115
+#: src/backend_ui/catalog.rs:117
 msgid "Languages: {languages}"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:138
+#: src/backend_ui/catalog.rs:140
 msgid "Your language"
 msgstr ""
 
 #. TRANSLATORS: a column heading of a table in a step's settings.
-#: src/backend_ui/catalog.rs:285 src/list_editor_ui.rs:160
+#: src/backend_ui/catalog.rs:319 src/list_editor_ui.rs:160
 #: src/step_list_view.rs:195 src/plugins_ui.rs:223 src/plugins_ui.rs:319
 #: src/plugins_ui.rs:345 src/plugins_ui.rs:475 po/task-labels.rs:23
 msgid "Remove"
 msgstr ""
 
 #. TRANSLATORS: the Remove button's name to assistive technology; {model} is a model family, such as "Whisper".
-#: src/backend_ui/catalog.rs:294
+#: src/backend_ui/catalog.rs:328
 msgid "Remove {model}"
 msgstr ""
 
 #. TRANSLATORS: an upper bound on a download size, such as "up to 1.4 GB": it is less on a machine whose GPU cannot be used.
-#: src/backend_ui/catalog.rs:343
+#: src/backend_ui/catalog.rs:378
 msgid "up to {size}"
 msgstr ""
 
 #. TRANSLATORS: {description} says what a model is good at, such as "Most languages, with uneven accuracy", and {size} what installing it downloads, such as "198 MB" or "up to 1.4 GB". The spaces around the dot are no-break spaces, so the size never starts a line of its own.
-#: src/backend_ui/catalog.rs:349
+#: src/backend_ui/catalog.rs:384
 msgid "{description} · {size}"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:562 src/processing_ui.rs:516
+#: src/backend_ui/catalog.rs:505 src/graphs_ui/mod.rs:95
+msgid ""
+"A model loads once, however many setups use it, and lets go of its memory "
+"after five minutes unused."
+msgstr ""
+
+#: src/backend_ui/catalog.rs:596 src/processing_ui.rs:516
 msgid "Removing…"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:570 src/diarization_row.rs:128
+#: src/backend_ui/catalog.rs:604 src/diarization_row.rs:128
 #: src/voice_row.rs:123 src/voice_row.rs:131 src/step_list_view.rs:336
 #: src/add_step_ui.rs:176 src/plugins_ui.rs:354 src/plugins_ui.rs:401
 msgid "Install"
 msgstr ""
 
 #. TRANSLATORS: the Install button's name to assistive technology; {model} is a model family, such as "Whisper".
-#: src/backend_ui/catalog.rs:572
+#: src/backend_ui/catalog.rs:606
 msgid "Install {model}"
 msgstr ""
 
 #. TRANSLATORS: {model} is a model family, such as "Whisper".
-#: src/backend_ui/catalog.rs:614
+#: src/backend_ui/catalog.rs:648
 msgid "Removing {model} failed"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:789
+#: src/backend_ui/catalog.rs:823
 msgid "Installing {model} failed"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:1145 src/model_family.rs:31
+#: src/backend_ui/catalog.rs:1179 src/model_family.rs:31
 msgid "Most languages, with uneven accuracy"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:1149 src/model_family.rs:35
+#: src/backend_ui/catalog.rs:1183 src/model_family.rs:35
 msgid "Best for Chinese, Japanese and Korean"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:1153 src/model_family.rs:38
+#: src/backend_ui/catalog.rs:1187 src/model_family.rs:38
 msgid "Best for Hindi"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:1157 src/model_family.rs:42
+#: src/backend_ui/catalog.rs:1191 src/model_family.rs:42
 msgid "Shows each word as you say it, in 35 languages"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:1165 src/model_family.rs:27
+#: src/backend_ui/catalog.rs:1199 src/model_family.rs:27
 msgid "Fastest and most accurate in its 25 languages"
 msgstr ""
 
@@ -2095,12 +2101,6 @@ msgstr ""
 msgid "Loaded: {models}."
 msgstr ""
 
-#: src/graphs_ui/mod.rs:95
-msgid ""
-"A model loads once, however many setups use it, and lets go of its memory "
-"after five minutes unused."
-msgstr ""
-
 #. TRANSLATORS: the switch on a dictation setup's editor; {name} is the setup.
 #. TRANSLATORS: the switch on a graph's card; {name} is the graph.
 #: src/graphs_ui/mod.rs:118 src/captions_live.rs:186
@@ -2563,13 +2563,23 @@ msgstr ""
 msgid "Ask for {step} in {language}"
 msgstr ""
 
-#. TRANSLATORS: gigabytes of memory in use.
-#: src/graphs_view.rs:358
+#. TRANSLATORS: {size} is a size such as "5.4 GB".
+#: src/graphs_view.rs:374
+msgid "{size} on disk"
+msgstr ""
+
+#. TRANSLATORS: {size} is a size such as "52 MB".
+#: src/graphs_view.rs:378
+msgid "{size} in memory"
+msgstr ""
+
+#. TRANSLATORS: gigabytes of memory or disk in use.
+#: src/graphs_view.rs:396
 msgid "{n} GB"
 msgstr ""
 
-#. TRANSLATORS: megabytes of memory in use.
-#: src/graphs_view.rs:361
+#. TRANSLATORS: megabytes of memory or disk in use.
+#: src/graphs_view.rs:399
 msgid "{n} MB"
 msgstr ""
 

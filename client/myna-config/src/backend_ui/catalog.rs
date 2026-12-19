@@ -1,5 +1,6 @@
 //! Model catalog rows, language recommendations, and Speech Models installs.
 
+use std::path::Path;
 use std::rc::Rc;
 
 use gtk::{gio, glib};
@@ -9,6 +10,7 @@ use libadwaita::prelude::*;
 
 use crate::command::CancellationToken;
 use crate::domain::BackendIdentity;
+use crate::graphs_view;
 use crate::model_family::{
     Coverage, Named, Recommendation, coverage, coverage_cell, coverage_columns, coverage_count,
     coverage_summary, families_recommended_first, model_family, recommendation,
@@ -199,7 +201,39 @@ struct OfferedRow {
     /// The subtitle while it is offered, with its download size, and once
     /// it is installed, without.
     subtitles: (String, String),
+    /// Its recommendation, when it carries one.
+    pill: Option<String>,
 }
+
+impl OfferedRow {
+    /// Say what `family` takes while it is `installed`, its download size
+    /// while it is not.
+    fn describe(&self, installed: bool) {
+        let subtitle = if installed {
+            let snap = self.family.snap_name();
+            let resources = graphs_view::resources(
+                graphs_view::disk_in_use(Path::new(SNAP_FILES), snap),
+                graphs_view::memory_in_use(Path::new(crate::graphs_ui::CGROUPS), snap),
+            );
+            format!("{}\n{resources}", self.subtitles.1)
+                .trim()
+                .to_owned()
+        } else {
+            self.subtitles.0.clone()
+        };
+        if self.row.subtitle().as_deref() == Some(&subtitle) {
+            return;
+        }
+        self.row.set_subtitle(&subtitle);
+        if let Some(description) = model_description(&[Some(&subtitle), self.pill.as_deref()]) {
+            self.row
+                .update_property(&[gtk::accessible::Property::Description(&description)]);
+        }
+    }
+}
+
+/// Where snapd keeps every revision of its snaps and components.
+const SNAP_FILES: &str = "/var/lib/snapd/snaps";
 
 /// The Speech Models list while a Plugins page shows it.
 pub(super) struct OpenSpeechModels {
@@ -309,6 +343,7 @@ fn offer_install(
             control,
             remove: remove_button,
             subtitles: (subtitle, shown.description.clone().unwrap_or_default()),
+            pill: pill_text.map(Into::into),
         });
     }
     list.replace_rows(offered.iter().map(|offered| offered.row.clone()).collect());
@@ -466,6 +501,9 @@ impl BackendUi {
     pub(super) fn speech_models(self: &Rc<Self>, ask: AskRemove) -> ui::SpeechModels {
         *self.ask_remove.borrow_mut() = Some(ask);
         let list = ui::SpeechModels::new();
+        list.set_description(Some(&gettextrs::gettext(
+            "A model loads once, however many setups use it, and lets go of its memory after five minutes unused.",
+        )));
         let shown = self.install_offer();
         let rows = offer_install(
             &list,
@@ -547,11 +585,7 @@ impl BackendUi {
                 && !switching
                 && !removing
                 && install.is_none();
-            offered.row.set_subtitle(if backend.is_some() {
-                &offered.subtitles.1
-            } else {
-                &offered.subtitles.0
-            });
+            offered.describe(backend.is_some());
             offered.remove.set_visible(removable);
             offered
                 .remove
@@ -1574,7 +1608,13 @@ pub(super) mod tests {
         let rows = offer_install(&list, &offer, false, Rc::clone(&nothing), nothing);
         rows[0].control.show_in_use();
         rows[1].control.show_installed();
-        rows[1].remove.set_visible(true);
+        for offered in &rows[..2] {
+            offered.remove.set_visible(true);
+            let used = graphs_view::resources(Some(5_427_462_144), Some(16_000_000));
+            offered
+                .row
+                .set_subtitle(&format!("{}\n{used}", offered.subtitles.1));
+        }
         for offered in &rows[2..] {
             offered.control.show_offer("Install", "Install");
         }
@@ -1586,6 +1626,12 @@ pub(super) mod tests {
         for _ in 0..10 {
             while glib::MainContext::default().iteration(false) {}
             std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        if let Some(dir) = crate::processing_ui::tests::shots_dir() {
+            crate::processing_ui::tests::save_shot(
+                &window,
+                &dir.join(format!("speech-models-{width}.png")),
+            );
         }
         (window, list, rows)
     }
@@ -1717,9 +1763,9 @@ pub(super) mod tests {
                             break;
                         }
                         let end = usize::try_from(line.start_index() + line.length()).unwrap();
-                        let before = text.get(..end).unwrap_or_default();
+                        let (before, after) = text.split_at(end);
                         assert!(
-                            before.ends_with(char::is_whitespace),
+                            before.ends_with(char::is_whitespace) || after.starts_with('\n'),
                             "{title}: {text:?} breaks inside a word after {before:?}"
                         );
                     }

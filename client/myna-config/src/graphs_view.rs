@@ -345,6 +345,44 @@ pub fn memory_in_use(root: &Path, snap: &str) -> Option<u64> {
     total
 }
 
+/// Bytes the files of `snap` take under `root` (`/var/lib/snapd/snaps`): the
+/// snap and its components, the revisions snapd keeps to go back to included.
+/// Read from disk, since snapd says the current component of every revision.
+/// None when it has none.
+pub fn disk_in_use(root: &Path, snap: &str) -> Option<u64> {
+    let (revisions, components) = (format!("{snap}_"), format!("{snap}+"));
+    let mut total = None;
+    for entry in std::fs::read_dir(root).ok()?.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if !name.starts_with(&revisions) && !name.starts_with(&components) {
+            continue;
+        }
+        if let Ok(file) = entry.metadata() {
+            *total.get_or_insert(0) += file.len();
+        }
+    }
+    total
+}
+
+/// "5.4 GB on disk · 16 MB in memory": what is known of them, empty when
+/// nothing is.
+pub fn resources(disk: Option<u64>, memory: Option<u64>) -> String {
+    let bytes = |used| bytes(used).replace(' ', "\u{a0}");
+    let disk = disk.map(|used| {
+        // TRANSLATORS: {size} is a size such as "5.4 GB".
+        gettextrs::gettext("{size} on disk").replace("{size}", &bytes(used))
+    });
+    let memory = memory.map(|used| {
+        // TRANSLATORS: {size} is a size such as "52 MB".
+        gettextrs::gettext("{size} in memory").replace("{size}", &bytes(used))
+    });
+    disk.into_iter()
+        .chain(memory)
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
 /// "2.1 GB", "52 MB".
 pub fn bytes(bytes: u64) -> String {
     #[expect(
@@ -354,10 +392,10 @@ pub fn bytes(bytes: u64) -> String {
     )]
     let mb = bytes as f64 / 1_000_000.0;
     if mb >= 1000.0 {
-        // TRANSLATORS: gigabytes of memory in use.
+        // TRANSLATORS: gigabytes of memory or disk in use.
         gettextrs::gettext("{n} GB").replace("{n}", &format!("{:.1}", mb / 1000.0))
     } else {
-        // TRANSLATORS: megabytes of memory in use.
+        // TRANSLATORS: megabytes of memory or disk in use.
         gettextrs::gettext("{n} MB").replace("{n}", &format!("{mb:.0}"))
     }
 }
@@ -634,6 +672,31 @@ mod tests {
             keys: Some("<Super>k".into()),
         });
         assert_eq!(own_keys(&graph), Some("<Super>k"));
+    }
+
+    /// Every kept revision of the snap and of its components counts, and only
+    /// its own.
+    #[test]
+    fn disk_sums_the_snaps_files() {
+        let root = std::env::temp_dir().join(format!("graphs-disk-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        for (file, size) in [
+            ("myna-whisper_7.snap", 10),
+            ("myna-whisper_8.snap", 20),
+            ("myna-whisper+model-base_3.comp", 300),
+            ("myna-whisperx_1.snap", 4000),
+            ("myna_8.snap", 4000),
+        ] {
+            std::fs::write(root.join(file), vec![0; size]).unwrap();
+        }
+        assert_eq!(disk_in_use(&root, "myna-whisper"), Some(330));
+        assert_eq!(disk_in_use(&root, "myna-parakeet"), None);
+        drop(std::fs::remove_dir_all(&root));
+        assert_eq!(
+            resources(Some(5_427_462_144), Some(16_000_000)),
+            "5.4\u{a0}GB on disk · 16\u{a0}MB in memory"
+        );
+        assert_eq!(resources(None, None), "");
     }
 
     /// Memory sums every service and scope of the snap, and only its own.
