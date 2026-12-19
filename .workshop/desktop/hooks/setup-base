@@ -11,6 +11,8 @@
 #                     gettext toolchain (the test skips only when unavailable).
 #   - locales       : localedef, to build an it_IT.UTF-8 locale for the test
 #                     without touching the host's locale archive.
+#                     en_US.UTF-8 is generated too: gettext reads no catalog in
+#                     C, and tests/tree_build_translations.rs picks them there.
 #   HUD layer-shell host (myna-hud --host layer-shell), not on noble's archive:
 #   - libgtk4-layer-shell-dev : what the host links.
 #   - sway          : a headless wlroots compositor for its e2e test.
@@ -49,6 +51,7 @@ apt-retry install --yes --no-install-recommends \
   xvfb \
   gettext \
   locales
+locale-gen en_US.UTF-8
 . /etc/os-release
 if [ "$VERSION_CODENAME" != noble ]; then
   apt-retry install --yes --no-install-recommends libgtk4-layer-shell-dev sway mutter
