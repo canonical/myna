@@ -1107,10 +1107,11 @@ mod tests {
     }
 
     /// Audio is saved only while switched on, and only to a folder the portal
-    /// shares.
+    /// shares; the scrollback has a limit whatever is stored.
     #[test]
-    fn the_captions_audio_folder_is_read_as_stored() {
+    fn the_captions_audio_folder_and_scrollback_are_read_as_stored() {
         use crate::captions_audio::{KEY_FOLDER, KEY_SAVE};
+        use crate::captions_scrollback::{DEFAULT, KEY, MOST};
         use gio::glib::variant::ToVariant;
         let store = test_store();
         let audio = || Settings::from_store(&store).captions_audio;
@@ -1127,6 +1128,13 @@ mod tests {
         assert_eq!(audio(), Some("/run/user/1/doc/ab/Audio".into()));
         store.settings.set_boolean(KEY_SAVE, false).unwrap();
         assert_eq!(audio(), None);
+
+        let kept = || Settings::from_store(&store).captions_scrollback;
+        assert_eq!(kept(), DEFAULT);
+        store.settings.set_int(KEY, 0).unwrap();
+        assert_eq!(kept(), 0);
+        store.settings.set_int(KEY, 500_000).unwrap();
+        assert_eq!(kept(), MOST);
     }
 
     /// A graph naming no model runs on the one stored; empty is none.

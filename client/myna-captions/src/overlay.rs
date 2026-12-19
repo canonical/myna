@@ -975,8 +975,369 @@ impl Reveal {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+    use gtk::gio;
+
+    /// As Settings' and the HUD's: one thread for GTK, and only where
+    /// `ui-check` and `cov` promise a display.
+    pub(crate) fn on_gtk_thread(test: impl FnOnce() + Send + std::panic::UnwindSafe + 'static) {
+        if std::env::var_os("MYNA_HUD_GTK_TESTS").is_none() {
+            eprintln!("skipped: set MYNA_HUD_GTK_TESTS=1 under Xvfb");
+            return;
+        }
+        gtk::test_synced(|| {
+            adw::init().expect("libadwaita starts");
+            test();
+        });
+    }
+
+    /// Run the main loop until `done`.
+    pub(crate) fn until(what: &str, done: impl Fn() -> bool) {
+        let context = glib::MainContext::default();
+        let end = Instant::now() + Duration::from_secs(10);
+        while !done() {
+            assert!(Instant::now() < end, "never happened: {what}");
+            if !context.iteration(false) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+    }
+
+    /// The application the test windows belong to, one for the process as its
+    /// name on the bus is.
+    pub(crate) fn application() -> adw::Application {
+        thread_local! {
+            static APP: adw::Application = {
+                let app = adw::Application::builder()
+                    .application_id("com.canonical.Myna.CaptionsTest")
+                    .flags(gio::ApplicationFlags::NON_UNIQUE)
+                    .build();
+                app.register(gio::Cancellable::NONE).unwrap();
+                app
+            };
+        }
+        APP.with(Clone::clone)
+    }
+
+    pub(crate) fn all(root: &gtk::Widget) -> Vec<gtk::Widget> {
+        let mut out = Vec::new();
+        let mut child = root.first_child();
+        while let Some(widget) = child {
+            out.push(widget.clone());
+            out.extend(all(&widget));
+            child = widget.next_sibling();
+        }
+        out
+    }
+
+    impl Caption {
+        /// What can be read here, the oldest first.
+        pub(crate) fn reads(&self) -> Vec<String> {
+            match &*self.imp().past.borrow() {
+                Some(past) => past
+                    .pages
+                    .iter()
+                    .rev()
+                    .map(|(page, _)| page.clone())
+                    .chain([past.text.clone()])
+                    .collect(),
+                None => vec![self.imp().text.borrow().clone()],
+            }
+        }
+    }
+
+    type Asked = Rc<RefCell<Vec<(u64, Answer)>>>;
+
+    /// The overlay on screen, with three lines of room.
+    struct Rig {
+        caption: Caption,
+        window: gtk::Window,
+        pill: gtk::Widget,
+        reveal: Rc<Reveal>,
+        asked: Asked,
+    }
+
+    impl Rig {
+        fn new() -> Self {
+            install_css();
+            // That of a line out of view would reach into view.
+            let no_shadow = (gdk::RGBA::TRANSPARENT, 0.0, 0.0, 0.0);
+            let style = Style {
+                shadows: vec![no_shadow],
+                ..Style::default()
+            };
+            let caption = Caption::new(style);
+            let (window, pill, reveal) = window(&application(), "Talk", &caption);
+            let box_height = 3.5 * caption.line_height() + 2.0 * PAD_V;
+            #[expect(
+                clippy::as_conversions,
+                clippy::cast_possible_truncation,
+                reason = "a pixel height"
+            )]
+            window.set_default_size(500, box_height as i32 + HANDLE_STRIP);
+            let asked = Asked::default();
+            caption.ask_with(Rc::new({
+                let asked = Rc::clone(&asked);
+                move |before, answer| asked.borrow_mut().push((before, answer))
+            }));
+            window.present();
+            until("the overlay is laid out", || caption.height() > 0);
+            assert_eq!(caption.room(), 3.0 * caption.line_height());
+            Self {
+                caption,
+                window,
+                pill,
+                reveal,
+                asked,
+            }
+        }
+
+        fn says(&self, text: &str) {
+            self.caption.set_text(text.to_owned(), text.len());
+        }
+
+        /// The pixels of the caption as it draws itself now.
+        fn frame(&self) -> Vec<u8> {
+            let snapshot = gtk::Snapshot::new();
+            WidgetImpl::snapshot(self.caption.imp(), &snapshot);
+            let renderer = gsk::CairoRenderer::new();
+            renderer.realize(None::<&gdk::Surface>).unwrap();
+            let texture = renderer.render_texture(snapshot.to_node().unwrap(), None);
+            renderer.unrealize();
+            let stride = usize::try_from(texture.width()).unwrap() * 4;
+            let mut pixels = vec![0; stride * usize::try_from(texture.height()).unwrap()];
+            texture.download(&mut pixels, stride);
+            pixels
+        }
+
+        /// The pixels of a caption that ends with `text`, unscrolled.
+        fn frame_of(&self, text: &str) -> Vec<u8> {
+            assert!(!self.caption.scrolled());
+            self.says(text);
+            self.frame()
+        }
+
+        /// `frame` without the blank rows around its words: three lines are up
+        /// to a pixel lower than thrice one, so the first ones stand a pixel
+        /// higher when scrolled to than when they are all there is.
+        fn words(&self, frame: &[u8]) -> Vec<Vec<u8>> {
+            let stride = usize::try_from(self.caption.width()).unwrap() * 4;
+            // Clear of the box's round corners.
+            let rows: Vec<Vec<u8>> = frame
+                .chunks(stride)
+                .map(|row| row[stride / 4..stride / 4 * 3].to_vec())
+                .collect();
+            let inked = |row: &Vec<u8>| row.chunks(4).any(|pixel| pixel != &row[..4]);
+            let first = rows.iter().position(inked).expect("words");
+            let last = rows.iter().rposition(inked).expect("words");
+            rows[first..=last].to_vec()
+        }
+
+        /// Turn the wheel over the window, down when positive.
+        fn wheel(&self, down: f64) {
+            let controllers = self.window.observe_controllers();
+            let wheel = (0..controllers.n_items())
+                .filter_map(|i| controllers.item(i))
+                .find_map(|c| c.downcast::<gtk::EventControllerScroll>().ok())
+                .expect("the window takes the wheel");
+            assert!(wheel.emit_by_name::<bool>("scroll", &[&0.0_f64, &down]));
+        }
+
+        fn latest(&self) -> gtk::Button {
+            all(self.window.upcast_ref())
+                .into_iter()
+                .filter_map(|w| w.downcast::<gtk::Button>().ok())
+                .find(|b| b.tooltip_text().as_deref() == Some("Latest captions"))
+                .expect("the way back")
+        }
+
+        fn answer(&self, page: Option<(&str, u64)>) {
+            let (_, answer) = self.asked.borrow_mut().remove(0);
+            answer(page.map(|(text, before)| (text.to_owned(), before)));
+        }
+
+        fn asked_before(&self) -> Vec<u64> {
+            self.asked
+                .borrow()
+                .iter()
+                .map(|(before, _)| *before)
+                .collect()
+        }
+    }
+
+    impl Drop for Rig {
+        fn drop(&mut self) {
+            self.window.destroy();
+        }
+    }
+
+    #[test]
+    fn the_wheel_shows_the_lines_above_and_new_words_do_not_move_them() {
+        on_gtk_thread(|| {
+            let rig = Rig::new();
+            let top = rig.words(&rig.frame_of("a\nb\nc"));
+            let middle = rig.words(&rig.frame_of("a\nb\nc\nd"));
+            let newest = rig.words(&rig.frame_of("a\nb\nc\nd\ne"));
+            assert!(middle != newest, "the frames tell lines apart");
+
+            rig.wheel(-1.0);
+            assert!(rig.caption.scrolled());
+            let read = rig.frame();
+            assert!(rig.words(&read) == middle, "one line up");
+            rig.says("a\nb\nc\nd\ne\nf");
+            assert!(rig.frame() == read, "it stands still for its reader");
+            rig.wheel(-9.0);
+            assert!(
+                rig.words(&rig.frame()) == top,
+                "and stops at the first line"
+            );
+
+            rig.wheel(1.0);
+            assert!(rig.words(&rig.frame()) == middle, "one line back down");
+            rig.wheel(9.0);
+            assert!(!rig.caption.scrolled(), "the end follows the words again");
+            let now = rig.frame();
+            let newest = rig.frame_of("a\nb\nc\nd\ne\nf");
+            assert!(now == newest, "with what was said meanwhile");
+        });
+    }
+
+    #[test]
+    fn older_pages_are_asked_for_once_each_and_read_above_the_words() {
+        on_gtk_thread(|| {
+            let rig = Rig::new();
+            let wanted = rig.words(&rig.frame_of("a\nb\nc"));
+            rig.says("g\nh");
+            rig.caption.set_past(7);
+
+            rig.wheel(-1.0);
+            rig.wheel(-1.0);
+            assert_eq!(rig.asked_before(), [7], "asked once while it waits");
+            rig.answer(Some(("d\ne\nf", 3)));
+            assert_eq!(rig.caption.reads(), ["d\ne\nf", "g\nh"]);
+            assert_eq!(rig.asked_before(), [3], "the next is fetched ahead");
+            rig.answer(Some(("a\nb\nc", 0)));
+            rig.wheel(-99.0);
+            assert_eq!(rig.caption.reads(), ["a\nb\nc", "d\ne\nf", "g\nh"]);
+            assert!(
+                rig.words(&rig.frame()) == wanted,
+                "the oldest lines are on top"
+            );
+            assert!(rig.asked_before().is_empty(), "there is nothing before 0");
+        });
+    }
+
+    #[test]
+    fn a_page_that_comes_late_or_not_at_all_changes_nothing() {
+        on_gtk_thread(|| {
+            let rig = Rig::new();
+            rig.says("a\nb\nc\nd");
+            rig.caption.set_past(7);
+            rig.wheel(-1.0);
+            rig.caption.to_latest();
+            rig.answer(Some(("late", 3)));
+            assert!(!rig.caption.scrolled());
+
+            // Asked twice, and the first answer is not taken for the second.
+            rig.wheel(-1.0);
+            rig.caption.to_latest();
+            rig.caption.set_past(9);
+            rig.wheel(-1.0);
+            assert_eq!(rig.asked_before(), [7, 9]);
+            rig.answer(Some(("late", 3)));
+            assert_eq!(rig.caption.reads(), ["a\nb\nc\nd"]);
+            rig.answer(None);
+            assert_eq!(rig.caption.reads(), ["a\nb\nc\nd"]);
+            rig.wheel(-1.0);
+            assert!(rig.asked_before().is_empty(), "none is the end");
+        });
+    }
+
+    #[test]
+    fn what_has_nothing_above_does_not_scroll() {
+        on_gtk_thread(|| {
+            let rig = Rig::new();
+            rig.wheel(-1.0);
+            assert!(!rig.caption.scrolled(), "no words yet");
+            rig.says("a\nb");
+            rig.wheel(-1.0);
+            assert!(!rig.caption.scrolled(), "all of it is in view");
+            rig.says("a\nb\nc\nd");
+            rig.wheel(1.0);
+            assert!(!rig.caption.scrolled(), "already at the newest");
+        });
+    }
+
+    #[test]
+    fn the_way_back_is_there_while_scrolled_and_a_new_look_takes_it_too() {
+        on_gtk_thread(|| {
+            let rig = Rig::new();
+            rig.says("a\nb\nc\nd\ne");
+            let latest = rig.latest();
+            assert!(!latest.is_visible());
+            rig.wheel(-1.0);
+            assert!(latest.is_visible());
+            latest.emit_clicked();
+            assert!(!rig.caption.scrolled());
+            assert!(!latest.is_visible());
+
+            rig.wheel(-1.0);
+            rig.caption.set_style(Style::default());
+            assert!(!rig.caption.scrolled(), "its pages have other heights now");
+        });
+    }
+
+    #[test]
+    fn captions_being_read_do_not_fade_away() {
+        on_gtk_thread(|| {
+            let rig = Rig::new();
+            rig.says("a\nb\nc\nd");
+            let quiet = || {
+                let long_ago = Instant::now().checked_sub(FADE_AFTER * 2).unwrap();
+                rig.caption.imp().changed.set(long_ago);
+                rig.caption.fade_if_quiet();
+                rig.caption.imp().fade.borrow().is_some()
+            };
+            rig.wheel(-1.0);
+            assert!(!quiet());
+            rig.caption.to_latest();
+            assert!(quiet(), "the newest words do");
+        });
+    }
+
+    #[test]
+    fn the_pointer_finds_the_title_above_the_words_and_then_the_controls() {
+        on_gtk_thread(|| {
+            let rig = Rig::new();
+            let (x, y, width, height) = pill_area(&rig.window, &rig.pill).expect("laid out");
+            assert!(
+                x >= 0 && y >= 0 && width > 16 && height > 4,
+                "{width}x{height}"
+            );
+            let words = rig.caption.compute_bounds(&rig.window).unwrap();
+            assert!(
+                f64::from(y + height) <= f64::from(words.y()),
+                "it takes no click meant for what is under the words"
+            );
+
+            rig.pill
+                .downcast_ref::<gtk::Box>()
+                .unwrap()
+                .append(&gtk::Label::new(Some("Speaker 1")));
+            until("the area grows with the title", || {
+                pill_area(&rig.window, &rig.pill).is_some_and(|area| area.2 > width)
+            });
+
+            rig.reveal.pointer(true);
+            assert!(rig.window.has_css_class("revealed"));
+            rig.reveal.pointer(false);
+            assert!(rig.window.has_css_class("revealed"), "time to reach them");
+            until("they go once the pointer has", || {
+                !rig.window.has_css_class("revealed")
+            });
+        });
+    }
 
     fn look(font: Option<&str>, opacity: Option<u8>, tint: Option<&str>) -> Look {
         Look {

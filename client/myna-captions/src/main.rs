@@ -324,3 +324,113 @@ fn activate(app: &adw::Application) {
     // The application is held while the window is hidden for want of captions.
     std::mem::forget(app.hold());
 }
+
+#[cfg(test)]
+mod tests {
+    use super::overlay::tests::{all, application, on_gtk_thread, until};
+    use super::*;
+
+    const DAEMON: &str = r#"<node><interface name="com.canonical.Myna.Dictation">
+        <method name="CaptionsPast">
+            <arg type="s" direction="in"/><arg type="t" direction="in"/>
+            <arg type="s" direction="out"/>
+        </method>
+        <property name="Captions" type="s" access="read"/>
+        <property name="CaptionsLook" type="s" access="read"/>
+    </interface></node>"#;
+
+    fn captions(id: &str, text: &str, past: u64) -> String {
+        format!(
+            r#"{{"captions":[{{"id":"{id}","name":"{id}","status":"listening",
+                "text":"{text}","stable":{},"past":{past}}}]}}"#,
+            text.len()
+        )
+    }
+
+    /// The window against a daemon on the bus: the words it publishes, and
+    /// those it only gives when asked.
+    #[test]
+    fn scrolling_up_reads_what_the_daemon_kept_and_holds_the_window_still() {
+        on_gtk_thread(|| {
+            let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).unwrap();
+            let says = Rc::new(RefCell::new(captions("talk", "Now.", 5)));
+            let asked: Rc<RefCell<Vec<(String, u64)>>> = Rc::default();
+            let node = gio::DBusNodeInfo::for_xml(DAEMON).unwrap();
+            let served = bus
+                .register_object(OBJECT_PATH, &node.lookup_interface(BUS_NAME).unwrap())
+                .method_call({
+                    let asked = Rc::clone(&asked);
+                    move |_, _, _, _, _, args, call| {
+                        asked.borrow_mut().push(args.get().unwrap());
+                        let page = r#"{"said":[{"speaker":2,"text":"Before."}],"before":0}"#;
+                        call.return_value(Some(&(page,).to_variant()));
+                    }
+                })
+                .property({
+                    let says = Rc::clone(&says);
+                    move |_, _, _, _, name| match name {
+                        "Captions" => says.borrow().to_variant(),
+                        _ => "".to_variant(),
+                    }
+                })
+                .build()
+                .unwrap();
+            let name = gio::bus_own_name_on_connection(
+                &bus,
+                BUS_NAME,
+                gio::BusNameOwnerFlags::NONE,
+                |_, _| {},
+                |_, _| {},
+            );
+            let publish = |json: String| {
+                says.replace(json.clone());
+                let changed = HashMap::from([("Captions", json.to_variant())]);
+                let args = (BUS_NAME, changed, Vec::<String>::new()).to_variant();
+                bus.emit_signal(
+                    None,
+                    OBJECT_PATH,
+                    "org.freedesktop.DBus.Properties",
+                    "PropertiesChanged",
+                    Some(&args),
+                )
+                .unwrap();
+            };
+
+            let app = application();
+            activate(&app);
+            let window = app.windows().into_iter().next().expect("the window");
+            let caption = all(window.upcast_ref())
+                .into_iter()
+                .find_map(|w| w.downcast::<overlay::Caption>().ok())
+                .expect("the caption");
+            until("the published words show", || caption.reads() == ["Now."]);
+            until("the window is up", || caption.height() > 0);
+
+            caption.scroll(1.0);
+            until("the kept words show", || {
+                caption.reads() == ["Speaker 2: Before.", "Now."]
+            });
+            assert_eq!(*asked.borrow(), [("talk".to_owned(), 5)]);
+
+            publish(captions("talk", "Now. And later.", 5));
+            let start = std::time::Instant::now();
+            until("a few redraws", || start.elapsed().as_millis() > 600);
+            assert_eq!(caption.reads(), ["Speaker 2: Before.", "Now."]);
+            caption.to_latest();
+            until("the newest words are back", || {
+                caption.reads() == ["Now. And later."]
+            });
+
+            caption.scroll(1.0);
+            assert!(caption.scrolled());
+            publish(captions("other", "Someone else.", 0));
+            until("another setup is not held back", || {
+                caption.reads() == ["Someone else."]
+            });
+
+            gio::bus_unown_name(name);
+            bus.unregister_object(served).unwrap();
+            window.destroy();
+        });
+    }
+}
