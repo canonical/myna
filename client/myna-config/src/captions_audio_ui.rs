@@ -7,7 +7,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 use gtk4 as gtk;
 use gtk4::glib::{self, variant::ToVariant};
@@ -20,7 +20,7 @@ use crate::file_grant::GrantError;
 use crate::processing_ui::ProcessingUi;
 
 struct SaveAudio {
-    ui: std::rc::Weak<ProcessingUi>,
+    ui: Weak<ProcessingUi>,
     settings: gio::Settings,
     switch: gtk::Switch,
     folder: adw::ActionRow,
@@ -29,6 +29,10 @@ struct SaveAudio {
 
 /// The group, or `None` where the store cannot hold the choice.
 pub(crate) fn group(ui: &Rc<ProcessingUi>) -> Option<adw::PreferencesGroup> {
+    built(ui).map(|(group, _)| group)
+}
+
+fn built(ui: &Rc<ProcessingUi>) -> Option<(adw::PreferencesGroup, Rc<SaveAudio>)> {
     let gettext = gettextrs::gettext;
     let settings = ui.settings.clone();
     let schema = settings.settings_schema()?;
@@ -99,12 +103,15 @@ pub(crate) fn group(ui: &Rc<ProcessingUi>) -> Option<adw::PreferencesGroup> {
     });
     // The group owns the controls' state until it goes.
     let id = RefCell::new(Some(id));
-    group.connect_destroy(move |_| {
-        if let Some(id) = id.take() {
-            this.settings.disconnect(id);
+    group.connect_destroy({
+        let this = Rc::clone(&this);
+        move |_| {
+            if let Some(id) = id.take() {
+                this.settings.disconnect(id);
+            }
         }
     });
-    Some(group)
+    Some((group, this))
 }
 
 impl SaveAudio {
@@ -171,13 +178,16 @@ impl SaveAudio {
             let Some(path) = picked.ok().and_then(|f| f.path()) else {
                 return;
             };
-            glib::spawn_future_local(async move {
-                let granted = crate::file_grant::grant_folder(&path).await;
-                if let Some(this) = this.upgrade() {
-                    this.granted(&path, granted, then_on);
-                }
-            });
+            glib::spawn_future_local(Self::picked(this, path, then_on));
         });
+    }
+
+    /// Share the folder picked with the daemon, and save there from now on.
+    async fn picked(this: Weak<Self>, path: PathBuf, then_on: bool) {
+        let granted = crate::file_grant::grant_folder(&path).await;
+        if let Some(this) = this.upgrade() {
+            this.granted(&path, granted, then_on);
+        }
     }
 
     fn granted(&self, picked: &Path, granted: Result<PathBuf, GrantError>, then_on: bool) {
@@ -270,6 +280,131 @@ mod tests {
                 folder.subtitle().unwrap(),
                 "/nonexistent/myna is gone. Choose another"
             );
+        });
+    }
+
+    const PORTAL: &str = "org.freedesktop.portal.Documents";
+    const PORTAL_XML: &str = r#"<node><interface name="org.freedesktop.portal.Documents">
+        <method name="AddFull">
+            <arg type="ah" direction="in"/><arg type="u" direction="in"/>
+            <arg type="s" direction="in"/><arg type="as" direction="in"/>
+            <arg type="as" direction="out"/><arg type="a{sv}" direction="out"/>
+        </method>
+    </interface></node>"#;
+
+    fn until(what: &str, done: impl Fn() -> bool) {
+        let context = glib::MainContext::default();
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !done() {
+            assert!(std::time::Instant::now() < end, "never happened: {what}");
+            if !context.iteration(false) {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        }
+    }
+
+    /// From the folder the chooser returns, with the document portal stood in
+    /// for.
+    #[test]
+    fn a_picked_folder_is_shared_and_stored_and_a_refused_one_says_why() {
+        crate::ui::on_gtk_thread(|| {
+            let root = std::env::temp_dir().join(format!("myna-audio-ui-{}", std::process::id()));
+            let picked = root.join("Audio");
+            let shared = root.join("doc/ab/Audio");
+            for dir in [&picked, &shared] {
+                std::fs::create_dir_all(dir).unwrap();
+            }
+            let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).unwrap();
+            let refuse = Rc::new(Cell::new(false));
+            let node = gio::DBusNodeInfo::for_xml(PORTAL_XML).unwrap();
+            let served = bus
+                .register_object(
+                    "/org/freedesktop/portal/documents",
+                    &node.lookup_interface(PORTAL).unwrap(),
+                )
+                .method_call({
+                    let (refuse, mount) = (Rc::clone(&refuse), root.join("doc"));
+                    move |_, _, _, _, _, _, call| {
+                        if refuse.get() {
+                            call.return_dbus_error("org.example.Denied", "not this one");
+                            return;
+                        }
+                        let mut mount = mount.to_str().unwrap().as_bytes().to_vec();
+                        mount.push(0);
+                        let extra = glib::VariantDict::new(None);
+                        extra.insert_value("mountpoint", &mount.to_variant());
+                        call.return_value(Some(&glib::Variant::tuple_from_iter([
+                            vec!["ab"].to_variant(),
+                            extra.end(),
+                        ])));
+                    }
+                })
+                .build()
+                .unwrap();
+            let owned = Rc::new(Cell::new(false));
+            let name = gio::bus_own_name_on_connection(
+                &bus,
+                PORTAL,
+                // A test before this one may have had the real one started.
+                gio::BusNameOwnerFlags::REPLACE,
+                {
+                    let owned = Rc::clone(&owned);
+                    move |_, _| owned.set(true)
+                },
+                |_, _| {},
+            );
+            until("the portal is up", || owned.get());
+
+            let (ui, _page) = installed(&Graphs::shipped());
+            let (group, this) = built(&ui).unwrap();
+            let stored = || {
+                let value = ui.settings.value(KEY_FOLDER);
+                value.get::<(String, String)>().unwrap()
+            };
+            let pick = |folder: &Path, then_on| {
+                let this = Rc::downgrade(&this);
+                let context = glib::MainContext::default();
+                context.block_on(SaveAudio::picked(this, folder.to_owned(), then_on));
+            };
+            pick(&picked, false);
+            assert!(
+                !ui.settings.boolean(KEY_SAVE),
+                "only a folder was asked for"
+            );
+            pick(&picked, true);
+            assert!(ui.settings.boolean(KEY_SAVE));
+            assert!(this.switch.is_active());
+            let pair = (
+                picked.to_str().unwrap().to_owned(),
+                shared.to_str().unwrap().to_owned(),
+            );
+            assert_eq!(stored(), pair);
+            assert_eq!(this.folder.subtitle().unwrap(), pair.0);
+
+            refuse.set(true);
+            pick(&root, true);
+            let said = || {
+                let mut widgets = Vec::new();
+                all(ui.overlay.upcast_ref(), &mut widgets);
+                widgets
+                    .iter()
+                    .filter_map(|w| w.downcast_ref::<gtk::Label>())
+                    .map(|l| l.text().to_string())
+                    .find(|text| text.starts_with("Myna cannot save to "))
+            };
+            until("the refusal is told", || said().is_some());
+            let said = said().unwrap();
+            let name_of = root.file_name().unwrap().to_str().unwrap();
+            assert!(
+                said.contains(name_of) && said.contains("not this one"),
+                "{said}"
+            );
+            assert_eq!(stored(), pair, "the folder that works is kept");
+            drop(group);
+
+            gio::bus_unown_name(name);
+            bus.unregister_object(served).unwrap();
+            std::fs::remove_dir_all(root).unwrap();
         });
     }
 }

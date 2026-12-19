@@ -1102,6 +1102,29 @@ mod tests {
         assert!(Settings::from_store(&store).captions_look.is_default());
     }
 
+    /// Audio is saved only while switched on, and only to a folder the portal
+    /// shares.
+    #[test]
+    fn the_captions_audio_folder_is_read_as_stored() {
+        use crate::captions_audio::{KEY_FOLDER, KEY_SAVE};
+        use gio::glib::variant::ToVariant;
+        let store = test_store();
+        let audio = || Settings::from_store(&store).captions_audio;
+        assert_eq!(audio(), None);
+        store.settings.set_boolean(KEY_SAVE, true).unwrap();
+        assert_eq!(audio(), None, "no folder was ever chosen");
+        let folder = |grant: &str| {
+            let pair = ("/home/me/Audio", grant).to_variant();
+            store.settings.set_value(KEY_FOLDER, &pair).unwrap();
+        };
+        folder("");
+        assert_eq!(audio(), None, "nor shared");
+        folder("/run/user/1/doc/ab/Audio");
+        assert_eq!(audio(), Some("/run/user/1/doc/ab/Audio".into()));
+        store.settings.set_boolean(KEY_SAVE, false).unwrap();
+        assert_eq!(audio(), None);
+    }
+
     /// A graph naming no model runs on the one stored; empty is none.
     #[test]
     fn myna_speech_model_reads_as_stored_and_empty_as_none() {
