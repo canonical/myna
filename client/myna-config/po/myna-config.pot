@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 12:14+0000\n"
+"POT-Creation-Date: 2026-12-19 12:57+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2271,7 +2271,7 @@ msgstr ""
 msgid "Cannot run"
 msgstr ""
 
-#: src/captions_live.rs:139 src/graphs_view.rs:266
+#: src/captions_live.rs:139 src/graphs_view.rs:280
 msgid "Modified"
 msgstr ""
 
@@ -2530,42 +2530,46 @@ msgstr ""
 msgid "Save to {file}"
 msgstr ""
 
-#: src/graphs_view.rs:234
+#: src/graphs_view.rs:187
+msgid "Save to a file"
+msgstr ""
+
+#: src/graphs_view.rs:248
 msgid "Save to a text file"
 msgstr ""
 
 #. TRANSLATORS: {folder} is a folder under the home folder, "Documents/Myna".
-#: src/graphs_view.rs:240
+#: src/graphs_view.rs:254
 msgid "Named after the recording, saved in {folder}"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language dictated, such as "Deutsch".
-#: src/graphs_view.rs:290
+#: src/graphs_view.rs:304
 msgid "No step runs in {language}; your words are typed unchanged"
 msgstr ""
 
 #. TRANSLATORS: a link after "Cannot run on <language>"; opens a web page to ask for support.
-#: src/graphs_view.rs:297
+#: src/graphs_view.rs:311
 msgid "Ask for it"
 msgstr ""
 
 #. TRANSLATORS: {step} is a processing step, {language} a language. Opens a web page to ask for it.
-#: src/graphs_view.rs:303
+#: src/graphs_view.rs:317
 msgid "Ask for {step} in {language} on the web"
 msgstr ""
 
 #. TRANSLATORS: {step} is a processing step, {language} a language. Names a link that asks a plugin for it.
-#: src/graphs_view.rs:311
+#: src/graphs_view.rs:325
 msgid "Ask for {step} in {language}"
 msgstr ""
 
 #. TRANSLATORS: gigabytes of memory in use.
-#: src/graphs_view.rs:344
+#: src/graphs_view.rs:358
 msgid "{n} GB"
 msgstr ""
 
 #. TRANSLATORS: megabytes of memory in use.
-#: src/graphs_view.rs:347
+#: src/graphs_view.rs:361
 msgid "{n} MB"
 msgstr ""
 
@@ -2870,7 +2874,7 @@ msgstr ""
 msgid "Remove {output}"
 msgstr ""
 
-#: src/graph_editor_ui.rs:702 src/graph_editor_ui.rs:703
+#: src/graph_editor_ui.rs:705 src/graph_editor_ui.rs:706
 msgid "Add Output"
 msgstr ""
 

@@ -73,6 +73,26 @@ fn preset_editor(id: &str) -> Page {
     (Box::new(ui), nav, page.upcast())
 }
 
+/// The editor of a setup that also saves to a file some folders down.
+fn file_output_editor() -> Page {
+    use myna_graphs::graphs::{DEFAULT_PRESET, Output, Sink};
+    let mut graphs = Graphs::shipped();
+    let graph = graphs.graph_mut(DEFAULT_PRESET).expect("the preset");
+    graph.outputs.push(Output {
+        sink: Sink::File {
+            path: "/srv/shared/Projects/Interviews/2026/dictations.txt".into(),
+            grant: None,
+        },
+        steps: Vec::new(),
+    });
+    let (ui, _page) = installed(&graphs);
+    crate::graph_editor_ui::open(&ui, DEFAULT_PRESET);
+    settle();
+    let page = ui.editor().expect("the setup's editor").page.clone();
+    let nav = ui.nav().upcast();
+    (Box::new(ui), nav, page.upcast())
+}
+
 /// A page the setups list pushes: step settings, Plugins.
 fn pushed_over_setups(push: impl FnOnce(&Rc<crate::processing_ui::ProcessingUi>)) -> Page {
     let (ui, _page) = installed(&Graphs::shipped());
@@ -157,6 +177,7 @@ fn every_page_keeps_its_words_whole_in_a_narrow_window_at_large_text() {
                 "Nothing setup",
                 Box::new(|| preset_editor(myna_graphs::graphs::DEFAULT_PRESET)),
             ),
+            ("File output setup", Box::new(file_output_editor)),
             (
                 "Clean and tidy setup",
                 Box::new(|| preset_editor("clean-and-tidy")),

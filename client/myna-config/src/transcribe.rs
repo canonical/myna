@@ -232,7 +232,7 @@ impl SpeakerRenameState {
 }
 
 /// `path`, with the home folder as `~`.
-fn shown(path: &str) -> String {
+pub(crate) fn shown(path: &str) -> String {
     let home = gtk4::glib::home_dir();
     std::path::Path::new(path).strip_prefix(&home).map_or_else(
         |_| path.to_owned(),

@@ -664,7 +664,10 @@ fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
             });
             ends.push(remove.upcast());
         }
-        let row = part_row_ends(&said, None, &ends);
+        let (title, place) = graphs_view::sink_row(&output.sink);
+        let row = part_row_ends(&title, place.as_deref(), &ends);
+        // A path has no words to keep whole.
+        crate::ui::narrow::set_verbatim(&row, place.is_some());
         put(&editor.outputs, row.upcast());
         if output.sink == Sink::Speak {
             let world = ui.world();
@@ -1276,19 +1279,21 @@ pub(crate) mod tests {
             ui.write(&processing);
             let mut widgets = Vec::new();
             all(&page, &mut widgets);
-            let titles: Vec<String> = widgets
+            let rows: Vec<(String, String)> = widgets
                 .iter()
-                .filter_map(|w| {
-                    w.downcast_ref::<adw::ActionRow>()
-                        .map(|r| r.title().to_string())
-                })
+                .filter_map(|w| w.downcast_ref::<adw::ActionRow>())
+                .map(|r| (r.title().into(), r.subtitle().unwrap_or_default().into()))
                 .collect();
             assert!(
-                titles.contains(&"Save to notes.md".to_owned()),
-                "{titles:?}"
+                rows.contains(&("Save to a file".into(), "/tmp/notes.md".into())),
+                "{rows:?}"
             );
+            let titles: Vec<&str> = rows.iter().map(|(title, _)| title.as_str()).collect();
             assert_eq!(
-                titles.iter().filter(|t| *t == "Captions on screen").count(),
+                titles
+                    .iter()
+                    .filter(|t| **t == "Captions on screen")
+                    .count(),
                 1,
                 "{titles:?}"
             );

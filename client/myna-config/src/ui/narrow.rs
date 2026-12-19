@@ -139,8 +139,8 @@ fn visit(root: &gtk::Widget) {
     }
 }
 
-/// The style class of text that is copied as written, a command to paste
-/// in a settings dialog: it may break anywhere once it outgrows the window.
+/// The style class of text that is shown as written, a command to paste
+/// in a settings dialog or a file's path: it may break anywhere once it outgrows the window.
 /// Set on the label, or on the row whose subtitle it is.
 pub const VERBATIM: &str = "verbatim";
 

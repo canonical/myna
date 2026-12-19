@@ -164,7 +164,7 @@ pub fn trigger_of(graph: &Graph) -> Option<Trigger> {
     })
 }
 
-/// An output's chip: a file by its name, not its whole path.
+/// An output in a few words, for its buttons read aloud: a file by its name.
 pub fn sink_short(sink: &Sink) -> String {
     match sink {
         Sink::File { path, .. } => {
@@ -176,6 +176,20 @@ pub fn sink_short(sink: &Sink) -> String {
             frame.replace("{file}", &file)
         }
         other @ (Sink::Type | Sink::Captions | Sink::Clipboard | Sink::Speak) => self::sink(other),
+    }
+}
+
+/// An output's row: what it does and, for a file, all of where it is, since
+/// files in two folders can share a name.
+pub fn sink_row(sink: &Sink) -> (String, Option<String>) {
+    match sink {
+        Sink::File { path, .. } => (
+            gettextrs::gettext("Save to a file"),
+            Some(crate::transcribe::shown(path)),
+        ),
+        other @ (Sink::Type | Sink::Captions | Sink::Clipboard | Sink::Speak) => {
+            (self::sink(other), None)
+        }
     }
 }
 
@@ -575,6 +589,26 @@ mod tests {
             grant: None,
         };
         assert_eq!(sink_short(&file), "Save to notes.md");
+    }
+
+    #[test]
+    fn a_file_outputs_row_shows_its_whole_path() {
+        let row = |path: std::path::PathBuf| {
+            sink_row(&Sink::File {
+                path: path.to_string_lossy().into_owned(),
+                grant: Some("/run/user/1000/doc/de7d0897/notes.md".into()),
+            })
+        };
+        let title = "Save to a file".to_owned();
+        assert_eq!(
+            row("/srv/shared/notes.md".into()),
+            (title.clone(), Some("/srv/shared/notes.md".into()))
+        );
+        assert_eq!(
+            row(gtk4::glib::home_dir().join("Desktop/notes.md")),
+            (title, Some("~/Desktop/notes.md".into()))
+        );
+        assert_eq!(sink_row(&Sink::Type), ("Type into the app".into(), None));
     }
 
     /// A setup stored under a name it shipped with before shows today's.

@@ -82,7 +82,7 @@ shot --monitor "file-output-pick-$REL" \
     "sh:mkdir -p out/shots/$SUITE_NAME && $PSHOT out/shots/$SUITE_NAME/01-chooser.png" \
     "sh:bash -c '$INLIB; chooser_save /home/ubuntu/Desktop caps.txt'" wait:1 \
     "sh:$PSHOT out/shots/$SUITE_NAME/02-typed.png; bash -c '$INLIB; key enter'" \
-    "waitfor:Save to caps.txt" shot:$S/03-editor.png \
+    "waitfor:~/Desktop/caps.txt" shot:$S/03-editor.png \
     "click:Back" "click:Use Caption a video or call" wait:3 shot:$S/04-captions-tab.png \
     || { echo "picking the file failed" >&2; FAILED=1; }
 assert_on "the file exists" "test -f $FILE"
@@ -122,7 +122,7 @@ shot --monitor "file-output-existing-$REL" \
     "sh:$PSHOT out/shots/$SUITE_NAME/06-open-chooser.png" \
     "sh:bash -c '$INLIB; key ctrl+l; keys_type /home/ubuntu/Desktop/caps.txt'" wait:1 \
     "sh:$PSHOT out/shots/$SUITE_NAME/07-open-typed.png; bash -c '$INLIB; key enter$CONFIRM'" \
-    "waitfor:Save to caps.txt" shot:$S/08-second-setup.png \
+    "waitfor:~/Desktop/caps.txt" shot:$S/08-second-setup.png \
     || { echo "adding to the existing file failed" >&2; FAILED=1; }
 assert_on "two setups name the file, each with a portal path" \
     "[ \$(grep -o '/doc/[0-9a-f]*/caps.txt' $STORE | wc -l) -ge 2 ]"
