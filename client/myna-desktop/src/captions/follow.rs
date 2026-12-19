@@ -18,6 +18,7 @@ use crate::captions_speech::Reader;
 use crate::captions_steps::{Steps, closed_sentences};
 use crate::controller::Session;
 
+use super::labels::Labels;
 use super::{
     Board, Caption, CaptionSessions, SOUND, Status, Task, Timing, describe, names, present,
     refusal, running,
@@ -65,8 +66,12 @@ struct Follow {
     rearm: bool,
     /// What the caption last said, so a change of `playing` can say it again.
     said: Option<(Status, String)>,
-    /// How committed words are laid out in the files.
+    /// How committed words are laid out: in the files, unless `labels` does
+    /// that, and for the voice.
     lines: Lines,
+    /// Names who said each line in the files, with speaker labels on. The
+    /// steps' answers have no times to tell speakers by, so not with steps.
+    labels: Option<Labels>,
     /// The name of the stream being followed, empty when none is.
     stream: String,
     /// Why the last save failed, said beside the captions and in `save`.
@@ -156,6 +161,7 @@ impl Follow {
             rearm: false,
             said: None,
             lines: Lines::default(),
+            labels: None,
             stream: String::new(),
             notice: String::new(),
             steps: None,
@@ -181,6 +187,7 @@ impl Follow {
             });
             self.steps = Some(Steps::spawn(processor, german));
         }
+        self.labels = (self.graph.speaker_labels && self.steps.is_none()).then(Labels::default);
         let updates = self.steps.as_ref().map(Steps::updates)?;
         Some(forward(updates, &self.bump))
     }
@@ -308,9 +315,7 @@ impl Follow {
             let out = self.lines.feed(&text);
             self.write(&out);
         }
-        if let Some((status, message)) = self.said.clone() {
-            self.show(status, message);
-        }
+        self.say_again();
     }
 
     /// Nothing plays on the source: say so, and that no sound flows.
@@ -329,6 +334,11 @@ impl Follow {
             return;
         }
         self.playing = on;
+        self.say_again();
+    }
+
+    /// Show what there is now under the status last said.
+    fn say_again(&mut self) {
         if let Some((status, message)) = self.said.clone() {
             self.show(status, message);
         }
@@ -404,6 +414,9 @@ impl Follow {
     /// One backend session on `target`, until it ends or its source goes.
     async fn session(&mut self, target: Target, answers: &mut watch::Receiver<u64>) -> End {
         self.items += 1;
+        if let Some(labels) = &mut self.labels {
+            labels.begin();
+        }
         if std::mem::take(&mut self.stale) {
             self.forget();
         }
@@ -435,7 +448,12 @@ impl Follow {
         let mut gone = false;
         let mut refresh = tokio::time::interval(Duration::from_millis(500));
         loop {
+            let due = self.labels.as_ref().and_then(Labels::due);
             tokio::select! {
+                () = tokio::time::sleep_until(due.unwrap_or_else(tokio::time::Instant::now)), if due.is_some() => {
+                    self.write_labelled();
+                    self.say_again();
+                }
                 turns = turns_rx.recv(), if turns_open => match turns {
                     Some(turns) => self.on_speaker_turns(turns),
                     None => turns_open = false,
@@ -479,10 +497,12 @@ impl Follow {
     }
 
     fn on_speaker_turns(&mut self, turns: Vec<SpeakerTurn>) {
-        self.speaker_turns = turns;
-        if let Some((status, message)) = self.said.clone() {
-            self.show(status, message);
+        if let Some(labels) = &mut self.labels {
+            labels.turns(&turns);
+            self.write_labelled();
         }
+        self.speaker_turns = turns;
+        self.say_again();
     }
 
     fn on_session_event(
@@ -510,9 +530,7 @@ impl Follow {
         if let Some(steps) = &mut self.steps {
             steps.refresh(&self.transcript);
         }
-        if let Some((status, message)) = self.said.clone() {
-            self.show(status, message);
-        }
+        self.say_again();
     }
 
     fn on_sound(&mut self, peak: f32, target: &Target) {
@@ -558,7 +576,11 @@ impl Follow {
     ) -> End {
         // Whatever the backend left as a draft is what was said.
         self.transcript.commit_draft(item);
-        self.save(true);
+        self.save(true, true);
+        if let Some(labels) = &mut self.labels {
+            let rest = labels.rest();
+            self.write_files(&rest);
+        }
         self.draining = false;
         if gone {
             self.break_line();
@@ -628,7 +650,7 @@ impl Follow {
                     piece.split_whitespace().count()
                 );
                 self.transcript.delta(item, &piece, false);
-                self.save(false);
+                self.save(false, true);
                 Status::Listening
             }
             OrchestratorEvent::Unstable(text) => {
@@ -637,7 +659,7 @@ impl Follow {
                 // every 16 s or more: sentences the drafts agree on are
                 // said as soon as they are over.
                 if self.speech.is_some() && self.transcript.settle_agreed(closed_sentences) {
-                    self.save(false);
+                    self.save(false, false);
                 }
                 Status::Listening
             }
@@ -649,7 +671,7 @@ impl Follow {
                         self.graph.id
                     );
                 }
-                self.save(true);
+                self.save(true, true);
                 Status::Listening
             }
             OrchestratorEvent::Error { code, failure } => return Some((code, failure.headline)),
@@ -663,6 +685,9 @@ impl Follow {
             OrchestratorEvent::Ready | OrchestratorEvent::Transcribing => Status::Listening,
             OrchestratorEvent::Segments(segs) => {
                 if self.graph.speaker_labels {
+                    if let Some(labels) = &mut self.labels {
+                        labels.words(&segs);
+                    }
                     self.timed_words.extend(segs);
                 }
                 return None;
@@ -688,16 +713,23 @@ impl Follow {
         None
     }
 
-    /// Append the words committed since the last call to the graph's File
-    /// outputs: the text the overlay was sent, a line per sentence.
-    fn save(&mut self, flush: bool) {
+    /// Append the words `committed` by the model, or settled from its drafts,
+    /// since the last call to the graph's File outputs: the text the overlay
+    /// was sent, a line per sentence.
+    fn save(&mut self, flush: bool, committed: bool) {
         let text = self.transcript.take_committed();
         if let Some(steps) = &mut self.steps {
             steps.feed(&text, flush);
             return;
         }
         let out = self.lines.feed(&text);
-        self.write(&out);
+        let Some(labels) = &mut self.labels else {
+            self.write(&out);
+            return;
+        };
+        labels.text(&text, committed);
+        self.read_aloud(&out);
+        self.write_labelled();
     }
 
     /// End the line in progress: what follows is not the same sentence.
@@ -706,14 +738,36 @@ impl Follow {
             steps.feed("", true);
         }
         let out = self.lines.end();
-        self.write(&out);
+        let Some(labels) = &mut self.labels else {
+            self.write(&out);
+            return;
+        };
+        let last = labels.rest() + &labels.end();
+        self.read_aloud(&out);
+        self.write_files(&last);
+    }
+
+    /// Write the words whose speaker is now known, or that waited enough.
+    fn write_labelled(&mut self) {
+        if let Some(labels) = &mut self.labels {
+            let out = labels.ready();
+            self.write_files(&out);
+        }
     }
 
     fn write(&mut self, out: &str) {
+        self.write_files(out);
+        self.read_aloud(out);
+    }
+
+    fn write_files(&mut self, out: &str) {
         let report = crate::process::deliver::write(&self.graph, out);
         if !report.delivered.is_empty() {
             self.notice = report.notice.unwrap_or_default();
         }
+    }
+
+    fn read_aloud(&mut self, out: &str) {
         let language = spoken_in(&self.graph, self.heard.as_deref());
         if let Some(speech) = &mut self.speech {
             speech.feed(out, language.as_deref());

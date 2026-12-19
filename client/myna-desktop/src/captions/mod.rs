@@ -9,6 +9,7 @@
 //! closed) is waited for and followed to its next node.
 
 mod follow;
+mod labels;
 pub mod past;
 
 #[cfg(test)]

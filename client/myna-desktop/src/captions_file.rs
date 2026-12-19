@@ -20,6 +20,8 @@ pub struct Lines {
     closed_full_width: bool,
     /// Whitespace seen since the last word, written only before the next.
     space: bool,
+    /// Who is speaking, named at the start of each line; empty when unknown.
+    speaker: String,
 }
 
 impl Lines {
@@ -35,6 +37,10 @@ impl Lines {
                 self.space = self.open;
                 continue;
             }
+            if !self.open && !self.speaker.is_empty() {
+                out.push_str(&self.speaker);
+                out.push_str(": ");
+            }
             if self.space {
                 out.push(' ');
                 self.space = false;
@@ -47,10 +53,20 @@ impl Lines {
         out
     }
 
+    /// `name` says what follows; the line break that ends the line in
+    /// progress, if any.
+    pub fn speaker(&mut self, name: &str) -> String {
+        name.clone_into(&mut self.speaker);
+        self.end()
+    }
+
     /// The line break that ends the line in progress, if any.
     pub fn end(&mut self) -> String {
         let had = self.open;
-        *self = Self::default();
+        *self = Self {
+            speaker: std::mem::take(&mut self.speaker),
+            ..Self::default()
+        };
         if had { "\n".into() } else { String::new() }
     }
 }

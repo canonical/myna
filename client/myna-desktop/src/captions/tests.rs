@@ -62,6 +62,8 @@ struct Fake {
     pace: Mutex<Duration>,
     /// What reads aloud, when a setup has a Read aloud output.
     speaker: Mutex<Option<Arc<dyn Speaker>>>,
+    /// Where the newest session's speaker turns come from.
+    turns: Mutex<Option<mpsc::Sender<Vec<SpeakerTurn>>>>,
 }
 
 impl Fake {
@@ -105,6 +107,17 @@ impl CaptionSessions for Fake {
         .per_press(move || Some(graph.clone()));
         pipeline.prepare();
         Box::new(pipeline)
+    }
+
+    fn start_diarized(
+        &self,
+        graph: &Graph,
+        target: Target,
+        events: mpsc::Sender<OrchestratorEvent>,
+        turns: mpsc::Sender<Vec<SpeakerTurn>>,
+    ) -> Session {
+        *self.turns.lock().unwrap() = Some(turns);
+        self.start(graph, target, events)
     }
 
     fn start(
@@ -956,6 +969,76 @@ async fn a_read_aloud_output_speaks_each_finished_caption_sentence() {
             ("How are you?".to_owned(), Some("en".to_owned())),
         ]
     );
+}
+
+/// With speaker labels on, the file says who said each line, the last words
+/// included though no turn ever covers them, and the voice reads the words
+/// alone, without waiting for a speaker.
+#[tokio::test(start_paused = true)]
+async fn speaker_labels_reach_the_file_and_not_the_voice() {
+    let home = std::env::temp_dir().join(format!("myna-captions-who-{}", std::process::id()));
+    std::fs::create_dir_all(&home).unwrap();
+    let saved = home.join("captions.txt");
+    std::fs::write(&saved, "").unwrap();
+    let mut graph = reading_graph();
+    graph.speaker_labels = true;
+    graph.outputs.push(Output {
+        sink: myna_graphs::graphs::picked_file(&saved, &saved),
+        steps: vec![],
+    });
+    let rig = rig(vec![app(7, "Firefox")], vec![graph]);
+    let heard = Arc::new(Heard::default());
+    let speaker = Arc::clone(&heard);
+    *rig.fake.speaker.lock().unwrap() = Some(speaker);
+    let word = |start: f64, text: &str| myna_core::Segment {
+        start,
+        end: start + 0.4,
+        text: text.into(),
+        score: None,
+    };
+    *rig.fake.script.lock().unwrap() = vec![
+        OrchestratorEvent::Ready,
+        OrchestratorEvent::Segments(vec![
+            word(0.0, "Welcome."),
+            word(1.0, "Thank"),
+            word(1.5, "you."),
+        ]),
+        OrchestratorEvent::Final("Welcome. Thank you.".into()),
+        OrchestratorEvent::Segments(vec![word(2.0, "Bye"), word(2.5, "now.")]),
+        OrchestratorEvent::Final(" Bye now.".into()),
+    ];
+    settle().await;
+    let file = || std::fs::read_to_string(&saved).unwrap();
+    assert_eq!(file(), "", "nobody is known to have said it yet");
+    assert_eq!(heard.said.lock().unwrap()[0].0, "Welcome.");
+
+    let turn = |start, end, speaker| SpeakerTurn {
+        start,
+        end,
+        speaker,
+    };
+    let turns = rig.fake.turns.lock().unwrap().clone().unwrap();
+    turns
+        .send(vec![turn(0.0, 0.9, 0), turn(0.9, 2.4, 1)])
+        .await
+        .unwrap();
+    settle().await;
+    assert_eq!(
+        file(),
+        "Speaker 1: Welcome.\nSpeaker 2: Thank you.\nSpeaker 2: Bye"
+    );
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    assert!(file().ends_with("\nSpeaker 2: Bye now."), "{}", file());
+
+    rig.wanted.send(vec![]).unwrap();
+    settle().await;
+    assert!(file().ends_with("\nSpeaker 2: Bye now.\n"), "{}", file());
+    let said = heard.said.lock().unwrap().clone();
+    assert!(
+        said.iter().all(|(text, _)| !text.contains("Speaker")),
+        "{said:?}"
+    );
+    std::fs::remove_dir_all(&home).unwrap();
 }
 
 /// A setup with no Read aloud output never asks for a voice: the reader
