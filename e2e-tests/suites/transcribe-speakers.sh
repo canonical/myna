@@ -16,7 +16,8 @@
 #   3. renaming Speaker 1 in the dialog rewrites the saved text at once,
 #      keeps the focus and the caret in that field, and leaves Speaker 2
 #   4. live captions of the same clip with Label speakers on carry two
-#      speakers in the daemon's Captions property
+#      speakers in the daemon's Captions property, and in the file they are
+#      saved to, every line names its speaker
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
 source "$(dirname "$0")/lib.sh"
@@ -136,16 +137,22 @@ assert_on "the first transcript, another file, keeps its labels" "grep -q '^Spea
 daemon_idle
 evidence renamed
 
-step 4 "live captions with Label speakers show two speakers"
+step 4 "live captions with Label speakers show two speakers, and save them"
+# Where the confined daemon writes without a portal grant.
+CAPS=/home/ubuntu/snap/myna/common/caps.txt
+assert_on "an empty file for the captions" ": > $CAPS"
 assert_on "a null sink and an app named Firefox playing the clip into it, over and over" \
     "pw-cli create-node adapter '{ factory.name=support.null-audio-sink node.name=myna_test_sink media.class=Audio/Sink object.linger=true audio.position=[FL FR] node.description=MynaTestSink }' >/dev/null &&
      systemd-run --user --unit=corker python3 myna-shot/cork-player.py Firefox myna_test_sink Music/dialogue.wav"
 assert_on "a captions setup with Label speakers is stored and switched on" \
-    "$EDIT add '{\"id\":\"cap-speakers\",\"name\":\"Caption speakers\",\"kind\":\"captions\",\"source\":{\"kind\":\"app\",\"name\":\"Firefox\"},\"speaker_labels\":true,\"outputs\":[{\"sink\":{\"kind\":\"captions\"}}]}' set enabled-caption-graphs \"['cap-speakers']\""
+    "$EDIT add '{\"id\":\"cap-speakers\",\"name\":\"Caption speakers\",\"kind\":\"captions\",\"source\":{\"kind\":\"app\",\"name\":\"Firefox\"},\"speaker_labels\":true,\"outputs\":[{\"sink\":{\"kind\":\"captions\"}},{\"sink\":{\"kind\":\"file\",\"path\":\"$CAPS\",\"grant\":\"$CAPS\"}}]}' set enabled-caption-graphs \"['cap-speakers']\""
 assert_soon "the caption is listening" "$(captions_json) | jq -r '.captions[0].status' | grep -qiE 'listening'"
 assert_on "two speakers are told in the turns of the captions within 3 minutes" \
     "end=\$((\$(date +%s) + 180)); until [ \"\$($(captions_json) | jq -r '[.captions[0].turns[]?.speaker] | unique | length')\" -ge 2 ] 2>/dev/null; do [ \$(date +%s) -lt \$end ] || exit 1; sleep 2; done"
-on "$(captions_json) > myna-shot/out/captions-speakers.json" >/dev/null 2>&1
+assert_on "two speakers are named in the file within 3 minutes" \
+    "end=\$((\$(date +%s) + 180)); until grep -q '^Speaker 1: .*[a-z]' $CAPS && grep -q '^Speaker 2: .*[a-z]' $CAPS; do [ \$(date +%s) -lt \$end ] || exit 1; sleep 2; done"
+assert_on "every line in the file names its speaker" "! grep -qvE '^Speaker [0-9]+: ' $CAPS"
+on "cp $CAPS myna-shot/out/captions-saved.txt; $(captions_json) > myna-shot/out/captions-speakers.json" >/dev/null 2>&1
 evidence captions
 on 'systemctl --user stop corker; true' >/dev/null 2>&1
 suite_status
