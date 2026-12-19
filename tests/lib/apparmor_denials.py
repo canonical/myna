@@ -148,6 +148,17 @@ ALLOWED: tuple[Allowed, ...] = (
         " window by querying it, only its state events never arrive (the HUD's"
         " too, when something queries it as the pill maps)",
     ),
+    Allowed(
+        {
+            "subject": r"snap\.myna\.captions",
+            "operation": "dbus_signal",
+            "interface": r"org\.a11y\.atspi\.Event\.Object",
+            "member": "ChildrenChanged",
+            "path": r"/com/canonical/Myna/Captions/a11y/[0-9a-f_]+",
+        },
+        "the same snapd rule (LP: #2192713): the captions window reports an"
+        " unnamed, empty panel added to its frame as it opens on KWin",
+    ),
 )
 
 

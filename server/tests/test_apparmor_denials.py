@@ -113,6 +113,16 @@ PERFMON = (
 )
 
 
+A11Y = (
+    'Dec 19 02:11:04.120000 myna-e2e dbus-broker[1801]: apparmor="DENIED" '
+    'operation="dbus_signal" bus="accessibility" '
+    'path="/com/canonical/Myna/Captions/a11y/0d4e7c1a_93f2_4b55_8a60_1c2d3e4f5a6b" '
+    'interface="org.a11y.atspi.Event.Object" member="ChildrenChanged" mask="send" '
+    'name="org.freedesktop.DBus" pid=2 label="snap.myna.captions" peer_pid=3 '
+    'peer_label="unconfined"'
+)
+
+
 RTKIT = (
     "Oct 20 20:24:04.647567 myna-e2e-noble-run kernel: audit: type=1107 "
     "audit(1792527844.642:191): pid=835 uid=101 auid=4294967295 ses=4294967295 "
@@ -147,6 +157,8 @@ RTKIT = (
         ),
         PERFMON,
         PORTAL,
+        A11Y,
+        A11Y.replace("ChildrenChanged", "StateChanged"),
     ],
 )
 def test_known_harmless_denials_are_allowed(line):
@@ -173,6 +185,9 @@ def test_known_harmless_denials_are_allowed(line):
         kernel("snap.myna-whisper.server", "/proc/1234723/cmdline"),
         PORTAL.replace("snap.myna.hud", "snap.myna.myna"),
         PORTAL.replace('member="Register"', 'member="Unregister"'),
+        A11Y.replace("ChildrenChanged", "TextChanged"),
+        A11Y.replace("snap.myna.captions", "snap.myna.hud").replace("Captions", "Hud"),
+        A11Y.replace("/com/canonical/Myna/Captions/a11y/", "/org/a11y/atspi/accessible/"),
         # Capture falling back to RealtimeKit has lost realtime (myna#76).
         RTKIT,
         # Hooks log through pipes since 5dae45b8, which 0.3.0 ships.
