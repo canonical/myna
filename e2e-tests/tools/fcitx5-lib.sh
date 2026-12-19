@@ -53,17 +53,18 @@ fcitx5_sees_focus() {
 fcitx5_pid() { pgrep -u "$USER" -x fcitx5 | head -n 1; }
 fcitx5_has_addon() { grep -q /fcitx5/libmyna.so "/proc/$(fcitx5_pid)/maps"; }
 
-# KWin now and then misses two changes this close together (5 of some 190 on
-# 26.10) and then runs no input method. No person makes them: this stands in
-# for a login, so it is asked again.
+# KWin now and then misses one of two changes this close together (5 of some
+# 190 on 26.10) and then runs no input method, or still the old one. No person
+# makes them: this stands in for a login, so it is asked again.
 kwin_restart_fcitx5() {
-    local was
-    was=$(fcitx5_pid)
+    local was gone
     for _ in 1 2 3; do
+        was=$(fcitx5_pid)
         kwin_input_method
-        wait_until 10 sh -c "! kill -0 $was 2>/dev/null" || return 1
+        gone=no
+        wait_until 10 sh -c "! kill -0 $was 2>/dev/null" && gone=yes
         kwin_input_method /usr/share/applications/org.fcitx.Fcitx5.desktop
-        wait_until 6 fcitx5_serves && return
+        [ $gone = yes ] && wait_until 6 fcitx5_serves && return
     done
     return 1
 }
