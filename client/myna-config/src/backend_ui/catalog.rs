@@ -14,7 +14,7 @@ use crate::graphs_view;
 use crate::model_family::{
     Coverage, Named, Recommendation, coverage, coverage_cell, coverage_columns, coverage_count,
     coverage_summary, families_recommended_first, model_family, recommendation,
-    recommendation_label,
+    recommendation_label, recommended_first,
 };
 #[cfg(test)]
 use crate::onboarding::family_offer;
@@ -23,7 +23,7 @@ use crate::ports::SystemConfigurator;
 use crate::ui;
 
 use super::apply::{system_error_details, system_failure_summary};
-use super::{BackendUi, glib_sleep};
+use super::{BackendUi, Role, glib_sleep};
 
 /// GTK 4.14 reads out as nothing, so the rows say it instead.
 pub(super) fn model_description(parts: &[Option<&str>]) -> Option<String> {
@@ -180,7 +180,18 @@ type InstallFamily = Rc<dyn Fn(myna_core::language::ModelFamily)>;
 
 /// Runs its action once the user has had their say about removing the model
 /// with the snap name: the Plugins page names the setups that use it.
-pub type AskRemove = Rc<dyn Fn(&str, Box<dyn FnOnce()>)>;
+pub type AskRemove = Rc<dyn Fn(&str, TakesOver, Box<dyn FnOnce()>)>;
+
+/// What Myna runs on once a model is removed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TakesOver {
+    /// What it runs on now: the model removed is another.
+    Unchanged,
+    /// Another installed model, by its name.
+    Model(String),
+    /// Nothing: it was the only one installed.
+    Nothing,
+}
 
 /// What the Speech Models list shows: the families, the recommended
 /// one and the language it is recommended for.
@@ -490,10 +501,47 @@ impl BackendUi {
                 })
             };
             match ask {
-                Some(ask) => ask(family.snap_name(), confirmed),
+                Some(ask) => ask(family.snap_name(), ui.takes_over(family), confirmed),
                 None => confirmed(),
             }
         })
+    }
+
+    /// What Myna runs on once `family` is removed.
+    fn takes_over(&self, family: myna_core::language::ModelFamily) -> TakesOver {
+        if !self.in_use(family) {
+            return TakesOver::Unchanged;
+        }
+        self.successor(family).map_or(TakesOver::Nothing, |next| {
+            TakesOver::Model(model_family(next.snap_name()).name)
+        })
+    }
+
+    fn in_use(&self, family: myna_core::language::ModelFamily) -> bool {
+        self.active_backend
+            .chosen()
+            .is_some_and(|backend| backend.snap_name() == family.snap_name())
+    }
+
+    /// The model to run on without `family`: the one recommended among the
+    /// others installed.
+    fn successor(&self, family: myna_core::language::ModelFamily) -> Option<BackendIdentity> {
+        let others: Vec<BackendIdentity> = self
+            .active_backend
+            .snapshot()
+            .backends()
+            .iter()
+            .filter(|backend| {
+                backend.snap_name() != family.snap_name() && self.installing(backend).is_none()
+            })
+            .cloned()
+            .collect();
+        let recommended = self
+            .preferred_languages
+            .borrow()
+            .as_deref()
+            .and_then(|preferred| recommendation(preferred, &others).installed);
+        recommended_first(&others, recommended).into_iter().next()
     }
 
     /// The Speech Models list, one row per family to install or remove,
@@ -581,10 +629,7 @@ impl BackendUi {
                 .backends()
                 .iter()
                 .find(|backend| backend.snap_name() == offered.family.snap_name());
-            let removable = backend.is_some_and(|backend| in_use.as_ref() != Some(backend))
-                && !switching
-                && !removing
-                && install.is_none();
+            let removable = backend.is_some() && !switching && !removing && install.is_none();
             offered.describe(backend.is_some());
             offered.remove.set_visible(removable);
             offered
@@ -615,17 +660,24 @@ impl BackendUi {
         }
     }
 
-    /// Remove `family`, which is installed and not the one in use, through
-    /// snapd as the user: one prompt, and dismissing it changes nothing.
+    /// Remove `family`, which is installed. Another model takes over first
+    /// from the one in use, which stays when that fails.
     fn remove_family(self: &Rc<Self>, family: myna_core::language::ModelFamily) {
-        let snap = family.snap_name();
-        let in_use = self
-            .active_backend
-            .chosen()
-            .is_some_and(|backend| backend.snap_name() == snap);
-        if in_use || !self.model_removals.borrow().is_empty() {
+        if !self.model_removals.borrow().is_empty() {
             return;
         }
+        match self.successor(family).filter(|_| self.in_use(family)) {
+            Some(next) => {
+                self.switch_then(next, Role::Myna, move |ui| ui.remove_snap(family));
+            }
+            None => self.remove_snap(family),
+        }
+    }
+
+    /// Remove `family` through snapd as the user: one prompt, and dismissing
+    /// it changes nothing.
+    fn remove_snap(self: &Rc<Self>, family: myna_core::language::ModelFamily) {
+        let snap = family.snap_name();
         self.model_removals.borrow_mut().insert(family);
         self.render_installs();
         let (ui, configurator) = (Rc::downgrade(self), Rc::clone(&self.configurator));
@@ -640,7 +692,13 @@ impl BackendUi {
             let Some(ui) = ui.upgrade() else { return };
             ui.model_removals.borrow_mut().remove(&family);
             match outcome {
-                Ok(()) => ui.trigger_discovery(),
+                Ok(()) => {
+                    // Left stored, it would keep Myna from the next installed.
+                    if ui.myna_model().as_deref() == Some(snap) {
+                        ui.set_myna_model("");
+                    }
+                    ui.trigger_discovery();
+                }
                 Err(crate::ports::SystemConfiguratorError::Cancelled) => {}
                 Err(error) => {
                     glib::g_message!(crate::LOG_DOMAIN, "remove: {snap} failed: {error}");
@@ -878,7 +936,7 @@ pub(super) mod tests {
 
     /// The Speech Models list of `ui`, as the Plugins page opens it.
     pub(in super::super) fn open_speech(ui: &Rc<BackendUi>) -> ui::SpeechModels {
-        ui.speech_models(Rc::new(|_, remove| remove()))
+        ui.speech_models(Rc::new(|_, _, remove| remove()))
     }
 
     /// The pill's text when `row` shows one.
@@ -1334,6 +1392,8 @@ pub(super) mod tests {
         pending: RefCell<Vec<String>>,
         installs: RefCell<Vec<String>>,
         removals: RefCell<Vec<String>>,
+        /// The user dismisses a switch's prompt.
+        refuses_switch: std::cell::Cell<bool>,
     }
 
     impl InstallMachine {
@@ -1345,6 +1405,7 @@ pub(super) mod tests {
                 pending: RefCell::default(),
                 installs: RefCell::default(),
                 removals: RefCell::default(),
+                refuses_switch: std::cell::Cell::new(false),
             }
         }
     }
@@ -1397,7 +1458,12 @@ pub(super) mod tests {
             _cancellation: CancellationToken,
         ) -> Result<crate::snap_changes::ChangeInProgress, String> {
             if let Some(snap) = change_id.strip_prefix("change-remove-") {
-                *self.repository.machine.borrow_mut() = PARAKEET_CONNECTED;
+                let mut machine = self.repository.machine.borrow_mut();
+                *machine = match (snap, *machine) {
+                    ("myna-parakeet", (_, &["myna-parakeet"])) => (&[], &[]),
+                    ("myna-parakeet", _) => (&["myna-whisper"], &["myna-whisper"]),
+                    _ => PARAKEET_CONNECTED,
+                };
                 return crate::snap_changes::parse_change(
                     serde_json::json!({"id": change_id, "kind": "remove-snap",
                         "ready": true, "status": "Done", "summary": format!("Remove \"{snap}\" snap")}),
@@ -1437,11 +1503,19 @@ pub(super) mod tests {
 
         async fn execute_backend_switch(
             &self,
-            _plan: &crate::active_backend::SwitchPlan,
+            plan: &crate::active_backend::SwitchPlan,
             _cancellation: CancellationToken,
         ) -> Result<Vec<crate::domain::CommandResult>, crate::ports::SystemConfiguratorFailure>
         {
-            unreachable!("installing never switches models")
+            if self.refuses_switch.get() {
+                return Err(crate::ports::SystemConfiguratorFailure::new(
+                    Vec::new(),
+                    crate::ports::SystemConfiguratorError::Cancelled,
+                ));
+            }
+            assert_eq!(plan.selected().snap_name(), "myna-whisper");
+            *self.repository.machine.borrow_mut() = WHISPER_CONNECTED_PARAKEET_INSTALLED;
+            Ok(Vec::new())
         }
 
         async fn restart_myna(
@@ -2023,35 +2097,107 @@ pub(super) mod tests {
         });
     }
 
+    fn remove_of(list: &ui::SpeechModels, title: &str) -> gtk::Button {
+        let row = offered_rows(list)
+            .into_iter()
+            .find(|row| row.title() == title)
+            .expect("a row");
+        descendants(row.upcast_ref())
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+            .find(|button| button.label().as_deref() == Some("Remove"))
+            .expect("a Remove button")
+    }
+
+    /// Whether `title` can be removed now.
+    fn removable(list: &ui::SpeechModels, title: &str) -> bool {
+        let button = remove_of(list, title);
+        button.is_visible() && button.is_sensitive()
+    }
+
     #[test]
     fn an_installed_model_not_in_use_is_removed_through_snapd() {
         on_gtk_thread(|| {
             let (ui, snapd, list, window) = installing_ui();
-            let remove_of = |title: &str| {
-                let row = offered_rows(&list)
-                    .into_iter()
-                    .find(|row| row.title() == title)
-                    .expect("a row");
-                descendants(row.upcast_ref())
-                    .into_iter()
-                    .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
-                    .find(|button| button.label().as_deref() == Some("Remove"))
-                    .expect("a Remove button")
-            };
-            assert!(
-                !remove_of("Parakeet").is_visible(),
-                "the model in use stays"
-            );
-            assert!(!remove_of("Whisper").is_visible(), "nothing to remove yet");
+            assert!(!removable(&list, "Whisper"), "nothing to remove yet");
             click_install(&list, "Whisper");
             settle(|| model_titles(&ui) == ["Parakeet", "Whisper"]);
-            settle(|| remove_of("Whisper").is_visible());
-            assert!(!remove_of("Parakeet").is_visible());
-            remove_of("Whisper").emit_clicked();
+            settle(|| removable(&list, "Whisper"));
+            remove_of(&list, "Whisper").emit_clicked();
             settle(|| model_titles(&ui) == ["Parakeet"]);
             assert_eq!(*snapd.removals.borrow(), ["myna-whisper"]);
             settle(|| offer_states(&list)[1].1 == "Install");
-            assert!(!remove_of("Whisper").is_visible());
+            assert!(!removable(&list, "Whisper"));
+            assert_eq!(offer_states(&list)[0].1, "In use");
+            window.destroy();
+        });
+    }
+
+    type Asked = Rc<RefCell<Vec<TakesOver>>>;
+
+    /// Open the list on Parakeet in use and Whisper installed, recording
+    /// what each removal is said to leave Myna on.
+    fn asking_ui() -> (
+        Rc<BackendUi>,
+        Rc<InstallMachine>,
+        ui::SpeechModels,
+        adw::Window,
+        Asked,
+    ) {
+        let (ui, snapd, list, window) = installing_ui();
+        click_install(&list, "Whisper");
+        settle(|| model_titles(&ui) == ["Parakeet", "Whisper"]);
+        let asked = Asked::default();
+        *ui.ask_remove.borrow_mut() = Some({
+            let asked = Rc::clone(&asked);
+            Rc::new(move |_, takes_over, remove| {
+                asked.borrow_mut().push(takes_over);
+                remove();
+            })
+        });
+        settle(|| removable(&list, "Parakeet"));
+        (ui, snapd, list, window, asked)
+    }
+
+    #[test]
+    fn another_model_takes_over_before_the_one_in_use_is_removed() {
+        on_gtk_thread(|| {
+            let (ui, snapd, list, window, asked) = asking_ui();
+            remove_of(&list, "Parakeet").emit_clicked();
+            settle(|| model_titles(&ui) == ["Whisper"]);
+            assert_eq!(*asked.borrow(), [TakesOver::Model("Whisper".to_owned())]);
+            assert_eq!(*snapd.removals.borrow(), ["myna-parakeet"]);
+            settle(|| offer_states(&list)[1].1 == "In use");
+
+            remove_of(&list, "Whisper").emit_clicked();
+            assert_eq!(asked.borrow().last(), Some(&TakesOver::Nothing));
+            window.destroy();
+        });
+    }
+
+    #[test]
+    fn the_model_in_use_stays_when_no_other_takes_over() {
+        on_gtk_thread(|| {
+            let (ui, snapd, list, window, _asked) = asking_ui();
+            snapd.refuses_switch.set(true);
+            remove_of(&list, "Parakeet").emit_clicked();
+            settle(|| removable(&list, "Parakeet"));
+            assert_eq!(model_titles(&ui), ["Parakeet", "Whisper"]);
+            assert!(snapd.removals.borrow().is_empty());
+            assert_eq!(offer_states(&list)[0].1, "In use");
+            window.destroy();
+        });
+    }
+
+    #[test]
+    fn the_only_model_can_be_removed() {
+        on_gtk_thread(|| {
+            let (ui, snapd, list, window) = installing_ui();
+            settle(|| removable(&list, "Parakeet"));
+            remove_of(&list, "Parakeet").emit_clicked();
+            settle(|| model_titles(&ui).is_empty());
+            assert_eq!(*snapd.removals.borrow(), ["myna-parakeet"]);
+            settle(|| offer_states(&list)[0].1 == "Install");
             window.destroy();
         });
     }

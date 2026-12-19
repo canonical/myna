@@ -11,6 +11,7 @@ use libadwaita as adw;
 use libadwaita::prelude::*;
 
 use crate::addons::{self, Addon, Download};
+use crate::backend_ui::TakesOver;
 use crate::plugins;
 use crate::processing_ui::{Action, ProcessingUi};
 use crate::step_view::{self, World};
@@ -71,24 +72,57 @@ pub(crate) fn open(ui: &Rc<ProcessingUi>, category: Option<&str>) {
 fn speech_models(ui: &Rc<ProcessingUi>) -> Option<crate::ui::SpeechModels> {
     let ask: crate::backend_ui::AskRemove = {
         let ui = Rc::downgrade(ui);
-        Rc::new(move |snap, remove| {
+        Rc::new(move |snap, takes_over, remove| {
             let Some(ui) = ui.upgrade() else { return };
             let name = crate::model_family::model_family(snap).name;
-            let used: Vec<String> = ui
-                .processing()
-                .graphs
-                .iter()
-                .filter(|graph| graph.model.snap.as_deref() == Some(snap))
-                .map(|graph| graph.name.clone())
-                .collect();
-            // TRANSLATORS: {chains} is a list of setup names.
-            let note = gettextrs::gettext("Used by {chains}. It will need a download again.");
-            confirm(&ui, &name, &used, &note, remove);
+            let body = removal_note(&ui.processing().graphs, snap, &takes_over);
+            confirm(&ui, &name, body.as_deref(), remove);
         })
     };
     let list = ui.model_hub()?.speech_models(ask)?;
     list.set_title(&plugins::title(plugins::SPEECH_MODELS));
     Some(list)
+}
+
+/// What removing the speech model `snap` does to `graphs`, to agree to; none
+/// when it does nothing.
+fn removal_note(
+    graphs: &[myna_graphs::graphs::Graph],
+    snap: &str,
+    takes_over: &TakesOver,
+) -> Option<String> {
+    let named = |model: Option<&str>| {
+        graphs
+            .iter()
+            .filter(|graph| graph.model.snap.as_deref() == model)
+            .map(|graph| graph.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let (follow, name_it) = (named(None), named(Some(snap)));
+    let next = match takes_over {
+        TakesOver::Unchanged => None,
+        TakesOver::Model(model) if follow.is_empty() => {
+            // TRANSLATORS: {model} is a speech model, such as "Whisper".
+            Some(gettextrs::gettext("Myna will use {model} instead.").replace("{model}", model))
+        }
+        TakesOver::Model(model) => Some(
+            // TRANSLATORS: {model} is a speech model, such as "Whisper", {chains} a list of setup names.
+            gettextrs::gettext("Myna will use {model} instead, for {chains}.")
+                .replace("{model}", model)
+                .replace("{chains}", &follow),
+        ),
+        TakesOver::Nothing => Some(gettextrs::gettext(
+            "It is the only speech model installed. Myna cannot hear you until you install one.",
+        )),
+    };
+    let broken = (!name_it.is_empty()).then(|| {
+        // TRANSLATORS: {chains} is a list of setup names.
+        gettextrs::gettext("Used by {chains}. It will need a download again.")
+            .replace("{chains}", &name_it)
+    });
+    let notes: Vec<String> = next.into_iter().chain(broken).collect();
+    (!notes.is_empty()).then(|| notes.join("\n\n"))
 }
 
 /// Show what is installed now, if the page is open.
@@ -451,26 +485,20 @@ fn ask(ui: &Weak<ProcessingUi>, snap: &'static str, component: Option<String>, n
         })
     };
     // TRANSLATORS: {chains} is a list of setup names.
-    let note = gettextrs::gettext("Used by {chains}. Its steps will need a download again.");
-    confirm(&ui, name, &used, &note, remove);
+    let note = gettextrs::gettext("Used by {chains}. Its steps will need a download again.")
+        .replace("{chains}", &used.join(", "));
+    confirm(&ui, name, (!used.is_empty()).then_some(&*note), remove);
 }
 
-/// Run `remove` at once, or when the user agrees if `used` names setups.
-fn confirm(
-    ui: &Rc<ProcessingUi>,
-    name: &str,
-    used: &[String],
-    note: &str,
-    remove: Box<dyn FnOnce()>,
-) {
-    if used.is_empty() {
+/// Run `remove` at once, or when the user agrees to what `note` says it does.
+fn confirm(ui: &Rc<ProcessingUi>, name: &str, note: Option<&str>, remove: Box<dyn FnOnce()>) {
+    let Some(note) = note else {
         remove();
         return;
-    }
+    };
     // TRANSLATORS: {name} is what is removed, such as "Translation".
     let heading = gettextrs::gettext("Remove {name}?").replace("{name}", name);
-    let body = note.replace("{chains}", &used.join(", "));
-    let dialog = adw::AlertDialog::new(Some(&heading), Some(&body));
+    let dialog = adw::AlertDialog::new(Some(&heading), Some(note));
     dialog.add_response("cancel", &gettextrs::gettext("Cancel"));
     dialog.add_response("remove", &gettextrs::gettext("Remove"));
     dialog.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
@@ -519,6 +547,7 @@ pub(crate) mod tests {
                     let asked = Rc::clone(&asked);
                     ask(
                         "myna-whisper",
+                        TakesOver::Unchanged,
                         Box::new(move || asked.borrow_mut().push("removed".into())),
                     );
                 }
@@ -1074,6 +1103,47 @@ pub(crate) mod tests {
             button_in_row(&ui, "Whisper", "Remove").emit_clicked();
             assert_eq!(*hub.asked.borrow(), ["removed"], "no setup uses it");
         });
+    }
+
+    #[test]
+    fn removing_a_model_says_what_takes_over_and_which_setups_break() {
+        let graph = |name: &str, model: Option<&str>| {
+            let mut graph = myna_graphs::graphs::Graph::new(name, name, vec![]);
+            graph.model.snap = model.map(str::to_owned);
+            graph
+        };
+        let graphs = [
+            graph("As spoken", None),
+            graph("Notes", None),
+            graph("Calls", Some("myna-whisper")),
+        ];
+        let note = |graphs, snap, next| removal_note(graphs, snap, &next);
+        let whisper = || TakesOver::Model("Whisper".to_owned());
+        assert_eq!(
+            note(&graphs, "myna-parakeet", whisper()).as_deref(),
+            Some("Myna will use Whisper instead, for As spoken, Notes.")
+        );
+        assert_eq!(
+            note(&graphs, "myna-whisper", TakesOver::Model("Parakeet".into())).as_deref(),
+            Some(
+                "Myna will use Parakeet instead, for As spoken, Notes.\n\nUsed by Calls. It will need a download again."
+            )
+        );
+        assert_eq!(
+            note(&graphs[2..], "myna-parakeet", whisper()).as_deref(),
+            Some("Myna will use Whisper instead.")
+        );
+        assert_eq!(
+            note(&graphs, "myna-parakeet", TakesOver::Nothing).as_deref(),
+            Some(
+                "It is the only speech model installed. Myna cannot hear you until you install one."
+            )
+        );
+        assert_eq!(
+            note(&graphs, "myna-whisper", TakesOver::Unchanged).as_deref(),
+            Some("Used by Calls. It will need a download again.")
+        );
+        assert_eq!(note(&graphs, "myna-funasr", TakesOver::Unchanged), None);
     }
 
     #[test]

@@ -7,7 +7,8 @@
 # no model at all. A drop-in holds the server's start, the install's last
 # step, until the suite releases it: a cached snap installs in seconds.
 # Settings must show it installing, keep Parakeet connected whatever is
-# clicked, and let it be chosen once done.
+# clicked, and let it be chosen once done. Removing Parakeet, the model Myna
+# runs on, then hands Myna to Whisper first.
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
 source "$(dirname "$0")/lib.sh"
@@ -65,4 +66,16 @@ shot --polkit allow \
     || { echo "switch after install failed" >&2; FAILED=1; }
 assert_on "backend connected to whisper once installed" \
     'snap connections myna | grep -q "myna:backend.*myna-whisper:provider"'
+
+shot --polkit allow \
+    waitfor:Diagnostics "waitfor:Add Setup" "click:Plugins@list item" \
+    "waitfor:on disk" "waitfor:Remove Parakeet" "waitfor:Remove Whisper" shot:$S/04-resources.png \
+    "activate:Remove Parakeet" "waitfor:Myna will use Whisper instead" shot:$S/05-confirm.png \
+    "click:Remove#last@$BTN" \
+    "$(poll '! snap list myna-parakeet')" \
+    "gone:Remove Parakeet" "waitfor:Install Parakeet" shot:$S/06-removed.png \
+    || { echo "removing the model in use failed" >&2; FAILED=1; }
+assert_on "parakeet is gone" '! snap list myna-parakeet'
+assert_on "whisper is Myna's model now" \
+    "snap connections myna | grep -q 'myna:backend.*myna-whisper:provider' && grep -q \"speech-model='myna-whisper'\" snap/myna/common/.config/glib-2.0/settings/keyfile"
 suite_status

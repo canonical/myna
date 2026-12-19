@@ -134,7 +134,7 @@ impl InstallControl {
         self.show(None, None, true);
     }
 
-    /// The "In use" check, for a model that cannot be removed while it is.
+    /// The "In use" check, for the model Myna runs on.
     pub fn show_in_use(&self) {
         self.show(None, None, false);
         self.imp().in_use.set_visible(true);

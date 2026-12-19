@@ -24,6 +24,16 @@ impl BackendUi {
     /// Connect `selected` beside the models connected, as Myna's model or
     /// only for the setups naming it (`role`).
     pub(crate) fn begin_backend_switch(self: &Rc<Self>, selected: BackendIdentity, role: Role) {
+        self.switch_then(selected, role, |_| {});
+    }
+
+    /// The same, running `then` only once the switch has taken.
+    pub(super) fn switch_then(
+        self: &Rc<Self>,
+        selected: BackendIdentity,
+        role: Role,
+        then: impl FnOnce(&Rc<Self>) + 'static,
+    ) {
         if self.installing(&selected).is_some() {
             self.render_models();
             return;
@@ -47,7 +57,7 @@ impl BackendUi {
             }
         };
         self.render_models();
-        self.run_backend_switch(request, role);
+        self.run_backend_switch(request, role, then);
     }
 
     /// Myna's model, as stored.
@@ -58,7 +68,7 @@ impl BackendUi {
             .and_then(myna_settings::graphs::speech_model_in)
     }
 
-    fn set_myna_model(&self, snap: &str) {
+    pub(super) fn set_myna_model(&self, snap: &str) {
         if let Some(store) = self.store.borrow().as_ref() {
             if let Err(e) = myna_settings::graphs::set_speech_model_in(store, snap) {
                 glib::g_warning!(crate::LOG_DOMAIN, "speech model not stored: {e}");
@@ -86,6 +96,7 @@ impl BackendUi {
         self: &Rc<Self>,
         request: crate::active_backend::SwitchRequest,
         role: Role,
+        then: impl FnOnce(&Rc<Self>) + 'static,
     ) {
         let Some(repository) = self.controller.repository().cloned() else {
             self.active_backend.abandon();
@@ -132,6 +143,9 @@ impl BackendUi {
                     ui.render_models();
                     ui.present_switch_outcome(plan.selected(), &outcome);
                     ui.trigger_discovery();
+                    if taken {
+                        then(&ui);
+                    }
                 }
             }
         });

@@ -148,7 +148,7 @@ msgstr ""
 
 #: data/myna-page.blp:57 data/onboarding-components.blp:121
 #: data/onboarding-shortcut.blp:142 src/shortcut_ui.rs:519
-#: src/graphs_ui/start.rs:84 src/graphs_ui/start.rs:167 src/plugins_ui.rs:474
+#: src/graphs_ui/start.rs:84 src/graphs_ui/start.rs:167 src/plugins_ui.rs:502
 msgid "Cancel"
 msgstr ""
 
@@ -337,7 +337,7 @@ msgid "The model rejected the value."
 msgstr ""
 
 #: src/backend_ui/apply.rs:411 src/backend_ui/apply.rs:430
-#: src/backend_ui/switch.rs:217
+#: src/backend_ui/switch.rs:231
 msgid "The change could not be made."
 msgstr ""
 
@@ -354,12 +354,12 @@ msgid "Arguments:"
 msgstr ""
 
 #: src/backend_ui/apply.rs:476 src/backend_ui/apply.rs:556
-#: src/backend_ui/switch.rs:303
+#: src/backend_ui/switch.rs:317
 msgid "Exit status:"
 msgstr ""
 
 #: src/backend_ui/apply.rs:484 src/backend_ui/apply.rs:565
-#: src/backend_ui/switch.rs:312
+#: src/backend_ui/switch.rs:326
 msgid "Standard error:"
 msgstr ""
 
@@ -455,74 +455,74 @@ msgid "Your language"
 msgstr ""
 
 #. TRANSLATORS: a column heading of a table in a step's settings.
-#: src/backend_ui/catalog.rs:319 src/list_editor_ui.rs:160
-#: src/step_list_view.rs:195 src/plugins_ui.rs:223 src/plugins_ui.rs:319
-#: src/plugins_ui.rs:345 src/plugins_ui.rs:475 po/task-labels.rs:23
+#: src/backend_ui/catalog.rs:330 src/list_editor_ui.rs:160
+#: src/step_list_view.rs:195 src/plugins_ui.rs:257 src/plugins_ui.rs:353
+#: src/plugins_ui.rs:379 src/plugins_ui.rs:503 po/task-labels.rs:23
 msgid "Remove"
 msgstr ""
 
 #. TRANSLATORS: the Remove button's name to assistive technology; {model} is a model family, such as "Whisper".
-#: src/backend_ui/catalog.rs:328
+#: src/backend_ui/catalog.rs:339
 msgid "Remove {model}"
 msgstr ""
 
 #. TRANSLATORS: an upper bound on a download size, such as "up to 1.4 GB": it is less on a machine whose GPU cannot be used.
-#: src/backend_ui/catalog.rs:378
+#: src/backend_ui/catalog.rs:389
 msgid "up to {size}"
 msgstr ""
 
 #. TRANSLATORS: {description} says what a model is good at, such as "Most languages, with uneven accuracy", and {size} what installing it downloads, such as "198 MB" or "up to 1.4 GB". The spaces around the dot are no-break spaces, so the size never starts a line of its own.
-#: src/backend_ui/catalog.rs:384
+#: src/backend_ui/catalog.rs:395
 msgid "{description} · {size}"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:505 src/graphs_ui/mod.rs:95
+#: src/backend_ui/catalog.rs:553 src/graphs_ui/mod.rs:95
 msgid ""
 "A model loads once, however many setups use it, and lets go of its memory "
 "after five minutes unused."
 msgstr ""
 
-#: src/backend_ui/catalog.rs:596 src/processing_ui.rs:516
+#: src/backend_ui/catalog.rs:641 src/processing_ui.rs:516
 msgid "Removing…"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:604 src/diarization_row.rs:128
+#: src/backend_ui/catalog.rs:649 src/diarization_row.rs:128
 #: src/voice_row.rs:123 src/voice_row.rs:131 src/step_list_view.rs:336
-#: src/add_step_ui.rs:176 src/plugins_ui.rs:354 src/plugins_ui.rs:401
+#: src/add_step_ui.rs:176 src/plugins_ui.rs:388 src/plugins_ui.rs:435
 msgid "Install"
 msgstr ""
 
 #. TRANSLATORS: the Install button's name to assistive technology; {model} is a model family, such as "Whisper".
-#: src/backend_ui/catalog.rs:606
+#: src/backend_ui/catalog.rs:651
 msgid "Install {model}"
 msgstr ""
 
 #. TRANSLATORS: {model} is a model family, such as "Whisper".
-#: src/backend_ui/catalog.rs:648
+#: src/backend_ui/catalog.rs:706
 msgid "Removing {model} failed"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:823
+#: src/backend_ui/catalog.rs:881
 msgid "Installing {model} failed"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:1179 src/model_family.rs:31
+#: src/backend_ui/catalog.rs:1237 src/model_family.rs:31
 msgid "Most languages, with uneven accuracy"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:1183 src/model_family.rs:35
+#: src/backend_ui/catalog.rs:1241 src/model_family.rs:35
 msgid "Best for Chinese, Japanese and Korean"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:1187 src/model_family.rs:38
+#: src/backend_ui/catalog.rs:1245 src/model_family.rs:38
 msgid "Best for Hindi"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:1191 src/model_family.rs:42
+#: src/backend_ui/catalog.rs:1249 src/model_family.rs:42
 msgid "Shows each word as you say it, in 35 languages"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:1199 src/model_family.rs:27
+#: src/backend_ui/catalog.rs:1257 src/model_family.rs:27
 msgid "Fastest and most accurate in its 25 languages"
 msgstr ""
 
@@ -729,77 +729,77 @@ msgstr ""
 msgid "Sensitive value (redacted)"
 msgstr ""
 
-#: src/backend_ui/switch.rs:39
+#: src/backend_ui/switch.rs:49
 msgid "This model is no longer installed."
 msgstr ""
 
-#: src/backend_ui/switch.rs:146
+#: src/backend_ui/switch.rs:160
 msgid "Changing to {model} failed"
 msgstr ""
 
-#: src/backend_ui/switch.rs:148
+#: src/backend_ui/switch.rs:162
 msgid "Changing to {model} could not be confirmed"
 msgstr ""
 
-#: src/backend_ui/switch.rs:215
+#: src/backend_ui/switch.rs:229
 msgid "Error:\n"
 msgstr ""
 
-#: src/backend_ui/switch.rs:224
+#: src/backend_ui/switch.rs:238
 msgid "snapd is still working on:\n"
 msgstr ""
 
-#: src/backend_ui/switch.rs:227
+#: src/backend_ui/switch.rs:241
 msgid ""
 "The system is still installing or updating this model or Myna. Try again "
 "once it is done."
 msgstr ""
 
-#: src/backend_ui/switch.rs:236
+#: src/backend_ui/switch.rs:250
 msgid "The change ran, but the connections do not match it."
 msgstr ""
 
-#: src/backend_ui/switch.rs:240
+#: src/backend_ui/switch.rs:254
 msgid "The connections changed before the change could start. Try again."
 msgstr ""
 
-#: src/backend_ui/switch.rs:244
+#: src/backend_ui/switch.rs:258
 msgid "Discovery error:\n"
 msgstr ""
 
-#: src/backend_ui/switch.rs:246
+#: src/backend_ui/switch.rs:260
 msgid "The change ran, but the connections could not be read back."
 msgstr ""
 
-#: src/backend_ui/switch.rs:266
+#: src/backend_ui/switch.rs:280
 msgid "Final connections:"
 msgstr ""
 
-#: src/backend_ui/switch.rs:274
+#: src/backend_ui/switch.rs:288
 msgid "Final connections could not be verified:"
 msgstr ""
 
-#: src/backend_ui/switch.rs:279
+#: src/backend_ui/switch.rs:293
 msgid "Final connections could not be verified.\n"
 msgstr ""
 
-#: src/backend_ui/switch.rs:288
+#: src/backend_ui/switch.rs:302
 msgid "No snapd operations completed.\n"
 msgstr ""
 
-#: src/backend_ui/switch.rs:292
+#: src/backend_ui/switch.rs:306
 msgid "Completed snapd operations:\n"
 msgstr ""
 
-#: src/backend_ui/switch.rs:322
+#: src/backend_ui/switch.rs:336
 msgid "no model connected"
 msgstr ""
 
-#: src/backend_ui/switch.rs:326 src/diagnostics/render.rs:293
+#: src/backend_ui/switch.rs:340 src/diagnostics/render.rs:293
 msgid "connected"
 msgstr ""
 
-#: src/backend_ui/switch.rs:336
+#: src/backend_ui/switch.rs:350
 msgid "several models"
 msgstr ""
 
@@ -2611,7 +2611,7 @@ msgstr ""
 msgid "Voices are installed, but Myna is not connected to them"
 msgstr ""
 
-#: src/voice_row.rs:127 src/plugins_ui.rs:311
+#: src/voice_row.rs:127 src/plugins_ui.rs:345
 msgid "Connect"
 msgstr ""
 
@@ -2644,7 +2644,7 @@ msgstr ""
 msgid "Configure how Myna behaves with your audio."
 msgstr ""
 
-#: src/processing_ui.rs:214 src/plugins_ui.rs:57
+#: src/processing_ui.rs:214 src/plugins_ui.rs:58
 msgid "Plugins"
 msgstr ""
 
@@ -2671,7 +2671,7 @@ msgstr ""
 msgid "Could not remove {addon}"
 msgstr ""
 
-#: src/processing_ui.rs:704 src/plugins_ui.rs:291
+#: src/processing_ui.rs:704 src/plugins_ui.rs:325
 msgid "Piper Voices"
 msgstr ""
 
@@ -2952,71 +2952,87 @@ msgstr ""
 msgid "Voices"
 msgstr ""
 
-#: src/plugins_ui.rs:36 src/step_options_ui/renderer.rs:243
+#: src/plugins_ui.rs:37 src/step_options_ui/renderer.rs:243
 msgid "Manage Plugins"
 msgstr ""
 
-#: src/plugins_ui.rs:38
+#: src/plugins_ui.rs:39
 msgid "Install or remove speech models and more"
 msgstr ""
 
+#. TRANSLATORS: {model} is a speech model, such as "Whisper".
+#: src/plugins_ui.rs:107
+msgid "Myna will use {model} instead."
+msgstr ""
+
+#. TRANSLATORS: {model} is a speech model, such as "Whisper", {chains} a list of setup names.
+#: src/plugins_ui.rs:111
+msgid "Myna will use {model} instead, for {chains}."
+msgstr ""
+
+#: src/plugins_ui.rs:116
+msgid ""
+"It is the only speech model installed. Myna cannot hear you until you "
+"install one."
+msgstr ""
+
 #. TRANSLATORS: {chains} is a list of setup names.
-#: src/plugins_ui.rs:85
+#: src/plugins_ui.rs:121
 msgid "Used by {chains}. It will need a download again."
 msgstr ""
 
-#: src/plugins_ui.rs:166
+#: src/plugins_ui.rs:200
 msgid "It can reach the internet."
 msgstr ""
 
 #. TRANSLATORS: {steps} is a list of processing steps.
-#: src/plugins_ui.rs:170
+#: src/plugins_ui.rs:204
 msgid "Steps: {steps}"
 msgstr ""
 
 #. TRANSLATORS: {name} is what is removed, such as "Translation".
-#: src/plugins_ui.rs:228 src/plugins_ui.rs:268 src/plugins_ui.rs:321
-#: src/plugins_ui.rs:350
+#: src/plugins_ui.rs:262 src/plugins_ui.rs:302 src/plugins_ui.rs:355
+#: src/plugins_ui.rs:384
 msgid "Remove {name}"
 msgstr ""
 
-#: src/plugins_ui.rs:253
+#: src/plugins_ui.rs:287
 msgid "Downloaded model"
 msgstr ""
 
-#: src/plugins_ui.rs:255
+#: src/plugins_ui.rs:289
 msgid "Needs a model to work"
 msgstr ""
 
-#: src/plugins_ui.rs:292
+#: src/plugins_ui.rs:326
 msgid "Reads text aloud for the setups that speak, offline."
 msgstr ""
 
-#: src/plugins_ui.rs:296
+#: src/plugins_ui.rs:330
 msgid "Myna is not connected to it."
 msgstr ""
 
 #. TRANSLATORS: {name} is a plugin, such as "Piper Voices".
-#: src/plugins_ui.rs:315
+#: src/plugins_ui.rs:349
 msgid "Connect {name}"
 msgstr ""
 
-#: src/plugins_ui.rs:335
+#: src/plugins_ui.rs:369
 msgid "Installed voice"
 msgstr ""
 
 #. TRANSLATORS: {name} is a plugin, such as "Translation".
-#: src/plugins_ui.rs:358 src/plugins_ui.rs:405
+#: src/plugins_ui.rs:392 src/plugins_ui.rs:439
 msgid "Install {name}"
 msgstr ""
 
 #. TRANSLATORS: {chains} is a list of setup names.
-#: src/plugins_ui.rs:454
+#: src/plugins_ui.rs:488
 msgid "Used by {chains}. Its steps will need a download again."
 msgstr ""
 
 #. TRANSLATORS: {name} is what is removed, such as "Translation".
-#: src/plugins_ui.rs:471
+#: src/plugins_ui.rs:500
 msgid "Remove {name}?"
 msgstr ""
 

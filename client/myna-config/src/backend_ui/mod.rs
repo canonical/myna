@@ -37,7 +37,7 @@ use crate::ui;
 
 use self::apply::{PendingChange, abandon_all_apply_state, cancel_apply_state};
 pub(crate) use self::apply::{apply_progress_text, system_error_details, system_failure_summary};
-pub use self::catalog::AskRemove;
+pub use self::catalog::{AskRemove, TakesOver};
 use self::catalog::{FOLLOW_INTERVAL, ModelInstall, OpenSpeechModels};
 use self::diagnostics::problem_from_surface_error;
 pub(crate) use self::page::{client_setting_widget_name, spoken_language_group};
@@ -130,7 +130,7 @@ pub struct BackendUi {
     last_diagnostics_refresh: std::cell::Cell<Option<Instant>>,
     /// The Speech Models list while a Plugins page shows it.
     speech_models: RefCell<Option<OpenSpeechModels>>,
-    /// Asks before a model is removed that setups use.
+    /// Asks before a model is removed that is in use or that setups name.
     ask_remove: RefCell<Option<AskRemove>>,
     /// Families being installed, which outlive the page.
     model_installs:
