@@ -30,13 +30,21 @@
 //!
 //! To restore the shortcut after a daemon restart or reboot, the daemon
 //! persists a private marker after a `BindShortcuts` response of 0 confirms
-//! the binding. On startup, if `ListShortcuts` had nothing to reattach and the
-//! marker says the shortcut was confirmed earlier, the portal task performs
-//! one quiet `BindShortcuts` request (single-flight with setup's
-//! `RequestShortcut`, which moves the binding phase to `Requested`). If that
-//! startup request declines or fails, the daemon does not loop or retry
-//! prompts: it clears the marker, drops the portal path and leaves the
-//! control socket as the fallback.
+//! the binding. On startup, if the marker is there and `ListShortcuts` has
+//! nothing to reattach, the portal task performs one quiet `BindShortcuts`
+//! request (single-flight with setup's `RequestShortcut`, which moves the
+//! binding phase to `Requested`). If that request declines or fails, the
+//! daemon does not retry: it clears the marker, leaves the control socket as
+//! the fallback and waits for setup to ask.
+//!
+//! # Never start the portal at login
+//!
+//! The daemon is up before the desktop has told systemd about its display. A
+//! portal call then starts `xdg-desktop-portal` too early: its GTK backend
+//! finds no display, the portal hangs for 90 s, and every application started
+//! meanwhile waits 25 s for it. So without a marker nothing is asked of the
+//! portal until setup does, and with one the task waits for the portal's bus
+//! name to appear, as every desktop starts it for itself.
 //!
 //! The marker is stored under the user's private config directory, never a
 //! shared or runtime one (which a reboot clears):
@@ -60,7 +68,8 @@
 //! behaviour: `BindShortcuts` is single-flight (one request and one dialog per
 //! setup request), a session `Closed` signal or a portal whose bus name goes
 //! away makes it bind a fresh session, failures back off, and a user
-//! cancellation stops trying and leaves the control socket as the fallback.
+//! cancellation leaves the control socket as the fallback until setup asks
+//! again.
 //!
 //! On shutdown the supervisor closes a pending `Request` first and its
 //! `Session` second. The order matters: `xdg-desktop-portal-gnome`'s
@@ -298,8 +307,8 @@ fn remember_confirmation(confirmation: &Confirmation, how: &str) {
     }
 }
 
-/// How far the binding request has got. It only moves forward: `Idle` (no
-/// dictation attempted yet), `Requested` (the user tried to dictate) and
+/// How far the binding request has got: `Idle` (nobody asked, or the desktop
+/// refused the last request), `Requested` (Myna Settings asked) and
 /// `Shutdown` (the daemon is closing a pending request and stopping).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Phase {
@@ -369,6 +378,17 @@ impl Binding {
             } else {
                 false
             }
+        });
+    }
+
+    /// The bind was refused: take another request.
+    fn rearm(&self) {
+        self.phase.send_if_modified(|phase| {
+            let requested = *phase == Phase::Requested;
+            if requested {
+                *phase = Phase::Idle;
+            }
+            requested
         });
     }
 
@@ -455,23 +475,14 @@ impl Failure {
     }
 }
 
-/// How a bound (or quiet) portal session ended.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Ended {
-    /// A bound session ended: rebind without another first-use request.
-    Bound,
-    /// A quiet session ended before any shortcut was bound: try again quietly.
-    Unbound,
-}
-
 /// Register the shortcut with the desktop and poke `poke` on every press.
 ///
-/// The portal is quiet until `binding` asks for a bind or a previous binding
-/// can be reattached. Never returns on success; a portal session ending (the
-/// portal closed it, or restarted) is followed by a fresh bind once the user
-/// has asked. A refusal stops the loop and leaves the control socket as the
-/// fallback. No error escapes: the daemon's other activation paths must
-/// survive a missing or broken portal.
+/// The portal is left alone until `binding` asks for a bind or a previous
+/// binding can be restored. Returns only at shutdown: a portal session ending
+/// (the portal closed it, or restarted) is followed by a fresh bind, and a
+/// refusal leaves the control socket as the fallback until the next request.
+/// No error escapes: the daemon's other activation paths must survive a
+/// missing or broken portal.
 pub async fn serve(poke: Poke, bus: Option<SharedBus>, binding: Binding) {
     serve_with_marker(poke, bus, binding, marker_path()).await;
 }
@@ -506,6 +517,12 @@ pub async fn serve_with_marker(
         );
     }
     loop {
+        if !bound && !startup_confirmed {
+            // Nothing to restore, so nothing to ask of the portal.
+            if phase.wait_for(|phase| *phase != Phase::Idle).await.is_err() {
+                return;
+            }
+        }
         match run_once(
             &poke,
             bus.as_ref(),
@@ -518,7 +535,7 @@ pub async fn serve_with_marker(
         )
         .await
         {
-            Ok(Ended::Bound) => {
+            Ok(()) => {
                 myna_core::info_log!(
                     "trigger",
                     "portal session ended; binding the shortcut again"
@@ -527,32 +544,22 @@ pub async fn serve_with_marker(
                 bound = true;
                 startup_confirmed = false;
             }
-            Ok(Ended::Unbound) => {
-                // The unused startup session went away; retry quietly. Nothing
-                // has been bound, so there is no dialog to reopen.
-                delay = RETRY_START;
-            }
-            Err(Failure::Declined(why)) => {
-                binding.set_status(ShortcutStatus::Declined);
+            Err(Failure::Declined(why) | Failure::Startup(why)) => {
                 myna_core::info_log!(
                     "trigger",
                     "portal shortcut not bound: {why}; falling back to the control socket"
                 );
                 if portal_active {
                     publish_activation(bus.as_ref(), "control").await;
+                    portal_active = false;
                 }
-                return;
-            }
-            Err(Failure::Startup(why)) => {
+                bound = false;
+                startup_confirmed = false;
+                delay = RETRY_START;
+                // Before the status says so: a request made on seeing it
+                // must not be lost.
+                binding.rearm();
                 binding.set_status(ShortcutStatus::Declined);
-                myna_core::info_log!(
-                    "trigger",
-                    "portal shortcut could not be restored quietly at startup ({why}); falling back to the control socket"
-                );
-                if portal_active {
-                    publish_activation(bus.as_ref(), "control").await;
-                }
-                return;
             }
             Err(Failure::Failed(why)) => {
                 binding.set_status(ShortcutStatus::Unavailable);
@@ -587,8 +594,7 @@ pub async fn serve_with_marker(
     }
 }
 
-/// One portal session: create it, quietly reattach or wait for setup's
-/// explicit request, then bind if asked, and listen once bound.
+/// One portal session: create it, reattach or bind, and listen until it ends.
 #[expect(
     clippy::too_many_arguments,
     reason = "the portal supervisor threads its signal and retry state through here"
@@ -602,7 +608,7 @@ async fn run_once(
     startup_confirmed: &mut bool,
     bound: bool,
     portal_active: &mut bool,
-) -> Result<Ended, Failure> {
+) -> Result<(), Failure> {
     if binding.phase() == Phase::Shutdown {
         return Err(Failure::Shutdown);
     }
@@ -617,6 +623,9 @@ async fn run_once(
         .receive_name_owner_changed_with_args(&[(0, PORTAL_NAME)])
         .await
         .map_err(Failure::failed)?;
+    if !bound && *startup_confirmed {
+        wait_for_portal(&dbus, &mut portal_gone, phase).await?;
+    }
     let proxy = GlobalShortcutsProxy::new(&connection)
         .await
         .map_err(Failure::failed)?;
@@ -662,17 +671,6 @@ async fn run_once(
         // waiting for a Toggle, and without looping if that unexpectedly
         // prompts/declines/fails.
         let startup_quiet = !bound && *startup_confirmed && binding.phase() == Phase::Idle;
-        if !reattach && !startup_quiet {
-            if binding.phase() == Phase::Idle
-                && wait_for_first_use(&mut closed, &mut portal_gone, phase).await?
-                    == FirstUse::Ended
-            {
-                return Ok(Ended::Unbound);
-            }
-            if binding.phase() == Phase::Shutdown {
-                return Err(Failure::Shutdown);
-            }
-        }
         publish_activation(bus, "portal").await;
         *portal_active = true;
         let how = if reattach {
@@ -708,8 +706,7 @@ async fn run_once(
             poke,
             confirmation,
         )
-        .await?;
-        Ok(Ended::Bound)
+        .await
     }
     .await;
     if outcome.is_err() {
@@ -718,57 +715,33 @@ async fn run_once(
     outcome
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum FirstUse {
-    Requested,
-    Ended,
-}
-
-/// Wait for an explicit setup request while a quiet session holds no binding.
-async fn wait_for_first_use(
-    closed: &mut (impl futures_util::Stream + Unpin),
-    portal_gone: &mut zbus::fdo::NameOwnerChangedStream,
+/// Wait until the desktop has started the portal, or setup asks: then there is
+/// a window on screen, and the portal may be started by calling it.
+async fn wait_for_portal(
+    dbus: &zbus::fdo::DBusProxy<'_>,
+    owner_changes: &mut zbus::fdo::NameOwnerChangedStream,
     phase: &mut watch::Receiver<Phase>,
-) -> Result<FirstUse, Failure> {
-    loop {
-        let mut wake = phase.clone();
-        let wake = async move {
-            match wake.wait_for(|phase| *phase != Phase::Idle).await {
-                Ok(phase) => *phase,
-                Err(_) => Phase::Shutdown,
-            }
-        };
-        tokio::select! {
-            biased;
-            phase = wake => {
-                return if phase == Phase::Requested {
-                    Ok(FirstUse::Requested)
-                } else {
-                    Err(Failure::Shutdown)
-                };
-            }
-            _ = closed.next() => {
-                myna_core::dbg_log!(
-                    "trigger",
-                    "the portal closed the quiet shortcut session; opening another"
-                );
-                return Ok(FirstUse::Ended);
-            }
-            change = portal_gone.next() => {
-                let Some(change) = change else {
-                    return Ok(FirstUse::Ended);
-                };
-                let Ok(args) = change.args() else {
-                    continue;
-                };
-                // An appearance is not a loss: the portal may be starting
-                // while this quiet session is still valid.
-                if args.old_owner().is_none() {
-                    continue;
-                }
-                return Ok(FirstUse::Ended);
+) -> Result<(), Failure> {
+    let name = PORTAL_NAME.try_into().map_err(Failure::failed)?;
+    if dbus.name_has_owner(name).await.map_err(Failure::failed)? {
+        return Ok(());
+    }
+    let mut asked = phase.clone();
+    let appeared = async {
+        while let Some(change) = owner_changes.next().await {
+            if change.args().is_ok_and(|args| args.new_owner().is_some()) {
+                return Ok(());
             }
         }
+        Err(Failure::failed("the session bus went away"))
+    };
+    tokio::select! {
+        biased;
+        asked = asked.wait_for(|phase| *phase != Phase::Idle) => match asked.as_deref() {
+            Ok(Phase::Requested) => Ok(()),
+            _ => Err(Failure::Shutdown),
+        },
+        appeared = appeared => appeared,
     }
 }
 

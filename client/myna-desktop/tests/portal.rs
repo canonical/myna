@@ -26,7 +26,7 @@ use std::time::{Duration, Instant};
 use myna_desktop::dbus::{FakeBus, PropertyValue, SharedBus};
 use myna_desktop::shortcut::control::ControlTrigger;
 use myna_desktop::shortcut::portal::{
-    self, Binding, DESCRIPTION, PREFERRED_TRIGGER, Phase, SHORTCUT_ID,
+    self, Binding, DESCRIPTION, PREFERRED_TRIGGER, Phase, SHORTCUT_ID, ShortcutStatus,
 };
 use myna_desktop::shortcut::{Trigger, TriggerEdge};
 use tokio::task::JoinHandle;
@@ -584,6 +584,15 @@ async fn wait_for_marker(path: &std::path::Path, present: bool) -> bool {
     false
 }
 
+/// The bind was refused and the portal task waits for another request.
+async fn wait_until_declined(binding: &Binding) -> bool {
+    let mut status = binding.watch_status();
+    let declined = status.wait_for(|status| *status == ShortcutStatus::Declined);
+    tokio::time::timeout(Duration::from_secs(10), declined)
+        .await
+        .is_ok_and(|status| status.is_ok())
+}
+
 async fn stop_portal(binding: &Binding, served: JoinHandle<()>) {
     binding.shutdown();
     tokio::time::timeout(Duration::from_secs(5), served)
@@ -653,13 +662,14 @@ async fn the_portal_binds_drives_and_falls_back() {
         .await
         .expect("own the portal name");
 
-    // Startup is quiet: it lists shortcuts on a session but never opens the
-    // confirmation dialog. Dictation pokes never bind; setup asks explicitly.
+    // Nobody set the shortcut up: the daemon leaves the portal alone, since
+    // at login a call would start it before the desktop's display is there.
+    // Dictation pokes never bind; setup asks explicitly.
     let fake_bus = FakeBus::new();
     let mut trigger = ControlTrigger::new();
     let binding = Binding::new();
     let binds = fake.binds.load(Ordering::SeqCst);
-    let lists = fake.lists.load(Ordering::SeqCst);
+    let creates = fake.creates.load(Ordering::SeqCst);
     let confirmed_marker = fresh_marker();
     let served = tokio::spawn(portal::serve_with_marker(
         trigger.poke(),
@@ -667,12 +677,11 @@ async fn the_portal_binds_drives_and_falls_back() {
         binding.clone(),
         Some(confirmed_marker.clone()),
     ));
-    assert!(wait_for_calls(&fake.lists, lists + 1).await);
     tokio::time::sleep(Duration::from_millis(150)).await;
     assert_eq!(
-        fake.binds.load(Ordering::SeqCst),
-        binds,
-        "BindShortcuts ran before the user asked for dictation"
+        fake.creates.load(Ordering::SeqCst),
+        creates,
+        "the portal was called before anybody asked for the shortcut"
     );
     assert_eq!(binding.phase(), Phase::Idle);
     assert_ne!(
@@ -765,6 +774,37 @@ async fn the_portal_binds_drives_and_falls_back() {
     );
     stop_portal(&binding, served).await;
 
+    // At login the daemon is up before the desktop has started the portal: it
+    // waits for the portal to appear instead of calling it, which would start
+    // it.
+    connection
+        .release_name("org.freedesktop.portal.Desktop")
+        .await
+        .expect("release the fake portal's name");
+    let fake_bus = FakeBus::new();
+    let trigger = ControlTrigger::new();
+    let binds = fake.binds.load(Ordering::SeqCst);
+    let (binding, served) =
+        spawn_portal_at(&trigger, Some(shared(&fake_bus)), confirmed_marker.clone());
+    let mut status = binding.watch_status();
+    let called = status.wait_for(|status| *status == ShortcutStatus::Unavailable);
+    assert!(
+        tokio::time::timeout(Duration::from_millis(300), called)
+            .await
+            .is_err(),
+        "the daemon called a portal the desktop had not started"
+    );
+    connection
+        .request_name("org.freedesktop.portal.Desktop")
+        .await
+        .expect("take the fake portal's name again");
+    assert!(
+        wait_for_calls(&fake.binds, binds + 1).await,
+        "the confirmed shortcut was not restored when the portal appeared"
+    );
+    assert!(wait_for_marker(&confirmed_marker, true).await);
+    stop_portal(&binding, served).await;
+
     // A startup quiet rebind that is cancelled falls back to control, clears
     // the marker and does not loop prompts.
     fake.set_mode(Mode::CancelBind);
@@ -773,10 +813,10 @@ async fn the_portal_binds_drives_and_falls_back() {
     let binds = fake.binds.load(Ordering::SeqCst);
     let (binding, served) =
         spawn_portal_at(&trigger, Some(shared(&fake_bus)), confirmed_marker.clone());
-    let ended = tokio::time::timeout(Duration::from_secs(10), served)
-        .await
-        .expect("a cancelled startup rebind must fall back, not retry");
-    assert!(ended.is_ok(), "the portal task should finish cleanly");
+    assert!(
+        wait_until_declined(&binding).await,
+        "a cancelled startup rebind must fall back, not retry"
+    );
     assert_eq!(
         fake_bus.property("Activation"),
         Some(PropertyValue::Str("control".into()))
@@ -791,6 +831,7 @@ async fn the_portal_binds_drives_and_falls_back() {
         "a cancelled startup rebind left the confirmation marker"
     );
     assert_eq!(binding.phase(), Phase::Idle);
+    stop_portal(&binding, served).await;
 
     // A startup quiet rebind whose BindShortcuts call fails also falls back
     // control without looping prompts.
@@ -801,10 +842,10 @@ async fn the_portal_binds_drives_and_falls_back() {
     let binds = fake.binds.load(Ordering::SeqCst);
     let (binding, served) =
         spawn_portal_at(&trigger, Some(shared(&fake_bus)), confirmed_marker.clone());
-    let ended = tokio::time::timeout(Duration::from_secs(10), served)
-        .await
-        .expect("a failed startup rebind must fall back, not retry");
-    assert!(ended.is_ok(), "the portal task should finish cleanly");
+    assert!(
+        wait_until_declined(&binding).await,
+        "a failed startup rebind must fall back, not retry"
+    );
     assert_eq!(
         fake_bus.property("Activation"),
         Some(PropertyValue::Str("control".into()))
@@ -819,6 +860,7 @@ async fn the_portal_binds_drives_and_falls_back() {
         "a failed startup rebind left the confirmation marker"
     );
     assert_eq!(binding.phase(), Phase::Idle);
+    stop_portal(&binding, served).await;
 
     // The marker is consumed before BindShortcuts is sent: if the portal
     // holds the startup dialog pending and the daemon restarts, the next
@@ -859,8 +901,6 @@ async fn the_portal_binds_drives_and_falls_back() {
     let binds = fake.binds.load(Ordering::SeqCst);
     let (binding, served) =
         spawn_portal_at(&trigger, Some(shared(&fake_bus)), pending_marker.clone());
-    let lists = fake.lists.load(Ordering::SeqCst);
-    assert!(wait_for_calls(&fake.lists, lists + 1).await);
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(
         fake.binds.load(Ordering::SeqCst),
@@ -878,8 +918,6 @@ async fn the_portal_binds_drives_and_falls_back() {
     let fake_bus = FakeBus::new();
     let mut trigger = ControlTrigger::new();
     let (binding, served) = spawn_portal(&trigger, Some(shared(&fake_bus)));
-    let lists = fake.lists.load(Ordering::SeqCst);
-    assert!(wait_for_calls(&fake.lists, lists + 1).await);
     let binds = fake.binds.load(Ordering::SeqCst);
     binding.request();
     assert!(
@@ -909,8 +947,6 @@ async fn the_portal_binds_drives_and_falls_back() {
     let fake_bus = FakeBus::new();
     let mut trigger = ControlTrigger::new();
     let (binding, served) = spawn_portal(&trigger, Some(shared(&fake_bus)));
-    let lists = fake.lists.load(Ordering::SeqCst);
-    assert!(wait_for_calls(&fake.lists, lists + 1).await);
     binding.request();
     assert!(wait_for_property(&fake_bus, "Activation", "portal").await);
     assert_eq!(
@@ -936,13 +972,11 @@ async fn the_portal_binds_drives_and_falls_back() {
     let cancelled_marker = fresh_marker();
     let (binding, served) =
         spawn_portal_at(&trigger, Some(shared(&fake_bus)), cancelled_marker.clone());
-    let lists = fake.lists.load(Ordering::SeqCst);
-    assert!(wait_for_calls(&fake.lists, lists + 1).await);
     binding.request();
-    let ended = tokio::time::timeout(Duration::from_secs(10), served)
-        .await
-        .expect("a cancelled bind must fall back, not retry");
-    assert!(ended.is_ok(), "the portal task should finish cleanly");
+    assert!(
+        wait_until_declined(&binding).await,
+        "a cancelled bind must fall back, not retry"
+    );
     assert_eq!(
         fake_bus.property("Activation"),
         Some(PropertyValue::Str("control".into()))
@@ -951,6 +985,17 @@ async fn the_portal_binds_drives_and_falls_back() {
         !cancelled_marker.exists(),
         "a cancelled bind marked the shortcut confirmed"
     );
+    // Settings asks again: the same daemon opens the dialog once more.
+    let binds = fake.binds.load(Ordering::SeqCst);
+    fake.set_mode(Mode::Ok);
+    binding.request();
+    assert!(
+        wait_for_property(&fake_bus, "Activation", "portal").await
+            && wait_for_marker(&cancelled_marker, true).await,
+        "a request after a cancelled dialog was ignored"
+    );
+    assert_eq!(fake.binds.load(Ordering::SeqCst), binds + 1);
+    stop_portal(&binding, served).await;
 
     // The bind call fails: retry with backoff, and publish control meanwhile.
     // Shutdown must wake the retry sleep, not wait it out: RETRY_START is one
@@ -959,8 +1004,6 @@ async fn the_portal_binds_drives_and_falls_back() {
     let fake_bus = FakeBus::new();
     let trigger = ControlTrigger::new();
     let (binding, served) = spawn_portal(&trigger, Some(shared(&fake_bus)));
-    let lists = fake.lists.load(Ordering::SeqCst);
-    assert!(wait_for_calls(&fake.lists, lists + 1).await);
     binding.request();
     assert!(wait_for_property(&fake_bus, "Activation", "control").await);
     let started = Instant::now();
@@ -977,12 +1020,14 @@ async fn the_portal_binds_drives_and_falls_back() {
     let fake_bus = FakeBus::new();
     let trigger = ControlTrigger::new();
     let (binding, served) = spawn_portal(&trigger, Some(shared(&fake_bus)));
-    let ended = tokio::time::timeout(Duration::from_secs(10), served)
-        .await
-        .expect("a cancelled session must stop trying");
-    assert!(ended.is_ok(), "the portal task should finish cleanly");
+    binding.request();
+    assert!(
+        wait_until_declined(&binding).await,
+        "a cancelled session must stop trying"
+    );
     assert_eq!(fake_bus.property("Activation"), None);
     assert_eq!(binding.phase(), Phase::Idle);
+    stop_portal(&binding, served).await;
 
     // One dialog per first-use request, and a pending dialog is closed on
     // shutdown instead of being left for the next daemon to stack on.
@@ -990,11 +1035,9 @@ async fn the_portal_binds_drives_and_falls_back() {
     let fake_bus = FakeBus::new();
     let trigger = ControlTrigger::new();
     let (binding, served) = spawn_portal(&trigger, Some(shared(&fake_bus)));
-    let lists = fake.lists.load(Ordering::SeqCst);
     let binds = fake.binds.load(Ordering::SeqCst);
     let closes = fake.request_closes.load(Ordering::SeqCst);
     let session_closes = fake.session_closes.load(Ordering::SeqCst);
-    assert!(wait_for_calls(&fake.lists, lists + 1).await);
     binding.request();
     assert!(wait_for_calls(&fake.binds, binds + 1).await);
     for _ in 0..3 {
@@ -1024,10 +1067,8 @@ async fn the_portal_binds_drives_and_falls_back() {
     let fake_bus = FakeBus::new();
     let trigger = ControlTrigger::new();
     let (binding, served) = spawn_portal(&trigger, Some(shared(&fake_bus)));
-    let lists = fake.lists.load(Ordering::SeqCst);
     let binds = fake.binds.load(Ordering::SeqCst);
     let closes = fake.request_closes.load(Ordering::SeqCst);
-    assert!(wait_for_calls(&fake.lists, lists + 1).await);
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(
         fake.binds.load(Ordering::SeqCst),
@@ -1059,6 +1100,7 @@ async fn the_portal_binds_drives_and_falls_back() {
     let fake_bus = FakeBus::new();
     let mut trigger = ControlTrigger::new();
     let reattach_marker = fresh_marker();
+    write_marker_direct(&reattach_marker);
     let (binding, served) =
         spawn_portal_at(&trigger, Some(shared(&fake_bus)), reattach_marker.clone());
     let lists = fake.lists.load(Ordering::SeqCst);
@@ -1148,9 +1190,7 @@ async fn the_portal_binds_drives_and_falls_back() {
     let fake_bus = FakeBus::new();
     let mut trigger = ControlTrigger::new();
     let (binding, served) = spawn_portal(&trigger, Some(shared(&fake_bus)));
-    let lists = fake.lists.load(Ordering::SeqCst);
     let binds = fake.binds.load(Ordering::SeqCst);
-    assert!(wait_for_calls(&fake.lists, lists + 1).await);
     binding.request();
     assert!(wait_for_calls(&fake.binds, binds + 1).await);
     assert!(wait_for_property(&fake_bus, "Activation", "portal").await);
@@ -1200,9 +1240,7 @@ async fn the_portal_binds_drives_and_falls_back() {
     let fake_bus = FakeBus::new();
     let mut trigger = ControlTrigger::new();
     let (binding, served) = spawn_portal(&trigger, Some(shared(&fake_bus)));
-    let lists = fake.lists.load(Ordering::SeqCst);
     let binds = fake.binds.load(Ordering::SeqCst);
-    assert!(wait_for_calls(&fake.lists, lists + 1).await);
     binding.request();
     assert!(wait_for_property(&fake_bus, "Activation", "portal").await);
     assert!(
