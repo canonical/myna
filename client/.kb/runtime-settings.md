@@ -12,7 +12,7 @@ Client settings use GSettings schema `com.canonical.Myna.Dictation` with the key
 
 # Architecture
 
-The snap stores settings under `$SNAP_USER_COMMON/.config`; unpackaged dev uses the host config directory and needs `make install-schema`. `myna_core::Settings` is the shared access layer. Missing schema keys (when a binary is newer than the installed schema) return `None` from `Store` and fall back to `Settings::default()` rather than aborting GLib.
+The store is the keyfile at `$MYNA_CONFIG_DIR`, else `$XDG_CONFIG_HOME`, else `~/.config`, plus `glib-2.0/settings/keyfile` (`myna_core::store`; `history.jsonl` and `history-audio/` sit beside it). Nothing in `myna-core` or `myna-settings` knows about snaps: the snap sets `XDG_CONFIG_HOME=$SNAP_USER_COMMON/.config` per app, and the deb Settings finds the paired snap daemon's store in `myna-config/src/adapters/snap/store.rs`. Unpackaged dev needs `make install-schema`. `myna_core::Settings` is the shared access layer. Missing schema keys (when a binary is newer than the installed schema) return `None` from `Store` and fall back to `Settings::default()` rather than aborting GLib.
 
 ## Streaming mode
 

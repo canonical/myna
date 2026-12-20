@@ -18,6 +18,17 @@ pub type ClientSettingsCallback = Box<dyn Fn(ClientSetting) + 'static>;
 
 pub trait ClientSettingsSubscription {}
 
+/// Where the dictation record lives, set once by the composition root.
+static HISTORY_PATH: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
+
+pub fn locate_history(path: Option<std::path::PathBuf>) {
+    HISTORY_PATH.get_or_init(|| path);
+}
+
+pub fn history_path() -> Option<std::path::PathBuf> {
+    HISTORY_PATH.get().cloned().flatten()
+}
+
 pub trait ClientSettings {
     fn list(&self) -> Result<Vec<ClientSettingMetadata>, ClientSettingsError>;
     fn get(&self, key: &str) -> Result<ClientSettingValue, ClientSettingsError>;

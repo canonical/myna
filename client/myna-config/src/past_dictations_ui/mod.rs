@@ -105,7 +105,7 @@ fn fill(ui: &Rc<ProcessingUi>, page: &adw::PreferencesPage) {
     group.add(&keep_for(&ui.settings));
     page.add(&group);
 
-    let path = history::path();
+    let path = crate::ports::history_path();
     let monitor = path.as_ref().and_then(|path| {
         gio::File::for_path(path)
             .monitor_file(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE)
@@ -444,7 +444,7 @@ pub(crate) fn entry_row(
     if let Some(heard) = apart {
         copies.append(&copy_button(ui, heard, &gettextrs::gettext("Copy Heard")));
     }
-    let recording = history::path().and_then(|path| history::audio_path(&path, entry));
+    let recording = crate::ports::history_path().and_then(|path| history::audio_path(&path, entry));
     if let Some(recording) = recording.filter(|path| path.exists()) {
         for button in recording_buttons(ui, &recording) {
             copies.append(&button);

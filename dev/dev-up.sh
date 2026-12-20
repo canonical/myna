@@ -37,6 +37,9 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 RT=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
 STATE=$RT/myna-dev
 SNAP_UNIT=snap.myna.myna.service
+# The snap daemon's store, which the tree daemon shares so Settings and the
+# snap see one set of preferences.
+SNAP_CONFIG_DIR=$HOME/snap/myna/common/.config
 BUS_NAME=com.canonical.Myna.Dictation
 TARGET=${MYNA_DEV_TARGET:-$ROOT/client/target}
 BIN=$TARGET/debug
@@ -212,7 +215,7 @@ cmd_up() {
     [ -d "$RT/snap.myna" ] && control=$RT/snap.myna/myna-desktop.sock
     rm -f "$control"
     start_unit myna-dev-daemon \
-        "GSETTINGS_SCHEMA_DIR=$STATE/schemas" MYNA_DEBUG=1 -- \
+        "GSETTINGS_SCHEMA_DIR=$STATE/schemas" "MYNA_CONFIG_DIR=$SNAP_CONFIG_DIR" MYNA_DEBUG=1 -- \
         "$BIN/myna-desktop" --backend-dir "$STATE/backends" --control --control-socket "$control"
     wait_for 100 bus_owned ||
         die_unit myna-dev-daemon "the tree daemon never took $BUS_NAME"

@@ -31,7 +31,7 @@ environment:
   # validation. The store is glib's keyfile backend, not the host's dconf,
   # and the dconf GIO module is no longer staged, but the env selecting the
   # backend is per app (see the daemon's `environment:` for why) - the only
-  # global here is where the schema lives. See myna_core::settings.
+  # global here is where the schema lives. See myna_core::store.
   GSETTINGS_SCHEMA_DIR: $SNAP/usr/share/glib-2.0/schemas
 
 apps:

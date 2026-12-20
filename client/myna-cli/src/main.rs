@@ -494,24 +494,6 @@ async fn clip_mode(
     (mode.mode, mode.to_string())
 }
 
-/// Path to the `GLib` keyfile settings store, matching `myna_settings::settings::store_path`
-/// without pulling GLib/GIO into `myna-cli`.
-fn settings_store_path_from(env: impl Fn(&str) -> Option<std::ffi::OsString>) -> Option<PathBuf> {
-    let config_dir = if env("GSETTINGS_BACKEND").as_deref() == Some(std::ffi::OsStr::new("keyfile"))
-    {
-        env("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute())
-            .or_else(|| env("HOME").map(|home| PathBuf::from(home).join(".config")))?
-    } else {
-        env("SNAP_USER_COMMON")
-            .map(PathBuf::from)
-            .or_else(|| env("HOME").map(|home| PathBuf::from(home).join("snap/myna/common")))?
-            .join(".config")
-    };
-    Some(config_dir.join("glib-2.0/settings/keyfile"))
-}
-
 /// Read `streaming-mode` from `[com/canonical/myna/dictation]` in a `GLib`
 /// keyfile settings store.
 fn parse_keyfile_streaming_mode(contents: &str) -> Option<myna_core::StreamingMode> {
@@ -557,7 +539,7 @@ fn parse_keyfile_streaming_mode(contents: &str) -> Option<myna_core::StreamingMo
 }
 
 fn stored_streaming_mode() -> Option<myna_core::StreamingMode> {
-    let path = settings_store_path_from(|name| std::env::var_os(name))?;
+    let path = myna_core::store::keyfile_path()?;
     let contents = std::fs::read_to_string(path).ok()?;
     parse_keyfile_streaming_mode(&contents)
 }
@@ -812,50 +794,6 @@ mod tests {
             detail == "/nonexistent/share: no model is connected",
             "{err}"
         );
-    }
-
-    #[test]
-    fn settings_store_path_matches_keyfile_and_snap_env_rules() {
-        let env = |pairs: &[(&str, &str)]| {
-            let map: std::collections::HashMap<String, std::ffi::OsString> = pairs
-                .iter()
-                .map(|(k, v)| ((*k).to_owned(), std::ffi::OsString::from(v)))
-                .collect();
-            move |k: &str| map.get(k).cloned()
-        };
-
-        assert_eq!(
-            settings_store_path_from(env(&[
-                ("GSETTINGS_BACKEND", "keyfile"),
-                ("XDG_CONFIG_HOME", "/custom/cfg"),
-                ("HOME", "/home/ada"),
-            ])),
-            Some(PathBuf::from("/custom/cfg/glib-2.0/settings/keyfile"))
-        );
-        assert_eq!(
-            settings_store_path_from(env(&[
-                ("GSETTINGS_BACKEND", "keyfile"),
-                ("XDG_CONFIG_HOME", "relative/cfg"),
-                ("HOME", "/home/ada"),
-            ])),
-            Some(PathBuf::from("/home/ada/.config/glib-2.0/settings/keyfile"))
-        );
-        assert_eq!(
-            settings_store_path_from(env(&[
-                ("SNAP_USER_COMMON", "/snap/common"),
-                ("HOME", "/home/ada"),
-            ])),
-            Some(PathBuf::from(
-                "/snap/common/.config/glib-2.0/settings/keyfile"
-            ))
-        );
-        assert_eq!(
-            settings_store_path_from(env(&[("HOME", "/home/ada")])),
-            Some(PathBuf::from(
-                "/home/ada/snap/myna/common/.config/glib-2.0/settings/keyfile"
-            ))
-        );
-        assert_eq!(settings_store_path_from(env(&[])), None);
     }
 
     #[test]

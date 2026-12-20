@@ -310,10 +310,10 @@ export XDG_CACHE_HOME="$SCRATCH/cache"
 # Private state too: wireplumber remembers default-device choices across runs,
 # and inheriting the caller's would make the graph depend on their desktop.
 export XDG_STATE_HOME="$SCRATCH/state"
-# The settings store is the keyfile backend everywhere, snap or unpackaged
-# (see client/myna-core/src/settings.rs). Scratch config home, so this lands
-# in the scratch keyfile. Scoped to this script, never a shell profile: with
-# it set, every GLib program in the shell would write there.
+# The settings store is the keyfile at $XDG_CONFIG_HOME/glib-2.0/settings
+# (myna_core::store), here the scratch config home. GSETTINGS_BACKEND makes
+# other GLib code in the run agree. Scoped to this script, never a shell
+# profile: with it set, every GLib program in the shell would write there.
 export GSETTINGS_BACKEND=keyfile
 # This tree's schema, so a suite that writes the store (the bus's
 # ActiveChain) finds the keys it writes. GLib reads the schema directory

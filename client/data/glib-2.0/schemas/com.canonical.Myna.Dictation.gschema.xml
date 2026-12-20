@@ -3,11 +3,12 @@
   Myna client settings.
 
   This schema is the shared store the settings live in. The backend is
-  glib's keyfile backend everywhere: the confined `myna` snap selects it per
-  app with GSETTINGS_BACKEND + XDG_CONFIG_HOME (myna-snap/snap/snapcraft.yaml),
-  so the store is the snap-private
-  $SNAP_USER_COMMON/.config/glib-2.0/settings/keyfile; unpackaged dev launches
-  export the same pair (dev/gated-tests.sh).
+  glib's keyfile backend everywhere, at $MYNA_CONFIG_DIR, else
+  $XDG_CONFIG_HOME, else ~/.config, plus glib-2.0/settings/keyfile
+  (myna_core::store). The confined `myna` snap points XDG_CONFIG_HOME at
+  $SNAP_USER_COMMON/.config per app (myna-snap/snap/snapcraft.yaml), so its
+  store is the snap-private file; dev/gated-tests.sh does the same for its
+  scratch home.
 
   Installed twice from this one source: into the snap at
   $SNAP/usr/share/glib-2.0/schemas (myna-snap/snap/snapcraft.yaml), and onto

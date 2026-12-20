@@ -195,7 +195,7 @@ pub enum Outcome {
 
 /// The record, beside the settings store.
 pub fn path() -> Option<PathBuf> {
-    Some(crate::settings::store_path()?.with_file_name("history.jsonl"))
+    crate::settings::store_path().map(|store| myna_core::store::history_beside(&store))
 }
 
 /// Where the recordings of the record at `path` are kept.

@@ -99,8 +99,8 @@ See `.kb/desktop-integration.md` for the controller and injection invariants.
 ### Settings store (unpackaged)
 
 Same shape as the snap: schema `com.canonical.Myna.Dictation` (install with
-`make install-schema`), store `~/.config/glib-2.0/settings/keyfile`, selected
-with `GSETTINGS_BACKEND=keyfile`. Inspect or change it with
+`make install-schema`), store `~/.config/glib-2.0/settings/keyfile`
+(`$MYNA_CONFIG_DIR` or `$XDG_CONFIG_HOME` move it). Inspect or change it with
 `GSETTINGS_BACKEND=keyfile myna-desktop --status`, or edit the file directly -
 the daemon live-reloads. `dev/gated-tests.sh` exports both variables into its
 scratch config home, so scripted runs never touch the real store.

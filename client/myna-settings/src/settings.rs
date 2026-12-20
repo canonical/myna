@@ -4,17 +4,12 @@
 //! ## Where it lives
 //!
 //! The API is **`GSettings`**, schema `com.canonical.Myna.Dictation`
-//! (`client/data/glib-2.0/schemas/`); the *backend* is chosen by the
-//! environment: `GSETTINGS_BACKEND=keyfile` plus `XDG_CONFIG_HOME`. In the
-//! snap both are set per app (`myna-snap/snap/snapcraft.yaml`), so the store
-//! is the snap-private file
-//! `$SNAP_USER_COMMON/.config/glib-2.0/settings/keyfile` - plaintext,
-//! editable, captured by `snap save`, removed with the snap; `myna.config`
-//! (glib's own `gsettings` behind a wrapper) is the packaged way in.
-//! Unpackaged, the dev launch paths export the same pair, so the store is
-//! `~/.config/glib-2.0/settings/keyfile` - one store shape everywhere. Live
-//! reload is the keyfile backend's own file monitor, which is what [`watch`]
-//! rides on; the tests below drive that same backend directly.
+//! (`client/data/glib-2.0/schemas/`), over glib's keyfile backend at the
+//! path [`store_path`] names: XDG rules, `$MYNA_CONFIG_DIR` first. A
+//! packaging that keeps the store elsewhere sets that environment when it
+//! launches the app (the snap: `myna-snap/snap/snapcraft.yaml`). Live reload
+//! is the keyfile backend's own file monitor, which is what [`watch`] rides
+//! on; the tests below drive that same backend directly.
 //!
 //! Nothing here fails hard. A machine without the schema installed (an
 //! unpackaged build on a box where `make install-schema` was never run) reads
@@ -367,16 +362,10 @@ impl Store {
     }
 }
 
-/// The one settings file, for every process that reads or writes it.
-///
-/// The snap sets `GSETTINGS_BACKEND=keyfile` + `XDG_CONFIG_HOME`
-/// (`myna-snap/snap/snapcraft.yaml`) and `dev/gated-tests.sh` exports the same
-/// pair into a scratch home, so that env pair stays the override. With neither
-/// set - an unpackaged daemon, the host Settings app, an unpackaged HUD - the
-/// answer is the snap-private file anyway, because that is the store the snap
-/// is using and a host tool that wrote somewhere else would be editing a file
-/// nothing reads. There is no dconf path: two stores is how `hud-style` came
-/// to be writable in the Settings app and invisible to the HUD.
+/// The one settings file, for every process that reads or writes it:
+/// [`myna_core::store::keyfile_path`]. There is no dconf path: two stores is
+/// how `hud-style` came to be writable in the Settings app and invisible to
+/// the HUD.
 ///
 /// Always an explicit backend, never `g_settings_backend_get_default`: that is
 /// a *process singleton* created by the first `GSettings` object on whatever
@@ -389,22 +378,7 @@ impl Store {
 /// thread that owns the store - for [`watch`], the watcher thread with its
 /// running loop.
 pub fn store_path() -> Option<PathBuf> {
-    let config_dir = if std::env::var_os("GSETTINGS_BACKEND").as_deref()
-        == Some(std::ffi::OsStr::new("keyfile"))
-    {
-        std::env::var_os("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute())
-            .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))?
-    } else {
-        std::env::var_os("SNAP_USER_COMMON")
-            .map(PathBuf::from)
-            .or_else(|| {
-                std::env::var_os("HOME").map(|home| PathBuf::from(home).join("snap/myna/common"))
-            })?
-            .join(".config")
-    };
-    Some(config_dir.join("glib-2.0/settings/keyfile"))
+    myna_core::store::keyfile_path()
 }
 
 /// A live subscription to the store: every change re-reads the whole
