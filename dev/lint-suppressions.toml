@@ -23,7 +23,8 @@ exempt = [
     "client/*/tests/**",
     "client/*/examples/**",
     "client/myna-desktop/src/**/mock.rs",
-    "client/myna-freedesktop/src/testing.rs",
+    "client/myna-platform-linux/src/**/mock.rs",
+    "client/myna-freedesktop/src/testing/**",
     "client/myna-platform/src/conformance/**",
     "client/myna-config/src/bin/command_runner_fixture.rs",
     "client/build-support/version.rs",
@@ -68,7 +69,7 @@ lint = "unsafe_code"
 why = "gtk-rs lacks a typed wrapper for GtkReducedMotion enum GValue"
 
 [[rust.approved]]
-path = "client/myna-config/src/command.rs"
+path = "client/myna-platform-linux/src/command.rs"
 lint = "unsafe_code"
 why = "libc::kill(SIGKILL) on unreaped child and g_spawn_error_quark FFI"
 
@@ -83,14 +84,9 @@ lint = "unsafe_code"
 why = "sched_setaffinity / sched_getcpu for CPU clock probe"
 
 [[rust.approved]]
-path = "client/myna-config/src/platform/host.rs"
+path = "client/myna-platform-linux/src/components/host.rs"
 lint = "unsafe_code"
 why = "libc::getuid to filter /proc entries"
-
-[[rust.approved]]
-path = "client/myna-config/src/platform/kde/keys.rs"
-lint = "unsafe_code"
-why = "gdk::Key::from_glib keysym conversion"
 
 [[rust.approved]]
 path = "client/myna-config/src/adapters/snapd_client/http.rs"
@@ -103,7 +99,7 @@ lint = "unsafe_code"
 why = "unit test calls run_dispose() to test flush-on-close"
 
 [[rust.approved]]
-path = "client/myna-config/src/platform/xfce/xfconf.rs"
+path = "client/myna-platform-linux/src/activation/xfconf.rs"
 lint = "dead_code"
 why = "Subscription holds SignalSubscription handles for their Drop impl"
 
@@ -232,7 +228,7 @@ lint = "clippy::expect_used"
 why = "embedded data/speech-models.json is static and validated by unit tests"
 
 [[rust.approved]]
-path = "client/myna-config/src/platform/gnome/components.rs"
+path = "client/myna-platform-linux/src/components/gnome.rs"
 lint = "clippy::expect_used"
 why = "callers pass static D-Bus reply signature literals; static D-Bus signature literal"
 

@@ -8,30 +8,41 @@ description = "Linux desktop backends for the myna-platform contracts, free of a
 
 [features]
 default = []
+# Text injection into the focused application: IBus and fcitx5.
+inject = ["dep:myna-core", "dep:tokio", "dep:async-trait", "dep:futures-util", "dep:serde", "dep:zbus", "dep:myna-settings"]
+# Global shortcut bindings: GNOME media-keys, Xfce xfconf, Plasma kglobalaccel.
+activation = ["dep:gio", "dep:myna-freedesktop", "dep:xkeysym", "dep:myna-core"]
+# Desktop pieces Myna needs: the GNOME extension, Xfce and Plasma IBus setup.
+components = ["dep:gio", "dep:async-trait", "dep:serde_json", "dep:libc", "dep:thiserror"]
 # The hermetic MockInjector, for tests of crates that take an Injector.
-test-support = []
+test-support = ["inject"]
 
 [dependencies]
-myna-core = { path = "../myna-core" }
-myna-settings = { path = "../myna-settings" }
 myna-platform = { path = "../myna-platform" }
-tokio = { workspace = true }
-async-trait = { workspace = true }
-futures-util = { workspace = true }
-serde = { workspace = true }
-zbus = "5"
+myna-core = { path = "../myna-core", optional = true }
+myna-settings = { path = "../myna-settings", optional = true }
+myna-freedesktop = { path = "../myna-freedesktop", optional = true }
+tokio = { workspace = true, optional = true }
+async-trait = { workspace = true, optional = true }
+futures-util = { workspace = true, optional = true }
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+thiserror = { workspace = true, optional = true }
+gio = { workspace = true, optional = true }
+libc = { version = "0.2", optional = true }
+zbus = { version = "5", optional = true }
 # Key names to keysyms, for kglobalaccel's Qt key codes.
-xkeysym = "0.2"
-gio.workspace = true
-thiserror = { workspace = true }
-serde_json = { workspace = true }
-libc = "0.2"
-myna-freedesktop = { path = "../myna-freedesktop" }
+xkeysym = { version = "0.2", optional = true }
 
 [dev-dependencies]
+myna-platform-linux = { path = ".", features = ["inject", "activation", "components", "test-support"] }
+myna-core = { path = "../myna-core" }
 myna-freedesktop = { path = "../myna-freedesktop", features = ["testing"] }
-myna-platform-linux = { path = ".", features = ["test-support"] }
 myna-platform = { path = "../myna-platform", features = ["conformance"] }
+myna-settings = { path = "../myna-settings" }
+gio.workspace = true
+serde_json.workspace = true
+async-trait.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 
 [lints]

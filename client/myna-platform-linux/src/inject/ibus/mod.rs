@@ -25,6 +25,7 @@
 //! Activating the engine must never be done casually: it becomes
 //! the user's global input method until restored.
 
+mod adapters;
 mod address;
 mod engine;
 mod quirks;

@@ -7,6 +7,8 @@
 //! 2. `myna-platform/src/` holds desktop-neutral contracts only: it never
 //!    imports toolkit or desktop service crates (`gtk4`, `gtk`, `libadwaita`,
 //!    `adw`, `gio`, `zbus`, `x11rb`).
+//!    `myna-platform-linux/src/` links no GUI toolkit either, so a command-line
+//!    tool can use its backends.
 //! 3. Pure widgets (`myna-config/src/ui/`) and domain/controller modules in
 //!    `myna-config/src/` never import `adapters::` directly (only designated
 //!    composition roots wire concrete adapters).
@@ -39,7 +41,7 @@ const DESKTOP_ENV_ALLOWLIST: &[&str] = &[
     "myna-hud/src/platform.rs",
     "myna-hud/src/clipboard.rs",
     "myna-desktop/src/platform.rs",
-    "myna-desktop/src/inject/ibus/address.rs",
+    "myna-platform-linux/src/inject/ibus/address.rs",
 ];
 
 /// Composition-root files in `myna-config/src/` that are permitted to wire
@@ -258,6 +260,30 @@ fn platform_crate_never_imports_toolkits_or_dbus() {
     assert!(
         violations.is_empty(),
         "myna-platform/src/ must remain toolkit- and service-neutral:\n{}",
+        violations.join("\n")
+    );
+}
+
+#[test]
+fn platform_linux_crate_never_imports_toolkits() {
+    let dir = client_dir().join("myna-platform-linux/src");
+    let mut files = Vec::new();
+    rust_files_under(&dir, &mut files).unwrap();
+    assert_ne!(files, <[PathBuf; 0]>::default());
+    let forbidden = ["gtk4", "gtk", "libadwaita", "adw", "gdk4", "x11rb"];
+    let mut violations = Vec::new();
+    for file in files {
+        let source = std::fs::read_to_string(&file).unwrap();
+        for (line, name) in forbidden_paths(&source, &forbidden).unwrap() {
+            violations.push(format!(
+                "{}:{line}: forbidden import `{name}`",
+                file.display()
+            ));
+        }
+    }
+    assert!(
+        violations.is_empty(),
+        "myna-platform-linux/src/ must stay free of GUI toolkits:\n{}",
         violations.join("\n")
     );
 }

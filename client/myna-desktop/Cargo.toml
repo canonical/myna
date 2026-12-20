@@ -25,7 +25,7 @@ myna-core = { path = "../myna-core" }
 myna-graphs = { path = "../myna-graphs" }
 myna-settings = { path = "../myna-settings" }
 myna-platform = { path = "../myna-platform" }
-myna-platform-linux = { path = "../myna-platform-linux" }
+myna-platform-linux = { path = "../myna-platform-linux", features = ["inject"] }
 myna-audio = { path = "../myna-audio", features = ["cues"] }
 myna-orchestrator = { path = "../myna-orchestrator" }
 bytes = "1"

@@ -11,15 +11,14 @@ use crate::inject::InjectError;
 // ── IBus address discovery ──────────────────────────────────────────────────
 
 /// Candidate `ibus/bus` directories, best first. Ordinarily this is just
-/// `$XDG_CONFIG_HOME/ibus/bus` / `~/.config/ibus/bus`; under snap confinement
-/// the real home's (`$SNAP_REAL_HOME`) config dir is appended, since the
-/// snap-private `$HOME` never contains the daemon's address file.
+/// `$XDG_CONFIG_HOME/ibus/bus` / `~/.config/ibus/bus`, then any the
+/// packaging adds (a snap's private `$HOME` never holds the daemon's file).
 pub(super) fn candidate_dirs(env: &dyn Fn(&str) -> Option<String>) -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     for (var, sub) in [
         ("XDG_CONFIG_HOME", "ibus/bus"),
         ("HOME", ".config/ibus/bus"),
-        ("SNAP_REAL_HOME", ".config/ibus/bus"),
+        super::adapters::snap::REAL_HOME,
     ] {
         if let Some(base) = env(var).filter(|s| !s.is_empty()) {
             let dir = PathBuf::from(base).join(sub);

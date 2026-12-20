@@ -18,3 +18,10 @@ mod lease;
 #[cfg(any(test, feature = "test-support"))]
 pub mod mock;
 mod target;
+
+/// The injector for a process that is not the daemon, such as `myna dictate`:
+/// `IBus`, reached when the first target is asked for. fcitx5's addon speaks
+/// to the daemon's socket alone, so a second process cannot use it.
+pub fn for_process() -> lazy::LazyInjector {
+    lazy::LazyInjector::new(lazy::IbusConnect)
+}
