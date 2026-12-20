@@ -10,6 +10,8 @@ Read the top-level `.kb/agents.md` file before continuing below.
 - Myna is strictly offline: no component needs the network for core function or falls back to remote services. `client/deny.toml` bans network client crates from the client.
 - Captured audio lives only in bounded in-memory buffers and is never persisted by default. Transcript text goes only to the target field, connected text providers of an active graph, and D-Bus `DraftText`/`DraftTail` while held (`client/.kb/processing-graphs.md`); other D-Bus status, HUD, and logs carry state and energy only.
 
+- Packagings wrap a packaging-agnostic core; snap knowledge stays in `*-snap/` and `adapters/snap/` (`.kb/packaging-agnostic-core.md`).
+
 
 # Architecture
 

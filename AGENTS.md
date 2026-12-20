@@ -53,6 +53,7 @@ The client pushes PCM to a backend; inference snaps never access the microphone.
 - `.kb/plugin-evals.md` - Eval sets for text plugins: format, runner, recording, scoring and known misses.
 - `.kb/dev-core.md` - Running the tree's daemon, Settings and a backend without snaps (`make dev-up`), and the audit of where snaps differ from the raw core.
 - `.kb/ci-tiers.md` - What GitHub runs for a push, a pull request and a merge candidate, and the check that gates main.
+- `.kb/packaging-agnostic-core.md` - Settled decisions for the snap-free core: boundary gate, offline models, compat, CLI as proving consumer, install layout.
 - `.kb/verification.md` - What done means: the gates, patch coverage, red/green tests and scoped mutation testing.
 - `client/AGENTS.md` - Rust client architecture and local knowledge.
 - `server/AGENTS.md` - Python server, inference, packaging, and benchmark knowledge.
