@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# The lab host's half of check.sh: boot a copy of each target's e2e VM, run
+# the probe in it beside the binaries, bring its out/ back. Not run by hand.
+# Usage: on-host.sh ROOT NAME SNAPSHOT KEEP PROBE TARGET...
+set -uo pipefail
+ROOT=$1 NAME=$2 SNAP=$3 KEEP=$4 PROBE=$5; shift 5
+ROOT=$(realpath "$ROOT")
+RUN=$ROOT/run/$NAME
+# shellcheck source=e2e-tests/vm/lib.sh
+source "$ROOT/src/$NAME/e2e-tests/vm/lib.sh"
+t0=$EPOCHSECONDS
+one() {
+    local desktop=${1%%:*} release=${1##*:} copy src
+    export E2E_DESKTOP=$desktop
+    src=$(vm_name "$release")
+    copy=lab-$NAME-$desktop-${release:0:3}
+    local out=$RUN/out/$desktop-$release log=$RUN/logs/$desktop-$release.log
+    rm -rf "$out"; mkdir -p "$out" "$RUN/logs"
+    {
+        lxc delete --force "$copy" 2>/dev/null
+        lxc copy "$src/$SNAP" "$copy" -c limits.cpu="$E2E_VM_CPUS" -c limits.memory="$E2E_VM_MEMORY" || return 1
+        lxc start "$copy" || return 1
+        echo "[$desktop-$release $((EPOCHSECONDS - t0))s] started"
+        local up=''
+        for _ in $(seq 120); do
+            if on_vm "$copy" "$(session_up)" >/dev/null 2>&1; then up=1; break; fi
+            sleep 1
+        done
+        [ -n "$up" ] || { echo "desktop never came up"; return 1; }
+        echo "[$desktop-$release $((EPOCHSECONDS - t0))s] desktop up"
+        on_vm "$copy" 'rm -rf ~/lab && mkdir -p ~/lab/out'
+        for f in "$RUN"/push/*; do
+            [ -f "$f" ] && lxc file push -q --uid 1000 --gid 1000 "$f" "$copy/home/ubuntu/lab/"
+        done
+        on_vm "$copy" "cd ~/lab && chmod +x * 2>/dev/null; LAB_DESKTOP=$desktop LD_LIBRARY_PATH=\$HOME/lab timeout 300 bash ./$PROBE"
+        echo "probe exit $?"
+        echo "[$desktop-$release $((EPOCHSECONDS - t0))s] probe done"
+        lxc file pull -q -r "$copy/home/ubuntu/lab/out/." "$out/"
+    } > "$log" 2>&1
+    local rc=$?
+    [ -n "$KEEP" ] || lxc delete --force "$copy" >/dev/null 2>&1
+    return $rc
+}
+pids=()
+for t in "$@"; do one "$t" & pids+=($!); done
+rc=0
+for p in "${pids[@]}"; do wait "$p" || rc=1; done
+for t in "$@"; do
+    d=${t%%:*}-${t##*:}
+    echo "######## $d"; cat "$RUN/logs/$d.log"
+done
+exit $rc

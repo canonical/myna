@@ -357,7 +357,7 @@ actions:
     uv run mypy src/myna
   shell-lint: |
     cd /project
-    shellcheck -x dev/*.sh \
+    shellcheck -x dev/*.sh dev/lab/*.sh dev/lab/probes/*.sh \
       myna-snap/dev/*.sh \
       extensions/myna-shell/test/*.sh \
       tests/spread/*/*.sh tests/testflinger/*.sh \

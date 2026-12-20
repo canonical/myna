@@ -54,6 +54,26 @@ VMs automatically. Existing VM lifecycle and chug-only heavy-work rules still
 apply. A command holding the lock must not wait for an independently launched
 (non-inheriting) command that also needs it.
 
+## The lab: try a desktop change in seconds
+
+The inner loop of a change to a desktop client (captions window, HUD) is
+`dev/lab/check.sh`, not a snap, a deb or an e2e suite. It syncs the tree to
+the lab host, builds the binaries there into one target directory every
+checkout shares, boots a copy of each target's provisioned e2e VM, runs a
+probe beside the binaries and brings back what it saw:
+
+```shell
+MYNA_LAB_HOST=chug dev/lab/check.sh --bin myna-captions \
+    --probe dev/lab/probes/captions-window.sh --files dev/lab/probes/fake-daemon.py
+```
+
+Measured 2026-12-20 on chug, Kubuntu 26.04 and Xubuntu 24.04 at once: 61 s
+with a cold target directory, 33 s after a one-file edit (build 1 s, desktop
+up 15-17 s, probe 10-14 s). Snaps, debs, suites and the platform matrix are
+the merge bar, run once at the end. A lab host is any machine with LXD and the
+e2e VMs provisioned (`e2e-tests/README.md`); `dev/lab/setup-host.sh` adds the
+nightly refresh of those VMs, so no run updates a VM itself.
+
 ## Script audit
 
 The audit cross-checked tracked consumers in `Makefile`, `.workshop/`,
@@ -111,5 +131,6 @@ Only the two configs stayed here:
 | `exercise.sh`, `gated-tests.sh`, `transcribe.py`, `capabilities.py` | Manual drivers for a running server. |
 | `nested-session.sh` | Runs a command (a headless GNOME Shell, a GTK probe) on a private session bus and a private `XDG_RUNTIME_DIR`, so its AT-SPI bus and Wayland socket cannot clobber the host desktop's. `NESTED_SHARE_AUDIO=1` links the host's PipeWire in. |
 | `try-desktop.sh` | A desktop VM (GNOME, Xubuntu or Kubuntu) running HEAD's snap and deb with the host's audio; `make try-desktop`, see e2e-tests/README.md. |
+| `lab/` | The lab: `lab/check.sh` builds client binaries on a lab host (`MYNA_LAB_HOST`), runs a probe in copy-on-write copies of the e2e desktop VMs and brings back screenshots, about 30 s a round; `lab/setup-host.sh` makes a machine a lab host, with the nightly VM refresh. See below. |
 | `i18n.sh`, `ibus-doctor.sh` | Translation templates, IBus diagnosis. |
 | `purge.sh` | Remove every trace of a Myna install (snaps, snapd flag, shortcuts, dconf, stray files) to test a fresh install; `--deb` also purges myna-config. |
