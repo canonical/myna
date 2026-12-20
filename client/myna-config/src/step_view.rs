@@ -201,7 +201,7 @@ pub fn hearing(
         return fixed(setting);
     };
     let languages = family.languages();
-    if family.takes_spoken_language() && setting.is_some() {
+    if family.takes_spoken_language && setting.is_some() {
         return fixed(setting);
     }
     if languages.len() < 2 {

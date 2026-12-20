@@ -12,7 +12,7 @@ mod render;
 pub use self::assess::assess_machine;
 pub(crate) use self::assess::log_out;
 use self::assess::{Reading, describe, read_machine, wait_for_daemon};
-pub(crate) use self::render::download_size;
+pub(crate) use self::render::size_text;
 use self::render::{stage_log, step_name, step_named, step_title};
 
 use std::cell::{Cell, RefCell};
@@ -27,6 +27,7 @@ use libadwaita::prelude::*;
 
 use crate::active_backend::{Settled, SetupError, SetupStage, SnapdWait, ensure_backend_active};
 use crate::command::CancellationToken;
+use crate::downloads::Downloads;
 use crate::install_progress::{Progress, STALL};
 use crate::onboarding::{
     Component, ComponentId, ModelOffer, Step, Waiting, can_advance, completes, model_offer,
@@ -89,7 +90,8 @@ pub struct OnboardingUi {
     desktop: Rc<dyn Components>,
     step: Cell<Step>,
     components: RefCell<Vec<Component>>,
-    nvidia_gpu: bool,
+    /// What installing downloads, once the store has said.
+    downloads: RefCell<Downloads>,
     /// The user's languages, most preferred first, once read: the model
     /// offered is the one recommended for them.
     languages: RefCell<Option<Vec<String>>>,
@@ -223,7 +225,7 @@ impl OnboardingUi {
             desktop,
             step: Cell::new(Step::first()),
             components: RefCell::new(initial),
-            nvidia_gpu: crate::machine::has_nvidia_gpu(),
+            downloads: RefCell::new(Downloads::of_this_machine()),
             languages: RefCell::default(),
             settings,
             problem: RefCell::default(),
@@ -256,6 +258,7 @@ impl OnboardingUi {
         ui.wire_signals();
         crate::app::install_appearance_policy(window.upcast_ref());
         ui.read_languages(languages);
+        ui.read_sizes();
         ui.render();
         window.present();
         ui
@@ -414,7 +417,27 @@ impl OnboardingUi {
         self.languages
             .borrow()
             .as_deref()
-            .map(|languages| model_offer(languages, self.nvidia_gpu))
+            .map(|languages| model_offer(languages, &self.downloads.borrow()))
+    }
+
+    /// Ask the store what installing downloads; without its answer the page
+    /// says it is not known.
+    fn read_sizes(self: &Rc<Self>) {
+        let ui = Rc::downgrade(self);
+        let configurator = Rc::clone(&self.configurator);
+        glib::spawn_future_local(async move {
+            let sizes = configurator.download_sizes().await;
+            let Some(ui) = ui.upgrade() else {
+                return;
+            };
+            match sizes {
+                Ok(sizes) => {
+                    ui.downloads.borrow_mut().sizes = sizes;
+                    ui.render();
+                }
+                Err(error) => ui.log(&format!("sizes: {error}")),
+            }
+        });
     }
 
     fn read_languages(self: &Rc<Self>, read: impl FnOnce() -> Vec<String> + Send + 'static) {

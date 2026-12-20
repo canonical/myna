@@ -1,5 +1,8 @@
 use myna_core::language::ModelFamily;
 
+use crate::downloads::tests::{plain, with_nvidia};
+use crate::downloads::{DownloadSize, Downloads};
+
 use super::*;
 use crate::snap_install::INSTALL_FLAG;
 
@@ -23,6 +26,10 @@ fn with_extension(extension: ComponentStatus) -> Vec<Component> {
         status_surface: extension,
         ..ready()
     })
+}
+
+fn family(name: &str) -> ModelFamily {
+    ModelFamily::from_snap_name(&format!("myna-{name}")).unwrap()
 }
 
 #[test]
@@ -156,7 +163,7 @@ fn an_input_method_the_wizard_can_set_up_is_run_after_the_snaps() {
         <[ComponentId; 0]>::default()
     );
     assert_eq!(
-        installs(ComponentId::InputMethod, &model_offer(&["en"], false)),
+        installs(ComponentId::InputMethod, &model_offer(&["en"], &plain())),
         None
     );
 }
@@ -574,40 +581,34 @@ fn an_extension_out_of_reach_is_skipped_silently() {
 
 #[test]
 fn the_size_covers_only_the_snaps_still_missing() {
-    let cpu = model_offer(&["en"], false);
+    let remaining = |components: &[Component], downloads: &Downloads| {
+        remaining_download(components, &model_offer(&["en"], downloads), downloads)
+    };
+    let exact = |mb: u64| Some(DownloadSize::Exact(mb * 1_000_000));
     let bare = assess(Machine::default());
-    assert_eq!(
-        remaining_download(&bare, &cpu),
-        DownloadSize::Exact(MYNA_DOWNLOAD_BYTES + cpu.download_bytes)
-    );
+    assert_eq!(remaining(&bare, &plain()), exact(760));
     let myna_only = assess(Machine {
         user_daemons: true,
         ..Machine::new(&[snap("myna")], 0)
     });
-    assert_eq!(
-        remaining_download(&myna_only, &cpu),
-        DownloadSize::Exact(cpu.download_bytes)
-    );
+    assert_eq!(remaining(&myna_only, &plain()), exact(750));
     let model_only = assess(Machine::new(&[], 1));
-    assert_eq!(
-        remaining_download(&model_only, &cpu),
-        DownloadSize::Exact(MYNA_DOWNLOAD_BYTES)
-    );
+    assert_eq!(remaining(&model_only, &plain()), exact(10));
     // The flag and the extension download nothing.
+    let extension = with_extension(ComponentStatus::Inactive);
+    assert_eq!(remaining(&extension, &plain()), exact(0));
     assert_eq!(
-        remaining_download(&with_extension(ComponentStatus::Inactive), &cpu),
-        DownloadSize::Exact(0)
-    );
-    let gpu = model_offer(&["en"], true);
-    assert_eq!(
-        remaining_download(&bare, &gpu),
-        DownloadSize::UpTo(MYNA_DOWNLOAD_BYTES + gpu.download_bytes)
+        remaining(&bare, &with_nvidia()),
+        Some(DownloadSize::UpTo(4_060_000_000))
     );
     // Only a missing model makes it an upper bound.
-    assert_eq!(
-        remaining_download(&model_only, &gpu),
-        DownloadSize::Exact(MYNA_DOWNLOAD_BYTES)
-    );
+    assert_eq!(remaining(&model_only, &with_nvidia()), exact(10));
+    let silent = Downloads {
+        sizes: std::collections::BTreeMap::new(),
+        ..plain()
+    };
+    assert_eq!(remaining(&bare, &silent), None);
+    assert_eq!(remaining(&extension, &silent), exact(0));
 }
 
 #[test]
@@ -702,7 +703,7 @@ fn one_set_up_takes_the_flag_and_the_missing_snaps_together() {
 
 #[test]
 fn a_set_up_connects_the_model_it_installs() {
-    let offer = model_offer(&["en"], false);
+    let offer = model_offer(&["en"], &plain());
     assert_eq!(
         set_up_plan(
             &[
@@ -776,14 +777,6 @@ fn a_failed_set_up_names_the_step_whose_command_failed() {
 }
 
 #[test]
-fn the_model_size_is_an_upper_bound_only_with_an_nvidia_gpu() {
-    // The install hook falls back to the CPU engine when the GPU has no
-    // driver, so the GPU total is the most it downloads.
-    assert!(!model_offer(&["en"], false).upper_bound);
-    assert!(model_offer(&["en"], true).upper_bound);
-}
-
-#[test]
 fn only_the_component_step_polls_and_only_while_something_required_is_missing() {
     let bare = assess(Machine::default());
     assert!(polls(Step::Components, &bare));
@@ -814,41 +807,26 @@ fn only_the_last_component_appearing_moves_on_by_itself() {
 
 #[test]
 fn the_model_offer_is_the_family_best_for_the_first_language() {
-    use ModelFamily::{FunAsr, Parakeet, Whisper};
-    for (preferred, family) in [
-        (&["en_US"][..], Parakeet),
-        (&["zh_CN"], FunAsr),
-        (&["ja_JP"], FunAsr),
-        (&["ko_KR"], FunAsr),
-        (&["yue_HK"], FunAsr),
-        (&["cy_GB"], Whisper),
-        (&["cy", "en"], Whisper),
+    for (preferred, name) in [
+        (&["en_US"][..], "parakeet"),
+        (&["zh_CN"], "funasr"),
+        (&["ja_JP"], "funasr"),
+        (&["ko_KR"], "funasr"),
+        (&["yue_HK"], "funasr"),
+        (&["cy_GB"], "whisper"),
+        (&["cy", "en"], "whisper"),
     ] {
-        for nvidia_gpu in [false, true] {
-            assert_eq!(
-                model_offer(preferred, nvidia_gpu),
-                family_offer(family, nvidia_gpu),
-                "{preferred:?}, GPU {nvidia_gpu}"
-            );
+        for downloads in [plain(), with_nvidia()] {
+            let offer = model_offer(preferred, &downloads);
+            assert_eq!(offer, family_offer(family(name), &downloads, None));
+            assert_eq!(offer.snap(), format!("myna-{name}"), "{preferred:?}");
         }
     }
-    let cpu = model_offer(&["en"], false);
-    assert_eq!(cpu.snap(), "myna-parakeet");
-    assert_eq!(cpu.download_bytes, 775_593_984);
-    assert_eq!(model_offer(&["en"], true).download_bytes, 4_172_693_504);
-    // FunASR has no GPU engine to size for.
-    let chinese = model_offer(&["zh_CN"], true);
-    assert_eq!(chinese.snap(), "myna-funasr");
-    assert_eq!(
-        (chinese.download_bytes, chinese.upper_bound),
-        (309_141_504, false)
-    );
-    assert_eq!(model_offer(&["cy"], false).snap(), "myna-whisper");
 }
 
 #[test]
 fn whisper_is_told_the_language_it_was_installed_for() {
-    let spoken = |preferred: &[&str]| spoken_language(&model_offer(preferred, false), preferred);
+    let spoken = |preferred: &[&str]| spoken_language(&model_offer(preferred, &plain()), preferred);
     assert_eq!(spoken(&["bn_IN"]).as_deref(), Some("bn"));
     assert_eq!(spoken(&["cy_GB", "en"]).as_deref(), Some("cy"));
     // glibc's Norwegian Bokmål is Whisper's "no".
@@ -861,7 +839,7 @@ fn whisper_is_told_the_language_it_was_installed_for() {
     assert_eq!(spoken(&["en_US"]), None);
     assert_eq!(spoken(&["hi_IN"]), None);
     // Whisper is the fallback for a language it cannot transcribe either.
-    assert_eq!(model_offer(&["xh_ZA"], false).family, ModelFamily::Whisper);
+    assert_eq!(model_offer(&["xh_ZA"], &plain()).family, family("whisper"));
     assert_eq!(spoken(&["xh_ZA"]), None);
 }
 
@@ -929,26 +907,26 @@ fn the_session_s_first_language_picks_the_model() {
         }
     }
     let offered = |session: Session| {
-        model_offer(&myna_core::locale::preferred_languages(&session), false).family
+        model_offer(&myna_core::locale::preferred_languages(&session), &plain()).family
     };
     // LANGUAGE=cy:en is a Welsh speaker.
     assert_eq!(
         offered(Session(&["cy_GB.UTF-8", "cy_GB", "cy", "en", "C"], None)),
-        ModelFamily::Whisper
+        family("whisper")
     );
     assert_eq!(
         offered(Session(&["zh_CN.UTF-8", "zh_CN", "zh", "C"], None)),
-        ModelFamily::FunAsr
+        family("funasr")
     );
     assert_eq!(
         offered(Session(&["hi_IN.UTF-8", "hi_IN", "hi", "C"], None)),
-        ModelFamily::IndicConformer
+        family("indicconformer")
     );
     // LANG=C with no account language is English.
-    assert_eq!(offered(Session(&["C"], None)), ModelFamily::Parakeet);
+    assert_eq!(offered(Session(&["C"], None)), family("parakeet"));
     assert_eq!(
         offered(Session(&["C"], Some("ja_JP.UTF-8"))),
-        ModelFamily::FunAsr
+        family("funasr")
     );
 }
 
@@ -960,7 +938,7 @@ fn a_set_up_installs_and_connects_the_offered_family() {
         ("hi_IN", "myna-indicconformer"),
         ("cy_GB", "myna-whisper"),
     ] {
-        let offer = model_offer(&[preferred], false);
+        let offer = model_offer(&[preferred], &plain());
         assert_eq!(
             set_up_plan(&[ComponentId::Myna, ComponentId::Model], &offer),
             crate::ports::SetUpPlan {
@@ -974,52 +952,17 @@ fn a_set_up_installs_and_connects_the_offered_family() {
 }
 
 #[test]
-fn every_family_is_sized_for_the_engine_it_will_pick() {
-    let sizes = |family| {
-        let (cpu, gpu) = (family_offer(family, false), family_offer(family, true));
-        assert_eq!((cpu.family, gpu.family), (family, family));
-        (
-            (cpu.download_bytes, cpu.upper_bound),
-            (gpu.download_bytes, gpu.upper_bound),
-        )
-    };
-    assert_eq!(
-        sizes(ModelFamily::Parakeet),
-        ((775_593_984, false), (4_172_693_504, true))
-    );
-    assert_eq!(
-        sizes(ModelFamily::Whisper),
-        ((267_657_216, false), (1_401_434_112, true))
-    );
-    assert_eq!(
-        sizes(ModelFamily::FunAsr),
-        ((309_141_504, false), (309_141_504, false)),
-        "FunASR runs on the CPU alone"
-    );
-    assert_eq!(
-        sizes(ModelFamily::IndicConformer),
-        ((218_222_592, false), (218_222_592, false)),
-        "IndicConformer runs on the CPU alone"
-    );
-    assert_eq!(
-        sizes(ModelFamily::Nemotron),
-        ((849_002_496, false), (849_002_496, false)),
-        "Nemotron runs on the CPU alone"
-    );
-}
-
-#[test]
 fn nemotron_language_selects_and_sizes_the_component() {
+    let offer = |language| family_offer(family("nemotron"), &with_nvidia(), language);
     for language in [Some("de_DE.UTF-8"), Some("ja"), Some("auto"), None] {
-        let offer = family_offer_for_language(ModelFamily::Nemotron, true, language);
-        assert_eq!(offer.download_bytes, 876_060_672);
-        assert!(!offer.upper_bound);
+        let offer = offer(language);
+        assert_eq!(offer.size, Some(DownloadSize::Exact(875_000_000)));
         let plan = set_up_plan(&[ComponentId::Model], &offer);
         assert_eq!(plan.installs, ["myna-nemotron+model-nemotron-3-5"]);
         assert_eq!(plan.connect.as_deref(), Some("myna-nemotron"));
     }
-    let english = family_offer_for_language(ModelFamily::Nemotron, false, Some("en_US"));
-    assert_eq!(english, family_offer(ModelFamily::Nemotron, false));
+    let english = offer(Some("en_US"));
+    assert_eq!(english.size, Some(DownloadSize::Exact(850_000_000)));
     assert_eq!(english.install_target(), "myna-nemotron");
 }
 
@@ -1040,17 +983,19 @@ fn a_component_snapd_is_still_installing_shows_missing() {
 
 #[test]
 fn only_the_app_and_the_model_are_installed_from_snapd() {
-    let offer = model_offer(&["en"], false);
+    let downloads = plain();
+    let offer = model_offer(&["en"], &downloads);
+    assert_eq!(installs(ComponentId::Myna, &offer), Some(MYNA_SNAP));
+    assert_eq!(installs(ComponentId::Model, &offer), Some("myna-parakeet"));
     assert_eq!(
-        installs(ComponentId::Myna, &offer),
-        Some((MYNA_SNAP, MYNA_DOWNLOAD_BYTES))
+        download(ComponentId::Myna, &offer, &downloads),
+        downloads.snap(MYNA_SNAP)
     );
-    assert_eq!(
-        installs(ComponentId::Model, &offer),
-        Some(("myna-parakeet", offer.download_bytes))
-    );
-    assert_eq!(installs(ComponentId::UserDaemons, &offer), None);
-    assert_eq!(installs(ComponentId::StatusSurface, &offer), None);
+    assert_eq!(download(ComponentId::Model, &offer, &downloads), offer.size);
+    for id in [ComponentId::UserDaemons, ComponentId::StatusSurface] {
+        assert_eq!(installs(id, &offer), None);
+        assert_eq!(download(id, &offer, &downloads), None);
+    }
 }
 
 #[test]

@@ -8,11 +8,12 @@ use gtk4 as gtk;
 use myna_platform::components::Purpose;
 
 use crate::command::CancellationToken;
+use crate::downloads::DownloadSize;
 use crate::install_failure;
 use crate::install_progress::{Progress, Tracker};
 use crate::onboarding::{
-    ComponentId, ComponentState, ModelOffer, Step, failed_set_up_step, flag_enabled, installs,
-    next_install, set_up_plan, set_up_steps, settled,
+    ComponentId, ComponentState, ModelOffer, Step, download, failed_set_up_step, flag_enabled,
+    installs, next_install, set_up_plan, set_up_steps, settled,
 };
 use crate::ports::{SystemConfigurator, SystemConfiguratorError};
 use crate::snap_changes::{ChangeInProgress, failed_install, pending_install};
@@ -114,7 +115,8 @@ impl OnboardingUi {
             .filter(|component| component.state == ComponentState::Missing)
             .filter(|component| !self.installs.borrow().contains_key(&component.id))
             .filter_map(|component| {
-                installs(component.id, &offer).map(|(snap, bytes)| (component.id, snap, bytes))
+                let expected = self.expected(component.id, &offer);
+                installs(component.id, &offer).map(|snap| (component.id, snap, expected))
             })
             .collect();
         if missing.is_empty() || !flag_enabled(&self.components.borrow()) {
@@ -174,6 +176,12 @@ impl OnboardingUi {
             self.note_failed_follow(*id, &ChangeFailure::Failed(report));
             return;
         }
+    }
+
+    /// The bytes installing `id` is measured against: none known, its
+    /// downloads are, as snapd announces them.
+    pub(super) fn expected(&self, id: ComponentId, offer: &ModelOffer) -> u64 {
+        download(id, offer, &self.downloads.borrow()).map_or(0, DownloadSize::bytes)
     }
 
     fn follow_elsewhere(
@@ -251,7 +259,7 @@ impl OnboardingUi {
             .borrow()
             .iter()
             .filter(|(_, install)| matches!(install, Install::Running(_)))
-            .filter_map(|(id, _)| installs(*id, &offer).map(|(snap, _)| snap))
+            .filter_map(|(id, _)| installs(*id, &offer))
             .collect();
         self.log("install: stopping it as asked");
         self.render();
@@ -467,7 +475,9 @@ async fn set_up_step(
     strong.epoch.set(strong.epoch.get() + 1);
     let snaps: Vec<(ComponentId, &'static str, u64)> = steps
         .iter()
-        .filter_map(|id| installs(*id, &offer).map(|(snap, bytes)| (*id, snap, bytes)))
+        .filter_map(|id| {
+            installs(*id, &offer).map(|snap| (*id, snap, strong.expected(*id, &offer)))
+        })
         .collect();
     let plan = set_up_plan(steps, &offer);
     let installs_model = plan.connect.is_some();

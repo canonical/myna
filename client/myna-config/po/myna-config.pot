@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 14:08+0000\n"
+"POT-Creation-Date: 2026-12-20 12:49+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -106,7 +106,7 @@ msgid "Log Out"
 msgstr ""
 
 #: data/main-window.blp:46 data/onboarding-window.blp:7
-#: src/onboarding_ui/render.rs:339 src/shortcut_ui.rs:609
+#: src/onboarding_ui/render.rs:346 src/shortcut_ui.rs:609
 msgid "Dictation"
 msgstr ""
 
@@ -152,7 +152,7 @@ msgstr ""
 msgid "Cancel"
 msgstr ""
 
-#: data/onboarding-components.blp:18 src/onboarding_ui/render.rs:340
+#: data/onboarding-components.blp:18 src/onboarding_ui/render.rs:347
 msgid "Install components"
 msgstr ""
 
@@ -170,7 +170,7 @@ msgstr ""
 msgid "Installing…"
 msgstr ""
 
-#: data/onboarding-shortcut.blp:18 src/onboarding_ui/render.rs:341
+#: data/onboarding-shortcut.blp:18 src/onboarding_ui/render.rs:348
 msgid "How to dictate"
 msgstr ""
 
@@ -290,11 +290,11 @@ msgstr ""
 msgid "The model changed while it was being switched on. Try again."
 msgstr ""
 
-#: src/backend_ui/mod.rs:407 src/backend_ui/apply.rs:138
+#: src/backend_ui/mod.rs:408 src/backend_ui/apply.rs:138
 msgid "Wait for the current change to finish."
 msgstr ""
 
-#: src/backend_ui/mod.rs:535
+#: src/backend_ui/mod.rs:536
 msgid "Could not read the installed models."
 msgstr ""
 
@@ -441,88 +441,83 @@ msgstr ""
 msgid "{key}: asked for {requested}, read back {actual}"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:41 src/model_family.rs:286
+#: src/backend_ui/catalog.rs:40 src/model_family.rs:268
 msgid "Recommended"
 msgstr ""
 
 #. TRANSLATORS: names a button listing a model's languages; {languages} is a summary such as "English, Deutsch +23".
-#: src/backend_ui/catalog.rs:117
+#: src/backend_ui/catalog.rs:116
 msgid "Languages: {languages}"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:140
+#: src/backend_ui/catalog.rs:139
 msgid "Your language"
 msgstr ""
 
 #. TRANSLATORS: a column heading of a table in a step's settings.
-#: src/backend_ui/catalog.rs:330 src/list_editor_ui.rs:160
+#: src/backend_ui/catalog.rs:343 src/list_editor_ui.rs:160
 #: src/step_list_view.rs:195 src/plugins_ui.rs:257 src/plugins_ui.rs:353
 #: src/plugins_ui.rs:379 src/plugins_ui.rs:503 po/task-labels.rs:23
 msgid "Remove"
 msgstr ""
 
 #. TRANSLATORS: the Remove button's name to assistive technology; {model} is a model family, such as "Whisper".
-#: src/backend_ui/catalog.rs:339
+#: src/backend_ui/catalog.rs:352
 msgid "Remove {model}"
 msgstr ""
 
-#. TRANSLATORS: an upper bound on a download size, such as "up to 1.4 GB": it is less on a machine whose GPU cannot be used.
-#: src/backend_ui/catalog.rs:389
-msgid "up to {size}"
-msgstr ""
-
-#. TRANSLATORS: {description} says what a model is good at, such as "Most languages, with uneven accuracy", and {size} what installing it downloads, such as "198 MB" or "up to 1.4 GB". The spaces around the dot are no-break spaces, so the size never starts a line of its own.
-#: src/backend_ui/catalog.rs:395
-msgid "{description} · {size}"
-msgstr ""
-
-#: src/backend_ui/catalog.rs:553 src/graphs_ui/mod.rs:95
+#: src/backend_ui/catalog.rs:556 src/graphs_ui/mod.rs:95
 msgid ""
 "A model loads once, however many setups use it, and lets go of its memory "
 "after five minutes unused."
 msgstr ""
 
-#: src/backend_ui/catalog.rs:641 src/processing_ui.rs:516
+#: src/backend_ui/catalog.rs:673 src/processing_ui.rs:516
 msgid "Removing…"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:649 src/diarization_row.rs:128
+#: src/backend_ui/catalog.rs:681 src/diarization_row.rs:128
 #: src/voice_row.rs:123 src/voice_row.rs:131 src/step_list_view.rs:336
 #: src/add_step_ui.rs:176 src/plugins_ui.rs:388 src/plugins_ui.rs:435
 msgid "Install"
 msgstr ""
 
 #. TRANSLATORS: the Install button's name to assistive technology; {model} is a model family, such as "Whisper".
-#: src/backend_ui/catalog.rs:651
+#: src/backend_ui/catalog.rs:683
 msgid "Install {model}"
 msgstr ""
 
 #. TRANSLATORS: {model} is a model family, such as "Whisper".
-#: src/backend_ui/catalog.rs:706
+#: src/backend_ui/catalog.rs:738
 msgid "Removing {model} failed"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:881
+#: src/backend_ui/catalog.rs:916
 msgid "Installing {model} failed"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:1237 src/model_family.rs:31
+#. TRANSLATORS: what the speech model Whisper is good at.
+#: src/backend_ui/catalog.rs:1276 po/speech-labels.rs:7
 msgid "Most languages, with uneven accuracy"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:1241 src/model_family.rs:35
+#. TRANSLATORS: what the speech model FunASR is good at.
+#: src/backend_ui/catalog.rs:1280 po/speech-labels.rs:9
 msgid "Best for Chinese, Japanese and Korean"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:1245 src/model_family.rs:38
+#. TRANSLATORS: what the speech model IndicConformer is good at.
+#: src/backend_ui/catalog.rs:1284 po/speech-labels.rs:11
 msgid "Best for Hindi"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:1249 src/model_family.rs:42
+#. TRANSLATORS: what the speech model Nemotron is good at.
+#: src/backend_ui/catalog.rs:1288 po/speech-labels.rs:13
 msgid "Shows each word as you say it, in 35 languages"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:1257 src/model_family.rs:27
+#. TRANSLATORS: what the speech model Parakeet is good at.
+#: src/backend_ui/catalog.rs:1296 po/speech-labels.rs:5
 msgid "Fastest and most accurate in its 25 languages"
 msgstr ""
 
@@ -893,16 +888,16 @@ msgstr ""
 msgid "Could not ask the desktop to log out."
 msgstr ""
 
-#: src/onboarding_ui/mod.rs:584 src/onboarding_ui/mod.rs:591
-#: src/onboarding_ui/render.rs:210
+#: src/onboarding_ui/mod.rs:607 src/onboarding_ui/mod.rs:614
+#: src/onboarding_ui/render.rs:203
 msgid "Could not set up Dictation"
 msgstr ""
 
-#: src/onboarding_ui/mod.rs:586
+#: src/onboarding_ui/mod.rs:609
 msgid "The system is busy installing software. Try again in a moment."
 msgstr ""
 
-#: src/onboarding_ui/install.rs:404
+#: src/onboarding_ui/install.rs:412
 msgid "Could not cancel the install"
 msgstr ""
 
@@ -918,150 +913,154 @@ msgstr ""
 msgid "Close Myna Settings."
 msgstr ""
 
-#: src/onboarding_ui/render.rs:138
+#: src/onboarding_ui/render.rs:136
 msgid "Cancelling the install…"
 msgstr ""
 
-#. TRANSLATORS: {size} is a download size, such as "4.2 GB".
-#: src/onboarding_ui/render.rs:164
-msgid "Up to {size}"
-msgstr ""
-
-#: src/onboarding_ui/render.rs:181 src/diagnostics/render.rs:323
+#: src/onboarding_ui/render.rs:174 src/diagnostics/render.rs:323
 msgid ""
 "Another input method is in use, and Dictation types through IBus or Fcitx 5. "
 "Choose one of them in the system settings."
 msgstr ""
 
-#: src/onboarding_ui/render.rs:185
+#: src/onboarding_ui/render.rs:178
 msgid ""
 "The input method IBus is not installed. Install the “ibus” package, then log "
 "out and back in."
 msgstr ""
 
-#: src/onboarding_ui/render.rs:190
+#: src/onboarding_ui/render.rs:183
 msgid "Dictation is not set up yet. Select Next to try again."
 msgstr ""
 
-#: src/onboarding_ui/render.rs:192
+#: src/onboarding_ui/render.rs:185
 msgid "Setup status unavailable. The log has the details."
 msgstr ""
 
-#: src/onboarding_ui/render.rs:219
+#: src/onboarding_ui/render.rs:212
 msgid "Enabling user daemons support"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:220
+#: src/onboarding_ui/render.rs:213
 msgid "Installing Dictation app"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:221
+#: src/onboarding_ui/render.rs:214
 msgid "Installing speech-to-text model"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:222
+#: src/onboarding_ui/render.rs:215
 msgid "Setting up the input method"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:223
+#: src/onboarding_ui/render.rs:216
 msgid "Setting up the dictation indicator"
 msgstr ""
 
 #. TRANSLATORS: {step} is what is installing, such as "Installing speech-to-text model", and {percent} how much of its download has arrived.
-#: src/onboarding_ui/render.rs:234
+#: src/onboarding_ui/render.rs:227
 msgid "{step} ({percent}%)"
 msgstr ""
 
 #. TRANSLATORS: {size} is a download size, such as "740 MB".
-#: src/onboarding_ui/render.rs:242
+#: src/onboarding_ui/render.rs:235
 msgid "Downloading speech-to-text model, {size}"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:247
+#: src/onboarding_ui/render.rs:240
 msgid "Waiting for the store to send the speech-to-text model"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:250
+#: src/onboarding_ui/render.rs:243
 msgid "Waiting for the store to send the Dictation app"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:253
+#: src/onboarding_ui/render.rs:246
 msgid ""
 "Still waiting for the store. Check your internet connection: the install "
 "resumes when it answers."
 msgstr ""
 
 #. TRANSLATORS: {step} is what is installing, such as "Installing speech-to-text model".
-#: src/onboarding_ui/render.rs:257
+#: src/onboarding_ui/render.rs:250
 msgid "{step}: the snap service is not answering"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:268
+#: src/onboarding_ui/render.rs:261
 msgid "Could not let Myna run in the background"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:269
+#: src/onboarding_ui/render.rs:262
 msgid "Installing the Dictation app failed"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:270
+#: src/onboarding_ui/render.rs:263
 msgid "Installing the speech-to-text model failed"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:271
+#: src/onboarding_ui/render.rs:264
 msgid "Setting up the input method failed"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:273
+#: src/onboarding_ui/render.rs:266
 msgid "Setting up the dictation indicator failed"
 msgstr ""
 
+#. TRANSLATORS: {size} is a download size, such as "4.2 GB".
+#: src/onboarding_ui/render.rs:278
+msgid "Up to {size}"
+msgstr ""
+
+#: src/onboarding_ui/render.rs:281
+msgid "Download size not known yet"
+msgstr ""
+
 #. TRANSLATORS: a download size in megabytes, such as "776 MB"; the space is a no-break space.
-#: src/onboarding_ui/render.rs:285
+#: src/onboarding_ui/render.rs:292
 msgid "{megabytes} MB"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:293
+#: src/onboarding_ui/render.rs:300
 msgid "Checking the installation"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:298
+#: src/onboarding_ui/render.rs:305
 msgid "Waiting for other software changes to finish"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:300
+#: src/onboarding_ui/render.rs:307
 msgid "Setting up speech-to-text model"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:301
+#: src/onboarding_ui/render.rs:308
 msgid "Starting dictation"
 msgstr ""
 
-#: src/onboarding/mod.rs:443
+#: src/onboarding/mod.rs:455
 msgid "Log out and back in to finish setting up"
 msgstr ""
 
-#: src/onboarding/mod.rs:444
+#: src/onboarding/mod.rs:456
 msgid "Log out and back in to type your words into other apps"
 msgstr ""
 
-#: src/onboarding/mod.rs:445
+#: src/onboarding/mod.rs:457
 msgid "Log out and back in to finish setting up captions"
 msgstr ""
 
-#: src/onboarding/mod.rs:454
+#: src/onboarding/mod.rs:466
 msgid ""
 "Log out and back in to finish setting up: until then Myna cannot type your "
 "words into other apps, and captions and the dictation indicator do not show."
 msgstr ""
 
-#: src/onboarding/mod.rs:457
+#: src/onboarding/mod.rs:469
 msgid ""
 "Log out and back in to finish setting up: until then Myna cannot type your "
 "words into other apps."
 msgstr ""
 
-#: src/onboarding/mod.rs:460
+#: src/onboarding/mod.rs:472
 msgid ""
 "Log out and back in to finish setting up: until then captions and the "
 "dictation indicator do not show."
@@ -1781,48 +1780,48 @@ msgid "Strings"
 msgstr ""
 
 #. TRANSLATORS: separates language names in a list, as in "English, Deutsch".
-#: src/model_family.rs:223
+#: src/model_family.rs:205
 msgctxt "language list"
 msgid ", "
 msgstr ""
 
 #. TRANSLATORS: {languages} is a short list of language names, {count} how many more there are.
-#: src/model_family.rs:233
+#: src/model_family.rs:215
 msgid "{languages} +{count}"
 msgstr ""
 
-#: src/model_family.rs:243
+#: src/model_family.rs:225
 msgid "{count} language"
 msgid_plural "{count} languages"
 msgstr[0] ""
 msgstr[1] ""
 
 #. TRANSLATORS: {language} is the user's language named in that language, such as "Deutsch" or "中文", inserted as-is in the nominative. If your grammar would inflect it, rephrase, e.g. "Najlepszy dla języka: {language}".
-#: src/model_family.rs:283
+#: src/model_family.rs:265
 msgid "Best for {language}"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
-#: src/model_family.rs:300 src/graph_edit.rs:380
+#: src/model_family.rs:282 src/graph_edit.rs:380
 msgid "Cannot run on {language}"
 msgstr ""
 
 #. TRANSLATORS: Shown under "Manage Speech Models" when a model not installed would transcribe the user's language better. {language} is that language named in itself, such as "Deutsch" or "中文", inserted as-is in the nominative. If your grammar would inflect it, rephrase, e.g. "Dostępny jest lepszy model dla języka: {language}".
-#: src/model_family.rs:310
+#: src/model_family.rs:292
 msgid "A better model for {language} is available"
 msgstr ""
 
-#: src/model_family.rs:313
+#: src/model_family.rs:295
 msgid "A recommended model is available"
 msgstr ""
 
 #. TRANSLATORS: Shown under "Manage Speech Models" while a model installs. {model} is a model family, such as "Whisper", and {percent} how much of its download has arrived, a number from 0 to 100.
-#: src/model_family.rs:323
+#: src/model_family.rs:305
 msgid "Installing {model} {percent}%"
 msgstr ""
 
 #. TRANSLATORS: Shown under "Manage Speech Models" while a model installs. {model} is a model family, such as "Whisper".
-#: src/model_family.rs:326
+#: src/model_family.rs:308
 msgid "Installing {model}…"
 msgstr ""
 

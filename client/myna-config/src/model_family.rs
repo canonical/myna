@@ -17,30 +17,11 @@ pub struct ModelFamily {
 }
 
 pub fn model_family(snap_name: &str) -> ModelFamily {
-    let known = |name: &str, description: String| ModelFamily {
-        name: name.to_owned(),
-        description: Some(description),
-    };
     match Family::from_snap_name(snap_name) {
-        Some(Family::Parakeet) => known(
-            "Parakeet",
-            gettextrs::gettext("Fastest and most accurate in its 25 languages"),
-        ),
-        Some(Family::Whisper) => known(
-            "Whisper",
-            gettextrs::gettext("Most languages, with uneven accuracy"),
-        ),
-        Some(Family::FunAsr) => known(
-            "FunASR",
-            gettextrs::gettext("Best for Chinese, Japanese and Korean"),
-        ),
-        Some(Family::IndicConformer) => {
-            known("IndicConformer", gettextrs::gettext("Best for Hindi"))
-        }
-        Some(Family::Nemotron) => known(
-            "Nemotron",
-            gettextrs::gettext("Shows each word as you say it, in 35 languages"),
-        ),
+        Some(family) => ModelFamily {
+            name: family.name.to_owned(),
+            description: Some(gettextrs::gettext(family.description)),
+        },
         None => ModelFamily {
             name: title_from_snap(snap_name),
             description: None,
@@ -51,8 +32,9 @@ pub fn model_family(snap_name: &str) -> ModelFamily {
 /// Every known family, the `recommended` one first, for the Speech Models
 /// list.
 pub fn families_recommended_first(recommended: Option<Family>) -> Vec<Family> {
-    let (first, rest): (Vec<Family>, Vec<Family>) = Family::ALL
-        .into_iter()
+    let (first, rest): (Vec<Family>, Vec<Family>) = Family::all()
+        .iter()
+        .copied()
         .partition(|family| Some(*family) == recommended);
     first.into_iter().chain(rest).collect()
 }
@@ -376,6 +358,10 @@ fn title_from_snap(snap_name: &str) -> String {
 mod tests {
     use super::*;
 
+    fn family(name: &str) -> Family {
+        Family::from_snap_name(&format!("myna-{name}")).unwrap()
+    }
+
     fn described(snap: &str) -> (String, Option<String>) {
         let family = model_family(snap);
         (family.name, family.description)
@@ -429,15 +415,15 @@ mod tests {
 
     #[test]
     fn every_known_family_is_listed_the_recommended_one_first() {
-        assert_eq!(families_recommended_first(None), Family::ALL);
+        assert_eq!(families_recommended_first(None), Family::all());
         assert_eq!(
-            families_recommended_first(Some(Family::FunAsr)),
+            families_recommended_first(Some(family("funasr"))),
             [
-                Family::FunAsr,
-                Family::Parakeet,
-                Family::Whisper,
-                Family::IndicConformer,
-                Family::Nemotron
+                family("funasr"),
+                family("parakeet"),
+                family("whisper"),
+                family("indicconformer"),
+                family("nemotron")
             ]
         );
     }
@@ -450,15 +436,15 @@ mod tests {
     fn the_recommended_model_sorts_first_and_the_rest_keep_their_order() {
         let backends = installed(&["myna-fake-backend", "myna-parakeet", "myna-whisper"]);
         assert_eq!(
-            snaps(&recommended_first(&backends, Some(Family::Whisper))),
+            snaps(&recommended_first(&backends, Some(family("whisper")))),
             ["myna-whisper", "myna-fake-backend", "myna-parakeet"]
         );
         assert_eq!(
-            snaps(&recommended_first(&backends, Some(Family::Parakeet))),
+            snaps(&recommended_first(&backends, Some(family("parakeet")))),
             ["myna-parakeet", "myna-fake-backend", "myna-whisper"]
         );
         assert_eq!(
-            snaps(&recommended_first(&backends, Some(Family::FunAsr))),
+            snaps(&recommended_first(&backends, Some(family("funasr")))),
             ["myna-fake-backend", "myna-parakeet", "myna-whisper"]
         );
         assert_eq!(
@@ -493,7 +479,7 @@ mod tests {
 
     #[test]
     fn the_user_language_leads_the_coverage_and_the_rest_sort_by_name() {
-        let english = coverage(Family::Parakeet, Some("en"));
+        let english = coverage(family("parakeet"), Some("en"));
         assert!(english.user_first);
         assert_eq!(english.languages.len(), 25);
         assert_eq!(
@@ -507,14 +493,14 @@ mod tests {
         );
         assert_eq!(names(&english.summary), ["English", "Deutsch"]);
 
-        let german = coverage(Family::Parakeet, Some("de"));
+        let german = coverage(family("parakeet"), Some("de"));
         assert_eq!(
             names(&german.languages[..3]),
             ["Deutsch", "Čeština", "Dansk"]
         );
         assert_eq!(names(&german.summary), ["Deutsch", "English"]);
 
-        let chinese = coverage(Family::FunAsr, Some("zh"));
+        let chinese = coverage(family("funasr"), Some("zh"));
         assert!(chinese.user_first);
         assert_eq!(
             names(&chinese.languages),
@@ -525,16 +511,16 @@ mod tests {
 
     #[test]
     fn a_language_the_family_lacks_is_not_singled_out() {
-        let chinese = coverage(Family::Parakeet, Some("zh"));
+        let chinese = coverage(family("parakeet"), Some("zh"));
         assert!(!chinese.user_first);
         assert_eq!(names(&chinese.languages[..2]), ["Čeština", "Dansk"]);
         assert_eq!(names(&chinese.summary), ["English", "Deutsch"]);
-        assert_eq!(coverage(Family::Parakeet, None), chinese);
+        assert_eq!(coverage(family("parakeet"), None), chinese);
     }
 
     #[test]
     fn accents_and_marks_do_not_move_a_name_out_of_its_letter() {
-        let whisper = names(&coverage(Family::Whisper, None).languages);
+        let whisper = names(&coverage(family("whisper"), None).languages);
         let position = |name: &str| whisper.iter().position(|n| *n == name).unwrap();
         assert!(position("Hrvatski") < position("Íslenska"));
         assert!(position("Íslenska") < position("Italiano"));
@@ -547,7 +533,7 @@ mod tests {
 
     #[test]
     fn every_latin_name_sorts_by_plain_letters() {
-        for family in Family::ALL {
+        for family in Family::all().iter().copied() {
             for endonym in family
                 .languages()
                 .iter()
@@ -574,14 +560,14 @@ mod tests {
 
     #[test]
     fn the_collapsed_row_names_two_and_counts_the_rest() {
-        let english = coverage_summary(&coverage(Family::Parakeet, Some("en")));
+        let english = coverage_summary(&coverage(family("parakeet"), Some("en")));
         assert_eq!(english.text, "English, Deutsch +23");
         assert_eq!(spans(&english), [("English", "en"), ("Deutsch", "de")]);
-        let japanese = coverage_summary(&coverage(Family::FunAsr, Some("ja")));
+        let japanese = coverage_summary(&coverage(family("funasr"), Some("ja")));
         assert_eq!(japanese.text, "日本語, 中文 +2");
         assert_eq!(spans(&japanese), [("日本語", "ja"), ("中文", "zh")]);
         assert_eq!(
-            coverage_count(&coverage(Family::Whisper, None)),
+            coverage_count(&coverage(family("whisper"), None)),
             "99 languages"
         );
     }
@@ -624,26 +610,26 @@ mod tests {
 
     #[test]
     fn the_pill_names_the_user_language_the_model_is_best_for() {
-        let english = recommendation_label(Family::Parakeet, Some("en"));
+        let english = recommendation_label(family("parakeet"), Some("en"));
         assert_eq!(english.text, "Best for English");
         assert_eq!(spans(&english), [("English", "en")]);
-        let chinese = recommendation_label(Family::FunAsr, Some("zh"));
+        let chinese = recommendation_label(family("funasr"), Some("zh"));
         assert_eq!(chinese.text, "Best for 中文");
         assert_eq!(spans(&chinese), [("中文", "zh")]);
         assert_eq!(
-            recommendation_label(Family::Whisper, Some("cy")).text,
+            recommendation_label(family("whisper"), Some("cy")).text,
             "Best for Cymraeg"
         );
         let norwegian = myna_core::language::user_language(&["nb_NO.UTF-8"]);
         assert_eq!(
-            recommendation_label(Family::Whisper, norwegian.as_deref()).text,
+            recommendation_label(family("whisper"), norwegian.as_deref()).text,
             "Best for Norsk"
         );
-        let unknown = recommendation_label(Family::Whisper, Some("xx"));
+        let unknown = recommendation_label(family("whisper"), Some("xx"));
         assert_eq!(unknown.text, "Recommended", "no language to name");
         assert_eq!(unknown.names, <[(Range<usize>, Endonym); 0]>::default());
         assert_eq!(
-            recommendation_label(Family::Whisper, None).text,
+            recommendation_label(family("whisper"), None).text,
             "Recommended"
         );
     }
@@ -658,49 +644,49 @@ mod tests {
         for locale in ["zh_CN", "ja_JP", "ko_KR", "yue"] {
             assert_eq!(
                 recommend(&[locale], &whisper_and_parakeet),
-                (Some(Family::Whisper), Some(Family::FunAsr)),
+                (Some(family("whisper")), Some(family("funasr"))),
                 "{locale}"
             );
             assert_eq!(
                 recommend(&[locale], &["myna-parakeet", "myna-whisper", "myna-funasr"]),
-                (Some(Family::FunAsr), None),
+                (Some(family("funasr")), None),
                 "{locale}"
             );
         }
         assert_eq!(
             recommend(&["en_US"], &whisper_and_parakeet),
-            (Some(Family::Parakeet), None)
+            (Some(family("parakeet")), None)
         );
         assert_eq!(
             recommend(&["de_DE"], &["myna-funasr"]),
-            (None, Some(Family::Parakeet)),
+            (None, Some(family("parakeet"))),
             "no installed family transcribes German"
         );
         assert_eq!(
             recommend(&["de_DE"], &["myna-fake-backend"]),
-            (None, Some(Family::Parakeet)),
+            (None, Some(family("parakeet"))),
             "a backend of no known family is never recommended"
         );
         assert_eq!(
             recommend(&["de_DE"], &["myna-whisper", "myna-whisper"]),
-            (Some(Family::Whisper), Some(Family::Parakeet))
+            (Some(family("whisper")), Some(family("parakeet")))
         );
     }
 
     #[test]
     fn the_hint_names_the_user_language_a_better_model_serves() {
-        let chinese = better_model_hint(Family::FunAsr, Some("zh"));
+        let chinese = better_model_hint(family("funasr"), Some("zh"));
         assert_eq!(chinese.text, "A better model for 中文 is available");
         assert_eq!(spans(&chinese), [("中文", "zh")]);
         assert_eq!(
-            better_model_hint(Family::Parakeet, Some("de")).text,
+            better_model_hint(family("parakeet"), Some("de")).text,
             "A better model for Deutsch is available"
         );
-        let unknown = better_model_hint(Family::Whisper, Some("xx"));
+        let unknown = better_model_hint(family("whisper"), Some("xx"));
         assert_eq!(unknown.text, "A recommended model is available");
         assert_eq!(unknown.names, <[(Range<usize>, Endonym); 0]>::default());
         assert_eq!(
-            better_model_hint(Family::Whisper, None).text,
+            better_model_hint(family("whisper"), None).text,
             "A recommended model is available"
         );
     }
@@ -731,9 +717,9 @@ mod tests {
         let fake = BackendIdentity::new("myna-fake-backend", "provider");
         let parakeet = BackendIdentity::new("myna-parakeet", "provider");
         assert!(!is_recommended(&fake, None));
-        assert!(!is_recommended(&fake, Some(Family::Parakeet)));
+        assert!(!is_recommended(&fake, Some(family("parakeet"))));
         assert!(!is_recommended(&parakeet, None));
-        assert!(!is_recommended(&parakeet, Some(Family::Whisper)));
-        assert!(is_recommended(&parakeet, Some(Family::Parakeet)));
+        assert!(!is_recommended(&parakeet, Some(family("whisper"))));
+        assert!(is_recommended(&parakeet, Some(family("parakeet"))));
     }
 }

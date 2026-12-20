@@ -30,6 +30,7 @@ use crate::backend_controller::{BackendController, ControllerEvent, DiscoveryReq
 use crate::command::CancellationToken;
 use crate::diagnostics::{InstalledSnap, REFRESH_DEBOUNCE};
 use crate::domain::{ActiveBackendState, ConnectionSnapshot};
+use crate::downloads::Downloads;
 use crate::operation_gate::OperationCoordinator;
 use crate::performance::PerformanceFacts;
 use crate::ports::{BackendRepository, ClientSettings, SnapdObserver, SystemConfigurator};
@@ -140,8 +141,8 @@ pub struct BackendUi {
     /// Stop following installs when the window closes; snapd carries on.
     install_cancellation: CancellationToken,
     follow_interval: std::cell::Cell<std::time::Duration>,
-    /// Sizes each family's download for the engine its install hook picks.
-    nvidia_gpu: bool,
+    /// What installing each family downloads, once the store has said.
+    downloads: RefCell<Downloads>,
 }
 
 impl std::fmt::Debug for BackendUi {
@@ -161,7 +162,7 @@ impl FollowsModel {
     pub(crate) fn spoken_language(group: adw::PreferencesGroup) -> Self {
         Self {
             group,
-            takes: myna_core::language::ModelFamily::takes_spoken_language,
+            takes: |family| family.takes_spoken_language,
         }
     }
 }
@@ -252,7 +253,7 @@ impl BackendUi {
             open_settings: RefCell::default(),
             install_cancellation: CancellationToken::new(),
             follow_interval: std::cell::Cell::new(FOLLOW_INTERVAL),
-            nvidia_gpu: crate::machine::has_nvidia_gpu(),
+            downloads: RefCell::new(Downloads::of_this_machine()),
         });
 
         ui.connect_view_stack_selection();

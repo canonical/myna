@@ -1,4 +1,5 @@
 pub mod client_settings;
 pub mod snap_backend;
 pub mod snapd_client;
+pub mod store;
 pub mod system_configurator;

@@ -2,24 +2,27 @@
 //! filled in with a choice that works, or from a ready-made setup.
 
 use myna_audio::{AudioNode, NodeKind};
-use myna_core::language::ModelFamily;
+use myna_core::speech_models::{ModelFamily, Streaming};
 use myna_graphs::graphs::{Graph, Graphs, Kind, Output, Sink, Source};
 
-/// The installed model a captions setup starts on: Nemotron when it is
-/// there, else the first that shows words as they are spoken. None when
-/// no installed model does.
+/// The installed model a captions setup starts on: one that shows each word
+/// as it is said when it is there, else the first that streams. None when no
+/// installed model does.
 pub fn captions_model(installed: &[String]) -> Option<String> {
     let streams = |snap: &&String| suits_captions(snap);
     installed
         .iter()
-        .find(|snap| ModelFamily::from_snap_name(snap) == Some(ModelFamily::Nemotron))
+        .find(|snap| {
+            ModelFamily::from_snap_name(snap)
+                .is_some_and(|model| model.streaming == Streaming::Words)
+        })
         .or_else(|| installed.iter().find(streams))
         .cloned()
 }
 
 /// Whether `snap` shows words as they are said, which captions need.
 pub fn suits_captions(snap: &str) -> bool {
-    ModelFamily::from_snap_name(snap).is_some_and(ModelFamily::streams_by_default)
+    ModelFamily::from_snap_name(snap).is_some_and(ModelFamily::streams)
 }
 
 /// What captions listen to when nothing was chosen: an application that

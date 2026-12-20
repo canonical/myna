@@ -10,15 +10,14 @@ use libadwaita::prelude::*;
 
 use crate::command::CancellationToken;
 use crate::domain::BackendIdentity;
+use crate::downloads::{DownloadSize, Downloads};
 use crate::graphs_view;
 use crate::model_family::{
     Coverage, Named, Recommendation, coverage, coverage_cell, coverage_columns, coverage_count,
     coverage_summary, families_recommended_first, model_family, recommendation,
     recommendation_label, recommended_first,
 };
-#[cfg(test)]
-use crate::onboarding::family_offer;
-use crate::onboarding::{ModelOffer, family_offer_for_language};
+use crate::onboarding::{ModelOffer, family_offer};
 use crate::ports::SystemConfigurator;
 use crate::ui;
 
@@ -201,6 +200,24 @@ pub(super) struct InstallOffer {
     recommended: Option<myna_core::language::ModelFamily>,
     user_language: Option<String>,
     spoken_language: Option<String>,
+    downloads: Downloads,
+}
+
+impl InstallOffer {
+    /// The subtitle of `family` while it is offered.
+    fn subtitle(&self, family: myna_core::language::ModelFamily) -> String {
+        offer_subtitle(
+            model_family(family.snap_name()).description.as_deref(),
+            family_offer(family, &self.downloads, self.spoken_language.as_deref()),
+        )
+    }
+
+    /// Whether `other` differs in no more than what its subtitles say.
+    fn same_rows(&self, other: &Self) -> bool {
+        self.families == other.families
+            && self.recommended == other.recommended
+            && self.user_language == other.user_language
+    }
 }
 
 /// A family's row, its install control and its remove button.
@@ -275,7 +292,6 @@ pub(super) const FOLLOW_INTERVAL: std::time::Duration = std::time::Duration::fro
 fn offer_install(
     list: &ui::SpeechModels,
     offer: &InstallOffer,
-    nvidia_gpu: bool,
     install: InstallFamily,
     remove: InstallFamily,
 ) -> Vec<OfferedRow> {
@@ -283,7 +299,7 @@ fn offer_install(
         families,
         recommended,
         user_language,
-        spoken_language,
+        ..
     } = offer;
     let recommended = *recommended;
     let mut offered = Vec::new();
@@ -297,10 +313,7 @@ fn offer_install(
             .title(&shown.name)
             .use_markup(false)
             .build();
-        let subtitle = offer_subtitle(
-            shown.description.as_deref(),
-            family_offer_for_language(family, nvidia_gpu, spoken_language.as_deref()),
-        );
+        let subtitle = offer.subtitle(family);
         row.set_subtitle(&subtitle);
         let pill = (recommended == Some(family)).then(|| {
             let pill = recommended_pill();
@@ -381,22 +394,11 @@ fn place_ends(row: &adw::ActionRow, end: &ui::InstallControl, pill: Option<&gtk:
 }
 
 /// An offered family's subtitle: what it is good at, then what installing it
-/// downloads.
+/// downloads, on a line of its own whether or not the store has said, so the
+/// list does not move when it does.
 pub(super) fn offer_subtitle(description: Option<&str>, offer: ModelOffer) -> String {
-    let size = crate::onboarding_ui::download_size(offer.download_bytes);
-    let size = if offer.upper_bound {
-        // TRANSLATORS: an upper bound on a download size, such as "up to 1.4 GB": it is less on a machine whose GPU cannot be used.
-        gettextrs::gettext("up to {size}").replace("{size}", &size)
-    } else {
-        size
-    };
-    match description {
-        // TRANSLATORS: {description} says what a model is good at, such as "Most languages, with uneven accuracy", and {size} what installing it downloads, such as "198 MB" or "up to 1.4 GB". The spaces around the dot are no-break spaces, so the size never starts a line of its own.
-        Some(description) => gettextrs::gettext("{description} · {size}")
-            .replace("{description}", description)
-            .replace("{size}", &size),
-        None => size,
-    }
+    let size = crate::onboarding_ui::size_text(offer.size);
+    description.map_or_else(|| size.clone(), |what| format!("{what}\n{size}"))
 }
 
 impl BackendUi {
@@ -475,6 +477,7 @@ impl BackendUi {
             recommended,
             user_language: self.user_language(),
             spoken_language: self.install_language(),
+            downloads: self.downloads.borrow().clone(),
         }
     }
 
@@ -556,7 +559,6 @@ impl BackendUi {
         let rows = offer_install(
             &list,
             &shown,
-            self.nvidia_gpu,
             self.install_callback(),
             self.remove_callback(),
         );
@@ -566,8 +568,34 @@ impl BackendUi {
             rows,
         });
         self.render_installs();
+        self.read_sizes();
         self.follow_installs_elsewhere();
         list
+    }
+
+    /// Ask the store what each model downloads, until it has said. Without
+    /// its answer the rows say it is not known.
+    fn read_sizes(self: &Rc<Self>) {
+        if !self.downloads.borrow().sizes.is_empty() {
+            return;
+        }
+        let ui = Rc::downgrade(self);
+        let configurator = Rc::clone(&self.configurator);
+        glib::spawn_future_local(async move {
+            let sizes = configurator.download_sizes().await;
+            let Some(ui) = ui.upgrade() else {
+                return;
+            };
+            match sizes {
+                Ok(sizes) => {
+                    ui.downloads.borrow_mut().sizes = sizes;
+                    ui.sync_speech_models();
+                }
+                Err(error) => {
+                    glib::g_warning!(crate::LOG_DOMAIN, "no download sizes: {error}");
+                }
+            }
+        });
     }
 
     /// Keeps the Speech Models list current, with the recommendation's pill
@@ -579,10 +607,15 @@ impl BackendUi {
             let Some(open) = open.as_mut() else {
                 return;
             };
-            if open.shown == wanted {
+            let same_rows = open.shown.same_rows(&wanted);
+            open.shown = wanted.clone();
+            if same_rows {
+                // A new row would close the language list open on the old one.
+                for offered in &mut open.rows {
+                    offered.subtitles.0 = wanted.subtitle(offered.family);
+                }
                 None
             } else {
-                open.shown = wanted.clone();
                 open.group.upgrade().map(|list| (list, wanted))
             }
         };
@@ -590,7 +623,6 @@ impl BackendUi {
             let rows = offer_install(
                 &list,
                 &wanted,
-                self.nvidia_gpu,
                 self.install_callback(),
                 self.remove_callback(),
             );
@@ -739,14 +771,17 @@ impl BackendUi {
             .borrow_mut()
             .insert(family, ModelInstall::Running(None));
         self.render_installs();
-        let offer =
-            family_offer_for_language(family, self.nvidia_gpu, self.install_language().as_deref());
+        let offer = family_offer(
+            family,
+            &self.downloads.borrow(),
+            self.install_language().as_deref(),
+        );
         self.follow_install(family, move |configurator, follow, report| {
             Box::pin(async move {
                 crate::snap_install::install(
                     configurator.as_ref(),
                     &offer.install_target(),
-                    offer.download_bytes,
+                    offer.size.map_or(0, DownloadSize::bytes),
                     &follow,
                     &report,
                 )
@@ -773,7 +808,7 @@ impl BackendUi {
             let Some(ui) = ui.upgrade() else {
                 return;
             };
-            for family in myna_core::language::ModelFamily::ALL {
+            for &family in myna_core::language::ModelFamily::all() {
                 if ui.model_installs.borrow().contains_key(&family) {
                     continue;
                 }
@@ -786,9 +821,9 @@ impl BackendUi {
                 ui.model_installs
                     .borrow_mut()
                     .insert(family, ModelInstall::Running(None));
-                let offer = family_offer_for_language(
+                let offer = family_offer(
                     family,
-                    ui.nvidia_gpu,
+                    &ui.downloads.borrow(),
                     ui.install_language().as_deref(),
                 );
                 ui.follow_install(family, move |configurator, follow, report| {
@@ -796,7 +831,7 @@ impl BackendUi {
                         crate::snap_install::follow_change(
                             configurator.as_ref(),
                             &change_id,
-                            offer.download_bytes,
+                            offer.size.map_or(0, DownloadSize::bytes),
                             &follow,
                             &report,
                         )
@@ -898,6 +933,10 @@ pub(super) mod tests {
     use super::super::tests::*;
     use super::super::*;
     use super::*;
+
+    fn family(name: &str) -> myna_core::language::ModelFamily {
+        myna_core::language::ModelFamily::from_snap_name(&format!("myna-{name}")).unwrap()
+    }
     use crate::backend_apply::ApplyPreview;
     use crate::processing_ui::ModelHub;
     pub(in super::super) fn model_titles(ui: &BackendUi) -> Vec<String> {
@@ -1233,24 +1272,21 @@ pub(super) mod tests {
     fn the_speech_models_list_every_family_recommended_first_the_installed_without_a_size() {
         on_gtk_thread(|| {
             let whisper = format!(
-                "{}\u{a0}·\u{a0}268\u{a0}MB",
+                "{}\n270\u{a0}MB",
                 gettextrs::gettext("Most languages, with uneven accuracy")
             );
             let funasr = format!(
-                "{}\u{a0}·\u{a0}309\u{a0}MB",
+                "{}\n300\u{a0}MB",
                 gettextrs::gettext("Best for Chinese, Japanese and Korean")
             );
-            let indicconformer = format!(
-                "{}\u{a0}·\u{a0}218\u{a0}MB",
-                gettextrs::gettext("Best for Hindi")
-            );
+            let indicconformer = format!("{}\n220\u{a0}MB", gettextrs::gettext("Best for Hindi"));
             let nemotron_en = format!(
-                "{}\u{a0}·\u{a0}849\u{a0}MB",
+                "{}\n850\u{a0}MB",
                 gettextrs::gettext("Shows each word as you say it, in 35 languages")
             );
             let nemotron = offer_subtitle(
                 model_family("myna-nemotron").description.as_deref(),
-                family_offer_for_language(myna_core::language::ModelFamily::Nemotron, false, None),
+                family_offer(family("nemotron"), &crate::downloads::tests::plain(), None),
             );
             let parakeet = (
                 "Parakeet".to_owned(),
@@ -1328,20 +1364,19 @@ pub(super) mod tests {
     #[test]
     fn install_and_remove_hand_their_row_family_over() {
         on_gtk_thread(|| {
-            use myna_core::language::ModelFamily as Family;
             let chosen = Rc::new(RefCell::new(Vec::new()));
             let removed = Rc::new(RefCell::new(Vec::new()));
             let dialog = ui::SpeechModels::new();
             let offer = InstallOffer {
-                families: vec![Family::Whisper, Family::FunAsr],
+                families: vec![family("whisper"), family("funasr")],
                 recommended: None,
                 user_language: None,
                 spoken_language: None,
+                downloads: crate::downloads::tests::plain(),
             };
             let rows = offer_install(
                 &dialog,
                 &offer,
-                false,
                 {
                     let chosen = Rc::clone(&chosen);
                     Rc::new(move |family| chosen.borrow_mut().push(family))
@@ -1354,20 +1389,24 @@ pub(super) mod tests {
             assert!(rows.iter().all(|offered| !offered.row.is_activatable()));
             rows[1].control.button().emit_clicked();
             rows[0].remove.emit_clicked();
-            assert_eq!(*chosen.borrow(), [Family::FunAsr]);
-            assert_eq!(*removed.borrow(), [Family::Whisper]);
+            assert_eq!(*chosen.borrow(), [family("funasr")]);
+            assert_eq!(*removed.borrow(), [family("whisper")]);
         });
     }
 
     #[test]
     fn an_offer_says_what_it_downloads() {
-        let whisper = family_offer(myna_core::language::ModelFamily::Whisper, false);
+        let whisper = family_offer(family("whisper"), &crate::downloads::tests::plain(), None);
         assert_eq!(
             offer_subtitle(Some("Most languages, with uneven accuracy"), whisper),
-            "Most languages, with uneven accuracy\u{a0}·\u{a0}268\u{a0}MB"
+            "Most languages, with uneven accuracy\n270\u{a0}MB"
         );
-        let gpu = family_offer(myna_core::language::ModelFamily::Whisper, true);
-        assert_eq!(offer_subtitle(None, gpu), "up to 1.4\u{a0}GB");
+        let gpu = family_offer(
+            family("whisper"),
+            &crate::downloads::tests::with_nvidia(),
+            None,
+        );
+        assert_eq!(offer_subtitle(None, gpu), "Up to 1.3\u{a0}GB");
     }
 
     #[test]
@@ -1394,6 +1433,9 @@ pub(super) mod tests {
         removals: RefCell<Vec<String>>,
         /// The user dismisses a switch's prompt.
         refuses_switch: std::cell::Cell<bool>,
+        /// What the store answers; None while it is down.
+        sizes: RefCell<Option<crate::downloads::StoreSizes>>,
+        size_questions: std::cell::Cell<u32>,
     }
 
     impl InstallMachine {
@@ -1406,6 +1448,8 @@ pub(super) mod tests {
                 installs: RefCell::default(),
                 removals: RefCell::default(),
                 refuses_switch: std::cell::Cell::new(false),
+                sizes: RefCell::default(),
+                size_questions: std::cell::Cell::new(0),
             }
         }
     }
@@ -1415,6 +1459,11 @@ pub(super) mod tests {
 
     #[async_trait::async_trait(?Send)]
     impl SystemConfigurator for InstallMachine {
+        async fn download_sizes(&self) -> Result<crate::downloads::StoreSizes, String> {
+            self.size_questions.set(self.size_questions.get() + 1);
+            self.sizes.borrow().clone().ok_or_else(|| "down".to_owned())
+        }
+
         async fn user_daemons_enabled(
             &self,
             _cancellation: CancellationToken,
@@ -1673,13 +1722,14 @@ pub(super) mod tests {
         gtk::Settings::default().unwrap().set_gtk_xft_dpi(dpi);
         let list = ui::SpeechModels::new();
         let offer = InstallOffer {
-            families: ModelFamily::ALL.to_vec(),
-            recommended: Some(ModelFamily::ALL[2]),
+            families: ModelFamily::all().to_vec(),
+            recommended: Some(family("funasr")),
             user_language: Some("en".into()),
             spoken_language: Some("en".into()),
+            downloads: crate::downloads::tests::plain(),
         };
         let nothing: InstallFamily = Rc::new(|_| {});
-        let rows = offer_install(&list, &offer, false, Rc::clone(&nothing), nothing);
+        let rows = offer_install(&list, &offer, Rc::clone(&nothing), nothing);
         rows[0].control.show_in_use();
         rows[1].control.show_installed();
         for offered in &rows[..2] {
@@ -1874,13 +1924,14 @@ pub(super) mod tests {
             use myna_core::language::ModelFamily;
             let list = ui::SpeechModels::new();
             let offer = InstallOffer {
-                families: ModelFamily::ALL.to_vec(),
+                families: ModelFamily::all().to_vec(),
                 recommended: None,
                 user_language: Some("en".into()),
                 spoken_language: Some("en".into()),
+                downloads: crate::downloads::tests::plain(),
             };
             let nothing: InstallFamily = Rc::new(|_| {});
-            let rows = offer_install(&list, &offer, false, Rc::clone(&nothing), nothing);
+            let rows = offer_install(&list, &offer, Rc::clone(&nothing), nothing);
             assert!(rows[0].remove.has_css_class("destructive-action"));
             assert!(!rows[0].remove.has_css_class("flat"));
         });
@@ -1983,9 +2034,9 @@ pub(super) mod tests {
                     .unwrap()
             };
             settle(|| current_row().subtitle() != english);
-            let offer = family_offer_for_language(
-                myna_core::language::ModelFamily::Nemotron,
-                false,
+            let offer = family_offer(
+                family("nemotron"),
+                &crate::downloads::tests::plain(),
                 Some("de"),
             );
             assert_eq!(
@@ -1994,6 +2045,72 @@ pub(super) mod tests {
                     offer_subtitle(model_family("myna-nemotron").description.as_deref(), offer)
                         .as_str()
                 )
+            );
+            window.destroy();
+        });
+    }
+
+    #[test]
+    fn a_row_says_its_download_size_once_the_store_answers() {
+        on_gtk_thread(|| {
+            let (ui, snapd, _first, window) = installing_ui();
+            assert_eq!(
+                snapd.size_questions.get(),
+                0,
+                "sizes known are not asked for"
+            );
+            ui.downloads.borrow_mut().sizes.clear();
+            let funasr = |dialog: &ui::SpeechModels| {
+                offered_rows(dialog)
+                    .into_iter()
+                    .find(|row| row.title() == "FunASR")
+                    .and_then(|row| row.subtitle())
+                    .unwrap_or_default()
+                    .to_string()
+            };
+            let description = model_family("myna-funasr").description.unwrap();
+
+            let dialog = open_speech(&ui);
+            settle(|| snapd.size_questions.get() == 1);
+            assert_eq!(
+                funasr(&dialog),
+                format!("{description}\nDownload size not known yet"),
+                "the store is down"
+            );
+
+            snapd
+                .sizes
+                .replace(Some(crate::downloads::tests::plain().sizes));
+            let dialog = open_speech(&ui);
+            let rows = offered_rows(&dialog);
+            let height = || -> Vec<i32> {
+                (360..=720)
+                    .step_by(20)
+                    .map(|width| dialog.measure(gtk::Orientation::Vertical, width).1)
+                    .collect()
+            };
+            let (before, unsized_row) = (height(), funasr(&dialog));
+            settle(|| funasr(&dialog) != unsized_row);
+            assert_eq!(
+                height(),
+                before,
+                "what is below would move as it is clicked"
+            );
+            assert!(
+                offered_rows(&dialog) == rows,
+                "a new row would close the language list open on the old one"
+            );
+            assert_eq!(
+                funasr(&dialog),
+                offer_subtitle(
+                    Some(&description),
+                    family_offer(family("funasr"), &crate::downloads::tests::plain(), None)
+                )
+            );
+            assert!(
+                funasr(&dialog).ends_with("300\u{a0}MB"),
+                "{}",
+                funasr(&dialog)
             );
             window.destroy();
         });
@@ -2009,12 +2126,12 @@ pub(super) mod tests {
                 .into_iter()
                 .find(|row| row.title() == "Nemotron")
                 .unwrap();
-            let offer = family_offer_for_language(
-                myna_core::language::ModelFamily::Nemotron,
-                false,
+            let offer = family_offer(
+                family("nemotron"),
+                &crate::downloads::tests::plain(),
                 Some("de"),
             );
-            assert_eq!(offer.download_bytes, 876_060_672);
+            assert_eq!(offer.size, Some(DownloadSize::Exact(875_000_000)));
             assert_eq!(
                 row.subtitle().as_deref(),
                 Some(

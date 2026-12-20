@@ -5,11 +5,11 @@ use gtk4 as gtk;
 use libadwaita::prelude::*;
 
 use crate::active_backend::SetupStage;
+use crate::downloads::DownloadSize;
 use crate::install_progress::{Phase, Progress};
 use crate::onboarding::{
-    Component, ComponentId, DownloadSize, InstallView, Step, Unavailable, Waiting, can_advance,
-    forward_leads, input_method_blocker, install_view, installs, needs_onboarding, polls,
-    remaining_download,
+    Component, ComponentId, InstallView, Step, Unavailable, Waiting, can_advance, forward_leads,
+    input_method_blocker, install_view, needs_onboarding, polls, remaining_download,
 };
 use crate::shortcut_ui::set_class;
 use crate::snap_changes::ApplyProgress;
@@ -131,9 +131,7 @@ impl OnboardingUi {
         let busy = match (&*stage, progress) {
             (Some(stage), _) if setting_up => Some((stage_text(stage), stage_text(stage), None)),
             (_, Some((id, progress))) => {
-                let bytes = model
-                    .and_then(|offer| installs(id, &offer))
-                    .map_or(0, |(_, bytes)| bytes);
+                let bytes = model.map_or(0, |offer| self.expected(id, &offer));
                 let text = if self.cancelling.get() {
                     gettextrs::gettext("Cancelling the install…")
                 } else {
@@ -156,14 +154,9 @@ impl OnboardingUi {
         page.show_cancel(stoppable, !self.cancelling.get());
         let input_method = input_method_blocker(components).filter(|_| !self.busy.get());
         let size = match model.filter(|_| offer) {
-            Some(model) => match remaining_download(components, &model) {
-                DownloadSize::Exact(0) => String::new(),
-                DownloadSize::Exact(bytes) => download_size(bytes),
-                DownloadSize::UpTo(bytes) => {
-                    // TRANSLATORS: {size} is a download size, such as "4.2 GB".
-                    let frame = gettextrs::gettext("Up to {size}");
-                    frame.replace("{size}", &download_size(bytes))
-                }
+            Some(model) => match remaining_download(components, &model, &self.downloads.borrow()) {
+                Some(DownloadSize::Exact(0)) => String::new(),
+                size => size_text(size),
             },
             None => String::new(),
         };
@@ -272,6 +265,20 @@ pub(super) fn install_failed(id: ComponentId) -> String {
         ComponentId::StatusSurface => {
             gettextrs::gettext("Setting up the dictation indicator failed")
         }
+    }
+}
+
+/// A download size, or that the store has not said it: never nothing, so a
+/// page keeps its place when the answer comes.
+pub(crate) fn size_text(size: Option<DownloadSize>) -> String {
+    match size {
+        Some(DownloadSize::Exact(bytes)) => download_size(bytes),
+        Some(DownloadSize::UpTo(bytes)) => {
+            // TRANSLATORS: {size} is a download size, such as "4.2 GB".
+            let frame = gettextrs::gettext("Up to {size}");
+            frame.replace("{size}", &download_size(bytes))
+        }
+        None => gettextrs::gettext("Download size not known yet"),
     }
 }
 

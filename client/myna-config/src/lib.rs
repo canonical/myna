@@ -21,6 +21,7 @@ mod daemon_owner;
 pub mod diagnostics;
 mod diarization_row;
 pub mod domain;
+pub mod downloads;
 pub mod engine_row;
 mod file_grant;
 pub mod graph_edit;

@@ -112,7 +112,7 @@ pub(super) fn test_ui_ports_settings(
         store: RefCell::default(),
         install_cancellation: CancellationToken::new(),
         follow_interval: std::cell::Cell::new(std::time::Duration::from_millis(5)),
-        nvidia_gpu: false,
+        downloads: RefCell::new(crate::downloads::tests::plain()),
     });
     ui.connect_view_stack_selection();
     TestUi { ui, view_stack }

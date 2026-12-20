@@ -31,6 +31,7 @@ apt-retry update
 apt-retry install --yes --no-install-recommends \
   libgtk-4-dev \
   libadwaita-1-dev \
+  libsoup-3.0-dev \
   libglib2.0-dev \
   libglib2.0-dev-bin \
   blueprint-compiler \

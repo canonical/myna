@@ -162,15 +162,15 @@ for English, FunASR for Chinese, Cantonese, Japanese and Korean, Whisper
 for a language neither covers. The language is read off the main thread,
 since under `LANG=C` it asks AccountsService on the system bus, and until it
 arrives the button is insensitive and shows no size: nothing installs a
-guessed model. The model's share is its snap and CPU model, or, with an
-NVIDIA GPU, the CUDA runtime and the GPU model, said as "Up to" because the
-install hook falls back to the CPU engine when the GPU has no driver; FunASR
-has a CPU engine only. Once a set-up has installed Whisper or FunASR, the wizard sets
+guessed model. The model's share is its snap and the components of its
+engine; where this machine could get one of several, the largest, said as
+"Up to" because the install hook may pass over an accelerator it cannot use. Once a set-up has installed Whisper or FunASR, the wizard sets
 the spoken language to the user's first language when the model covers it and
 the user has not chosen one (`onboarding::spoken_language`): they decode
 in a set language, and left to detect it, a small model guesses wrong. The flag and the extension download nothing, so
-a machine missing only those shows no size. The sizes are fixed per store
-revision in `onboarding.rs`, not read from the store. The button carries the
+a machine missing only those shows no size. The sizes are the store's, asked for
+when the wizard opens (`adapters/store.rs`); until it answers, or when it does
+not, the line says the size is not known yet, so the button never moves. The button carries the
 same size as its accessible description, so a screen reader speaks it after the
 button's name; while a run goes the description is the step instead, and it
 clears once there is neither.

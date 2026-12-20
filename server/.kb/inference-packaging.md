@@ -7,7 +7,7 @@ Read the top-level `.kb/agents.md` file before continuing below.
 
 # Architecture
 
-Each model family is a strictly confined snap packaging `myna-server`, a Unix-socket WebSocket service on the `provider` content slot (content id `inference-provider`), and model/runtime snap components. Servers have no microphone access. Because other Canonical inference snaps (e.g. `gemma4`) share `inference-provider`, Myna Settings identifies speech models by known `ModelFamily` snap name or a `task: speech-to-text` slot attribute (only the unpublished fake snap carries `task`; the store rejects unknown slot attributes).
+Each model family is a strictly confined snap packaging `myna-server`, a Unix-socket WebSocket service on the `provider` content slot (content id `inference-provider`), and model/runtime snap components. Servers have no microphone access. Because other Canonical inference snaps (e.g. `gemma4`) share `inference-provider`, Myna Settings identifies speech models by the snap names of the speech model catalog (each snap's `speech.json`, `client/.kb/model-recommendation.md`) or a `task: speech-to-text` slot attribute (only the unpublished fake snap carries `task`; the store rejects unknown slot attributes).
 
 All inference snaps share the `modelctl` control vocabulary and engine/runtime/model manifest layout. Upstream source of truth: https://github.com/canonical/inference-snaps-cli
 

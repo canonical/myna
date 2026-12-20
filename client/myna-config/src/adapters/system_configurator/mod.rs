@@ -8,12 +8,16 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 
+use myna_core::speech_models::ModelFamily;
+
 use crate::active_backend::{SwitchPlan, myna_restart_request};
 use crate::adapters::snapd_client::{INTERFACES, SnapdClient, UnixSocketSnapdClient};
 use crate::apply_plan::PlanKind;
 use crate::backend_apply::ApplyPreview;
 use crate::command::{CancellationToken, CommandRequest, CommandRunner};
 use crate::domain::CommandResult;
+use crate::downloads::StoreSizes;
+use crate::onboarding::MYNA_SNAP;
 use crate::ports::{
     SetUpPlan, SystemConfigurator, SystemConfiguratorError, SystemConfiguratorFailure,
 };
@@ -79,6 +83,12 @@ fn default_executor() -> PathBuf {
 
 #[async_trait(?Send)]
 impl SystemConfigurator for PkexecSystemConfigurator {
+    async fn download_sizes(&self) -> Result<StoreSizes, String> {
+        let models = ModelFamily::all().iter().map(|family| family.snap_name());
+        let snaps: Vec<&str> = [MYNA_SNAP].into_iter().chain(models).collect();
+        crate::adapters::store::sizes(&snaps).await
+    }
+
     async fn execute_backend_switch(
         &self,
         plan: &SwitchPlan,

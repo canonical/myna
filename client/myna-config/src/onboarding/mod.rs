@@ -170,9 +170,9 @@ pub use self::extension::{
 };
 pub(crate) use self::offer::is_model_component;
 pub use self::offer::{
-    DownloadSize, MYNA_DOWNLOAD_BYTES, ModelOffer, family_offer, family_offer_for_language,
-    model_offer, seed_spoken_language, spoken_language,
+    ModelOffer, family_offer, model_offer, seed_spoken_language, spoken_language,
 };
+use crate::downloads::{DownloadSize, Downloads};
 
 /// The observations onboarding is assessed from. `backend_discovered` is
 /// discovery's answer, not a name match on the snap inventory: which snaps are
@@ -243,12 +243,26 @@ pub fn while_installing(components: &[Component], installing: &[ComponentId]) ->
         .collect()
 }
 
-/// The snap a row's Install button installs and what that is expected to
-/// download; the flag and the extension are not snaps.
-pub fn installs(id: ComponentId, offer: &ModelOffer) -> Option<(&'static str, u64)> {
+/// What installing `id`, a snap of `offer`'s or Myna's, downloads; none
+/// until the store has said.
+pub fn download(
+    id: ComponentId,
+    offer: &ModelOffer,
+    downloads: &Downloads,
+) -> Option<DownloadSize> {
     match id {
-        ComponentId::Myna => Some((MYNA_SNAP, MYNA_DOWNLOAD_BYTES)),
-        ComponentId::Model => Some((offer.snap(), offer.download_bytes)),
+        ComponentId::Model => offer.size,
+        ComponentId::Myna => downloads.snap(MYNA_SNAP),
+        ComponentId::UserDaemons | ComponentId::InputMethod | ComponentId::StatusSurface => None,
+    }
+}
+
+/// The snap a row's Install button installs; the flag and the extension are
+/// not snaps.
+pub fn installs(id: ComponentId, offer: &ModelOffer) -> Option<&'static str> {
+    match id {
+        ComponentId::Myna => Some(MYNA_SNAP),
+        ComponentId::Model => Some(offer.snap()),
         ComponentId::UserDaemons | ComponentId::InputMethod | ComponentId::StatusSurface => None,
     }
 }
@@ -329,7 +343,7 @@ pub fn set_up_plan(steps: &[ComponentId], offer: &ModelOffer) -> crate::ports::S
         installs: steps
             .iter()
             .filter_map(|id| {
-                installs(*id, offer).map(|(snap, _)| {
+                installs(*id, offer).map(|snap| {
                     if *id == ComponentId::Model {
                         offer.install_target()
                     } else {
@@ -359,20 +373,18 @@ pub fn failed_set_up_step(step: Option<&crate::ports::FailedStep>) -> ComponentI
     }
 }
 
-/// What the button's run downloads: the snaps still missing. With the model
-/// among them on an NVIDIA machine it is the most it may fetch.
-pub fn remaining_download(components: &[Component], offer: &ModelOffer) -> DownloadSize {
-    let plan = install_plan(components);
-    let bytes = plan
+/// What the button's run downloads: the snaps still missing. None while the
+/// store has not said it of every one.
+pub fn remaining_download(
+    components: &[Component],
+    offer: &ModelOffer,
+    downloads: &Downloads,
+) -> Option<DownloadSize> {
+    install_plan(components)
         .iter()
-        .filter_map(|id| installs(*id, offer))
-        .map(|(_, bytes)| bytes)
-        .sum();
-    if offer.upper_bound && plan.contains(&ComponentId::Model) {
-        DownloadSize::UpTo(bytes)
-    } else {
-        DownloadSize::Exact(bytes)
-    }
+        .filter(|id| installs(**id, offer).is_some())
+        .map(|id| download(*id, offer, downloads))
+        .try_fold(DownloadSize::Exact(0), |sum, size| Some(sum.and(size?)))
 }
 
 /// What the component step's button shows.

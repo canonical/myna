@@ -183,7 +183,7 @@ fn bare_machine_operations() -> Vec<CommandRequest> {
 
 #[test]
 fn every_family_s_set_up_passes_the_executor_s_allowlist() {
-    for family in myna_core::language::ModelFamily::ALL {
+    for family in ModelFamily::all() {
         let snap = family.snap_name();
         let operations: Vec<CommandRequest> = set_up_arguments(&SetUpPlan {
             flag: true,

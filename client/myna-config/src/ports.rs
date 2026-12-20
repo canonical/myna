@@ -10,6 +10,7 @@ use crate::domain::{
     BackendIdentity, BackendSnapshot, BackendSurfaceError, ClientSetting, ClientSettingMetadata,
     ClientSettingValue, CommandResult, ConnectionSnapshot,
 };
+use crate::downloads::StoreSizes;
 use crate::snap_changes::{ApplyProgress, ChangeInProgress, apply_progress};
 use crate::snap_install::abort_request;
 
@@ -176,6 +177,11 @@ pub trait SystemConfigurator {
             None,
             "not supported here".to_owned(),
         ))
+    }
+
+    /// The store's download sizes of Myna's app and speech models.
+    async fn download_sizes(&self) -> Result<StoreSizes, String> {
+        Err("not supported here".to_owned())
     }
 
     /// One snapd change as it stands now, read as the user.
