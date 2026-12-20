@@ -57,14 +57,19 @@ fn files(graph: &Graph) -> Vec<Target<'_>> {
     found
 }
 
+/// Open the granted file to add to it. One never granted is refused.
+fn open((_, grant): Target) -> io::Result<std::fs::File> {
+    let grant = grant
+        .filter(|g| Path::new(g).is_absolute())
+        .ok_or_else(|| io::Error::from(io::ErrorKind::PermissionDenied))?;
+    std::fs::OpenOptions::new().append(true).open(grant)
+}
+
 /// Append `text` exactly to the granted file, which is never made here: a
 /// file the grant lost is told, not recreated. A file never begins with a
 /// line break: the line it would end was refused before the file existed.
-fn append((_, grant): Target, text: &str) -> io::Result<()> {
-    let grant = grant
-        .filter(|g| Path::new(g).is_absolute())
-        .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
-    let mut file = std::fs::OpenOptions::new().append(true).open(grant)?;
+fn append(target: Target, text: &str) -> io::Result<()> {
+    let mut file = open(target)?;
     let text = if file.metadata()?.len() == 0 {
         text.trim_start_matches('\n')
     } else {
@@ -76,13 +81,9 @@ fn append((_, grant): Target, text: &str) -> io::Result<()> {
 /// Why `graph` could not save its text, said before anything is transcribed:
 /// the first file output that does not open, as [`save`] would report it.
 pub fn unreachable(graph: &Graph) -> Option<String> {
-    files(graph).into_iter().find_map(|target| {
-        let opens = target
-            .1
-            .filter(|g| Path::new(g).is_absolute())
-            .is_some_and(|g| std::fs::OpenOptions::new().append(true).open(g).is_ok());
-        (!opens).then(|| failure(target))
-    })
+    files(graph)
+        .into_iter()
+        .find_map(|target| open(target).err().map(|e| failure(target.0, &e)))
 }
 
 /// Save `text` to every file output of `graph`; the others are still
@@ -105,7 +106,7 @@ pub fn write(graph: &Graph, raw: &str) -> Report {
         let name = target.0;
         let failure = append(target, raw).err().map(|e| {
             myna_core::info_log!("process", "file output {name:?} failed: {e}");
-            failure(target)
+            failure(name, &e)
         });
         report.record(format!("file:{name}"), failure);
     }
@@ -198,20 +199,32 @@ pub async fn speak_at(
     report
 }
 
-/// A failure in the words the user is shown.
-fn failure((name, grant): Target) -> String {
+/// A failure in the words the user is shown: what happened to the file, and
+/// what to do when there is something to do.
+fn failure(name: &str, error: &io::Error) -> String {
     let file = Path::new(name)
         .file_name()
         .map_or_else(|| name.to_owned(), |f| f.to_string_lossy().into_owned());
-    if grant.is_some() {
-        // TRANSLATORS: {file} is a file's name; Settings chooses it again.
-        gettext("Not saved: Myna cannot reach {file}. Choose the file again")
-            .replace("{file}", &file)
+    let kind = error.kind();
+    let told = if kind == io::ErrorKind::NotFound {
+        // TRANSLATORS: {file} is a file's name.
+        gettext("Not saved: {file} was moved or deleted. Choose a file again in this setup")
+    } else if kind == io::ErrorKind::PermissionDenied {
+        // TRANSLATORS: {file} is a file's name.
+        gettext("Not saved: Myna is not allowed to write to {file}. Choose it again in this setup")
+    } else if kind == io::ErrorKind::NotConnected {
+        // The daemon is about to restart for it (see `portal_mount`).
+        gettext("Not saved: Myna lost access to your files and is reconnecting")
+    } else if matches!(
+        kind,
+        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded
+    ) {
+        gettext("Not saved: there is no space left on the disk")
     } else {
         // TRANSLATORS: {file} is a file's name.
-        gettext("Not saved: Myna was never given {file}. Choose the file again")
-            .replace("{file}", &file)
-    }
+        gettext("Not saved: {file} could not be written")
+    };
+    told.replace("{file}", &file)
 }
 
 #[cfg(test)]
@@ -259,12 +272,27 @@ mod tests {
         std::fs::remove_file(&path).unwrap();
         assert_eq!(
             unreachable(&graph).as_deref(),
-            Some("Not saved: Myna cannot reach talk.txt. Choose the file again")
+            Some("Not saved: talk.txt was moved or deleted. Choose a file again in this setup")
         );
         assert_eq!(
             unreachable(&setup(vec![file("notes.txt")])).as_deref(),
-            Some("Not saved: Myna was never given notes.txt. Choose the file again")
+            Some(
+                "Not saved: Myna is not allowed to write to notes.txt. Choose it again in this setup"
+            )
         );
+    }
+
+    #[test]
+    fn a_failure_the_file_is_not_to_blame_for_does_not_ask_for_it_again() {
+        for kind in [
+            io::ErrorKind::NotConnected,
+            io::ErrorKind::StorageFull,
+            io::ErrorKind::Other,
+        ] {
+            let told = failure("/x/talk.txt", &kind.into());
+            assert!(told.starts_with("Not saved"), "{told}");
+            assert!(!told.contains("again"), "{told}");
+        }
     }
 
     #[test]
@@ -307,7 +335,7 @@ mod tests {
         let report = save(&setup(vec![sink]), "Hi.");
         assert_eq!(
             report.notice.as_deref(),
-            Some("Not saved: Myna cannot reach caps.txt. Choose the file again")
+            Some("Not saved: caps.txt was moved or deleted. Choose a file again in this setup")
         );
         assert!(!path.exists());
     }

@@ -655,7 +655,8 @@ mod tests {
         });
     }
 
-    const REFUSED: &str = "Not saved: Myna cannot reach caps.txt. Choose the file again";
+    const REFUSED: &str =
+        "Not saved: caps.txt was moved or deleted. Choose a file again in this setup";
 
     #[test]
     fn the_captions_tab_shows_the_refusal_the_daemon_reports() {

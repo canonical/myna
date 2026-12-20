@@ -95,7 +95,7 @@ assert_soon "the caption says the file is not saved, in notice" "$(caption_is no
 assert_soon "and none of the English ones the model heard, once the steps caught up" \
     "! $(caption_is text 'wrinkles|devil|letters|brow')"
 assert_on "and alone in save, with no second copy in message" \
-    "$(caption_is save 'Not saved: Myna was never given captions.txt') && ! $(caption_is message 'Not saved')"
+    "$(caption_is save 'Not saved: Myna is not allowed to write to captions.txt') && ! $(caption_is message 'Not saved')"
 evidence refused
 burst refused-b 6
 

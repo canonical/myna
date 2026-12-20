@@ -553,9 +553,9 @@ mod tests {
             self.files.begin();
         }
         fn unreachable(&self) -> Option<String> {
-            self.passed
-                .starts_with("unreachable")
-                .then(|| "Not saved: Myna cannot reach talk.txt. Choose the file again".into())
+            self.passed.starts_with("unreachable").then(|| {
+                "Not saved: talk.txt was moved or deleted. Choose a file again in this setup".into()
+            })
         }
         async fn process(&mut self, text: String) -> String {
             text
@@ -617,7 +617,7 @@ mod tests {
         assert!(!result.ok);
         assert_eq!(
             result.message,
-            "Not saved: Myna cannot reach talk.txt. Choose the file again"
+            "Not saved: talk.txt was moved or deleted. Choose a file again in this setup"
         );
     }
 

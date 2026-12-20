@@ -103,39 +103,55 @@ msgstr ""
 msgid "Typing failed"
 msgstr ""
 
-#: src/process/deliver.rs:137
+#: src/process/deliver.rs:138
 msgid "Not copied: Myna cannot reach the clipboard"
 msgstr ""
 
-#: src/process/deliver.rs:140
+#: src/process/deliver.rs:141
 msgid "Not copied: the desktop did not take the text"
 msgstr ""
 
-#: src/process/deliver.rs:183
+#: src/process/deliver.rs:184
 msgid ""
 "Not spoken: no voices are set up. Install or connect them in Myna Settings"
 msgstr ""
 
-#: src/process/deliver.rs:186
+#: src/process/deliver.rs:187
 msgid "Not spoken: no voice reads this language. Add one in Myna Settings"
 msgstr ""
 
-#: src/process/deliver.rs:189
+#: src/process/deliver.rs:190
 msgid "Not spoken: Myna cannot reach the speech service"
 msgstr ""
 
-#: src/process/deliver.rs:192
+#: src/process/deliver.rs:193
 msgid "Not spoken: the speech service did not take the text"
 msgstr ""
 
-#. TRANSLATORS: {file} is a file's name; Settings chooses it again.
-#: src/process/deliver.rs:208
-msgid "Not saved: Myna cannot reach {file}. Choose the file again"
+#. TRANSLATORS: {file} is a file's name.
+#: src/process/deliver.rs:211
+msgid ""
+"Not saved: {file} was moved or deleted. Choose a file again in this setup"
 msgstr ""
 
 #. TRANSLATORS: {file} is a file's name.
-#: src/process/deliver.rs:212
-msgid "Not saved: Myna was never given {file}. Choose the file again"
+#: src/process/deliver.rs:214
+msgid ""
+"Not saved: Myna is not allowed to write to {file}. Choose it again in this "
+"setup"
+msgstr ""
+
+#: src/process/deliver.rs:217
+msgid "Not saved: Myna lost access to your files and is reconnecting"
+msgstr ""
+
+#: src/process/deliver.rs:222
+msgid "Not saved: there is no space left on the disk"
+msgstr ""
+
+#. TRANSLATORS: {file} is a file's name.
+#: src/process/deliver.rs:225
+msgid "Not saved: {file} could not be written"
 msgstr ""
 
 #: src/process/pipeline/mod.rs:505
