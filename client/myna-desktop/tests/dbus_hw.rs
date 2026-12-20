@@ -260,6 +260,44 @@ async fn the_published_activation_is_readable_on_the_bus() {
     assert_eq!(read(published), "control");
 }
 
+/// Settings, the HUD host and the shell extension read how the daemon is
+/// packaged off the bus; a daemon in no sandbox says native and unconfined.
+#[tokio::test]
+async fn the_packaging_is_readable_on_the_bus() {
+    use myna_core::packaging::{Kind, Packaging};
+    use myna_desktop::dbus::OBJECT_PATH;
+
+    skip_unless_dbus!();
+    let _serial = exclusive().await;
+    name_is_free().await;
+    let _owner = ZbusBus::serve().await.expect("serve owns the name");
+    let conn = zbus::Connection::session().await.expect("session bus");
+    let properties = zbus::fdo::PropertiesProxy::builder(&conn)
+        .destination(BUS_NAME)
+        .unwrap()
+        .path(OBJECT_PATH)
+        .unwrap()
+        .build()
+        .await
+        .expect("properties proxy");
+    let interface = zbus::names::InterfaceName::try_from(BUS_NAME).unwrap();
+    let wire = String::try_from(
+        properties
+            .get(interface, "Packaging")
+            .await
+            .expect("Packaging is served"),
+    )
+    .unwrap();
+    let said = Packaging::from_wire(&wire).expect("the property is a Packaging");
+    assert_eq!(&said, myna_desktop::adapters::current());
+    if std::env::var_os("SNAP_INSTANCE_NAME").is_none()
+        && !std::path::Path::new("/.flatpak-info").exists()
+    {
+        assert_eq!(said.kind, Kind::Native);
+        assert!(!said.confined());
+    }
+}
+
 /// The shell extension reads how the captions look off the bus.
 #[tokio::test]
 async fn the_captions_look_is_readable_on_the_bus() {
