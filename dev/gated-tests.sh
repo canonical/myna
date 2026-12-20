@@ -355,6 +355,21 @@ export MYNA_PIPEWIRE_TESTS=1
 export MYNA_PIPEWIRE_TARGET="$VIRTUAL_MIC"
 echo "gated-tests: PipeWire graph carries audio (MYNA_PIPEWIRE_TESTS=1)" >&2
 
+# myna-audio's media tests decode through GStreamer's command-line tools. The
+# gate is exported only once both answer and a pipeline runs, so a missing or
+# broken GStreamer fails the run instead of skipping the suite.
+gst_tools_work() {
+    gst-launch-1.0 --version &&
+        gst-discoverer-1.0 --help &&
+        gst-launch-1.0 -q audiotestsrc num-buffers=1 ! audioconvert ! fakesink
+}
+gst_tools_work >/dev/null 2>&1 ||
+    fail "gst-launch-1.0 or gst-discoverer-1.0 does not work; media needs GStreamer" \
+        "(install gstreamer1.0-tools gstreamer1.0-plugins-base-apps gstreamer1.0-plugins-base" \
+        "gstreamer1.0-plugins-good, or use the .workshop/pipewire SDK: make test-client-gated)"
+export MYNA_GST_TESTS=1
+echo "gated-tests: GStreamer decodes (MYNA_GST_TESTS=1)" >&2
+
 command -v dbus-run-session >/dev/null 2>&1 ||
     fail "no dbus-run-session on PATH; dbus_hw and ibus_hw need a session bus" \
         "(install dbus-daemon, or use the .workshop/desktop SDK)"

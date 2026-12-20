@@ -6,6 +6,8 @@
 #   - pkg-config          : libspa-sys/libpipewire-sys build.rs locate the libs
 #   - pipewire, wireplumber, pipewire-audio-client-libraries : runtime + pw-cli/wpctl
 #   - libpulse-dev        : PulseAudio compat headers for any pulse-path work
+#   - gstreamer1.0-*      : gst-launch-1.0 and gst-discoverer-1.0 with the base and
+#                           good plugins, for myna-audio's media tests (MYNA_GST_TESTS)
 #   - ffmpeg              : FLAC decode for the corpus tier
 #                           (myna-bench download-corpus, `workshop run myna corpus`)
 export DEBIAN_FRONTEND=noninteractive
@@ -18,4 +20,8 @@ apt-retry install --yes --no-install-recommends \
   pipewire-audio-client-libraries \
   wireplumber \
   libpulse-dev \
+  gstreamer1.0-tools \
+  gstreamer1.0-plugins-base \
+  gstreamer1.0-plugins-base-apps \
+  gstreamer1.0-plugins-good \
   ffmpeg

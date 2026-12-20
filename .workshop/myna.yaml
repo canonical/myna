@@ -84,7 +84,8 @@ actions:
   test-gated: |
     export RUST_BACKTRACE=1
     cd /project/client
-    /project/dev/gated-tests.sh cargo test --workspace --test pipewire_hw
+    /project/dev/gated-tests.sh cargo test --workspace \
+      --test pipewire_hw --test media --test cli
     /project/dev/gated-tests.sh cargo test --workspace \
       --test ibus_hw --test fcitx5_hw --test dbus_hw -- --test-threads=1
 
@@ -187,7 +188,7 @@ actions:
     # gate is never set over an absent service. ibus_hw drives the
     # session-global input engine and must run serially.
     /project/dev/gated-tests.sh cargo llvm-cov --no-report \
-      --workspace --test pipewire_hw
+      --workspace --test pipewire_hw --test media --test cli
     /project/dev/gated-tests.sh cargo llvm-cov --no-report \
       --workspace --test ibus_hw --test fcitx5_hw --test dbus_hw -- --test-threads=1
     # Myna Settings' GTK probes spawn the instrumented binary, so the UI they
