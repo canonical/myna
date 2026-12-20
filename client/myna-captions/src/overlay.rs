@@ -646,6 +646,52 @@ fn wheel(caption: &Caption) -> gtk::EventControllerScroll {
     wheel
 }
 
+/// Six dots to take hold of, drawn in the text colour: not every icon theme
+/// has a drag handle (Breeze names its own otherwise).
+fn grip_dots() -> gtk::DrawingArea {
+    let dots = gtk::DrawingArea::builder()
+        .content_width(6)
+        .content_height(10)
+        .valign(gtk::Align::Center)
+        .build();
+    dots.set_draw_func(|area, cr, _, _| {
+        let ink = area.color();
+        cr.set_source_rgba(
+            f64::from(ink.red()),
+            f64::from(ink.green()),
+            f64::from(ink.blue()),
+            f64::from(ink.alpha()),
+        );
+        for (x, y) in [(1, 1), (5, 1), (1, 5), (5, 5), (1, 9), (5, 9)] {
+            cr.arc(f64::from(x), f64::from(y), 1.0, 0.0, std::f64::consts::TAU);
+            cr.close_path();
+        }
+        if let Err(e) = cr.fill() {
+            myna_core::info_log!("captions", "cannot draw the grip: {e}");
+        }
+    });
+    dots
+}
+
+/// What closes `window`, in its top right corner below the handle strip.
+fn close_button(window: &gtk::Window) -> gtk::Button {
+    let close = gtk::Button::builder()
+        .icon_name("window-close-symbolic")
+        .css_classes(["osd", "circular", "chrome"])
+        .tooltip_text("Stop captions")
+        .halign(gtk::Align::End)
+        .valign(gtk::Align::Start)
+        .margin_top(HANDLE_STRIP + 6)
+        .margin_end(6)
+        .build();
+    close.connect_clicked(glib::clone!(
+        #[weak]
+        window,
+        move |_| window.close()
+    ));
+    close
+}
+
 /// The overlay window around `caption`, and its handle: a pill naming the
 /// source, the one part that always takes the pointer, so the rest can let
 /// clicks through.
@@ -662,8 +708,14 @@ pub(crate) fn window(
         .margin_start(10)
         .tooltip_text("Drag to move")
         .build();
-    source.append(&gtk::Image::from_icon_name("list-drag-handle-symbolic"));
-    source.append(&gtk::Label::new(Some(title)));
+    source.append(&grip_dots());
+    source.append(
+        &gtk::Label::builder()
+            .label(title)
+            .ellipsize(pango::EllipsizeMode::End)
+            .max_width_chars(24)
+            .build(),
+    );
     let window = gtk::Window::builder()
         .application(app)
         .title(format!("Captions – {title}"))
@@ -672,20 +724,7 @@ pub(crate) fn window(
         .css_classes(["myna-captions"])
         .build();
 
-    let close = gtk::Button::builder()
-        .icon_name("window-close-symbolic")
-        .css_classes(["osd", "circular", "chrome"])
-        .tooltip_text("Stop captions")
-        .halign(gtk::Align::End)
-        .valign(gtk::Align::Start)
-        .margin_top(HANDLE_STRIP + 6)
-        .margin_end(6)
-        .build();
-    close.connect_clicked(glib::clone!(
-        #[weak]
-        window,
-        move |_| window.close()
-    ));
+    let close = close_button(&window);
 
     let latest = latest_button(caption);
     window.add_controller(wheel(caption));
@@ -1339,6 +1378,14 @@ pub(crate) mod tests {
             until("they go once the pointer has", || {
                 !rig.window.has_css_class("revealed")
             });
+        });
+    }
+
+    #[test]
+    fn the_handle_asks_no_icon_theme_for_its_grip() {
+        on_gtk_thread(|| {
+            let rig = Rig::new();
+            assert!(all(&rig.pill).iter().all(|w| !w.is::<gtk::Image>()));
         });
     }
 
