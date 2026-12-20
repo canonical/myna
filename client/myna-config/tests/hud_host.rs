@@ -155,6 +155,16 @@ impl Rig {
         )
         .unwrap();
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let captions = dir.join("captions");
+        std::fs::write(
+            &captions,
+            format!(
+                "#!/bin/sh\nLOG={}/captions-log\necho \"start $*\" >> $LOG\n{WELL_BEHAVED}\n",
+                dir.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&captions, std::fs::Permissions::from_mode(0o755)).unwrap();
 
         let mut bus = Command::new("dbus-daemon")
             .args(["--session", "--nofork", "--print-address"])
@@ -192,6 +202,7 @@ impl Rig {
             .envs(vars.iter().copied())
             .env("DBUS_SESSION_BUS_ADDRESS", &self.address)
             .env("MYNA_HUD_BINARY", self.dir.join("hud"))
+            .env("MYNA_CAPTIONS_BINARY", self.dir.join("captions"))
             .env("MYNA_HUD_HOST_GRACE_MS", grace_ms)
             .stderr(Stdio::piped())
             .spawn()
@@ -207,7 +218,11 @@ impl Rig {
     }
 
     fn log(&self) -> Vec<String> {
-        std::fs::read_to_string(self.dir.join("log"))
+        self.log_of("log")
+    }
+
+    fn log_of(&self, name: &str) -> Vec<String> {
+        std::fs::read_to_string(self.dir.join(name))
             .ok()
             .unwrap_or_default()
             .lines()
@@ -279,6 +294,8 @@ impl Drop for Rig {
             drop(host.wait());
         }
         drop(Command::new("pkill").args(["-f", &self.marker()]).status());
+        let captions = self.dir.join("captions").display().to_string();
+        drop(Command::new("pkill").args(["-f", &captions]).status());
         drop(std::fs::remove_dir_all(&self.dir));
     }
 }
@@ -320,6 +337,28 @@ fn the_host_registers_with_the_daemon_before_it_starts_the_hud() {
     assert!(log[0].starts_with("register :1."), "{log:?}");
     assert_eq!(log[1], "start --host x11", "{log:?}");
     assert_eq!(Rig::count(&log, "register"), 1, "{log:?}");
+}
+
+/// The captions window comes and goes with the daemon beside the HUD, but
+/// only reads the daemon: it is no client to register.
+#[test]
+fn the_captions_window_runs_beside_the_hud_unregistered() {
+    let rig = Rig::new("captions", WELL_BEHAVED, "3000");
+    rig.settle();
+    assert!(
+        rig.log_of("captions-log").is_empty(),
+        "no daemon, no captions"
+    );
+    rig.daemon_up();
+    rig.wait_for("both start", |log| {
+        Rig::count(log, "start") == 1 && Rig::count(&rig.log_of("captions-log"), "start") == 1
+    });
+    assert_eq!(rig.log_of("captions-log")[0], "start --host x11");
+    assert_eq!(Rig::count(&rig.log(), "register"), 1, "{:?}", rig.log());
+    rig.daemon_down();
+    rig.wait_for("captions stop", |_| {
+        rig.log_of("captions-log").iter().any(|l| l == "term")
+    });
 }
 
 #[test]
@@ -409,10 +448,12 @@ fn a_missing_hud_binary_is_logged_and_not_fatal() {
     let output = Command::new(env!("CARGO_BIN_EXE_myna-hud-host"))
         .env("DBUS_SESSION_BUS_ADDRESS", &rig.address)
         .env("MYNA_HUD_BINARY", rig.dir.join("nope"))
+        .env("MYNA_CAPTIONS_BINARY", rig.dir.join("nor-this"))
         .output()
         .unwrap();
     assert!(output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("nope"));
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(said.contains("nope") && said.contains("nor-this"), "{said}");
 }
 
 /// An X server on a free display, until dropped.

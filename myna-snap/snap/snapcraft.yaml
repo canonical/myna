@@ -49,7 +49,8 @@ apps:
 
   # The live-captions window: follows the daemon's `Captions` property on
   # the session bus (the same name the HUD reads) and shows what the
-  # switched-on captions graphs hear. Run it by hand, `myna.captions`.
+  # switched-on captions graphs hear. Off GNOME `myna-hud-host` runs it,
+  # `myna.captions --host x11|layer-shell`, while the daemon runs.
   captions:
     command: bin/myna-captions
     extensions: [gnome]

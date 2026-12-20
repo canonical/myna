@@ -1,22 +1,25 @@
-//! The glue: a `GLib` main loop, the bus name watch, the HUD subprocess and the
-//! timers, driving [`Machine`].
+//! The glue: a `GLib` main loop, the bus name watch, the supervised
+//! subprocesses (the HUD and the captions window) and the timers, driving
+//! one [`Machine`] each.
 
 use std::cell::RefCell;
 use std::io::Read;
 use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 use gio::glib::{self, ControlFlow};
 use myna_platform::session::wayland_socket;
 use myna_platform::{Session, SessionEnv, SessionKind};
 
+use super::launch::Child;
 use super::machine::{Action, EXIT_CANNOT_HOST, Event, Machine, Note};
 use super::{DAEMON_BUS_NAME, DAEMON_OBJECT_PATH, launch};
 
 struct Supervisor {
+    what: Child,
     machine: Machine,
     argv: Vec<String>,
     /// The session bus, as of the daemon's name last appearing.
@@ -27,6 +30,9 @@ struct Supervisor {
     started: std::time::Instant,
     quitting: bool,
     main_loop: glib::MainLoop,
+    /// Every supervisor of this host, this one too: the loop ends when all
+    /// of them have.
+    all: Rc<RefCell<Vec<Weak<RefCell<Supervisor>>>>>,
 }
 
 type Shared = Rc<RefCell<Supervisor>>;
@@ -45,13 +51,24 @@ fn feed(shared: &Shared, event: Event) {
         perform(shared, action);
     }
     let sup = shared.borrow();
-    if sup.quitting && !sup.machine.has_child() {
+    let done = |sup: &Supervisor| sup.quitting && !sup.machine.has_child();
+    let all_done = sup
+        .all
+        .borrow()
+        .iter()
+        .filter_map(Weak::upgrade)
+        .all(|other| {
+            Rc::ptr_eq(&other, shared) || other.try_borrow().is_ok_and(|other| done(&other))
+        });
+    if done(&sup) && all_done {
         sup.main_loop.quit();
     }
 }
 
 fn perform(shared: &Shared, action: Action) {
     match action {
+        // Only a pill is a client of the daemon's: captions only read it.
+        Action::Register | Action::Unregister if shared.borrow().what != Child::Hud => {}
         Action::Register => tell_daemon(shared, "RegisterClient"),
         Action::Unregister => tell_daemon(shared, "UnregisterClient"),
         Action::Spawn => spawn(shared),
@@ -95,11 +112,17 @@ fn perform(shared: &Shared, action: Action) {
                 id.remove();
             }
         }
-        Action::Log(Note::CannotHost) => log(&format!(
-            "the HUD exited {EXIT_CANNOT_HOST}: this session cannot host it; not starting it again"
-        )),
+        Action::Log(Note::CannotHost) => {
+            let what = shared.borrow().what.name();
+            log(&format!(
+                "{what} exited {EXIT_CANNOT_HOST}: this session cannot host it; not starting it again"
+            ));
+        }
         Action::Log(Note::Dormant) => {
-            log("the HUD keeps failing; giving up until the daemon restarts");
+            let what = shared.borrow().what.name();
+            log(&format!(
+                "{what} keeps failing; giving up until the daemon restarts"
+            ));
         }
     }
 }
@@ -162,7 +185,7 @@ fn spawn(shared: &Shared) {
             });
         }
         Err(error) => {
-            let bin = command.first().map_or("hud", String::as_str);
+            let bin = command.first().map_or("", String::as_str);
             log(&format!("cannot start {bin}: {error}"));
             let now = now_ms(&shared.borrow());
             feed(shared, Event::SpawnFailed { now_ms: now });
@@ -174,63 +197,79 @@ fn spawn(shared: &Shared) {
 pub fn run() -> i32 {
     let env = SessionEnv::from_process();
     let kind = Session::detect(&env).kind;
-    let argv = match launch::argv(kind, |name| std::env::var(name).ok(), is_executable) {
-        Ok(argv) => argv,
-        Err(error) => {
-            log(&format!("nothing to host: {error}"));
-            return 0;
-        }
-    };
     let main_loop = glib::MainLoop::new(None, false);
-    let shared: Shared = Rc::new(RefCell::new(Supervisor {
-        machine: match std::env::var("MYNA_HUD_HOST_GRACE_MS")
-            .ok()
-            .and_then(|ms| ms.parse().ok())
-        {
-            Some(ms) => Machine::new().with_grace(ms),
-            None => Machine::new(),
-        },
-        argv,
-        conn: None,
-        child: None,
-        restart: None,
-        kill: None,
-        started: std::time::Instant::now(),
-        quitting: false,
-        main_loop: main_loop.clone(),
-    }));
+    let all: Rc<RefCell<Vec<Weak<RefCell<Supervisor>>>>> = Rc::default();
+    let grace = std::env::var("MYNA_HUD_HOST_GRACE_MS")
+        .ok()
+        .and_then(|ms| ms.parse().ok());
+    let mut supervisors: Vec<Shared> = Vec::new();
+    for what in [Child::Hud, Child::Captions] {
+        let argv = match launch::argv(what, kind, |name| std::env::var(name).ok(), is_executable) {
+            Ok(argv) => argv,
+            Err(error) => {
+                log(&format!("not hosting {}: {error}", what.name()));
+                continue;
+            }
+        };
+        let shared: Shared = Rc::new(RefCell::new(Supervisor {
+            what,
+            machine: grace.map_or_else(Machine::new, |ms| Machine::new().with_grace(ms)),
+            argv,
+            conn: None,
+            child: None,
+            restart: None,
+            kill: None,
+            started: std::time::Instant::now(),
+            quitting: false,
+            main_loop: main_loop.clone(),
+            all: Rc::clone(&all),
+        }));
+        all.borrow_mut().push(Rc::downgrade(&shared));
+        supervisors.push(shared);
+    }
+    if supervisors.is_empty() {
+        return 0;
+    }
+    let supervisors: Rc<[Shared]> = supervisors.into();
 
-    let owned = Rc::clone(&shared);
-    let lost = Rc::clone(&shared);
+    let (owned, lost) = (Rc::clone(&supervisors), Rc::clone(&supervisors));
     let _watch = gio::bus_watch_name(
         gio::BusType::Session,
         DAEMON_BUS_NAME,
         gio::BusNameWatcherFlags::NONE,
         move |conn, _, _| {
-            if !owned.borrow().quitting {
-                owned.borrow_mut().conn = Some(conn);
-                feed(&owned, Event::NameOwned);
+            for shared in owned.iter() {
+                if !shared.borrow().quitting {
+                    shared.borrow_mut().conn = Some(conn.clone());
+                    feed(shared, Event::NameOwned);
+                }
             }
         },
-        move |_, _| feed(&lost, Event::NameLost),
+        move |_, _| {
+            for shared in lost.iter() {
+                feed(shared, Event::NameLost);
+            }
+        },
     );
 
     for signal in [libc::SIGTERM, libc::SIGINT] {
-        let shared = Rc::clone(&shared);
+        let supervisors = Rc::clone(&supervisors);
         glib::unix_signal_add_local(signal, move || {
-            end(&shared);
+            end(&supervisors);
             ControlFlow::Break
         });
     }
-    watch_display(&shared, Display::connect(kind, &env));
+    watch_display(&supervisors, Display::connect(kind, &env));
     main_loop.run();
     0
 }
 
-/// Stop the HUD and leave.
-fn end(shared: &Shared) {
-    shared.borrow_mut().quitting = true;
-    feed(shared, Event::Shutdown);
+/// Stop what the host runs and leave.
+fn end(supervisors: &[Shared]) {
+    for shared in supervisors {
+        shared.borrow_mut().quitting = true;
+        feed(shared, Event::Shutdown);
+    }
 }
 
 /// The session's display server, held only to learn when it goes.
@@ -284,11 +323,11 @@ impl Display {
 /// End with the session's display. A logout leaves the lingering user
 /// manager and its bus running, so the bus name never says the session is over
 /// and the host would outlive it; the display going away does.
-fn watch_display(shared: &Shared, display: Option<Display>) {
+fn watch_display(supervisors: &Rc<[Shared]>, display: Option<Display>) {
     let Some(display) = display else {
         return;
     };
-    let shared = Rc::clone(shared);
+    let supervisors = Rc::clone(supervisors);
     glib::source::unix_fd_add_local(
         display.fd(),
         glib::IOCondition::IN | glib::IOCondition::HUP | glib::IOCondition::ERR,
@@ -297,7 +336,7 @@ fn watch_display(shared: &Shared, display: Option<Display>) {
                 || display.closed()
             {
                 log("the display is gone; the session has ended");
-                end(&shared);
+                end(&supervisors);
                 return ControlFlow::Break;
             }
             ControlFlow::Continue
