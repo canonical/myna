@@ -11,7 +11,8 @@
 #   --targets L  default: every e2e VM that exists
 #   SUITE ...    default: every suite
 # E2E_MYNA_SNAP, E2E_VM_MEMORY and the rest of run-suite.sh's environment
-# apply. Logs: .run/matrix/<desktop>-<release>.log; artifacts as run-suite.sh.
+# apply. Logs: .run/matrix/<desktop>-<release>.log; artifacts as run-suite.sh,
+# the screenshots in .run/artifacts/screenshots-<desktop>-<release>/.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -48,7 +49,8 @@ BINARY=$RUN_DIR/myna-config
 
 # shellcheck disable=SC2329 # runs through parallel_jobs
 suites_on() {
-    "$HERE/run-suite.sh" --binary "$BINARY" --desktop "${1%%:*}" --release "${1##*:}" "${SUITES[@]}"
+    E2E_SHOTS_DIR=$RUN_DIR/artifacts/screenshots-${1/:/-} \
+        "$HERE/run-suite.sh" --binary "$BINARY" --desktop "${1%%:*}" --release "${1##*:}" "${SUITES[@]}"
 }
 
 echo "== $TARGETS ($JOBS at a time, pool ${E2E_POOL:-default})"

@@ -72,13 +72,15 @@
 # way the deb's autostart entry does); it is pushed from beside --binary.
 # Screenshots a suite takes under shots/<suite>/<NN>-<checkpoint>.png are
 # collected in artifacts/screenshots/<suite>/ (artifacts/<tag>-<suite>/out/
-# keeps everything else).
+# keeps everything else). E2E_SHOTS_DIR=DIR collects them in DIR instead:
+# run-matrix.sh gives each target its own.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=e2e-tests/vm/lib.sh
 source "$HERE/vm/lib.sh"
 
+SHOTS_DIR=${E2E_SHOTS_DIR:-$RUN_DIR/artifacts/screenshots}
 REL='' BINARY='' BUILD_ONLY='' SHARD='' SUITES=() NAMED=''
 if [ -z "${E2E_CHARLIE_DIR:-}" ] && [ -z "${GITHUB_ACTIONS:-}" ]; then
     charlie=${MYNA_CHARLIE_EVALS:-$HOME/myna-charlie-evals}
@@ -460,8 +462,8 @@ attempt() {
         done < "$ARTIFACTS/out/press-retries.log"
     fi
     if [ -d "$ARTIFACTS/out/shots/$SUITE" ]; then
-        mkdir -p "$RUN_DIR/artifacts/screenshots"
-        mv "$ARTIFACTS/out/shots/$SUITE" "$RUN_DIR/artifacts/screenshots/$SUITE"
+        mkdir -p "$SHOTS_DIR"
+        mv "$ARTIFACTS/out/shots/$SUITE" "$SHOTS_DIR/$SUITE"
     fi
     lxc exec "$RUN" -- journalctl -b --no-pager -o short-precise > "$ARTIFACTS/journal.log" || true
     lxc delete --force "$RUN"
@@ -536,7 +538,7 @@ for SUITE in "${SUITES[@]}"; do
     snapshots "$VM" | grep -qx "$SNAP" \
         || { echo "$VM lacks snapshot $SNAP; run vm/provision.sh --release $REL --desktop $E2E_DESKTOP" >&2; exit 1; }
     ARTIFACTS=$RUN_DIR/artifacts/$TAG-$SUITE
-    rm -rf "$ARTIFACTS" "$RUN_DIR/artifacts/screenshots/$SUITE"; mkdir -p "$ARTIFACTS"
+    rm -rf "$ARTIFACTS" "${SHOTS_DIR:?}/$SUITE"; mkdir -p "$ARTIFACTS"
 
     if [ "${FROM[$SNAP]:-0}" -ge 2 ] && [ -z "${PREPARED[$SNAP]:-}" ] && ! grep -qx '# myna: store' "$FILE"; then
         prepare
@@ -550,7 +552,7 @@ for SUITE in "${SUITES[@]}"; do
     # test (Testflinger), not a VM's.
     if [ "$src" != 0 ] && grep -q '\] ctrl: capture lost' "$ARTIFACTS/journal.log"; then
         echo "== $SUITE: capture lost audio, inconclusive; once more"
-        rm -rf "$ARTIFACTS-lost-audio" "$RUN_DIR/artifacts/screenshots/$SUITE"
+        rm -rf "$ARTIFACTS-lost-audio" "${SHOTS_DIR:?}/$SUITE"
         mv "$ARTIFACTS" "$ARTIFACTS-lost-audio"; mkdir -p "$ARTIFACTS"
         attempt
     fi
