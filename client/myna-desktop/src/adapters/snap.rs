@@ -1,0 +1,41 @@
+//! A daemon running as a snap: confined, so its files come through the
+//! document portal as `snap.<instance>`, and its HUD and captions are the
+//! snap's own apps, run through `snap run`.
+
+use myna_core::packaging::{Kind, Packaging};
+
+/// The packaging of the snap instance named in the environment, if any.
+pub fn identify(getenv: impl Fn(&str) -> Option<String>) -> Option<Packaging> {
+    let instance = getenv("SNAP_INSTANCE_NAME").filter(|name| !name.is_empty())?;
+    let app = |app: &str| {
+        ["snap", "run", &format!("{instance}.{app}")]
+            .map(str::to_owned)
+            .to_vec()
+    };
+    Some(Packaging {
+        kind: Kind::Snap,
+        portal_app_id: Some(format!("snap.{instance}")),
+        hud: app("hud"),
+        captions: app("captions"),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_instance_names_the_portal_identity_and_the_apps() {
+        let got =
+            identify(|name| (name == "SNAP_INSTANCE_NAME").then(|| "myna".to_owned())).unwrap();
+        assert_eq!(got.portal_app_id.as_deref(), Some("snap.myna"));
+        assert_eq!(got.hud, ["snap", "run", "myna.hud"]);
+        assert_eq!(got.captions, ["snap", "run", "myna.captions"]);
+    }
+
+    #[test]
+    fn an_unset_or_empty_instance_is_no_snap() {
+        assert_eq!(identify(|_| None), None);
+        assert_eq!(identify(|_| Some(String::new())), None);
+    }
+}

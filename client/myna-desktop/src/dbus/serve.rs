@@ -114,6 +114,8 @@ struct ServedState {
     captions_look: String,
     /// Where the shortcut stands, as JSON; empty without the portal path.
     setup: String,
+    /// How the daemon is packaged, as JSON (`myna_core::packaging`).
+    packaging: String,
 }
 
 impl ServedState {
@@ -128,6 +130,7 @@ impl ServedState {
             hud_style: myna_settings::Settings::load()
                 .hud_style
                 .unwrap_or_else(|| myna_settings::settings::DEFAULT_HUD_STYLE.to_string()),
+            packaging: crate::adapters::current().to_wire(),
             input_offset: f64::NAN,
             input_noise_floor: f64::NAN,
             input_speech_level: f64::NAN,
@@ -739,6 +742,17 @@ impl DictationObject {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .activity
+            .clone()
+    }
+
+    /// `Packaging`: how the daemon is packaged, as JSON
+    /// (`myna_core::packaging::Packaging`). Fixed for the daemon's life.
+    #[zbus(property)]
+    fn packaging(&self) -> String {
+        self.served
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .packaging
             .clone()
     }
 
