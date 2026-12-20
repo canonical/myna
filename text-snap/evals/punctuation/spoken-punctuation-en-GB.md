@@ -34,7 +34,7 @@ task: text.punctuation
 model: myna-commands
 language: en
 voice: en-GB
-commands: ../../builtin/punctuation/commands/en.conf
+commands: ../../../client/myna-text/data/builtin/punctuation/commands/en.conf
 options.default: groups=layout quotes brackets marks
 options.+sentence: groups=layout quotes brackets marks sentence
 ```

@@ -15,7 +15,7 @@ dest="$2"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 jobs="${CRAFT_PARALLEL_BUILD_COUNT:-$(nproc)}"
 
-cp "$here/bergamot/myna-bergamot.cpp" "$src/app/myna-bergamot.cpp"
+cp "$here/client/myna-text/bergamot/myna-bergamot.cpp" "$src/app/myna-bergamot.cpp"
 if ! grep -q myna-bergamot "$src/app/CMakeLists.txt"; then
     cat >>"$src/app/CMakeLists.txt" <<'CMAKE'
 add_executable(myna-bergamot myna-bergamot.cpp)

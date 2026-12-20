@@ -5,5 +5,5 @@
 set -euo pipefail
 
 snap_dir="$(cd "$(dirname "$0")/.." && pwd)"
-"$snap_dir/dev/gen-models.py"
+"$snap_dir/../dev/gen-translation-models.py"
 exec "$snap_dir/../dev/stage-models.py" "$snap_dir"

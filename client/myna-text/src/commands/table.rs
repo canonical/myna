@@ -1,6 +1,6 @@
 //! A language's spoken commands, read from its `<tag>.conf` file: sections
 //! of `phrase = what is typed`, `#` comments, no language in the code. The
-//! format is described in `text-snap/builtin/punctuation/README.md`.
+//! format is described in `data/builtin/punctuation/README.md`.
 
 use std::collections::BTreeSet;
 

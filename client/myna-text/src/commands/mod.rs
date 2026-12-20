@@ -140,18 +140,15 @@ impl Model for Commands {
 mod tests {
     use super::*;
 
-    fn shipped() -> Option<std::path::PathBuf> {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../text-snap/builtin/punctuation");
-        dir.join("commands").is_dir().then_some(dir)
+    fn shipped() -> std::path::PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("data/builtin/punctuation")
     }
 
-    /// Every table the snap ships parses, and does what its own examples
+    /// Every table the provider ships parses, and does what its own examples
     /// say; the manifest names them all.
     #[test]
     fn every_shipped_table_does_what_its_examples_say() {
-        let Some(dir) = shipped() else {
-            return eprintln!("skipped: no text-snap/builtin/punctuation");
-        };
+        let dir = shipped();
         let tables = load(&dir.join("commands"));
         let files = std::fs::read_dir(dir.join("commands")).unwrap().count();
         assert_eq!(tables.len(), files, "a table does not parse");
@@ -169,7 +166,7 @@ mod tests {
     }
 
     fn english() -> Table {
-        let source = include_str!("../../../../text-snap/builtin/punctuation/commands/en.conf");
+        let source = include_str!("../../data/builtin/punctuation/commands/en.conf");
         table::parse(source).unwrap()
     }
 
@@ -529,18 +526,15 @@ mod tests {
         assert_eq!(new_line.cells[1], "~\\n~^");
     }
 
-    /// What the snap declares as tunable is what its models read: every
-    /// default is a value its own option accepts, the cleanup default is the
-    /// tagger's shipped threshold, and the commands' group choices are the
-    /// groups of the tables.
+    /// What the provider declares as tunable is what its models read: every
+    /// default is a value its own option accepts, and the commands' group
+    /// choices are the groups of the tables. The cleanup default is checked
+    /// against the tagger's manifest by dev/sync-components.py.
     #[test]
     fn the_shipped_options_match_what_the_models_read() {
-        let Some(dir) = shipped() else {
-            return eprintln!("skipped: no text-snap/builtin/punctuation");
-        };
-        let models = dir.join("../../models");
-        let tasks = std::fs::read_to_string(models.join("tasks.json")).unwrap();
-        let tasks: Vec<myna_graphs::text_wire::Task> = serde_json::from_str(&tasks).unwrap();
+        let dir = shipped();
+        let tasks: Vec<myna_graphs::text_wire::Task> =
+            serde_json::from_str(include_str!("../../data/tasks.json")).unwrap();
         let option = |task: &str, key: &str| {
             let task = tasks.iter().find(|t| t.task == task).unwrap();
             myna_graphs::step_options::find(&task.options, key)
@@ -558,16 +552,6 @@ mod tests {
                 );
             }
         }
-        let manifest =
-            std::fs::read_to_string(models.join("model-disfluency-en/myna-text-model.json"))
-                .unwrap();
-        let manifest: serde_json::Value = serde_json::from_str(&manifest).unwrap();
-        let tau = option("text.cleanup", "tau")
-            .default_value()
-            .parse::<f64>()
-            .unwrap();
-        assert_eq!(manifest["tau"].as_f64(), Some(tau));
-
         let groups = option("text.punctuation", "groups");
         let chosen: Vec<&str> = groups.choices.iter().map(|c| c.value.as_str()).collect();
         for table in load(&dir.join("commands")).values() {

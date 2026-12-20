@@ -15,7 +15,7 @@ Cases tagged `itn` (where `golden` depends on speech-model number/time/date form
 # Important
 
 - Audio lives per voice outside git at `$MYNA_EVAL_AUDIO/<set>/<voice>/NN.wav` (default `~/.cache/myna/evals`, 16 kHz mono S16LE).
-- Run evals on the test box (`chug`), `nice`d, using the server venv (`PYTHONPATH=server/src server/.venv/bin/python dev/plugin_eval.py ...`; see module docstring). Build the provider from the tree (`cargo build --release -p myna-text`) and pass `--text-bin target/release/myna-text --text-models text-snap/builtin` so it runs on a private socket; `--text-socket` targets an already-running daemon.
+- Run evals on the test box (`chug`), `nice`d, using the server venv (`PYTHONPATH=server/src server/.venv/bin/python dev/plugin_eval.py ...`; see module docstring). Build the provider from the tree (`cargo build --release -p myna-text`) and pass `--text-bin target/release/myna-text --text-models client/myna-text/data/builtin` so it runs on a private socket; `--text-socket` targets an already-running daemon.
 - Speech sockets default to `/var/snap/myna-<engine>/common/share/provider/myna.sock`. Transcripts cache beside the audio by WAV hash, so rescoring after table edits skips decoding.
 - Use `--drop-group G` to measure regressions without group `G`. Use `--oracle` to bypass audio and validate goldens against the step directly (excludes `itn` and command-free cases; all 34 testable cases pass on `spoken-punctuation-en-GB`).
 - Goldens must not rely on capitalization a speaker cannot convey: the first word inside a quote or bracket is lowercase unless a name or "I". A word after a spoken comma, semicolon, or colon is lowercased when the speech model ended a sentence at the command (including proper nouns; there is no lexicon).

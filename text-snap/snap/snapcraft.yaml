@@ -117,7 +117,7 @@ parts:
   # Models that ship in the base: their manifests, read by --models $SNAP/models.
   builtin-models:
     plugin: dump
-    source: builtin
+    source: client/myna-text/data/builtin
     override-build: |
       craftctl default
       chmod -R a+rX "$CRAFT_PART_INSTALL"
@@ -135,8 +135,18 @@ parts:
     organize:
       "*": catalog/
     stage:
-      - catalog/tasks.json
       - catalog/*/myna-text-model.json
+
+  tasks:
+    plugin: dump
+    source: client/myna-text/data
+    override-build: |
+      craftctl default
+      chmod -R a+rX "$CRAFT_PART_INSTALL"
+    organize:
+      tasks.json: catalog/tasks.json
+    stage:
+      - catalog/tasks.json
 
   # Model weights as components. Populate components/ with
   # ./dev/download-models.sh before packing; `prime: [-*]` keeps them out of

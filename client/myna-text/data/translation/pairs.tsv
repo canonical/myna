@@ -1,4 +1,4 @@
-# The single source of the myna-translation components, read by dev/gen-models.py.
+# The single source of the myna-translation components, read by dev/gen-translation-models.py.
 # Tab separated; the generator writes models/model-translate-<pair>/ from it.
 #
 # lang <tag> <English name>

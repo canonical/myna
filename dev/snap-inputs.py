@@ -83,6 +83,7 @@ def main() -> int:
             "client/rust-toolchain.toml",
             "dev/stage-models.py",
             "dev/sync-components.py",
+            "dev/gen-translation-models.py",
         ]
         if snap == "text":
             paths.append("server/uv.lock")

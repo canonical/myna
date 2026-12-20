@@ -198,12 +198,9 @@ mod tests {
     /// Every rule's before and after as Settings shows it is what the rule
     /// does.
     #[test]
-    fn the_examples_the_snap_declares_are_what_the_rules_do() {
-        let snap = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../text-snap/models/tasks.json");
-        let Ok(json) = std::fs::read_to_string(&snap) else {
-            return eprintln!("skipped: no {}", snap.display());
-        };
-        let tasks: Vec<myna_graphs::text_wire::Task> = serde_json::from_str(&json).unwrap();
+    fn the_examples_the_provider_declares_are_what_the_rules_do() {
+        let json = include_str!("../../data/tasks.json");
+        let tasks: Vec<myna_graphs::text_wire::Task> = serde_json::from_str(json).unwrap();
         let mut checked = 0;
         for task in tasks {
             let Some(rule) = by_name(task.task.trim_start_matches("text.")) else {

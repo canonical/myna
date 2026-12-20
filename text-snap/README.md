@@ -9,7 +9,7 @@ snaps use, with `ROLE=text` in `provider.env`, so they connect to
 `myna:backend` beside a speech snap.
 
 The daemon is `client/myna-text`. A model is a directory with a
-`myna-text-model.json`: OpenCC's ships in the snap (`builtin/`), the others
+`myna-text-model.json`: OpenCC's ships in the snap (`client/myna-text/data/builtin/`), the others
 are components (`models/<component>/`), found at run time; one installed
 while the daemon runs is offered on the next `capabilities` call.
 
@@ -43,7 +43,7 @@ through; unconnected it is a denial in the journal, not a failure.
 
 ## Models
 
-`models/tasks.json` labels the snap's tasks for Myna Settings, in English.
+`client/myna-text/data/tasks.json` labels the snap's tasks for Myna Settings, in English.
 Every manifest also ships in the snap base (`$SNAP/catalog/`), so the daemon
 lists the models a component would add before it is installed.
 

@@ -6,7 +6,7 @@
         --audio ~/.cache/myna/evals/spoken-punctuation-en-GB/charles \\
         --speech parakeet=/var/snap/myna-parakeet/common/share/provider/myna.sock \\
         --speech whisper=/var/snap/myna-whisper/common/share/provider/myna.sock \\
-        --text-bin target/release/myna-text --text-models text-snap/builtin
+        --text-bin target/release/myna-text --text-models client/myna-text/data/builtin
 
 Each case's WAV (`NN.wav` in --audio) goes to every speech socket; the
 transcript goes to the real myna-text provider (`--text-socket`, or one the

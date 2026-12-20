@@ -123,8 +123,18 @@ parts:
     organize:
       "*": catalog/
     stage:
-      - catalog/tasks.json
       - catalog/*/myna-text-model.json
+
+  tasks:
+    plugin: dump
+    source: client/myna-text/data/translation
+    override-build: |
+      craftctl default
+      chmod -R a+rX "$CRAFT_PART_INSTALL"
+    organize:
+      tasks.json: catalog/tasks.json
+    stage:
+      - catalog/tasks.json
 
   model-components:
     plugin: dump

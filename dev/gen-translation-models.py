@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Write the myna-translation model components from pairs.tsv.
 
-    dev/gen-models.py [--check]
+    dev/gen-translation-models.py [--check]
 
-Each `pair` row of translation-snap/pairs.tsv becomes
-models/model-translate-<pair>/ with its NOTICE, config.yml and
-myna-text-model.json. Those directories are untracked; run this before
-anything that reads them (dev/prepare.sh, dev/download-models.sh, make
-lint-snaps). --check writes nothing and fails when a file differs.
+Each `pair` row of client/myna-text/data/translation/pairs.tsv becomes
+translation-snap/models/model-translate-<pair>/ with its NOTICE, config.yml
+and myna-text-model.json. Those directories are untracked; run this before
+anything that reads them (translation-snap/dev/prepare.sh,
+translation-snap/dev/download-models.sh, make lint-snaps). --check writes
+nothing and fails when a file differs.
 """
 
 from __future__ import annotations
@@ -17,7 +18,9 @@ import json
 import sys
 from pathlib import Path
 
-SNAP = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent
+PAIRS = ROOT / "client/myna-text/data/translation/pairs.tsv"
+MODELS = ROOT / "translation-snap/models"
 CDN = "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/"
 LICENCE = "MPL-2.0"
 
@@ -144,10 +147,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    langs, rows = read_table(SNAP / "pairs.tsv")
+    langs, rows = read_table(PAIRS)
     stale = []
     for row in rows:
-        directory = SNAP / "models" / f"model-translate-{row[0]}"
+        directory = MODELS / f"model-translate-{row[0]}"
         for filename, text in render(langs, row).items():
             path = directory / filename
             if path.is_file() and path.read_text(encoding="utf-8") == text:
