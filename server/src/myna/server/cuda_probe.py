@@ -1,4 +1,4 @@
-"""Whether this snap can drive an NVIDIA GPU: ``python3 -m myna.server.cuda_probe 13.0``
+"""Whether this machine can drive an NVIDIA GPU: ``python3 -m myna.server.cuda_probe 13.0``
 exits 0 when the host driver's libcuda.so.1 loads, initialises, sees a device
 and supports CUDA 13.0 or newer, and 1 with the reason otherwise.
 
@@ -15,9 +15,11 @@ import sys
 from collections.abc import Callable, Sequence
 from typing import Any
 
-# snapd exposes the host driver here through the opengl interface; the hooks'
-# LD_LIBRARY_PATH may not name it.
-_LIBCUDA = ("libcuda.so.1", "/var/lib/snapd/lib/gl/libcuda.so.1")
+from myna.server import snap_adapter
+
+# The loader's own search first; snapd's GL directory is only a fallback for a
+# hook whose LD_LIBRARY_PATH does not name it.
+_LIBCUDA = ("libcuda.so.1", f"{snap_adapter.GL_LIB_DIR}/libcuda.so.1")
 
 
 def _load(name: str) -> Any:
@@ -40,7 +42,7 @@ def unusable_because(min_version: int, load: Callable[[str], Any] | None = None)
         except OSError:
             continue
     if cuda is None:
-        return "libcuda.so.1 cannot be loaded: no NVIDIA driver reaches the snap"
+        return "libcuda.so.1 cannot be loaded: no NVIDIA driver is reachable"
     if (error := cuda.cuInit(0)) != 0:
         return f"cuInit failed with CUDA error {error}"
     count = ctypes.c_int(0)

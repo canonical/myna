@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
 from myna.core import Capabilities, EventSink, PcmChunk, SessionConfig
+from myna.server import snap_adapter
 
 if TYPE_CHECKING:
     from myna.testbed.adapter import Adapter, Candidate
@@ -151,11 +152,12 @@ def _read_psi_some_avg10(path: str = "/proc/pressure/memory") -> float | None:
     return None
 
 
-def _cgroup_memory_limit_bytes() -> int | None:
+def _cgroup_memory_limit_bytes(own_scope_only: bool | None = None) -> int | None:
     """The smallest of ``memory.high``/``memory.max`` across this process's
     own cgroup v2 scope and every ancestor slice, or ``None`` if unreadable
     (cgroup v1, no cgroup, confinement) or nowhere limited below ``max``.
-    Under a snap only the own scope is read: AppArmor denies the slices. A
+    With ``own_scope_only`` (``$MYNA_CGROUP_OWN_SCOPE_ONLY``, which a snap
+    adapter sets from its confinement) only the own scope is read. A
     limit here is a static configuration fact, known at model-load time,
     before a single decode has run - an early prediction rather than a
     behavioural observation, which is why it's read once and cached rather
@@ -170,7 +172,11 @@ def _cgroup_memory_limit_bytes() -> int | None:
     root = Path("/sys/fs/cgroup")
     scope = root / parts[2].lstrip("/")
     limits: list[int] = []
-    top = scope.parent if os.environ.get("SNAP") else root
+    if own_scope_only is None:
+        own_scope_only = bool(os.environ.get("MYNA_CGROUP_OWN_SCOPE_ONLY")) or (
+            snap_adapter.own_scope_only(os.environ)
+        )
+    top = scope.parent if own_scope_only else root
     p = scope
     while p != top and p != root and p != p.parent:
         for name in ("memory.high", "memory.max"):
@@ -297,7 +303,7 @@ class _NvmlMemory(ctypes.Structure):
 
 
 def _load_nvml() -> Any:
-    for name in ("libnvidia-ml.so.1", "/var/lib/snapd/lib/gl/libnvidia-ml.so.1"):
+    for name in ("libnvidia-ml.so.1", f"{snap_adapter.GL_LIB_DIR}/libnvidia-ml.so.1"):
         try:
             return ctypes.CDLL(name)
         except OSError:

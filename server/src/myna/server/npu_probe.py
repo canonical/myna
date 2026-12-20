@@ -43,6 +43,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from myna.server import snap_adapter
+
 KNOWN_ANSWER = "he had never been father lover husband friend"
 _CLIP = Path(__file__).with_name("npu_known_answer.wav")
 # One word in four may differ; garbage misses them all.
@@ -255,9 +257,7 @@ def known_answer_unusable_because(
 def _default(variable: str, component: str) -> str | None:
     if variable in os.environ:
         return os.environ[variable]
-    if "SNAP_COMPONENTS" in os.environ:
-        return str(Path(os.environ["SNAP_COMPONENTS"]) / component)
-    return None
+    return snap_adapter.component(os.environ, component)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

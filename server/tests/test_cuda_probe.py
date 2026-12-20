@@ -49,7 +49,7 @@ def test_the_driver_snapd_exposes_is_found_off_the_library_path():
 @pytest.mark.parametrize(
     ("lib", "reason"),
     [
-        (None, "libcuda.so.1 cannot be loaded: no NVIDIA driver reaches the snap"),
+        (None, "libcuda.so.1 cannot be loaded: no NVIDIA driver is reachable"),
         (_FakeCuda(init=100), "cuInit failed with CUDA error 100"),
         (_FakeCuda(devices=0), "the driver sees no CUDA device"),
         (_FakeCuda(version=None), "the driver did not report its CUDA version"),
