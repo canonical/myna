@@ -32,6 +32,11 @@ The session controller picks a backend-advertised format; capture produces it di
 
 Enabled captions graphs (`enabled-caption-graphs`) are the only long-lived capture: `myna_desktop::captions` taps an application (`TargetKind::App`: one capture stream per output stream of that `application.name`, summed by `native::Mixer`) as role `Accessibility`, node `myna-captions`, rotating sessions every 10 minutes. `AudioNodes`, the registry watch that tells captions and Settings what plays, lives as long as its process and must outlive the PipeWire daemon: on a lost connection it publishes an empty list and reconnects with backoff. Microphones are never captured for captions (no always-on indicator policy yet). Confined snap app-capture is not yet measured in gated tests (which run unconfined).
 
+## Public API of `myna-audio`
+
+No GTK, D-Bus or snap knowledge, so the daemon, Settings and the CLI compose it alike: capture (`CaptureSource` over `PipeWireBackend`, `CaptureSpec`, `Target`), the device and application-stream catalogue (`InputDevices`, `AudioNodes`, `resolve`), measurement (`AudioStats`), one-shot playback (`playback::play`), file decoding (`media`) and the session cues (`cues`, feature `cues`; the daemon enables it, Settings and capture-only consumers do not carry the Ogg assets).
+
+`media::Decoder::open(uri)` runs `gst-launch-1.0` for the sound of a file, never a video's pictures, and yields 16 kHz mono S16LE as it is read (`Read`, or `take_pipe` for an event loop); dropping it kills the decode. `media::probe_duration` and `media::file_uri` complete it. Settings' Transcribe and the CLI stream a file through the same pipeline; only the I/O around it differs (a GIO feed there, a plain read here). Decoding keeps no copy: PCM goes from the pipe to the caller, nothing is written, and the tools' stderr is dropped. `tests/media.rs` decodes a generated WAV (gate `MYNA_GST_TESTS=1`).
 
 # Important
 
