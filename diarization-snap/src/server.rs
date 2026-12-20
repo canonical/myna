@@ -13,26 +13,50 @@ use crate::protocol::{
     ClientMessage, DiarizationMode, MAX_SPEAKERS, PROTOCOL, SAMPLE_RATE_HZ, ServerMessage,
 };
 
+/// The default id when neither `--provider-id` nor a snap names one.
+const DEFAULT_PROVIDER_ID: &str = "myna-diarization";
+
+/// What `provider.env` says: the neutral keys, and under a snap (`snap_name`
+/// set) the identity lines daemons of earlier releases read.
+pub fn render_provider_env(
+    provider_id: &str,
+    snap: Option<(&str, &str)>,
+    socket_name: &str,
+) -> String {
+    let mut body = format!(
+        "PROVIDER_ID={provider_id}\nROLE=diarization\nUNIX_SOCKET={socket_name}\nPROTOCOL={PROTOCOL}\n"
+    );
+    if let Some((name, instance)) = snap {
+        body.push_str(&format!(
+            "SNAP_NAME={name}\nSNAP_INSTANCE_NAME={instance}\n"
+        ));
+    }
+    body
+}
+
 /// Write `provider.env` beside `socket_path` so Myna's daemon discovers this
-/// provider on the `inference-provider` content share. Uses a relative
-/// `UNIX_SOCKET` filename so it resolves inside the consumer snap's mount
-/// namespace (`/var/snap/myna/current/backend/provider-N/`).
-pub fn write_provider_env(socket_path: &Path) -> std::io::Result<()> {
+/// provider. The socket is named relative to the file, so it resolves inside
+/// a consumer's mount namespace too. The id is `provider_id`, else the snap's
+/// name, else a default.
+pub fn write_provider_env(socket_path: &Path, provider_id: Option<&str>) -> std::io::Result<()> {
     if let Some(dir) = socket_path.parent() {
         std::fs::create_dir_all(dir)?;
-        let snap_name =
-            std::env::var("SNAP_NAME").unwrap_or_else(|_| "myna-diarization".to_owned());
-        let snap_instance =
-            std::env::var("SNAP_INSTANCE_NAME").unwrap_or_else(|_| snap_name.clone());
+        let snap_name = std::env::var("SNAP_NAME").ok().filter(|n| !n.is_empty());
+        let snap_instance = std::env::var("SNAP_INSTANCE_NAME")
+            .ok()
+            .filter(|n| !n.is_empty());
+        let id = provider_id
+            .or(snap_name.as_deref())
+            .unwrap_or(DEFAULT_PROVIDER_ID);
+        let snap = snap_name
+            .as_deref()
+            .map(|name| (name, snap_instance.as_deref().unwrap_or(name)));
         let sock_name = socket_path
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or("diarization.sock");
         let tmp = dir.join("provider.env.tmp");
-        let body = format!(
-            "SNAP_NAME={snap_name}\nSNAP_INSTANCE_NAME={snap_instance}\nUNIX_SOCKET={sock_name}\nMYNA_ROLE=diarization\nMYNA_PROTOCOL={PROTOCOL}\n"
-        );
-        std::fs::write(&tmp, body)?;
+        std::fs::write(&tmp, render_provider_env(id, snap, sock_name))?;
         std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o644))?;
         std::fs::rename(tmp, dir.join("provider.env"))?;
     }
@@ -461,5 +485,26 @@ mod tests {
         let _ = tx.send(());
         let _ = srv.await;
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn provider_env_is_neutral_outside_a_snap() {
+        assert_eq!(
+            render_provider_env("d", None, "diarization.sock"),
+            format!(
+                "PROVIDER_ID=d\nROLE=diarization\nUNIX_SOCKET=diarization.sock\nPROTOCOL={PROTOCOL}\n"
+            )
+        );
+    }
+
+    #[test]
+    fn provider_env_in_a_snap_adds_the_identity_released_daemons_read() {
+        let text = render_provider_env(
+            "myna-diarization",
+            Some(("myna-diarization", "i")),
+            "d.sock",
+        );
+        assert!(text.starts_with("PROVIDER_ID=myna-diarization\nROLE=diarization\n"));
+        assert!(text.ends_with("SNAP_NAME=myna-diarization\nSNAP_INSTANCE_NAME=i\n"));
     }
 }

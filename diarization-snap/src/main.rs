@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 fn usage() -> ! {
     eprintln!(
-        "usage: myna-diarization --socket <path> --model <onnx-path> [--threads <n>] [--share-provider]"
+        "usage: myna-diarization --socket <path> --model <onnx-path> [--threads <n>] [--share-provider] [--provider-id <id>]"
     );
     std::process::exit(2);
 }
@@ -19,6 +19,7 @@ async fn main() {
     let mut model: Option<PathBuf> = None;
     let mut threads: usize = 1;
     let mut share_provider = false;
+    let mut provider_id: Option<String> = None;
 
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -31,6 +32,7 @@ async fn main() {
                     .unwrap_or_else(|| usage());
             }
             "--share-provider" => share_provider = true,
+            "--provider-id" => provider_id = Some(args.next().unwrap_or_else(|| usage())),
             _ => usage(),
         }
     }
@@ -55,14 +57,16 @@ async fn main() {
 
     #[cfg(not(feature = "sortformer"))]
     {
-        let _ = (socket, model, threads, share_provider);
+        let _ = (socket, model, threads, share_provider, provider_id);
         eprintln!("myna-diarization built without sortformer feature");
         std::process::exit(1);
     }
 
     #[cfg(feature = "sortformer")]
     {
-        if share_provider && let Err(e) = server::write_provider_env(&socket) {
+        if share_provider
+            && let Err(e) = server::write_provider_env(&socket, provider_id.as_deref())
+        {
             eprintln!("myna-diarization: failed to write provider.env: {e}");
             std::process::exit(1);
         }

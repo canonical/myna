@@ -3,7 +3,7 @@
 # Strictly confined audio annotator daemon serving `myna-diarization-v1`
 # (WebSocket over Unix socket) to the Myna daemon through the same
 # `inference-provider` content share as the speech and text snaps.
-# Declares `MYNA_ROLE=diarization` in provider.env. No `network` plug, no
+# Declares `ROLE=diarization` in provider.env. No `network` plug, no
 # microphone plug, and speaker state lives strictly in RAM for one session.
 name: myna-diarization
 base: core24
