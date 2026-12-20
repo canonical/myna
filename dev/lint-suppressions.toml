@@ -200,6 +200,11 @@ path = "client/myna-text/src/bin/myna-text.rs"
 lint = "clippy::print_stderr"
 why = "CLI entrypoint prints usage and fatal startup errors to stderr"
 
+[[rust.approved]]
+path = "client/myna-diarization/src/bin/myna-diarization.rs"
+lint = "clippy::print_stderr"
+why = "CLI entrypoint prints usage and fatal startup errors to stderr"
+
 # Approved audited expect() invariants (static assets, infallible Serialize, builder contracts).
 
 [[rust.approved]]
@@ -308,6 +313,11 @@ lint = "clippy::expect_used"
 why = "derived Serialize on Capabilities cannot fail; derived Serialize on Reply cannot fail"
 
 # Pre-existing >100-line functions tracked for burn-down.
+
+[[rust.approved]]
+path = "client/myna-diarization/src/server.rs"
+lint = "clippy::too_many_lines"
+why = "one socket scenario test, moved in with the crate from diarization-snap"
 
 [[rust.approved]]
 path = "client/myna-config/src/backend_apply.rs"
