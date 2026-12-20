@@ -203,10 +203,10 @@ pub fn merged(served: &[Served]) -> Vec<Served> {
     }
     let missing = catalog()
         .iter()
-        .filter(|addon| !served.iter().any(|s| s.snap == addon.snap));
+        .filter(|addon| !served.iter().any(|s| s.provider == addon.snap));
     all.extend(missing.map(|addon| {
         Served {
-            snap: addon.snap.clone(),
+            provider: addon.snap.clone(),
             tasks: addon.tasks.clone(),
             models: addon
                 .models
@@ -238,7 +238,7 @@ pub fn downloads(snap: &str, served: &[Served]) -> Vec<Download> {
     let Some(addon) = addon(snap) else {
         return Vec::new();
     };
-    let here = served.iter().filter(|s| s.snap == snap);
+    let here = served.iter().filter(|s| s.provider == snap);
     here.flat_map(|s| &s.models)
         .filter(|model| model.install.is_none())
         .filter_map(|model| {
@@ -259,7 +259,8 @@ pub fn downloads(snap: &str, served: &[Served]) -> Vec<Download> {
 /// which to install. A step with a model per language is chosen where the
 /// languages are, in a setup.
 pub fn missing(snap: &str, served: &[Served]) -> Vec<Download> {
-    let (Some(addon), Some(here)) = (addon(snap), served.iter().find(|s| s.snap == snap)) else {
+    let (Some(addon), Some(here)) = (addon(snap), served.iter().find(|s| s.provider == snap))
+    else {
         return Vec::new();
     };
     let has = |id: &str| {
@@ -302,7 +303,7 @@ pub fn used_by(
 ) -> Vec<String> {
     let mut left = served.to_vec();
     match component {
-        None => left.retain(|s| s.snap != snap),
+        None => left.retain(|s| s.provider != snap),
         Some(component) => {
             let gone: Vec<String> = downloads(snap, served)
                 .into_iter()
@@ -316,7 +317,7 @@ pub fn used_by(
                 .collect();
             for model in left
                 .iter_mut()
-                .filter(|s| s.snap == snap)
+                .filter(|s| s.provider == snap)
                 .flat_map(|s| &mut s.models)
             {
                 if ids.contains(&model.id.as_str()) {
@@ -392,7 +393,7 @@ mod tests {
             model
         });
         Served {
-            snap: snap.into(),
+            provider: snap.into(),
             models: models.collect(),
             tasks: addon.tasks.clone(),
         }

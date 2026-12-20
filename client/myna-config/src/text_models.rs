@@ -148,9 +148,9 @@ mod tests {
 
     #[test]
     fn the_property_reads_as_each_providers_reply_or_nothing() {
-        let json = r#"[{"snap":"myna-text","models":[{"id":"t","task":"text.cleanup","install":"model-t"}],"tasks":[{"task":"text.cleanup","label":"Tidy up speech","description":"D."}]}]"#;
+        let json = r#"[{"provider":"myna-text","models":[{"id":"t","task":"text.cleanup","install":"model-t"}],"tasks":[{"task":"text.cleanup","label":"Tidy up speech","description":"D."}]}]"#;
         let served = parse(Some(json));
-        assert_eq!(served[0].snap, "myna-text");
+        assert_eq!(served[0].provider, "myna-text");
         assert_eq!(served[0].models[0].install.as_deref(), Some("model-t"));
         assert_eq!(served[0].tasks[0].label, "Tidy up speech");
         assert_eq!(parse(Some("[")), <[Served; 0]>::default());

@@ -60,7 +60,7 @@ pub(super) fn speech_features<'a>(
     features
         .speech
         .iter()
-        .find(|speech| speech.snap == backend.snap_name)
+        .find(|speech| speech.provider == backend.snap_name)
 }
 
 /// A component that lacks what a setup needs of it, named with what stops

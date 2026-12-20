@@ -164,7 +164,7 @@ pub(super) fn make_session(
         }
         let socket = match backend_socket.resolve_for(wanted.as_deref()) {
             Ok(provider) => {
-                if let (Some(served), Some(snap)) = (served, provider.snap_name) {
+                if let (Some(served), Some(snap)) = (served, provider.id) {
                     let engine = graph.as_ref().and_then(|g| g.model.engine.clone());
                     served.set(Some((snap, engine.unwrap_or_default())));
                 }
@@ -277,8 +277,10 @@ impl myna_desktop::captions::CaptionSessions for CaptionBackend {
         target: myna_audio::Target,
         events: mpsc::Sender<OrchestratorEvent>,
     ) -> Session {
-        let wanted =
-            myna_graphs::graphs::model_snap(graph.model.snap.clone(), self.speech_model.get());
+        let wanted = myna_graphs::graphs::model_provider(
+            graph.model.provider.clone(),
+            self.speech_model.get(),
+        );
         let socket = match self.socket.resolve_for(wanted.as_deref()) {
             Ok(provider) => provider.socket,
             Err(e) => return no_backend(e),
@@ -324,8 +326,10 @@ impl myna_desktop::captions::CaptionSessions for CaptionBackend {
         let Some(diar_sock) = diar_sock else {
             return self.start(graph, target, events);
         };
-        let wanted =
-            myna_graphs::graphs::model_snap(graph.model.snap.clone(), self.speech_model.get());
+        let wanted = myna_graphs::graphs::model_provider(
+            graph.model.provider.clone(),
+            self.speech_model.get(),
+        );
         let socket = match self.socket.resolve_for(wanted.as_deref()) {
             Ok(provider) => provider.socket,
             Err(e) => return no_backend(e),

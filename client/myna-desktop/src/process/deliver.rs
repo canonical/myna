@@ -196,7 +196,7 @@ pub async fn speak_at(
         Err(e) => {
             myna_core::info_log!("process", "read aloud failed: {e}");
             Some(match e {
-                SpeakError::NoVoiceSnap => gettext(
+                SpeakError::NoVoiceProvider => gettext(
                     "Not spoken: no voices are set up. Install or connect them in Myna Settings",
                 ),
                 SpeakError::NoVoice => {
@@ -510,7 +510,7 @@ mod tests {
     #[async_trait::async_trait]
     impl Speaker for Snapless {
         async fn speak(&self, _: &str, _: Option<&str>, _: Option<&str>) -> Result<(), SpeakError> {
-            Err(SpeakError::NoVoiceSnap)
+            Err(SpeakError::NoVoiceProvider)
         }
     }
 

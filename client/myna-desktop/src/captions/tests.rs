@@ -98,7 +98,7 @@ impl CaptionSessions for Fake {
             Live::new(None),
             move || {
                 vec![crate::process::providers::Source {
-                    snap: "myna-translation".into(),
+                    provider: "myna-translation".into(),
                     socket: socket.clone(),
                     voice: false,
                 }]
@@ -1777,7 +1777,7 @@ fn spanish() -> Graph {
             name: "Firefox".into(),
         },
     );
-    graph.model.snap = Some("myna-parakeet".into());
+    graph.model.provider = Some("myna-parakeet".into());
     graph.steps = vec![myna_graphs::graphs::GraphStep::new("text.translate").with("to", "es")];
     graph
 }

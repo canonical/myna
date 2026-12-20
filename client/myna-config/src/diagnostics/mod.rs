@@ -95,8 +95,8 @@ impl Uses {
                 .graphs
                 .iter()
                 .map(|graph| SetupUse {
-                    model: myna_graphs::graphs::model_snap(
-                        graph.model.snap.clone(),
+                    model: myna_graphs::graphs::model_provider(
+                        graph.model.provider.clone(),
                         settings.speech_model.clone(),
                     ),
                     dictation: graph.kind == myna_graphs::graphs::Kind::Dictation,

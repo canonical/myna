@@ -40,7 +40,7 @@ pub(crate) fn model_snap(ui: &ProcessingUi, graph: &Graph, models: &[String]) ->
     };
     graph
         .model
-        .snap
+        .provider
         .clone()
         .or_else(switched)
         .or_else(|| models.first().cloned())

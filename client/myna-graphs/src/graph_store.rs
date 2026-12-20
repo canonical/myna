@@ -108,7 +108,7 @@ fn source_node(source: &Source) -> Node {
 fn speech_node(model: &Model, language: &str) -> Node {
     let mut node = Node::new("speech", SPEECH);
     for (key, value) in [
-        ("snap", model.snap.as_deref()),
+        ("provider", model.provider.as_deref()),
         ("engine", model.engine.as_deref()),
         ("language", Some(language).filter(|l| !l.is_empty())),
     ] {
@@ -275,7 +275,7 @@ impl StoredGraph {
             trigger: self.trigger.clone(),
             source: self.source()?,
             model: Model {
-                snap: speech.params.get("snap").cloned(),
+                provider: speech.params.get("provider").cloned(),
                 engine: speech.params.get("engine").cloned(),
             },
             language: speech.params.get("language").cloned().unwrap_or_default(),
@@ -388,7 +388,7 @@ mod tests {
             Graph {
                 source: Source::Mic { node: "usb".into() },
                 model: Model {
-                    snap: Some("myna-parakeet".into()),
+                    provider: Some("myna-parakeet".into()),
                     engine: Some("gpu".into()),
                 },
                 language: "fr".into(),

@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use myna_core::provider_trust::ProviderTrust;
 use myna_core::voice_wire::{self, Line, Request, Voice, Voices};
 use myna_orchestrator::backend::share::{self, ProviderDirs};
 use myna_platform::speech::{SpeakError, Speaker};
@@ -46,6 +47,7 @@ fn pipewire() -> Play {
 pub struct VoiceSpeech {
     /// Where the connected providers' shares are mounted.
     dir: Option<ProviderDirs>,
+    trust: ProviderTrust,
     play: Play,
     /// Held while one text is playing, so the next waits its turn.
     turn: Arc<tokio::sync::Mutex<()>>,
@@ -134,11 +136,19 @@ impl VoiceSpeech {
     pub fn playing(dir: Option<ProviderDirs>, play: Play) -> Self {
         Self {
             dir,
+            trust: crate::adapters::trust(crate::adapters::current()),
             play,
             turn: Arc::default(),
             hushed: Mutex::default(),
             queued: Arc::default(),
         }
+    }
+
+    /// Takes voices from the providers `trust` names, not the packaging's.
+    #[must_use]
+    pub fn trusting(mut self, trust: ProviderTrust) -> Self {
+        self.trust = trust;
+        self
     }
 
     /// The voice that is to read, and its provider's socket.
@@ -151,8 +161,11 @@ impl VoiceSpeech {
         let mut found: Vec<(PathBuf, Voice)> = Vec::new();
         let (mut failure, mut connected) = (None, false);
         for provider in providers.into_iter().flatten() {
-            let curated = |name| voice_wire::CURATED.contains(&name);
-            if !provider.snap_name.as_deref().is_some_and(curated) {
+            if !provider
+                .id
+                .as_deref()
+                .is_some_and(|id| self.trust.trusts_voice(id))
+            {
                 continue;
             }
             connected = true;
@@ -169,7 +182,7 @@ impl VoiceSpeech {
         let picked = voice_wire::pick(&all, language, chosen).map(|v| v.id.clone());
         match picked.and_then(|id| found.into_iter().find(|(_, v)| v.id == id)) {
             Some((socket, voice)) => Ok((socket, voice.id)),
-            None if !connected => Err(SpeakError::NoVoiceSnap),
+            None if !connected => Err(SpeakError::NoVoiceProvider),
             None => Err(failure.unwrap_or(SpeakError::NoVoice)),
         }
     }
@@ -512,20 +525,32 @@ mod tests {
         );
     }
 
-    /// No provider, or one of a snap Myna does not take voices from, is no
-    /// voice snap: none is installed, or Myna is not connected to it.
+    /// No provider, or one the packaging does not take voices from, is no
+    /// voice provider: none is installed, or Myna is not connected to it.
     #[tokio::test]
-    async fn without_a_voice_snap_there_is_no_voice() {
+    async fn without_a_trusted_voice_provider_there_is_no_voice() {
         let stranger = provider("stranger", "some-snap", SPOKEN);
+        let curated = ProviderTrust::curated(&[], &voice_wire::CURATED);
         for dir in [None, Some(stranger.dir.clone())] {
-            let speech = VoiceSpeech::playing(dir.map(Into::into), recorder().0);
+            let speech = VoiceSpeech::playing(dir.map(Into::into), recorder().0).trusting(curated);
             assert_eq!(
                 speech.speak("Hi.", None, None).await,
-                Err(SpeakError::NoVoiceSnap)
+                Err(SpeakError::NoVoiceProvider)
             );
             assert_eq!(speech.speak("  ", None, None).await, Ok(()), "blank");
         }
         assert!(stranger.asked.lock().unwrap().is_empty());
+    }
+
+    /// Where the packaging trusts the provider directories, any provider
+    /// found there lends its voices.
+    #[tokio::test]
+    async fn a_directory_trusting_packaging_takes_any_voice_provider() {
+        let stranger = provider("directory-trust", "some-provider", SPOKEN);
+        let speech = VoiceSpeech::playing(Some(stranger.dir.clone().into()), recorder().0)
+            .trusting(ProviderTrust::DIRECTORY);
+        speech.speak("Hi.", None, None).await.unwrap();
+        assert!(!stranger.asked.lock().unwrap().is_empty());
     }
 
     /// A new dictation hushes the reading: the sentence playing is told to

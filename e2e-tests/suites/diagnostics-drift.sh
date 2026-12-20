@@ -28,7 +28,7 @@ STORE='$HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
 EDIT="python3 -I myna-shot/graphs-edit.py $STORE"
 S=shots/diagnostics-drift
 REPORT=diagnostics-drift-report.txt
-SETUP='{"id":"interviews","name":"Therapy notes for Siobhan","kind":"file","model":{"snap":"myna-parakeet"},"speaker_labels":true,"outputs":[{"sink":{"kind":"type"}}]}'
+SETUP='{"id":"interviews","name":"Therapy notes for Siobhan","kind":"file","model":{"provider":"myna-parakeet"},"speaker_labels":true,"outputs":[{"sink":{"kind":"type"}}]}'
 FEATURES="busctl --user --json=short get-property com.canonical.Myna.Dictation /com/canonical/Myna/Dictation com.canonical.Myna.Dictation Features | jq -r .data"
 
 dict() { on "$LIB; $1"; }

@@ -247,8 +247,8 @@ impl LiveSettings {
     /// The model snap `graph` runs on: its own, else Myna's, else none (the
     /// only one connected). Read per session, so a change applies at the next.
     pub(super) fn model_for(&self, graph: Option<&myna_graphs::graphs::Graph>) -> Option<String> {
-        myna_graphs::graphs::model_snap(
-            graph.and_then(|g| g.model.snap.clone()),
+        myna_graphs::graphs::model_provider(
+            graph.and_then(|g| g.model.provider.clone()),
             self.speech_model.get(),
         )
     }

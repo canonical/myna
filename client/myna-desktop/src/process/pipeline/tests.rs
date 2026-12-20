@@ -333,7 +333,7 @@ async fn a_rescan_request_publishes_a_provider_that_came_since() {
     );
 
     found.lock().unwrap().push(Source {
-        snap: "myna-text".into(),
+        provider: "myna-text".into(),
         socket,
         voice: false,
     });
@@ -342,7 +342,7 @@ async fn a_rescan_request_publishes_a_provider_that_came_since() {
         .await
         .expect("a rescan within 5 s")
         .unwrap();
-    assert_eq!(catalog.borrow().served[0].snap, "myna-text");
+    assert_eq!(catalog.borrow().served[0].provider, "myna-text");
 }
 
 /// A provider whose cleanup model needs a component until `installed`
@@ -408,7 +408,7 @@ async fn pipeline(socket: Option<PathBuf>, steps: Vec<GraphStep>) -> Pipeline {
             let snap = || "myna-text".to_owned();
             socket
                 .map(|socket| Source {
-                    snap: snap(),
+                    provider: snap(),
                     socket,
                     voice: false,
                 })
@@ -587,7 +587,7 @@ async fn in_japanese(socket: PathBuf) -> Pipeline {
         Live::new(None),
         move || {
             vec![Source {
-                snap: "myna-text".to_owned(),
+                provider: "myna-text".to_owned(),
                 socket: socket.clone(),
                 voice: false,
             }]

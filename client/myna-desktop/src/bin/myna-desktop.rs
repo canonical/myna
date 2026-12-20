@@ -485,7 +485,7 @@ fn print_backend_status(backend: Option<&BackendSocket>, probed: Option<&ProbedB
             println!("  {:<15} {}", "configured", backend.describe());
             match probed {
                 Ok((provider, caps)) => {
-                    if let Some(name) = &provider.snap_name {
+                    if let Some(name) = &provider.id {
                         println!("  {:<15} {name}", "provider");
                     }
                     println!("  {:<15} {}", "resolves to", provider.socket.display());
@@ -508,14 +508,8 @@ fn print_backend_status(backend: Option<&BackendSocket>, probed: Option<&ProbedB
                 }
                 Err(e) => {
                     println!("  {:<15} NOT reachable: {e}", "resolves to");
-                    if std::env::var_os("SNAP").is_none()
-                        && backend.describe().starts_with("/var/snap/")
-                    {
-                        println!(
-                            "  {:<15} (a content share is only visible inside the snap - \
-                             `myna.status` reports what the daemon sees)",
-                            ""
-                        );
+                    if let Some(hint) = backend.unreachable_hint() {
+                        println!("  {:<15} ({hint})", "");
                     }
                 }
             }

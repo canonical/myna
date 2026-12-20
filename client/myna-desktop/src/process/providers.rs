@@ -4,8 +4,9 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use myna_core::voice_wire::{self, Voice};
-use myna_graphs::text::{self, CURATED, Implementation, Params};
+use myna_core::provider_trust::ProviderTrust;
+use myna_core::voice_wire::Voice;
+use myna_graphs::text::{self, Implementation, Params};
 use myna_graphs::text_wire::{Capabilities, Capability, Served};
 
 use myna_orchestrator::backend::share::{self, Provider, ProviderDirs};
@@ -43,30 +44,38 @@ pub struct Catalog {
 /// A connected text provider.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Source {
-    pub snap: String,
+    pub provider: String,
     pub socket: PathBuf,
     /// A voice provider, asked for its voices; else a text provider.
     pub voice: bool,
 }
 
-/// The curated text and voice providers connected under `dir`.
+/// The text and voice providers connected under `dir` that this packaging
+/// takes.
 pub fn sources(dir: &ProviderDirs) -> Vec<Source> {
-    let curated = |providers: Vec<Provider>, snaps: &'static [&str], voice| {
+    sources_trusting(dir, crate::adapters::trust(crate::adapters::current()))
+}
+
+/// The text and voice providers connected under `dir` that `trust` takes.
+pub fn sources_trusting(dir: &ProviderDirs, trust: ProviderTrust) -> Vec<Source> {
+    let trusted = |providers: Vec<Provider>, voice| {
         providers.into_iter().filter_map(move |p| {
-            let snap = p.snap_name.filter(|n| snaps.contains(&n.as_str()))?;
+            let provider = p.id.filter(|id| {
+                if voice {
+                    trust.trusts_voice(id)
+                } else {
+                    trust.trusts_text(id)
+                }
+            })?;
             Some(Source {
-                snap,
+                provider,
                 socket: p.socket,
                 voice,
             })
         })
     };
-    curated(share::text_providers(dir), &CURATED, false)
-        .chain(curated(
-            share::voice_providers(dir),
-            &voice_wire::CURATED,
-            true,
-        ))
+    trusted(share::text_providers(dir), false)
+        .chain(trusted(share::voice_providers(dir), true))
         .collect()
 }
 
@@ -78,7 +87,7 @@ pub async fn scan(sources: &[Source]) -> Catalog {
         if source.voice {
             match crate::speech::voices(&source.socket).await {
                 Ok(voices) => catalog.voices.extend(voices),
-                Err(e) => myna_core::info_log!("process", "{}: {e}", source.snap),
+                Err(e) => myna_core::info_log!("process", "{}: {e}", source.provider),
             }
             continue;
         }
@@ -88,12 +97,12 @@ pub async fn scan(sources: &[Source]) -> Catalog {
                     catalog.add(&source.socket, cap);
                 }
                 catalog.served.push(Served {
-                    snap: source.snap.clone(),
+                    provider: source.provider.clone(),
                     models,
                     tasks,
                 });
             }
-            Err(e) => myna_core::info_log!("process", "{}: {e}", source.snap),
+            Err(e) => myna_core::info_log!("process", "{}: {e}", source.provider),
         }
     }
     catalog
@@ -176,7 +185,9 @@ mod voice_tests {
                 stream.write_all(reply).await.expect("reply");
             }
         });
-        let found = sources(&dir.clone().into());
+        let curated = ProviderTrust::curated(&[], &["another-voice"]);
+        assert_eq!(sources_trusting(&dir.clone().into(), curated), Vec::new());
+        let found = sources_trusting(&dir.clone().into(), ProviderTrust::DIRECTORY);
         assert_eq!(found.len(), 1);
         assert!(found[0].voice);
         let catalog = scan(&found).await;

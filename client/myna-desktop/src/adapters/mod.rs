@@ -6,7 +6,8 @@ pub mod snap;
 
 use std::sync::OnceLock;
 
-use myna_core::packaging::Packaging;
+use myna_core::packaging::{Kind, Packaging};
+use myna_core::provider_trust::ProviderTrust;
 
 /// The packaging in the daemon's own environment: a sandbox's identity when
 /// one says so, else an unconfined (native) daemon.
@@ -17,6 +18,14 @@ pub fn detect(
     snap::identify(getenv)
         .or_else(|| flatpak_info().and_then(|info| flatpak::identify(&info)))
         .unwrap_or_default()
+}
+
+/// The providers this packaging takes text models and voices from.
+pub fn trust(packaging: &Packaging) -> ProviderTrust {
+    match packaging.kind {
+        Kind::Snap => snap::TRUST,
+        Kind::Flatpak | Kind::Native => ProviderTrust::DIRECTORY,
+    }
 }
 
 /// [`detect`] for this process, read once.

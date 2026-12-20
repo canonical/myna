@@ -189,7 +189,7 @@ fn a_captions_setup_made_from_scratch_can_run_as_created() {
                 name: "Firefox".into()
             }
         );
-        assert_eq!(made.model.snap.as_deref(), Some("myna-parakeet"));
+        assert_eq!(made.model.provider.as_deref(), Some("myna-parakeet"));
         assert_eq!(
             made.outputs,
             [Output {
@@ -499,7 +499,7 @@ fn models_of(ui: &ProcessingUi) -> Vec<(String, Option<String>)> {
     ui.processing()
         .graphs
         .iter()
-        .map(|g| (g.id.clone(), g.model.snap.clone()))
+        .map(|g| (g.id.clone(), g.model.provider.clone()))
         .collect()
 }
 

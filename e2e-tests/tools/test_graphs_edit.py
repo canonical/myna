@@ -46,7 +46,7 @@ class GraphsEditTests(unittest.TestCase):
                 "name": "Old",
                 "kind": "file",
                 "language": "de",
-                "model": {"snap": "myna-whisper", "engine": "gpu"},
+                "model": {"provider": "myna-whisper", "engine": "gpu"},
                 "source": {"kind": "file"},
                 "speaker_labels": True,
                 "steps": [{"task": "text.cleanup", "params": {"knob": "1"}, "on": False}],
@@ -68,7 +68,7 @@ class GraphsEditTests(unittest.TestCase):
             self.assertTrue(stored["speaker_labels"])
             self.assertEqual(
                 stored["nodes"][1]["params"],
-                {"snap": "myna-whisper", "engine": "gpu", "language": "de"},
+                {"provider": "myna-whisper", "engine": "gpu", "language": "de"},
             )
             self.assertFalse(stored["nodes"][2]["on"])
             self.assertEqual(list(stored["nodes"][2]), ["id", "spec", "params", "on"])
@@ -81,7 +81,7 @@ class GraphsEditTests(unittest.TestCase):
             graph = {
                 "id": "nulls",
                 "name": "Nulls",
-                "model": {"snap": None, "engine": None},
+                "model": {"provider": None, "engine": None},
                 "outputs": [{"sink": {"kind": "file", "path": "/a", "grant": None}}],
             }
             subprocess.run(

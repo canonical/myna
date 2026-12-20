@@ -10,11 +10,11 @@ use serde::{Deserialize, Serialize};
 
 use myna_core::capabilities::{Capabilities, PairMemory, engines_offered, pair_for_engine};
 
-/// One backend snap's engines.
+/// One backend provider's engines.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModelEngines {
-    pub snap: String,
-    /// The model ids the server lists, the snap's own choice first.
+    pub provider: String,
+    /// The model ids the server lists, the provider's own choice first.
     pub models: Vec<String>,
     #[serde(default)]
     pub memory: BTreeMap<String, PairMemory>,
@@ -31,24 +31,24 @@ pub struct Short {
 }
 
 impl ModelEngines {
-    /// `snap`'s engines from its capabilities, or none when it offers no
+    /// `provider`'s engines from its capabilities, or none when it offers no
     /// choice.
-    pub fn from_capabilities(snap: &str, caps: &Capabilities) -> Option<Self> {
+    pub fn from_capabilities(provider: &str, caps: &Capabilities) -> Option<Self> {
         (engines_offered(&caps.models).len() > 1).then(|| Self {
-            snap: snap.to_owned(),
+            provider: provider.to_owned(),
             models: caps.models.clone(),
             memory: caps.memory.clone().unwrap_or_default(),
             free: caps.memory_free.clone().unwrap_or_default(),
         })
     }
 
-    /// `cpu` and `gpu`, the snap's own choice first.
+    /// `cpu` and `gpu`, the provider's own choice first.
     pub fn engines(&self) -> Vec<String> {
         engines_offered(&self.models)
     }
 
     /// The engine a setup runs on: the one it chose when offered, else the
-    /// snap's own.
+    /// provider's own.
     pub fn effective(&self, chosen: Option<&str>) -> Option<String> {
         let engines = self.engines();
         chosen
@@ -85,7 +85,7 @@ mod tests {
 
     fn parakeet() -> ModelEngines {
         ModelEngines {
-            snap: "myna-parakeet".into(),
+            provider: "myna-parakeet".into(),
             models: vec!["p@gpu".into(), "p@cpu".into()],
             memory: [
                 (
@@ -126,7 +126,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unchosen_or_unoffered_engine_is_the_snaps_own() {
+    fn an_unchosen_or_unoffered_engine_is_the_providers_own() {
         let engines = parakeet();
         assert_eq!(engines.effective(None).as_deref(), Some("gpu"));
         assert_eq!(engines.effective(Some("cpu")).as_deref(), Some("cpu"));

@@ -11,7 +11,7 @@ use crate::graphs_view::{bytes, name};
 /// and then nothing about engines is shown.
 pub fn offered<'a>(all: &'a [ModelEngines], snap: Option<&str>) -> Option<&'a ModelEngines> {
     let snap = snap?;
-    all.iter().find(|e| e.snap == snap)
+    all.iter().find(|e| e.provider == snap)
 }
 
 /// What the daemon's `ModelEngines` holds, or nothing when it is absent or
@@ -113,7 +113,7 @@ mod tests {
 
     fn engines() -> ModelEngines {
         ModelEngines {
-            snap: "myna-parakeet".into(),
+            provider: "myna-parakeet".into(),
             models: vec!["p@gpu".into(), "p@cpu".into()],
             memory: [(
                 "p@gpu".to_owned(),
@@ -131,7 +131,7 @@ mod tests {
     fn setup(id: &str, engine: Option<&str>) -> Graph {
         Graph {
             model: Model {
-                snap: Some("myna-parakeet".into()),
+                provider: Some("myna-parakeet".into()),
                 engine: engine.map(str::to_owned),
             },
             ..Graph::new(id, id, vec![])
@@ -158,7 +158,7 @@ mod tests {
     #[test]
     fn setups_on_the_same_engine_share_a_copy_whether_it_is_chosen_or_the_default() {
         let all = engines();
-        let snap = |g: &Graph| g.model.snap.clone();
+        let snap = |g: &Graph| g.model.provider.clone();
         let (a, b, c) = (
             setup("a", None),
             setup("b", Some("gpu")),

@@ -56,7 +56,7 @@ burst() { # name count: session photographs, one after the other
     done
 }
 
-CAPTIONS_GRAPH='{"id":"cap-es","name":"Caption a video or call","kind":"captions","preset":"captions-call","source":{"kind":"app","name":"Firefox"},"model":{"snap":"myna-parakeet"},"steps":[{"task":"text.translate","on":true,"params":{"to":"es"}}],"outputs":[{"sink":{"kind":"captions"}},{"sink":{"kind":"file","path":"captions.txt"}}]}'
+CAPTIONS_GRAPH='{"id":"cap-es","name":"Caption a video or call","kind":"captions","preset":"captions-call","source":{"kind":"app","name":"Firefox"},"model":{"provider":"myna-parakeet"},"steps":[{"task":"text.translate","on":true,"params":{"to":"es"}}],"outputs":[{"sink":{"kind":"captions"}},{"sink":{"kind":"file","path":"captions.txt"}}]}'
 
 step 0 "the rig: the deb, a translation pair, a player named Firefox"
 lxc file push "$E2E_MYNA_DEB" "$VM/root/myna-config.deb"

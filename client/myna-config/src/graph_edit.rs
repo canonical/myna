@@ -474,7 +474,7 @@ mod tests {
             ..Default::default()
         };
         World::new(&[Served {
-            snap: "myna-translation".into(),
+            provider: "myna-translation".into(),
             models: vec![
                 model("text.translate", "translate", &["de"], None),
                 model("text.translate", "translate", &["fr"], Some("en-fr")),
@@ -564,7 +564,7 @@ mod tests {
         let mut german = model("text.translate", "translate", &["en"], None);
         german.covers.insert("language".into(), vec!["de".into()]);
         let world = World::new(&[Served {
-            snap: "myna-translation".into(),
+            provider: "myna-translation".into(),
             models: vec![model("text.translate", "translate", &["de"], None), german],
             tasks: vec![Task {
                 task: "text.translate".into(),
@@ -673,7 +673,7 @@ mod tests {
         let mut script = model("text.script", "transcode", &["zh-Hant-TW"], None);
         script.covers.insert("language".into(), vec!["zh".into()]);
         let world = World::new(&[Served {
-            snap: "myna-translation".into(),
+            provider: "myna-translation".into(),
             models: vec![model("text.translate", "translate", &["es"], None), script],
             tasks: vec![],
         }]);

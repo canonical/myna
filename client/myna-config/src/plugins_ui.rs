@@ -94,7 +94,7 @@ fn removal_note(
     let named = |model: Option<&str>| {
         graphs
             .iter()
-            .filter(|graph| graph.model.snap.as_deref() == model)
+            .filter(|graph| graph.model.provider.as_deref() == model)
             .map(|graph| graph.name.as_str())
             .collect::<Vec<_>>()
             .join(", ")
@@ -165,7 +165,7 @@ pub(crate) fn refresh(ui: &Rc<ProcessingUi>) {
     // Include models named by any kind of setup, not just dictation.
     let mut snaps = ui.models.borrow().clone();
     for graph in &ui.processing().graphs {
-        if let Some(snap) = &graph.model.snap {
+        if let Some(snap) = &graph.model.provider {
             if !snaps.contains(snap) {
                 snaps.push(snap.clone());
             }
@@ -646,7 +646,7 @@ pub(crate) mod tests {
             assert!(footer().contains("No speech model is connected."));
             ui.set_models(vec!["myna-whisper".into()]);
             crate::graphs_ui::change(&ui, "clean-and-tidy", |g| {
-                g.model.snap = Some("myna-parakeet".into());
+                g.model.provider = Some("myna-parakeet".into());
             });
             let line = footer();
             assert!(line.contains("Whisper"), "{line}");
@@ -976,7 +976,7 @@ pub(crate) mod tests {
         crate::ui::on_gtk_thread(|| {
             let (ui, _hub) = with_hub();
             let served = vec![myna_graphs::text_wire::Served {
-                snap: "myna-text".into(),
+                provider: "myna-text".into(),
                 models: Vec::new(),
                 tasks: addons::addon("myna-text").unwrap().tasks.clone(),
             }];
@@ -1064,7 +1064,7 @@ pub(crate) mod tests {
             model.covers.insert("language".into(), vec!["en".into()]);
             model.covers.insert("to".into(), vec!["es".into()]);
             *ui.served.borrow_mut() = vec![myna_graphs::text_wire::Served {
-                snap: "myna-translation".into(),
+                provider: "myna-translation".into(),
                 models: vec![model],
                 tasks: Vec::new(),
             }];
@@ -1109,7 +1109,7 @@ pub(crate) mod tests {
     fn removing_a_model_says_what_takes_over_and_which_setups_break() {
         let graph = |name: &str, model: Option<&str>| {
             let mut graph = myna_graphs::graphs::Graph::new(name, name, vec![]);
-            graph.model.snap = model.map(str::to_owned);
+            graph.model.provider = model.map(str::to_owned);
             graph
         };
         let graphs = [

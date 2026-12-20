@@ -113,7 +113,7 @@ fn is_speech_role(role: Option<&str>) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Provider {
     pub socket: PathBuf,
-    pub snap_name: Option<String>,
+    pub id: Option<String>,
 }
 
 /// Connected shares that could not serve as the backend.
@@ -261,7 +261,7 @@ fn resolve_with(
     if let Some(wanted) = wanted {
         return found
             .into_iter()
-            .find(|p| p.snap_name.as_deref() == Some(wanted))
+            .find(|p| p.id.as_deref() == Some(wanted))
             .ok_or_else(|| {
                 if unusable.unmounted > 0 {
                     ResolveError::NotConnected(unusable)
@@ -278,7 +278,7 @@ fn resolve_with(
             [first, second]
                 .into_iter()
                 .chain(iter)
-                .filter_map(|p| p.snap_name)
+                .filter_map(|p| p.id)
                 .collect(),
         )),
     }
@@ -366,13 +366,16 @@ fn serving(dirs: &ProviderDirs, mounted: impl Fn(&Path) -> bool) -> (Vec<Serving
             continue;
         };
         let id = env.get("PROVIDER_ID").filter(|id| !id.is_empty());
-        let Some(snap_name) = id.or_else(|| snap::legacy_id(&env)).cloned() else {
+        let Some(provider_id) = id.or_else(|| snap::legacy_id(&env)).cloned() else {
             malformed(&mut unusable, &share, "no PROVIDER_ID");
             continue;
         };
         let Some(relative) = env.get("UNIX_SOCKET").filter(|s| !s.is_empty()) else {
-            myna_core::info_log!("backend", "{snap_name}: {PROVIDER_ENV} has no UNIX_SOCKET");
-            unusable.no_unix_socket.push(snap_name);
+            myna_core::info_log!(
+                "backend",
+                "{provider_id}: {PROVIDER_ENV} has no UNIX_SOCKET"
+            );
+            unusable.no_unix_socket.push(provider_id);
             continue;
         };
         let relative = Path::new(relative);
@@ -387,12 +390,16 @@ fn serving(dirs: &ProviderDirs, mounted: impl Fn(&Path) -> bool) -> (Vec<Serving
         if socket.metadata().is_ok_and(|m| m.file_type().is_socket()) {
             let provider = Provider {
                 socket,
-                snap_name: Some(snap_name),
+                id: Some(provider_id),
             };
             found.push((provider, env.get(ROLE_KEY).cloned()));
         } else {
-            myna_core::info_log!("backend", "{snap_name}: no socket at {}", socket.display());
-            unusable.not_serving.push(snap_name);
+            myna_core::info_log!(
+                "backend",
+                "{provider_id}: no socket at {}",
+                socket.display()
+            );
+            unusable.not_serving.push(provider_id);
         }
     }
     (found, unusable)
@@ -485,7 +492,7 @@ impl BackendSocket {
         match self {
             Self::Fixed(path) => Ok(Provider {
                 socket: path.clone(),
-                snap_name: None,
+                id: None,
             }),
             Self::Search(dir) => resolve_for(dir, wanted),
         }
@@ -497,7 +504,7 @@ impl BackendSocket {
         match self {
             Self::Fixed(path) => vec![Provider {
                 socket: path.clone(),
-                snap_name: None,
+                id: None,
             }],
             Self::Search(dir) => speech_providers(dir),
         }
@@ -514,6 +521,12 @@ impl BackendSocket {
                 .collect::<Vec<_>>()
                 .join(", "),
         }
+    }
+
+    /// Why this backend may be unreachable from this process, when its
+    /// packaging says.
+    pub fn unreachable_hint(&self) -> Option<&'static str> {
+        snap::unreachable_hint(&self.describe(), |name| std::env::var_os(name).is_some())
     }
 }
 
@@ -594,7 +607,7 @@ mod tests {
         let _parakeet = serving(&dir, "provider", "myna-parakeet");
         let _whisper = serving(&dir, "provider-2", "myna-whisper");
         let picked = resolve_with(&dir, Some("myna-whisper"), |_| true).expect("named");
-        assert_eq!(picked.snap_name.as_deref(), Some("myna-whisper"));
+        assert_eq!(picked.id.as_deref(), Some("myna-whisper"));
         assert!(matches!(
             resolve_with(&dir, None, |_| true),
             Err(ResolveError::Ambiguous(_))
@@ -622,16 +635,16 @@ mod tests {
         );
         let _voice = UnixListener::bind(voice.join("myna.sock")).expect("bind");
         let speech = resolve_with(&dir, None, |_| true).expect("one speech backend");
-        assert_eq!(speech.snap_name.as_deref(), Some("myna-parakeet"));
+        assert_eq!(speech.id.as_deref(), Some("myna-parakeet"));
         let voices = voice_providers(&dir);
         assert_eq!(voices.len(), 1);
-        assert_eq!(voices[0].snap_name.as_deref(), Some("myna-piper"));
+        assert_eq!(voices[0].id.as_deref(), Some("myna-piper"));
         let speeches = speech_providers(&dir);
         assert_eq!(speeches.len(), 1);
-        assert_eq!(speeches[0].snap_name.as_deref(), Some("myna-parakeet"));
+        assert_eq!(speeches[0].id.as_deref(), Some("myna-parakeet"));
         let texts = text_providers(&dir);
         assert_eq!(texts.len(), 1);
-        assert_eq!(texts[0].snap_name.as_deref(), Some("myna-text"));
+        assert_eq!(texts[0].id.as_deref(), Some("myna-text"));
     }
 
     /// The fixed socket is the one provider, and no snap is known for it.
@@ -641,7 +654,7 @@ mod tests {
         let providers = BackendSocket::Fixed(socket.clone()).providers();
         assert_eq!(providers.len(), 1);
         assert_eq!(providers[0].socket, socket);
-        assert_eq!(providers[0].snap_name, None);
+        assert_eq!(providers[0].id, None);
     }
 
     /// Only a backslash opens an escape: digits after an ordinary character
@@ -681,7 +694,7 @@ mod tests {
             resolve(&dir).expect("resolved"),
             Provider {
                 socket: dir.join("provider/myna.sock"),
-                snap_name: Some("myna-parakeet".into()),
+                id: Some("myna-parakeet".into()),
             }
         );
     }
@@ -751,7 +764,7 @@ mod tests {
         std::fs::write(dir.join(PROVIDER_ENV), env("stray")).expect("file");
         let _held = serving(&dir, "provider", "myna-whisper");
         assert_eq!(
-            resolve(&dir).expect("resolved").snap_name.as_deref(),
+            resolve(&dir).expect("resolved").id.as_deref(),
             Some("myna-whisper")
         );
     }
@@ -1030,7 +1043,7 @@ mod tests {
             fixed.resolve().expect("fixed"),
             Provider {
                 socket: PathBuf::from("/run/x.sock"),
-                snap_name: None,
+                id: None,
             }
         );
         assert_eq!(fixed.describe(), "/run/x.sock");
@@ -1069,17 +1082,14 @@ mod tests {
         }
         let dirs = ProviderDirs::from(dir.clone());
         let ids = |found: Vec<Provider>| -> Vec<Option<String>> {
-            found.into_iter().map(|p| p.snap_name).collect()
+            found.into_iter().map(|p| p.id).collect()
         };
         assert_eq!(ids(super::speech_providers(&dirs)), [Some("s".to_owned())]);
         assert_eq!(ids(super::text_providers(&dirs)), [Some("t".to_owned())]);
         assert_eq!(ids(super::voice_providers(&dirs)), [Some("v".to_owned())]);
         assert_eq!(ids(diarization_providers(&dirs)), [Some("d".to_owned())]);
         assert_eq!(
-            super::resolve(&dirs)
-                .expect("one speech")
-                .snap_name
-                .as_deref(),
+            super::resolve(&dirs).expect("one speech").id.as_deref(),
             Some("s")
         );
     }
@@ -1092,7 +1102,7 @@ mod tests {
         let _held = serving(&dir, "provider", "myna-parakeet");
         let found = super::speech_providers(&ProviderDirs::from(dir));
         assert_eq!(found.len(), 1);
-        assert_eq!(found[0].snap_name.as_deref(), Some("myna-parakeet"));
+        assert_eq!(found[0].id.as_deref(), Some("myna-parakeet"));
     }
 
     #[test]
@@ -1105,7 +1115,7 @@ mod tests {
         );
         let _held = UnixListener::bind(sub.join("myna.sock")).expect("bind");
         let found = super::speech_providers(&ProviderDirs::from(dir));
-        assert_eq!(found[0].snap_name.as_deref(), Some("neutral"));
+        assert_eq!(found[0].id.as_deref(), Some("neutral"));
     }
 
     #[test]
@@ -1147,7 +1157,7 @@ mod tests {
             Err(ResolveError::Ambiguous(_))
         ));
         let named = resolve_for(&dirs, Some("myna-whisper")).expect("named");
-        assert_eq!(named.snap_name.as_deref(), Some("myna-whisper"));
+        assert_eq!(named.id.as_deref(), Some("myna-whisper"));
     }
 
     #[test]

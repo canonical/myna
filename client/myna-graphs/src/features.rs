@@ -22,7 +22,7 @@ pub struct Features {
 /// One connected speech model, as its `capabilities.query` answered.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpeechFeatures {
-    pub snap: String,
+    pub provider: String,
     /// It answered; when it did not, nothing below is known.
     #[serde(default)]
     pub answered: bool,
@@ -38,9 +38,9 @@ pub struct SpeechFeatures {
 }
 
 impl SpeechFeatures {
-    pub fn from_capabilities(snap: &str, caps: &Capabilities) -> Self {
+    pub fn from_capabilities(provider: &str, caps: &Capabilities) -> Self {
         Self {
-            snap: snap.to_owned(),
+            provider: provider.to_owned(),
             answered: true,
             version: caps.version.clone(),
             timestamps: caps.timestamps,
@@ -49,9 +49,9 @@ impl SpeechFeatures {
     }
 
     /// A model that did not answer.
-    pub fn silent(snap: &str) -> Self {
+    pub fn silent(provider: &str) -> Self {
         Self {
-            snap: snap.to_owned(),
+            provider: provider.to_owned(),
             ..Self::default()
         }
     }
@@ -72,7 +72,7 @@ mod tests {
         assert_eq!(
             SpeechFeatures::from_capabilities("myna-parakeet", &caps),
             SpeechFeatures {
-                snap: "myna-parakeet".into(),
+                provider: "myna-parakeet".into(),
                 answered: true,
                 version: Some("0.3.4".into()),
                 timestamps: Some(true),
@@ -98,7 +98,7 @@ mod tests {
         };
         let json = serde_json::to_string(&features).unwrap();
         assert_eq!(serde_json::from_str::<Features>(&json).unwrap(), features);
-        let sparse: Features = serde_json::from_str(r#"{"speech": [{"snap": "x"}]}"#).unwrap();
+        let sparse: Features = serde_json::from_str(r#"{"speech": [{"provider": "x"}]}"#).unwrap();
         assert_eq!(sparse.speech[0], SpeechFeatures::silent("x"));
         assert!(!sparse.diarization);
     }

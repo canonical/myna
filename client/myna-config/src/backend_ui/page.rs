@@ -881,7 +881,7 @@ mod tests {
         let hub = Rc::downgrade(&ui);
         processing.set_model_hub(hub);
         let mut graph = myna_graphs::graphs::Graph::new("mine", "Mine", Vec::new());
-        graph.model.snap = own.map(str::to_owned);
+        graph.model.provider = own.map(str::to_owned);
         let chip = crate::graphs_ui::model_chip_with(&processing, &graph, "Model", true);
         let popover = chip.popover().expect("the chip's popover");
         let open = descendants(popover.upcast_ref())

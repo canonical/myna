@@ -40,7 +40,7 @@ burst() {
     done
 }
 graph() { # steps-json
-    printf '%s' '{"id":"cap-zh","name":"Caption a video","kind":"captions","source":{"kind":"app","name":"Firefox"},"model":{"snap":"myna-funasr"},"steps":'"$1"',"outputs":[{"sink":{"kind":"captions"}}]}'
+    printf '%s' '{"id":"cap-zh","name":"Caption a video","kind":"captions","source":{"kind":"app","name":"Firefox"},"model":{"provider":"myna-funasr"},"steps":'"$1"',"outputs":[{"sink":{"kind":"captions"}}]}'
 }
 TRANSLATE='[{"task":"text.translate","on":true,"params":{"to":"en"}}]'
 

@@ -22,7 +22,7 @@ pub struct Scan {
 pub async fn scan(backend: &BackendSocket) -> Scan {
     let mut found = Scan::default();
     for provider in backend.providers() {
-        let Some(snap) = provider.snap_name else {
+        let Some(snap) = provider.id else {
             continue;
         };
         match query_capabilities(&provider.socket).await {
@@ -44,8 +44,11 @@ pub async fn scan(backend: &BackendSocket) -> Scan {
     if let BackendSocket::Search(dir) = backend {
         found.features.diarization = crate::diarization::discover_socket(Some(dir)).is_some();
     }
-    found.engines.sort_by(|a, b| a.snap.cmp(&b.snap));
-    found.features.speech.sort_by(|a, b| a.snap.cmp(&b.snap));
+    found.engines.sort_by(|a, b| a.provider.cmp(&b.provider));
+    found
+        .features
+        .speech
+        .sort_by(|a, b| a.provider.cmp(&b.provider));
     found
 }
 
@@ -115,7 +118,7 @@ mod tests {
             .engines;
 
         assert_eq!(found.len(), 1);
-        assert_eq!(found[0].snap, "myna-whisper");
+        assert_eq!(found[0].provider, "myna-whisper");
         assert_eq!(found[0].engines(), ["gpu", "cpu"]);
         assert_eq!(found[0].cost("gpu").unwrap().vram, 7);
         assert_eq!(found[0].free["ram"], 100);
@@ -161,7 +164,7 @@ mod tests {
         assert_eq!(
             found.features.speech,
             [SpeechFeatures {
-                snap: "myna-parakeet".into(),
+                provider: "myna-parakeet".into(),
                 answered: true,
                 version: Some("0.3.2".into()),
                 timestamps: Some(false),

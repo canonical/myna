@@ -984,7 +984,7 @@ mod tests {
             assert_eq!(
                 myna_settings::graphs::read(&stored)
                     .graph("files")
-                    .and_then(|g| g.model.snap.clone())
+                    .and_then(|g| g.model.provider.clone())
                     .as_deref(),
                 Some("myna-whisper"),
                 "the setup keeps its model"

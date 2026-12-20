@@ -674,7 +674,7 @@ fn parakeet(features: Option<SpeechFeatures>) -> DiagnosticInput {
 
 fn says(timestamps: Option<bool>, keywords: bool) -> SpeechFeatures {
     SpeechFeatures {
-        snap: "myna-parakeet".into(),
+        provider: "myna-parakeet".into(),
         answered: true,
         version: Some("0.3.2".into()),
         timestamps,
@@ -891,7 +891,7 @@ fn the_report_carries_no_vocabulary_or_setup_names() {
     let mut graph = myna_graphs::graphs::Graphs::shipped().graphs.remove(0);
     graph.name = "Therapy notes for Siobhan".into();
     graph.speaker_labels = true;
-    graph.model.snap = Some("myna-parakeet".into());
+    graph.model.provider = Some("myna-parakeet".into());
     let settings = myna_settings::Settings {
         vocabulary: vec!["Oyelaran".into()],
         processing: myna_graphs::graphs::Graphs {
@@ -969,7 +969,7 @@ fn what_components_say_of_themselves_is_redacted() {
     }];
     input.daemon_report.as_mut().unwrap().features = Some(Features {
         speech: vec![SpeechFeatures {
-            snap: "myna-parakeet".into(),
+            provider: "myna-parakeet".into(),
             answered: true,
             version: Some(hostile("running")),
             ..SpeechFeatures::default()

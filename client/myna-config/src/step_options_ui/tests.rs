@@ -60,7 +60,7 @@ fn setup_with(
         ..Default::default()
     };
     *ui.served.borrow_mut() = vec![Served {
-        snap: "myna-text".into(),
+        provider: "myna-text".into(),
         models: Vec::new(),
         tasks: vec![task("text.demo", sample), task("text.plain", "[]")],
     }];
@@ -759,7 +759,7 @@ fn tidy(params: &[(&str, &str)]) -> (Rc<ProcessingUi>, Rc<StepSettings>) {
         ..Default::default()
     };
     *ui.served.borrow_mut() = vec![Served {
-        snap: "myna-text".into(),
+        provider: "myna-text".into(),
         models: Vec::new(),
         tasks: vec![task],
     }];

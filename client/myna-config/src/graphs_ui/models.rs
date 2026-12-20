@@ -27,7 +27,7 @@ pub(crate) fn model_chip_with(
         let (ui, id, own) = (
             Rc::downgrade(ui),
             graph.id.clone(),
-            graph.model.snap.clone(),
+            graph.model.provider.clone(),
         );
         move |popover: &gtk::Popover| {
             if let Some(ui) = ui.upgrade() {
@@ -159,8 +159,8 @@ pub(crate) fn pick_model(ui: &Rc<ProcessingUi>, id: &str, snap: &str, connected:
     };
     let mut processing = ui.processing();
     if let Some(graph) = processing.graph_mut(id) {
-        if graph.model.snap.as_deref() != Some(snap) {
-            graph.model.snap = Some(snap.to_owned());
+        if graph.model.provider.as_deref() != Some(snap) {
+            graph.model.provider = Some(snap.to_owned());
             ui.write(&processing);
         }
     }
@@ -173,7 +173,7 @@ pub(crate) fn pick_model(ui: &Rc<ProcessingUi>, id: &str, snap: &str, connected:
 pub(crate) fn use_shared_model(ui: &Rc<ProcessingUi>, id: &str) {
     let mut processing = ui.processing();
     if let Some(graph) = processing.graph_mut(id) {
-        if graph.model.snap.take().is_some() {
+        if graph.model.provider.take().is_some() {
             ui.write(&processing);
         }
     }

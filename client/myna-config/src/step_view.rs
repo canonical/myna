@@ -29,7 +29,7 @@ impl World {
                     world.implementations.push(implementation);
                     world
                         .owners
-                        .push((provider.snap.clone(), cap.install.clone()));
+                        .push((provider.provider.clone(), cap.install.clone()));
                 }
             }
             for task in &provider.tasks {
@@ -615,7 +615,7 @@ mod tests {
     fn world() -> World {
         World::new(&[
             Served {
-                snap: "myna-text".into(),
+                provider: "myna-text".into(),
                 models: vec![
                     model("text.cleanup", "edit", "en", &[], None),
                     model(
@@ -632,7 +632,7 @@ mod tests {
                 ],
             },
             Served {
-                snap: "myna-translation".into(),
+                provider: "myna-translation".into(),
                 models: vec![
                     model(
                         "text.translate",
@@ -797,7 +797,7 @@ mod tests {
     #[test]
     fn spoken_commands_go_before_the_edits_that_could_eat_them() {
         let world = World::new(&[Served {
-            snap: "s".into(),
+            provider: "s".into(),
             models: vec![
                 model("text.cleanup", "edit", "en", &[], None),
                 model("text.punctuation", "format", "en", &[], None),
@@ -886,7 +886,7 @@ mod tests {
     fn laptop() -> World {
         World::new(&[
             Served {
-                snap: "myna-translation".into(),
+                provider: "myna-translation".into(),
                 models: vec![
                     model("text.translate", "translate", "en", &["es"], None),
                     model(
@@ -900,7 +900,7 @@ mod tests {
                 tasks: vec![task("text.translate", "Translate")],
             },
             Served {
-                snap: "myna-text".into(),
+                provider: "myna-text".into(),
                 models: vec![model(
                     "text.script",
                     "transcode",

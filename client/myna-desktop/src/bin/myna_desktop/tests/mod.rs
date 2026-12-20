@@ -708,7 +708,7 @@ fn a_graph_naming_no_model_follows_myna_s_model_live() {
     let args = Args::default();
     let live = LiveSettings::new(&resolved(&args, &unset()), Live::default());
     let mut own = myna_graphs::graphs::Graph::new("files", "Files", Vec::new());
-    own.model.snap = Some("myna-whisper".into());
+    own.model.provider = Some("myna-whisper".into());
     let plain = myna_graphs::graphs::Graph::new("d", "D", Vec::new());
     assert_eq!(live.model_for(Some(&plain)), None);
     let settings = myna_settings::Settings {

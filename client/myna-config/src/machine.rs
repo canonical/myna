@@ -448,12 +448,12 @@ mod tests {
     fn the_daemon_says_what_each_model_does() {
         let report = parse_daemon_report(&reply(&[(
             "Features",
-            r#"{"speech": [{"snap": "myna-parakeet", "answered": true, "keywords": true}], "diarization": true}"#
+            r#"{"speech": [{"provider": "myna-parakeet", "answered": true, "keywords": true}], "diarization": true}"#
                 .to_variant(),
         )]));
         let features = report.features.expect("features");
         assert!(features.diarization);
-        assert_eq!(features.speech[0].snap, "myna-parakeet");
+        assert_eq!(features.speech[0].provider, "myna-parakeet");
         assert_eq!(features.speech[0].timestamps, None);
         // Before the first scan the property is empty: nothing is known.
         let report = parse_daemon_report(&reply(&[("Features", "".to_variant())]));

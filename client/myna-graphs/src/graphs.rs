@@ -23,7 +23,7 @@ pub const KEY_ACTIVE_DICTATION_GRAPH: &str = "active-dictation-graph";
 /// The ids of the captions graphs switched on. Captions listen without a
 /// press, so none runs until its id is here; unset means none.
 pub const KEY_ENABLED_CAPTIONS: &str = "enabled-caption-graphs";
-/// The snap of the speech model a graph naming none of its own runs on.
+/// The provider of the speech model a graph naming none of its own runs on.
 /// Several models may be connected; empty means the only one connected.
 pub const KEY_SPEECH_MODEL: &str = "speech-model";
 
@@ -103,13 +103,13 @@ pub enum Trigger {
     WhileOn,
 }
 
-/// The speech model: a backend snap, or none for whichever is connected.
+/// The speech model: a provider id, or none for whichever is connected.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Model {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub snap: Option<String>,
+    pub provider: Option<String>,
     /// `"cpu"` or `"gpu"`: where the setup runs a model that offers both.
-    /// None is the snap's own choice, and is stored as nothing.
+    /// None is the provider's own choice, and is stored as nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub engine: Option<String>,
 }
@@ -331,9 +331,9 @@ struct Document {
     graphs: Vec<Graph>,
 }
 
-/// The model snap a graph runs on: its own, else Myna's (`default`), else
+/// The model provider a graph runs on: its own, else Myna's (`default`), else
 /// none, which is the only model connected.
-pub fn model_snap(own: Option<String>, default: Option<String>) -> Option<String> {
+pub fn model_provider(own: Option<String>, default: Option<String>) -> Option<String> {
     own.or(default)
 }
 
@@ -607,11 +607,11 @@ mod tests {
     #[test]
     fn a_model_without_an_engine_stores_and_reads_as_before() {
         let own = Model {
-            snap: Some("myna-whisper".into()),
+            provider: Some("myna-whisper".into()),
             engine: None,
         };
         let json = serde_json::to_string(&own).unwrap();
-        assert_eq!(json, r#"{"snap":"myna-whisper"}"#);
+        assert_eq!(json, r#"{"provider":"myna-whisper"}"#);
         assert_eq!(serde_json::from_str::<Model>(&json).unwrap(), own);
         assert_eq!(serde_json::to_string(&Model::default()).unwrap(), "{}");
     }
@@ -619,14 +619,14 @@ mod tests {
     #[test]
     fn an_engine_chosen_is_stored_and_old_documents_still_parse() {
         let chosen = Model {
-            snap: Some("myna-parakeet".into()),
+            provider: Some("myna-parakeet".into()),
             engine: Some("gpu".into()),
         };
         let json = serde_json::to_string(&chosen).unwrap();
-        assert_eq!(json, r#"{"snap":"myna-parakeet","engine":"gpu"}"#);
+        assert_eq!(json, r#"{"provider":"myna-parakeet","engine":"gpu"}"#);
         assert_eq!(serde_json::from_str::<Model>(&json).unwrap(), chosen);
         assert_eq!(
-            serde_json::from_str::<Model>(r#"{"snap":"myna-whisper"}"#)
+            serde_json::from_str::<Model>(r#"{"provider":"myna-whisper"}"#)
                 .unwrap()
                 .engine,
             None
@@ -715,21 +715,21 @@ mod tests {
     #[test]
     fn a_graphs_own_model_else_the_default_runs_it() {
         assert_eq!(
-            model_snap(Some("own".into()), Some("d".into())),
+            model_provider(Some("own".into()), Some("d".into())),
             Some("own".into())
         );
-        assert_eq!(model_snap(None, Some("d".into())), Some("d".into()));
-        assert_eq!(model_snap(None, None), None);
+        assert_eq!(model_provider(None, Some("d".into())), Some("d".into()));
+        assert_eq!(model_provider(None, None), None);
     }
 
     #[test]
     fn a_dictation_setup_is_modified_by_its_model_and_a_captions_one_is_not() {
         let mut dictation = presets().remove(0);
         assert!(!dictation.modified());
-        dictation.model.snap = Some("another".into());
+        dictation.model.provider = Some("another".into());
         assert!(dictation.modified());
         let mut captions = caption_presets().remove(0);
-        captions.model.snap = Some("another".into());
+        captions.model.provider = Some("another".into());
         assert!(!captions.modified());
     }
 }

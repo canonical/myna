@@ -24,7 +24,7 @@ EDIT="python3 -I myna-shot/graphs-edit.py $STORE"
 ZH=${E2E_ZH_DIR:?}
 FIRST_ENGLISH_WITHIN=${E2E_FIRST_ENGLISH_WITHIN:-12}
 LONGEST_WITHOUT_ENGLISH=${E2E_LONGEST_WITHOUT_ENGLISH:-10}
-GRAPH='{"id":"cap-zh","name":"Caption a video","kind":"captions","source":{"kind":"app","name":"Firefox"},"model":{"snap":"myna-funasr"},"steps":[{"task":"text.translate","on":true,"params":{"to":"en"}}],"outputs":[{"sink":{"kind":"captions"}}]}'
+GRAPH='{"id":"cap-zh","name":"Caption a video","kind":"captions","source":{"kind":"app","name":"Firefox"},"model":{"provider":"myna-funasr"},"steps":[{"task":"text.translate","on":true,"params":{"to":"en"}}],"outputs":[{"sink":{"kind":"captions"}}]}'
 
 for f in "$E2E_FUNASR_SNAP" "${E2E_FUNASR_COMP:-}" "$ZH/myna-text.snap" "$ZH/myna-translation.snap" \
     "$ZH/myna-translation+model-translate-zh-hans-en.comp" "$ZH/zh.wav"; do

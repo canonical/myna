@@ -244,7 +244,7 @@
     "model": {
       "type": "object",
       "properties": {
-        "snap": {
+        "provider": {
           "anyOf": [
             {
               "type": "string"

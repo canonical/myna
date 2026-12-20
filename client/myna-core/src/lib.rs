@@ -31,6 +31,7 @@ pub mod mode;
 pub mod packaging;
 pub mod protocol;
 pub mod provider_env;
+pub mod provider_trust;
 pub mod retraction;
 pub mod session;
 pub mod socket;

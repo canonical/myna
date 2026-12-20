@@ -55,7 +55,7 @@ pub struct Capabilities {
 /// `TextModels`.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
 pub struct Served {
-    pub snap: String,
+    pub provider: String,
     #[serde(default)]
     pub models: Vec<Capability>,
     #[serde(default)]

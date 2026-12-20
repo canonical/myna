@@ -20,8 +20,8 @@ const XML: &str = "<node>\
     <method name='Change'/>\
   </interface>\
 </node>";
-const FIRST: &str = r#"[{"snap":"myna-text"}]"#;
-const SECOND: &str = r#"[{"snap":"myna-translation"}]"#;
+const FIRST: &str = r#"[{"provider":"myna-text"}]"#;
+const SECOND: &str = r#"[{"provider":"myna-translation"}]"#;
 
 fn serve(address: &str, ready: std::sync::mpsc::Sender<()>) {
     serve_as(address, NAME, ready, |connection| {
@@ -82,7 +82,7 @@ fn the_daemons_models_are_followed_as_it_comes_and_changes() {
             async move {
                 follow_on(&client, move |served| {
                     seen.borrow_mut()
-                        .push(served.into_iter().map(|s| s.snap).collect());
+                        .push(served.into_iter().map(|s| s.provider).collect());
                 })
                 .await;
             }

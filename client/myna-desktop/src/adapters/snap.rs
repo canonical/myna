@@ -3,6 +3,12 @@
 //! snap's own apps, run through `snap run`.
 
 use myna_core::packaging::{Kind, Packaging};
+use myna_core::provider_trust::ProviderTrust;
+
+/// A snap trusts the providers Myna curates: any snap can declare a
+/// provider role on the shared plug.
+pub const TRUST: ProviderTrust =
+    ProviderTrust::curated(&myna_graphs::text::CURATED, &myna_core::voice_wire::CURATED);
 
 /// The packaging of the snap instance named in the environment, if any.
 pub fn identify(getenv: impl Fn(&str) -> Option<String>) -> Option<Packaging> {

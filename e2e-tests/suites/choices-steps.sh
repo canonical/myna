@@ -95,7 +95,7 @@ assert_wait() {
 # setup ID STEPS_JSON OUTPUTS_JSON [MODEL]: a dictation setup, stored and in use.
 setup() {
     local model=${4:-myna-parakeet}
-    printf '{"id":"%s","name":"%s","kind":"dictation","model":{"snap":"%s"},"steps":[%s],"outputs":[%s]}' \
+    printf '{"id":"%s","name":"%s","kind":"dictation","model":{"provider":"%s"},"steps":[%s],"outputs":[%s]}' \
         "$1" "$1" "$model" "$2" "$3"
 }
 use() { # description id steps outputs
@@ -253,7 +253,7 @@ assert_wait "the file holds it, with the step" "grep -q '👍' $OUTFILE"
 step 5 "a file setup on Whisper with Numbers and Translate"
 assert_on "the dictation setups are taken away" "$EDIT set active-dictation-graph \"'control'\" && $EDIT remove three"
 on 'cp myna-shot/speech.wav Documents/amount.wav; cp myna-shot/speech.wav Documents/other.wav'
-FILE_SETUP='{"id":"file-whisper","name":"Whisper to Spanish","kind":"file","model":{"snap":"myna-whisper"},"steps":[{"task":"text.numbers","on":true},{"task":"text.translate","on":true,"params":{"to":"es"}}],"outputs":[]}'
+FILE_SETUP='{"id":"file-whisper","name":"Whisper to Spanish","kind":"file","model":{"provider":"myna-whisper"},"steps":[{"task":"text.numbers","on":true},{"task":"text.translate","on":true,"params":{"to":"es"}}],"outputs":[]}'
 assert_on "the file setup is stored" "sed -i '/^graphs=/d' $STORE && $EDIT add '$FILE_SETUP'"
 assert_soon "the daemon is idle" "$LIB && wait_until 60 dictation_state_is idle"
 shot --polkit allow --monitor "choices-steps-file-$REL" \
@@ -265,7 +265,7 @@ shot --polkit allow --monitor "choices-steps-file-$REL" \
 assert_on "the text file is Spanish, none of it English" \
     "grep -qiE '$ES_WORDS' $DOCS/amount.txt && ! grep -qiE '$EN_WORDS' $DOCS/amount.txt && cat $DOCS/amount.txt"
 on "cp $DOCS/amount.txt myna-shot/out/file-steps.txt" >/dev/null 2>&1
-FILE_CLIP='{"id":"file-clip","name":"To the clipboard","kind":"file","model":{"snap":"myna-whisper"},"steps":[{"task":"text.numbers","on":true},{"task":"text.translate","on":true,"params":{"to":"es"}}],"outputs":[{"sink":{"kind":"clipboard"}}]}'
+FILE_CLIP='{"id":"file-clip","name":"To the clipboard","kind":"file","model":{"provider":"myna-whisper"},"steps":[{"task":"text.numbers","on":true},{"task":"text.translate","on":true,"params":{"to":"es"}}],"outputs":[{"sink":{"kind":"clipboard"}}]}'
 assert_on "the file setup with the clipboard alone is stored" "sed -i '/^graphs=/d' $STORE && $EDIT add '$FILE_CLIP'"
 shot --polkit allow --monitor "choices-steps-file-clip-$REL" \
     waitfor:Diagnostics "tab:Transcribe" \

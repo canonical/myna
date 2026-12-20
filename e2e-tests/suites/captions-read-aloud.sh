@@ -27,7 +27,7 @@ EDIT="python3 -I myna-shot/graphs-edit.py $STORE"
 WORDS='arrugas|ojos|diablo|cartas|frente'
 # Myna's read-aloud stream, playing.
 STREAM='pw-dump | jq -e ".[] | select(.info.props[\"node.name\"] == \"myna-speech\" and .info.state == \"running\")"'
-GRAPH='{"id":"cap-es","name":"Caption and read aloud","kind":"captions","source":{"kind":"app","name":"Firefox"},"model":{"snap":"myna-parakeet"},"steps":[{"task":"text.translate","on":true,"params":{"to":"es"}}],"voice":"es_ES-davefx-medium","outputs":[{"sink":{"kind":"captions"}},{"sink":{"kind":"speak"}}]}'
+GRAPH='{"id":"cap-es","name":"Caption and read aloud","kind":"captions","source":{"kind":"app","name":"Firefox"},"model":{"provider":"myna-parakeet"},"steps":[{"task":"text.translate","on":true,"params":{"to":"es"}}],"voice":"es_ES-davefx-medium","outputs":[{"sink":{"kind":"captions"}},{"sink":{"kind":"speak"}}]}'
 
 step() { echo "-- $1. $2"; }
 captions_json() { printf '%s\n' "busctl --user --json=short get-property com.canonical.Myna.Dictation /com/canonical/Myna/Dictation com.canonical.Myna.Dictation Captions | jq -r .data"; }

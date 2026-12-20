@@ -884,7 +884,7 @@ impl ProcessingUi {
         let choices = hub.choices();
         let mine = choices.iter().find(|c| c.in_use).map(|c| c.snap.as_str());
         let snap = own.or(mine);
-        let runs_on = |graph: &Graph| graph.model.snap.as_deref().or(mine) == snap;
+        let runs_on = |graph: &Graph| graph.model.provider.as_deref().or(mine) == snap;
         let others: Vec<String> = self
             .processing()
             .graphs

@@ -57,7 +57,7 @@ pub fn scratch(
         }
         Kind::Captions => {
             graph.source = captions_source(nodes);
-            graph.model.snap = captions_model(installed);
+            graph.model.provider = captions_model(installed);
             graph.outputs = vec![Output {
                 sink: Sink::Captions,
                 steps: Vec::new(),
@@ -70,8 +70,8 @@ pub fn scratch(
 /// `ready_made` with what the computer has filled in: for captions an
 /// installed model that suits them.
 pub fn fit(mut ready_made: Graph, installed: &[String]) -> Graph {
-    if ready_made.kind == Kind::Captions && ready_made.model.snap.is_none() {
-        ready_made.model.snap = captions_model(installed);
+    if ready_made.kind == Kind::Captions && ready_made.model.provider.is_none() {
+        ready_made.model.provider = captions_model(installed);
     }
     ready_made
 }
@@ -173,7 +173,7 @@ mod tests {
         let shipped = myna_graphs::graphs::caption_presets().remove(0);
         let fitted = fit(shipped.clone(), &snaps(&["myna-nemotron"]));
         assert_eq!(fitted.source, shipped.source);
-        assert_eq!(fitted.model.snap.as_deref(), Some("myna-nemotron"));
+        assert_eq!(fitted.model.provider.as_deref(), Some("myna-nemotron"));
         assert!(!fitted.modified());
     }
 

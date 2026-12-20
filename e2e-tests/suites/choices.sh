@@ -176,7 +176,7 @@ assert_words "the clipboard holds the dictation" clipboard
 evidence clipboard
 
 step 3 "a file setup with the clipboard alone copies and writes no file"
-FILE_GRAPH='{"id":"file-clip","name":"Transcribe to the clipboard","kind":"file","model":{"snap":"myna-parakeet"},"steps":[],"outputs":[{"sink":{"kind":"clipboard"}}]}'
+FILE_GRAPH='{"id":"file-clip","name":"Transcribe to the clipboard","kind":"file","model":{"provider":"myna-parakeet"},"steps":[],"outputs":[{"sink":{"kind":"clipboard"}}]}'
 # Its own words, which nothing dictated above can have left on the clipboard.
 assert_on "espeak-ng is installed" \
     'command -v espeak-ng || { sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq espeak-ng; }'
@@ -198,8 +198,8 @@ assert_dict "the clipboard holds the transcript" "held() { field_get plain | gre
 evidence file-clipboard
 
 step 4 "a dictation setup that names a microphone records from that one"
-NAMED='{"id":"named-mic","name":"Named microphone","kind":"dictation","source":{"kind":"mic","node":"myna-e2e-mic"},"model":{"snap":"myna-parakeet"},"steps":[],"outputs":[{"sink":{"kind":"type"}}]}'
-DEFAULT_MIC='{"id":"default-mic","name":"Default microphone","kind":"dictation","model":{"snap":"myna-parakeet"},"steps":[],"outputs":[{"sink":{"kind":"type"}}]}'
+NAMED='{"id":"named-mic","name":"Named microphone","kind":"dictation","source":{"kind":"mic","node":"myna-e2e-mic"},"model":{"provider":"myna-parakeet"},"steps":[],"outputs":[{"sink":{"kind":"type"}}]}'
+DEFAULT_MIC='{"id":"default-mic","name":"Default microphone","kind":"dictation","model":{"provider":"myna-parakeet"},"steps":[],"outputs":[{"sink":{"kind":"type"}}]}'
 # shellcheck disable=SC2016 # expands in the VM
 assert_on "a silent microphone is made the system default" \
     'pw-cli create-node adapter "{ factory.name=support.null-audio-sink node.name=myna-silent-mic media.class=Audio/Source object.linger=true audio.position=[FL FR] node.pause-on-idle=false }" >/dev/null &&
