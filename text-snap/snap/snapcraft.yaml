@@ -3,7 +3,7 @@
 # One strictly confined daemon, myna-text (client/myna-text), serving
 # myna-text-v1 (JSON lines over a Unix socket) to the Myna daemon through the
 # same inference-provider content share the speech snaps use. It declares
-# MYNA_ROLE=text in provider.env, so it sits beside a speech snap on
+# ROLE=text in provider.env, so it sits beside a speech snap on
 # `myna:backend`.
 #
 # A model is a directory with a myna-text-model.json. OpenCC's ships in the

@@ -12,12 +12,14 @@ content interface (`myna:backend` <-> `myna-diarization:provider`) and
 writes `provider.env` beside the socket:
 
 ```sh
-SNAP_NAME=myna-diarization
-SNAP_INSTANCE_NAME=myna-diarization
+PROVIDER_ID=myna-diarization
+ROLE=diarization
 UNIX_SOCKET=diarization.sock
-MYNA_ROLE=diarization
-MYNA_PROTOCOL=myna-diarization-v1
+PROTOCOL=myna-diarization-v1
 ```
+
+Under a snap it adds `SNAP_NAME` and `SNAP_INSTANCE_NAME`. `--provider-id`
+sets the id outside a snap.
 
 During development or testing, `MYNA_DIARIZATION_SOCKET` overrides
 discovery.

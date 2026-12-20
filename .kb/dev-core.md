@@ -45,7 +45,7 @@ Where the snaps are more than a wrapper.
 9. `myna-snap/snap/snapcraft.yaml:35`: `GSETTINGS_SCHEMA_DIR` to the compiled schema in the snap. Needs: dev-up compiles the tree's.
 10. `myna-snap/snap/snapcraft.yaml:78-81`: per-app `GSETTINGS_BACKEND=keyfile`, `XDG_CONFIG_HOME=$SNAP_USER_COMMON/.config`, `XDG_DATA_DIRS`. The tree has no snap default: it reads `$MYNA_CONFIG_DIR`, else `$XDG_CONFIG_HOME`, else `~/.config` (`client/myna-core/src/store.rs`), and dev-up sets `MYNA_CONFIG_DIR` to the snap's directory.
 11. `myna-snap/snap/snapcraft.yaml:42`, `:59`: HUD `NO_AT_BRIDGE=1`, captions `GSK_RENDERER=cairo`.
-12. `myna-snap/scripts/myna-daemon:47`, `:50-52`: passes `--backend-dir $SNAP_DATA/backend` or `--socket` from `MYNA_BACKEND_SOCKET`, maps `MYNA_LANGUAGE`. Needs: dev-up passes its own `--backend-dir`.
+12. `myna-snap/scripts/myna-daemon:47`, `:50-52`: passes `--provider-dir $SNAP_DATA/backend --watch-mounts` or `--socket` from `MYNA_BACKEND_SOCKET`, maps `MYNA_LANGUAGE`. Needs: dev-up passes its own `--provider-dir`; the opt-in `--watch-mounts` is the snap's alone.
 13. `myna-snap/snap/snapcraft.yaml:81`, `:196`: `PIPEWIRE_RUNTIME_DIR=/run/user/$SNAP_UID` points the daemon and testbed at the session's PipeWire socket. Harmless raw.
 14. `whisper-snap/scripts/server.sh:8-9`, `parakeet-snap/scripts/server.sh:8-9`: engine from `modelctl status`, then `modelctl run -- engines/$engine/server`, which exports the model and runtime environment. Needs.
 15. `whisper-snap/engines/cpu/server:11-46`: compute type, batch policy flags (`--no-batch-condition-on-previous-text`, `--batch-vad-filter` from `MODEL_BATCH_*`), `--share-provider`, idle unload. Without them the large-model decode differs. Needs.
@@ -58,18 +58,18 @@ Where the snaps are more than a wrapper.
 
 20. `myna-snap/snap/snapcraft.yaml:210-214`: the `backend` plug targets `$SNAP_DATA/backend`, bind mounts named `provider`, `provider-2`, ... Only visible inside the snap. Needs: dev-up reads the providers' directories.
 21. `whisper-snap/snap/snapcraft.yaml:83-88` (same slot in every backend snap): the provider slot shares `$SNAP_COMMON/share/provider` as `write:`, which gives the consumer the AppArmor rule to `connect()`.
-22. `server/src/myna/server/provider_env.py:37-46`, `server/src/myna/server/cli.py:91-95`, `:371-374`: `--share-provider` writes `provider.env` and exits unless `SNAP_NAME` and `SNAP_INSTANCE_NAME` are set. dev-up writes the file itself. Rust twins: `client/myna-piper/src/share.rs:21-24`, `client/myna-text/src/share.rs:13`, `:24`.
-23. `client/myna-orchestrator/src/backend/share.rs:165-171`, `:298`, `:315-336`: resolves `<dir>/*/provider.env`, needs `SNAP_NAME`, refuses a socket outside the share. An empty non-mount dir reads "not connected".
+22. `server/src/myna/server/provider_env.py`, `server/src/myna/server/snap_adapter.py`, `client/myna-core/src/provider_env.rs`, `client/myna-{text,piper}/src/adapters/snap.rs`, `diarization-snap/src/server.rs`: `--share-provider` writes the neutral `provider.env` (`PROVIDER_ID`, `ROLE`, `UNIX_SOCKET`) with `--provider-id`, and needs no `SNAP_*`. Under a snap the python server also writes `SNAP_NAME`/`SNAP_INSTANCE_NAME` for released daemons (text, voice and diarization providers are unreleased and write none). Resolved 2026-12-20; dev-up writes the neutral file itself.
+23. `client/myna-orchestrator/src/backend/share.rs`: resolves `<dir>/*/provider.env` for every `--provider-dir` (`MYNA_PROVIDER_DIRS`, else `$XDG_RUNTIME_DIR/myna/providers` and `/run/myna/providers`), reads `PROVIDER_ID` with `SNAP_NAME` as the legacy id (`backend/adapters/snap.rs`), refuses a socket outside the share. Owns all four roles; `myna-desktop/src/diarization.rs` no longer parses. Resolved 2026-12-20.
 24. `whisper-snap/snap/snapcraft.yaml:37`, `whisper-snap/runtimes/amd-npu-whisper/runtime.yaml:14`: `SNAP_COMPONENTS`; weights are components, `MODEL_DIR=$SNAP_COMPONENTS/<id>` (`whisper-snap/models/base/model.yaml:12`). Needs `--model <dir>`.
 25. `translation-snap/snap/snapcraft.yaml:43`, `text-snap/snap/snapcraft.yaml:51`, `piper-snap/snap/snapcraft.yaml:49`, `diarization-snap/snap/snapcraft.yaml:39`: hardcode `$SNAP/catalog`, `$SNAP/models`, `$SNAP_COMPONENTS` in the command line.
 
 ## Confinement-only code paths
 
-26. `client/myna-orchestrator/src/backend/share.rs:341-348`: `is_mount_point` reads `/proc/self/mountinfo`; on the host nothing is a mount point.
+26. `client/myna-orchestrator/src/backend/share.rs`: `is_mount_point` reads `/proc/self/mountinfo` only under `--watch-mounts` (the snap wrappers pass it); otherwise an empty directory is a provider yet to start. Resolved 2026-12-20.
 27. `client/myna-desktop/src/inject/ibus.rs:295-296`: also looks in `$SNAP_REAL_HOME/.config/ibus/bus`.
 28. `client/myna-desktop/src/bin/myna-desktop.rs:1421-1425`: the shortcut command is `/snap/bin/$SNAP_INSTANCE_NAME.toggle`, else `<exe> --toggle`. A shell that came from a snap leaks `SNAP_*`: dev-up scrubs them in process mode.
 29. `client/myna-desktop/src/bin/myna-desktop.rs:1641-1650`: hint that a `/var/snap` share is invisible unconfined.
-30. `client/myna-desktop/src/bin/myna-desktop.rs:1271`: `RunEnd::Retired` (snapd LP 2175592) exits non-zero so the unit restarts. dev-up's `Restart=on-failure` covers it.
+30. `client/myna-desktop/src/bin/myna_desktop/daemon.rs`: `backend::lost` (snapd LP 2175592) runs only under `--watch-mounts`, so a tree daemon never retires; `RunEnd::Retired` exits non-zero so the unit restarts. Resolved 2026-12-20.
 31. `client/myna-desktop/src/shortcut/control.rs:33-36`: control socket is `$XDG_RUNTIME_DIR/myna-desktop.sock`, inside the snap `.../snap.myna/`. dev-up passes the snap's path.
 32. `client/myna-config/src/active_backend.rs:16`, `:106`: `MYNA_USER_UNIT = "snap.myna.myna.service"`; host Settings switches backends with `snap connect` and a restart of that unit. Differs: it never controls a tree daemon.
 33. `client/myna-config/src/captions_live.rs:136`: `snap run myna.captions`. Differs.

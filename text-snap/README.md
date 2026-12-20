@@ -5,7 +5,7 @@ removing spoken disfluencies (English) and converting between Chinese
 scripts. Translation is the `myna-translation` snap (`translation-snap/`),
 which runs the same daemon. Both speak `myna-text-v1` (JSON lines over a
 Unix socket) through the `inference-provider` content share the speech
-snaps use, with `MYNA_ROLE=text` in `provider.env`, so they connect to
+snaps use, with `ROLE=text` in `provider.env`, so they connect to
 `myna:backend` beside a speech snap.
 
 The daemon is `client/myna-text`. A model is a directory with a
