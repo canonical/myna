@@ -67,13 +67,13 @@ Where the snaps are more than a wrapper.
 
 26. `client/myna-orchestrator/src/backend/share.rs`: `is_mount_point` reads `/proc/self/mountinfo` only under `--watch-mounts` (the snap wrappers pass it); otherwise an empty directory is a provider yet to start. Resolved 2026-12-20.
 27. `client/myna-desktop/src/inject/ibus.rs:295-296`: also looks in `$SNAP_REAL_HOME/.config/ibus/bus`.
-28. `client/myna-desktop/src/bin/myna-desktop.rs:1421-1425`: the shortcut command is `/snap/bin/$SNAP_INSTANCE_NAME.toggle`, else `<exe> --toggle`. A shell that came from a snap leaks `SNAP_*`: dev-up scrubs them in process mode.
+28. Fixed: the shortcut command is the daemon's D-Bus `Toggle` (`myna_core::packaging::TOGGLE_COMMAND`) under every packaging; `/snap/bin/<instance>.toggle` stays only a recognised legacy command. A shell that came from a snap still leaks `SNAP_*`, which `client/myna-desktop/src/adapters/snap.rs` reads as a snap identity: dev-up scrubs them in process mode.
 29. `client/myna-desktop/src/bin/myna-desktop.rs:1641-1650`: hint that a `/var/snap` share is invisible unconfined.
 30. `client/myna-desktop/src/bin/myna_desktop/daemon.rs`: `backend::lost` (snapd LP 2175592) runs only under `--watch-mounts`, so a tree daemon never retires; `RunEnd::Retired` exits non-zero so the unit restarts. Resolved 2026-12-20.
 31. `client/myna-desktop/src/shortcut/control.rs:33-36`: control socket is `$XDG_RUNTIME_DIR/myna-desktop.sock`, inside the snap `.../snap.myna/`. dev-up passes the snap's path.
 32. `client/myna-config/src/active_backend.rs:16`, `:106`: `MYNA_USER_UNIT = "snap.myna.myna.service"`; host Settings switches backends with `snap connect` and a restart of that unit. Differs: it never controls a tree daemon.
-33. `client/myna-config/src/captions_live.rs:136`: `snap run myna.captions`. Differs.
-34. `client/myna-config/src/file_grant.rs:11`, `:88`: portal grant under app id `snap.myna`. Differs.
+33. Fixed: the caption window, like the HUD, is launched as the daemon's `Packaging` property says (`myna_core::packaging::Packaging::launch`; `MYNA_CAPTIONS_BINARY` overrides); a tree daemon is native, so `myna-captions` beside Settings or on `PATH`.
+34. Fixed: Settings grants under the `portal_app_id` the daemon publishes (`client/myna-config/src/file_grant.rs`); an unconfined daemon, a tree run included, opens the file where it is (`client/myna-desktop/src/process/deliver.rs`).
 35. `client/myna-config/src/adapters/snapd_client.rs`: Settings always reasons about the snap install, never a tree backend.
 36. `server/src/myna/server/lifecycle.py:173`: under `SNAP` the cgroup memory-limit walk stops at the service scope. Differs: the host walk can see the user slice's limit and change model-fit decisions.
 37. `server/src/myna/server/cli.py:485-494`, `server/src/myna/server/late_device.py`: `--restart-if-late-device` (snap-confine's device cgroup, LP 2178218). Harmless raw.
