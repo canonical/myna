@@ -38,6 +38,7 @@
 mod backend;
 mod devices;
 mod fake;
+pub mod media;
 mod native;
 mod nodes;
 pub mod playback;

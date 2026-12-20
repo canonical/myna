@@ -11,9 +11,6 @@ use myna_core::diarization::SpeakerTranscript;
 use myna_graphs::graphs::{self, Graphs, Kind};
 use serde::Deserialize;
 
-/// Bytes per second of what the daemon is given.
-pub const PCM_BYTES_PER_SECOND: f64 = 32_000.0;
-
 /// Whether a file of this content type is offered to the speech model.
 pub fn accepts(content_type: &str) -> bool {
     content_type.starts_with("audio/")
@@ -76,19 +73,6 @@ pub fn text_name(file_name: &str, taken: impl Fn(&str) -> bool) -> String {
     }
 }
 
-/// The duration in seconds `gst-discoverer-1.0` reports, as
-/// `Duration: 0:01:02.500000000`.
-pub fn parse_duration(discoverer: &str) -> Option<f64> {
-    let line = discoverer
-        .lines()
-        .find_map(|l| l.trim().strip_prefix("Duration:"))?;
-    let mut seconds = 0.0;
-    for part in line.trim().split(':') {
-        seconds = seconds * 60.0 + part.trim().parse::<f64>().ok()?;
-    }
-    (seconds > 0.0).then_some(seconds)
-}
-
 /// How much of the file has gone to the daemon, 0 to 1.
 pub fn fraction(bytes: u64, seconds: f64) -> f64 {
     if seconds <= 0.0 {
@@ -99,7 +83,7 @@ pub fn fraction(bytes: u64, seconds: f64) -> f64 {
         clippy::cast_precision_loss,
         reason = "byte count to f64 progress fraction"
     )]
-    let ratio = bytes as f64 / (seconds * PCM_BYTES_PER_SECOND);
+    let ratio = bytes as f64 / (seconds * f64::from(myna_audio::media::BYTES_PER_SECOND));
     ratio.clamp(0.0, 1.0)
 }
 
@@ -397,15 +381,6 @@ mod tests {
                 "{name:?}"
             );
         }
-    }
-
-    #[test]
-    fn the_discoverers_duration_reads_as_seconds() {
-        let out = "Properties:\n  Duration: 0:01:02.500000000\n  Seekable: yes\n";
-        assert_eq!(parse_duration(out), Some(62.5));
-        assert_eq!(parse_duration("  Duration: 1:00:00.0"), Some(3600.0));
-        assert_eq!(parse_duration("Duration: 0:00:00.000000000"), None);
-        assert_eq!(parse_duration("nothing"), None);
     }
 
     #[test]

@@ -554,28 +554,6 @@ fn populate_speaker_renames(
     container.set_visible(true);
 }
 
-fn media_pipeline(uri: &str) -> Vec<String> {
-    [
-        "gst-launch-1.0",
-        "-q",
-        "uridecodebin",
-        &format!("uri={uri}"),
-        // The sound only: a video's pictures are never decoded.
-        "caps=audio/x-raw",
-        "!",
-        "audioconvert",
-        "!",
-        "audioresample",
-        "!",
-        "audio/x-raw,format=S16LE,rate=16000,channels=1",
-        "!",
-        "fdsink",
-        "fd=1",
-    ]
-    .map(str::to_owned)
-    .to_vec()
-}
-
 const LATE_CONNECT_TRIES: u32 = 5;
 const LATE_CONNECT_PAUSE: Duration = Duration::from_millis(1500);
 
@@ -598,6 +576,15 @@ fn arrange(row: &gtk::Box, buttons: &[&gtk::Button]) {
     }
 }
 
+/// The length of the media at `uri` in seconds, none when it is not media.
+async fn duration(uri: &str) -> Option<f64> {
+    let uri = uri.to_owned();
+    gio::spawn_blocking(move || myna_audio::media::probe_duration(&uri))
+        .await
+        .ok()
+        .flatten()
+}
+
 /// Decode `file` into the daemon's pipe and wait for its result.
 async fn transcribe_file(
     file: &gio::File,
@@ -610,7 +597,7 @@ async fn transcribe_file(
 ) -> Result<FileResult, String> {
     let unreadable = || gettext("Myna cannot read this file.");
     let uri = file.uri();
-    let seconds = probe_duration(&uri).await.ok_or_else(unreadable)?;
+    let seconds = duration(&uri).await.ok_or_else(unreadable)?;
 
     let text = transcribe::text_name(name, |candidate| output_dir().join(candidate).exists());
     // A confined daemon gets the portal's path to the text file Settings
@@ -794,27 +781,24 @@ async fn hand_over(
             .unwrap_or_default()
     };
     // Feed the daemon as it takes the audio.
-    let argv = media_pipeline(uri);
-    let argv: Vec<&std::ffi::OsStr> = argv.iter().map(std::ffi::OsStr::new).collect();
-    let decoder =
-        gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDOUT_PIPE).map_err(|err| {
-            glib::g_warning!(
-                crate::LOG_DOMAIN,
-                "failed to launch GStreamer decoder: {err}"
-            );
-            gettext("Myna cannot decode audio here: GStreamer is missing.")
-        })?;
-    let source = decoder.stdout_pipe().ok_or_else(unreadable)?;
+    let mut decoder = myna_audio::media::Decoder::open(uri).map_err(|err| {
+        glib::g_warning!(
+            crate::LOG_DOMAIN,
+            "failed to launch GStreamer decoder: {err}"
+        );
+        gettext("Myna cannot decode audio here: GStreamer is missing.")
+    })?;
+    let source = gio::UnixInputStream::take_fd(decoder.take_pipe().ok_or_else(unreadable)?);
     let sink = gio::UnixOutputStream::take_fd(OwnedFd::from(write));
     let fed = feed(
-        &source,
+        source.upcast_ref(),
         sink.upcast_ref(),
         || stop.get(),
         || transcribe::result_for(&result_json(), text).is_some(),
         |sent| progress(transcribe::fraction(sent, seconds), Some(seconds)),
     )
     .await;
-    decoder.force_exit();
+    decoder.stop();
     shut(sink).await;
     // A daemon that ended the job early has said why, whatever the feed hit.
     if let Some(result) = transcribe::result_for(&result_json(), text) {
@@ -1025,23 +1009,6 @@ fn step_line(activity: &Activity) -> Option<String> {
     let now_ms = glib::real_time() / 1000;
     let waiting = matches!(activity.kind, Kind::Step | Kind::Delivering);
     (waiting && activity.shown(now_ms)).then(|| activity.line(now_ms, true))
-}
-
-/// The length of the file in seconds, none when it is not media.
-async fn probe_duration(uri: &str) -> Option<f64> {
-    let probe = gio::Subprocess::newv(
-        &[
-            std::ffi::OsStr::new("gst-discoverer-1.0"),
-            std::ffi::OsStr::new(uri),
-        ],
-        gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_SILENCE,
-    )
-    .ok()?;
-    let (out, _) = probe.communicate_utf8_future(None).await.ok()?;
-    if !probe.is_successful() {
-        return None;
-    }
-    transcribe::parse_duration(&out?)
 }
 
 #[cfg(test)]
@@ -1407,14 +1374,6 @@ mod tests {
             ));
             assert!(outcome.is_err(), "{outcome:?}");
         });
-    }
-
-    #[test]
-    fn the_pipeline_asks_for_what_the_daemon_takes() {
-        let argv = media_pipeline("file:///a%20b.mp3").join(" ");
-        assert!(argv.contains("uri=file:///a%20b.mp3 caps=audio/x-raw !"));
-        assert!(argv.contains("format=S16LE,rate=16000,channels=1"));
-        assert!(argv.ends_with("fdsink fd=1"));
     }
 
     #[test]
