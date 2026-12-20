@@ -25,7 +25,8 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {computePlacement, placementChanged, pointerOverFrame, shrinkWorkAreaForDock} from './place.js';
 import {initialState, planRestart} from './respawn.js';
-import {parsePackaging, resolveHudLaunch} from './resolve.js';
+import {readPackaging} from './daemonPackaging.js';
+import {resolveHudLaunch} from './resolve.js';
 import {
     HUD_DESKTOP_ID,
     LAUNCHER_BUS_NAME,
@@ -356,30 +357,17 @@ export class OverlayHost {
 
     /** Start the renderer the daemon that owns the name now asks for.
      *
-     * The daemon's packaging is read from the daemon itself, never from the
-     * proxy's cache: that is reloaded after a name owner change, so right
-     * after one it can still hold the previous daemon's answer (or none). A
-     * daemon that has no `Packaging` property reads as the released snap. */
+     * The packaging comes from the daemon itself (daemonPackaging.js); a
+     * daemon without the property reads as the released snap. */
     _spawn() {
         const generation = this._generation;
         this._resolving = true;
-        this._proxy.proxy.get_connection().call(
-            this._proxy.proxy.get_name(), this._proxy.proxy.get_object_path(),
-            'org.freedesktop.DBus.Properties', 'Get',
-            new GLib.Variant('(ss)', [this._proxy.proxy.get_interface_name(), 'Packaging']),
-            null, Gio.DBusCallFlags.NO_AUTO_START, 2000, null,
-            (connection, res) => {
-                let text = null;
-                try {
-                    text = connection.call_finish(res).recursiveUnpack()[0];
-                } catch (_e) {
-                    // An older daemon has no such property.
-                }
-                if (generation !== this._generation || !this._proxy.present)
-                    return;
-                this._resolving = false;
-                this._launch(parsePackaging(text));
-            });
+        readPackaging(this._proxy.proxy, packaging => {
+            if (generation !== this._generation || !this._proxy.present)
+                return;
+            this._resolving = false;
+            this._launch(packaging);
+        });
     }
 
     _launch(packaging) {
