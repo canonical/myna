@@ -804,7 +804,13 @@ pub(crate) fn window(
 /// overlay is revealed (the pointer is near): then the whole of it takes
 /// input, so it can be moved, resized or closed.
 fn pass_clicks_through(window: &gtk::Window, pill: &gtk::Widget, reveal: &Rc<Reveal>) {
-    let taken = Cell::new(None);
+    let taken = Rc::new(Cell::new(None));
+    // A window manager may drop the region when it maps the window again.
+    window.connect_map(glib::clone!(
+        #[strong]
+        taken,
+        move |_| taken.set(None)
+    ));
     let apply = Rc::new(glib::clone!(
         #[weak]
         window,
