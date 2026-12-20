@@ -18,7 +18,7 @@ The store is the keyfile at `$MYNA_CONFIG_DIR`, else `$XDG_CONFIG_HOME`, else `~
 
 `streaming-mode` has two values (`streaming`, `batch`) and no `auto`. It is a client presentation preference, not wire negotiation (a batch client can accumulate deltas from a streaming backend).
 
-`myna_core::effective_mode` is the single resolver (used by daemon, `myna-testbed`, and Settings): user value wins (even if equal to schema default); otherwise backend `Capabilities.streaming` decides; if unknown, schema default `streaming` applies. `Settings::streaming_mode` returns `Option` (retired values like `auto` read as unset); `myna.config reset streaming-mode` hands control back to the backend.
+`myna_core::effective_mode` is the single resolver (used by daemon, `myna testbed`, and Settings): user value wins (even if equal to schema default); otherwise backend `Capabilities.streaming` decides; if unknown, schema default `streaming` applies. `Settings::streaming_mode` returns `Option` (retired values like `auto` read as unset); `myna.config reset streaming-mode` hands control back to the backend.
 
 - **Daemon** - Queries `capabilities.query` at every press (bounded by `CAPABILITIES_TIMEOUT`) because backend swaps or engine config can change it; logs and reports source (`flag`, `settings`, `backend`, `built-in`).
 - **Settings** - Has no backend socket, so it passes `myna_core::streams_by_default(snap)` (the install-hook default: `true` for Parakeet, FunASR, IndicConformer, Nemotron; `false` for Whisper and unknown snaps). Re-resolves on backend switch and writes only when the user changes the drop-down.

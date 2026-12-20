@@ -1,7 +1,7 @@
 #![expect(
     clippy::print_stdout,
     clippy::print_stderr,
-    reason = "the CLI's output is its interface"
+    reason = "the CLI prints its answers and errors"
 )]
 
 //! `myna` - the command line over Myna's core crates. Each subcommand is a
@@ -13,7 +13,7 @@ mod cmd;
 
 use std::process::ExitCode;
 
-use cli::{Args, Command, Failure, Outcome, json_error, json_object};
+use cli::{Args, Command, Failure, Outcome, json_error, json_object, push_line};
 
 macro_rules! command {
     ($name:literal, $summary:literal, $module:ident) => {
@@ -27,11 +27,7 @@ macro_rules! command {
 }
 
 const COMMANDS: &[Command] = &[
-    command!(
-        "config",
-        "read and write Myna's settings",
-        config
-    ),
+    command!("config", "read and write Myna's settings", config),
     command!(
         "status",
         "what dictation is doing: the daemon, the providers, the store",
@@ -42,11 +38,7 @@ const COMMANDS: &[Command] = &[
         "start or stop dictation in the running daemon",
         toggle
     ),
-    command!(
-        "devices",
-        "list the audio inputs",
-        devices
-    ),
+    command!("devices", "list the audio inputs", devices),
     command!(
         "models",
         "list the providers discovered on this machine",
@@ -59,7 +51,10 @@ fn usage() -> String {
         "myna - offline speech-to-text for the desktop\n\nUSAGE:\n    myna <command> [options]\n\nCOMMANDS:\n",
     );
     for command in COMMANDS {
-        text.push_str(&format!("    {:<9} {}\n", command.name, command.summary));
+        push_line(
+            &mut text,
+            format_args!("    {:<9} {}", command.name, command.summary),
+        );
     }
     text.push_str("    testbed   drive a provider from WAV clips, a corpus or the microphone\n");
     text.push_str(
@@ -78,7 +73,10 @@ async fn main() -> ExitCode {
     args.remove(0);
     match name.as_str() {
         "-h" | "--help" | "help" => {
-            match args.first().and_then(|n| COMMANDS.iter().find(|c| c.name == *n)) {
+            match args
+                .first()
+                .and_then(|n| COMMANDS.iter().find(|c| c.name == *n))
+            {
                 Some(command) => print!("{}", command.usage),
                 None => print!("{}", usage()),
             }
@@ -89,14 +87,15 @@ async fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         "testbed" => cmd::testbed::run(args).await,
-        _ => match COMMANDS.iter().find(|c| c.name == name) {
-            Some(command) => run(command, args).await,
-            None => {
+        _ => {
+            if let Some(command) = COMMANDS.iter().find(|c| c.name == name) {
+                run(command, args).await
+            } else {
                 eprintln!("myna: unknown command {name}\n");
                 eprint!("{}", usage());
                 ExitCode::from(2)
             }
-        },
+        }
     }
 }
 

@@ -5,7 +5,8 @@
 #![expect(
     clippy::unwrap_used,
     clippy::expect_used,
-    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::unused_self,
     reason = "integration test helpers"
 )]
 
@@ -31,7 +32,10 @@ impl Machine {
         let schemas = dir.path().join("schemas");
         std::fs::create_dir(&schemas).unwrap();
         let compiled = Command::new("glib-compile-schemas")
-            .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/../data/glib-2.0/schemas"))
+            .arg(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../data/glib-2.0/schemas"
+            ))
             .arg("--targetdir")
             .arg(&schemas)
             .status()
@@ -118,7 +122,10 @@ fn config_takes_typed_values_and_refuses_bad_ones() {
     let (silence, _) = m.json(&["config", "set", "silence-timeout", "30"]);
     assert_eq!(silence["entry"]["value"], 30);
     let (vocab, _) = m.json(&["config", "set", "vocabulary", "['Siobhan', 'Ada']"]);
-    assert_eq!(vocab["entry"]["value"], serde_json::json!(["Siobhan", "Ada"]));
+    assert_eq!(
+        vocab["entry"]["value"],
+        serde_json::json!(["Siobhan", "Ada"])
+    );
 
     let (bad_enum, code) = m.json(&["config", "set", "hud-style", "nonsense"]);
     assert_eq!(code, 1);
@@ -126,8 +133,14 @@ fn config_takes_typed_values_and_refuses_bad_ones() {
     let (bad_type, code) = m.json(&["config", "set", "sounds", "maybe"]);
     assert_eq!((code, &bad_type["error"]["code"]), (1, &"bad_value".into()));
     let (unknown, code) = m.json(&["config", "get", "no-such-key"]);
-    assert_eq!((code, &unknown["error"]["code"]), (1, &"unknown_key".into()));
-    assert_eq!(m.myna(&["config", "set", "language"]).status.code(), Some(2));
+    assert_eq!(
+        (code, &unknown["error"]["code"]),
+        (1, &"unknown_key".into())
+    );
+    assert_eq!(
+        m.myna(&["config", "set", "language"]).status.code(),
+        Some(2)
+    );
 }
 
 #[test]
@@ -140,7 +153,10 @@ fn config_list_marks_what_was_set_and_reset_all_clears_it() {
     let (all, _) = m.json(&["config", "list"]);
     let keys = all["keys"].as_array().unwrap();
     assert!(keys.len() > 10);
-    assert!(keys.iter().any(|k| k["key"] == "language" && k["set"] == true));
+    assert!(
+        keys.iter()
+            .any(|k| k["key"] == "language" && k["set"] == true)
+    );
 
     assert_eq!(m.myna(&["config", "reset", "--all"]).status.code(), Some(0));
     let (after, _) = m.json(&["config", "get", "language"]);
@@ -184,7 +200,12 @@ fn models_lists_providers_by_neutral_id_and_role() {
         .map(|m| (m["id"].as_str().unwrap(), m["role"].as_str().unwrap()))
         .collect();
     assert_eq!(pairs, [("whisper", "speech"), ("text-cleanup", "text")]);
-    assert!(models[0]["socket"].as_str().unwrap().ends_with("whisper/p.sock"));
+    assert!(
+        models[0]["socket"]
+            .as_str()
+            .unwrap()
+            .ends_with("whisper/p.sock")
+    );
 
     let human = text(&m.myna(&["models", "--provider-dir", flag]));
     assert!(human.contains("speech\twhisper\t"), "{human}");
@@ -217,7 +238,8 @@ fn bus(dir: &Path) -> (Bus, String) {
         &config,
         format!(
             "<busconfig><type>session</type><listen>unix:dir={}</listen><auth>EXTERNAL</auth>\
-             <policy context='default'><allow send_destination='*'/><allow own='*'/></policy></busconfig>",
+             <policy context='default'><allow send_destination='*' eavesdrop='true'/>\
+             <allow eavesdrop='true'/><allow own='*'/></policy></busconfig>",
             dir.join("run").display()
         ),
     )
@@ -279,7 +301,7 @@ async fn serve(address: &str) -> (zbus::Connection, Arc<Mutex<Vec<String>>>) {
         .serve_at(
             "/com/canonical/Myna/Dictation",
             Fake {
-                calls: calls.clone(),
+                calls: Arc::clone(&calls),
             },
         )
         .unwrap()
@@ -337,10 +359,18 @@ async fn status_reports_the_daemon_the_providers_and_the_store() {
     assert_eq!(up["daemon"]["status_message"], "Loading the model");
     assert_eq!(up["daemon"]["packaging"]["kind"], "native");
     assert_eq!(up["providers"][0]["id"], "whisper");
-    assert!(up["store"]["path"].as_str().unwrap().ends_with("glib-2.0/settings/keyfile"));
+    assert!(
+        up["store"]["path"]
+            .as_str()
+            .unwrap()
+            .ends_with("glib-2.0/settings/keyfile")
+    );
 
     let human = text(&m.myna(&["status", "--provider-dir", flag]));
-    assert!(human.contains("idle") && human.contains("Loading the model"), "{human}");
+    assert!(
+        human.contains("idle") && human.contains("Loading the model"),
+        "{human}"
+    );
 }
 
 #[test]

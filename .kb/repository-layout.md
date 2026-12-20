@@ -21,7 +21,7 @@ Myna is intentionally polyglot: Rust for native desktop and audio integration, P
 - `myna-freedesktop` - Shared freedesktop.org backends (Settings portal, bounded bus helpers, private-bus test kit).
 - `myna-audio` - Native PipeWire capture, device discovery, and cue playback.
 - `myna-orchestrator` - Wire-agnostic session and model-residency state machines.
-- `myna-cli` - `myna-testbed` development client.
+- `myna-cli` - The `myna` command line and its `testbed` driver.
 - `myna-desktop` - Desktop activation, controller, IBus injection, captions, processing pipeline, and D-Bus service.
 - `myna-hud` - Focus-safe GTK dictation status renderer.
 - `myna-captions` - Live-captions GTK window.

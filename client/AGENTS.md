@@ -24,7 +24,7 @@ The client is a Rust workspace that turns activation events into bounded microph
 - `myna-audio/` - Native PipeWire capture, device discovery, one-shot playback, media-file decoding to 16 kHz mono PCM (`media`) and, behind the `cues` feature, the session cue sets.
 - `myna-orchestrator/` - Session and residency state machines plus boundary traits.
 - `myna-providers/` - Clients of the speech-adjacent providers (`myna-text-v1` catalog and steps, `myna-voice-v1`, `myna-diarization-v1`, engine scan), the headless run of a processing graph on text, output delivery and the held-text rules; no desktop session, bus or toolkit.
-- `myna-cli/` - `myna-testbed` development binary.
+- `myna-cli/` - The `myna` command line: `config`, `status`, `toggle`, `devices`, `models` and the `testbed` driver; the public `--json` contract is in `myna-cli/.kb/cli-contract.md`.
 - `myna-desktop/` - Desktop activation, injection, state publication, and the daemon's pipeline (history record, file jobs, activity) around `myna-providers`.
 - `myna-hud/` - Focus-safe dictation status renderer.
 - `myna-captions/` - Live-captions GTK window.

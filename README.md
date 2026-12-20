@@ -67,7 +67,7 @@ The manual development loop is,
 # start a backend
 (cd server && uv run myna-server --adapter whisper --model base --socket /tmp/myna.sock) &
 # start a client
-cd client && cargo run --bin myna-testbed -- --socket /tmp/myna.sock --mic
+cd client && cargo run --bin myna -- testbed --socket /tmp/myna.sock --mic
 # repeat ...
 ```
 

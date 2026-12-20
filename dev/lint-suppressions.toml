@@ -118,10 +118,20 @@ why = "cfg_attr(test, expect(dead_code)) because unit tests use in-memory Secret
 [[rust.approved]]
 path = "client/myna-cli/src/main.rs"
 lint = "clippy::print_stderr"
-why = "CLI testbed prints dictation output, corpus results, and errors"
+why = "the CLI prints its answers and errors"
 
 [[rust.approved]]
 path = "client/myna-cli/src/main.rs"
+lint = "clippy::print_stdout"
+why = "the CLI prints its answers and errors"
+
+[[rust.approved]]
+path = "client/myna-cli/src/cmd/testbed/mod.rs"
+lint = "clippy::print_stderr"
+why = "CLI testbed prints dictation output, corpus results, and errors"
+
+[[rust.approved]]
+path = "client/myna-cli/src/cmd/testbed/mod.rs"
 lint = "clippy::print_stdout"
 why = "CLI testbed prints dictation output, corpus results, and errors"
 

@@ -21,7 +21,7 @@ flowchart TB
         audio["myna-audio<br/>PipeWire capture, devices and cues"]
         orchestrator["myna-orchestrator<br/>session and residency FSMs"]
         providers["myna-providers<br/>provider clients, graph run, delivery, hold"]
-        cli["myna-cli<br/>myna-testbed"]
+        cli["myna-cli<br/>myna"]
         desktop["myna-desktop<br/>activation, controller, injection"]
         hud["myna-hud<br/>focus-safe GTK renderer"]
         captions["myna-captions<br/>live-captions GTK window"]
