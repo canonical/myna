@@ -289,10 +289,10 @@ grep -qF -- "--mic and --clip/--corpus are mutually exclusive" "$WORK/cli-badarg
 run_cli myna-desktop desktop-help.out --help
 grep -qi "usage" "$WORK/desktop-help.out" || die "myna-desktop --help printed no usage"
 
-# No backend at all: the daemon must refuse rather than start half-configured.
+# No provider directory given: the daemon watches the XDG and system ones.
 run_cli myna-desktop desktop-nosocket.out --stdin
-grep -qF -- "is required to run the daemon" "$WORK/desktop-nosocket.out" \
-  || die "myna-desktop started with no backend (see $WORK/desktop-nosocket.out)"
+grep -qF -- "/run/myna/providers/*/provider.env" "$WORK/desktop-nosocket.out" \
+  || die "myna-desktop did not fall back to the default provider dirs (see $WORK/desktop-nosocket.out)"
 
 # --toggle with nothing listening: exercises control_path + the client leg.
 run_cli myna-desktop desktop-toggle.out --toggle --control-socket "$WORK/absent.sock"
