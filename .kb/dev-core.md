@@ -31,8 +31,8 @@ Where the snaps are more than a wrapper.
 
 ## Hooks (state created at install, refresh and connect)
 
-1. `*-snap/snap/hooks/install` (`whisper-snap/snap/hooks/install:21-30`, `parakeet-snap/snap/hooks/install:21-38`, `funasr-snap/snap/hooks/install:21-40`, `nemotron-snap/snap/hooks/install:21-29`, `indicconformer-snap/snap/hooks/install:21-29`): `modelctl set` seeds the socket path, `sleep-idle-seconds=300`, streaming (on for all but whisper) and parakeet/funasr's stream-arm, silence-cut, force-cut and partial-cadence knobs. Raw `myna-server` defaults differ (idle 0, streaming off). Needs the same flags.
-2. `whisper-snap/snap/hooks/install:32-44`, `whisper-snap/scripts/engine-select.sh:57-72`: engine by probe cascade (NPU, then CUDA 12, then CPU), model seeded with `snapctl set cache.active-model` (`engine-select.sh:29-35`). Needs.
+1. `*-snap/snap/hooks/install` (`whisper-snap/snap/hooks/install:21-30`, `parakeet-snap/snap/hooks/install:21-38`, `funasr-snap/snap/hooks/install:21-40`, `nemotron-snap/snap/hooks/install:21-29`, `indicconformer-snap/snap/hooks/install:21-29`): `modelctl set` seeds the socket path, `sleep-idle-seconds=300`, streaming (on for all but whisper) and parakeet/funasr's stream-arm, silence-cut, force-cut and partial-cadence knobs. Resolved 2026-12-20: the defaults are the server's profiles (`server/src/myna/server/profiles.py`), so a raw `myna-server` runs the family's streaming, idle and chunking defaults too. The hook keys stay as the user-visible `modelctl` surface; `test_profiles_alone_give_what_modelctl_defaults_give` pins them to the profiles. Parakeet's hook cadence 0.5 is shadowed by engine.yaml's 2.0 (the profile's value).
+2. `whisper-snap/snap/hooks/install:32-44`, `whisper-snap/scripts/engine-select.sh:57-72`: engine by probe cascade (NPU, then CUDA 12, then CPU), model seeded with `snapctl set cache.active-model` (`engine-select.sh:29-35`). Needs. `myna-server --device auto` now runs the same cascade in Python (`server/src/myna/server/hardware.py`); the hooks still select the modelctl engine with the probe commands.
 3. `parakeet-snap/snap/hooks/install:52-61`: CPU or nvidia-gpu after `cuda_probe 13.0`. Needs.
 4. `*-snap/snap/hooks/post-refresh`: rewrites `ws.unix-socket`, backfills missing stream defaults, re-runs `use-engine --fix`. A long-lived install can carry stale keys a fresh tree run never has.
 5. `whisper-snap/snap/hooks/connect-plug-hardware-observe:19-39`, `parakeet-snap/snap/hooks/connect-plug-hardware-observe:19-31`: re-selects the engine once `hardware-observe` connects.
@@ -48,10 +48,10 @@ Where the snaps are more than a wrapper.
 12. `myna-snap/scripts/myna-daemon:47`, `:50-52`: passes `--provider-dir $SNAP_DATA/backend --watch-mounts` or `--socket` from `MYNA_BACKEND_SOCKET`, maps `MYNA_LANGUAGE`. Needs: dev-up passes its own `--provider-dir`; the opt-in `--watch-mounts` is the snap's alone.
 13. `myna-snap/snap/snapcraft.yaml:81`, `:196`: `PIPEWIRE_RUNTIME_DIR=/run/user/$SNAP_UID` points the daemon and testbed at the session's PipeWire socket. Harmless raw.
 14. `whisper-snap/scripts/server.sh:8-9`, `parakeet-snap/scripts/server.sh:8-9`: engine from `modelctl status`, then `modelctl run -- engines/$engine/server`, which exports the model and runtime environment. Needs.
-15. `whisper-snap/engines/cpu/server:11-46`: compute type, batch policy flags (`--no-batch-condition-on-previous-text`, `--batch-vad-filter` from `MODEL_BATCH_*`), `--share-provider`, idle unload. Without them the large-model decode differs. Needs.
-16. `whisper-snap/engines/nvidia-gpu/server:34-46`, `parakeet-snap/engines/nvidia-gpu/server:29-46`: `--device cuda`, `--restart-if-late-device`, `--also-cpu`, `--cpu-model`. `whisper-snap/runtimes/faster-whisper-cuda/runtime.yaml:19` adds the component's cuBLAS to `LD_LIBRARY_PATH`. Needs for CUDA runs.
+15. `whisper-snap/engines/cpu/server:11-46`: compute type, batch policy flags (`--no-batch-condition-on-previous-text`, `--batch-vad-filter` from `MODEL_BATCH_*`), `--share-provider`, idle unload. Resolved 2026-12-20: compute type and batch policy are per-model profiles (`profiles.py`), no `MODEL_*` environment; the launchers only pass `modelctl` values.
+16. `whisper-snap/engines/nvidia-gpu/server:34-46`, `parakeet-snap/engines/nvidia-gpu/server:29-46`: `--device cuda`, `--restart-if-late-device`, `--also-cpu`, `--cpu-model`. `whisper-snap/runtimes/faster-whisper-cuda/runtime.yaml:19` adds the component's cuBLAS to `LD_LIBRARY_PATH`. Needs for CUDA runs (`--device auto` picks CUDA and the CPU copy by itself; `--restart-if-late-device` stays the snap launchers' opt-in).
 17. `whisper-snap/engines/amd-npu/server:11-18`, `server/src/myna/server/npu_probe.py:257-264`: `MODEL_DIR`, `AMD_NPU_RUNTIME`, `--npu-runtime` from components. Needs.
-18. `parakeet-snap/engines/cpu/server:12-17`, `:35-39`: stream defaults 15 / 0.5 / 60 s; compare with the CLI's argparse defaults.
+18. Resolved 2026-12-20: stream defaults 15 / 0.5 / 60 s and cadence 2.0 are the parakeet profile.
 19. `piper-snap/snap/snapcraft.yaml:51-60`, `text-snap/snap/snapcraft.yaml:54`, `diarization-snap/snap/snapcraft.yaml:42`: `ORT_DYLIB_PATH`, `ESPEAK_DATA_PATH`, `PULSE_CLIENTCONFIG=/dev/null`, `XDG_RUNTIME_DIR=/tmp`. Needs the ORT and espeak paths; the last two are confinement workarounds.
 
 ## Paths and the content share
@@ -75,7 +75,7 @@ Where the snaps are more than a wrapper.
 33. Fixed: the caption window, like the HUD, is launched as the daemon's `Packaging` property says (`myna_core::packaging::Packaging::launch`; `MYNA_CAPTIONS_BINARY` overrides); a tree daemon is native, so `myna-captions` beside Settings or on `PATH`.
 34. Fixed: Settings grants under the `portal_app_id` the daemon publishes (`client/myna-config/src/file_grant.rs`); an unconfined daemon, a tree run included, opens the file where it is (`client/myna-desktop/src/process/deliver.rs`).
 35. `client/myna-config/src/adapters/snapd_client.rs`: Settings always reasons about the snap install, never a tree backend.
-36. `server/src/myna/server/lifecycle.py:173`: under `SNAP` the cgroup memory-limit walk stops at the service scope. Differs: the host walk can see the user slice's limit and change model-fit decisions.
+36. Resolved 2026-12-20: the cgroup memory-limit walk stops at its own scope only on `MYNA_CGROUP_OWN_SCOPE_ONLY` or under the snap adapter (`snap_adapter.own_scope_only`); a tree run walks the slices.
 37. `server/src/myna/server/cli.py:485-494`, `server/src/myna/server/late_device.py`: `--restart-if-late-device` (snap-confine's device cgroup, LP 2178218). Harmless raw.
 
 ## Confinement

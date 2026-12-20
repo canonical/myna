@@ -18,6 +18,10 @@ Inference backends communicate over a Unix socket shared through a content slot 
 
 Engine auto-selection matches hardware capabilities, not free memory capacity. Manual engine selection is a supported diagnostic and expert override. Failure to load a model must be surfaced explicitly rather than hidden by fallback.
 
+# Defaults and precedence
+
+`myna-server` resolves every setting a flag leaves open: flag, then `$XDG_CONFIG_HOME/myna/backends/<provider id or adapter>.toml` (or `--config`), then the family's profile in `src/myna/server/profiles.py` (streaming, idle unload, chunking, Whisper compute type and batch policy per model). `--device auto` takes the first usable of NPU (whisper with `--npu-model` and `--npu-runtime`), CUDA, CPU. A snap launcher passes `modelctl`'s values as flags and the engine's own (model dir, device, `--also-cpu`, `--restart-if-late-device`); it holds no policy. `tests/test_snap_wrapper_parity.py` pins each launcher's effective configuration.
+
 # Important
 
 - Do not add persistent mutations to the transcription protocol.
