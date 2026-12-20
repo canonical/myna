@@ -11,7 +11,7 @@ use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use myna_graphs::graphs::{KEY_ENABLED_CAPTIONS, KEY_GRAPHS, Kind};
+use myna_graphs::graphs::Kind;
 use myna_platform::captions::Surface;
 
 use crate::processing_ui::{ProcessingUi, describe};
@@ -47,9 +47,6 @@ pub(crate) fn install_on(
             intro.set_description(Some(&gettextrs::gettext(
                 "Captions show what is said on your computer as text on the screen.",
             )));
-            for row in show_row(ui, surface) {
-                intro.add(&row);
-            }
         }
         Kind::File => {
             intro.set_title(&gettextrs::gettext("Transcribe Files"));
@@ -107,96 +104,6 @@ fn files_note(graphs: &myna_graphs::graphs::Graphs) -> String {
             .replace("{setup}", &crate::graphs_view::name(graph)),
         None => gettextrs::gettext("There is no setup to run a file through."),
     }
-}
-
-/// Whether a captions setup that is stored is switched on.
-fn any_captions_on(ui: &ProcessingUi) -> bool {
-    let on = crate::captions_live::enabled(&ui.settings);
-    ui.processing()
-        .graphs
-        .iter()
-        .any(|g| g.kind == Kind::Captions && on.contains(&g.id))
-}
-
-/// The row whose button opens the caption window, where the shell draws no
-/// overlay. On the shell the overlay shows itself while a setup's source
-/// plays, so there is nothing to press.
-fn show_row(ui: &Rc<ProcessingUi>, surface: Surface) -> Vec<adw::ActionRow> {
-    if surface == Surface::Shell {
-        return Vec::new();
-    }
-    let large =
-        gtk::Settings::default().is_some_and(|s| crate::graphs_view::large_text(s.gtk_xft_dpi()));
-    let row = adw::ActionRow::builder()
-        .title(gettextrs::gettext("Caption Window"))
-        .subtitle_lines(0)
-        .build();
-    let button = gtk::Button::builder()
-        .label(gettextrs::gettext("Show Captions"))
-        .valign(gtk::Align::Center)
-        .build();
-    if large {
-        wrap_label(&button);
-    }
-    button.connect_clicked({
-        let ui = Rc::downgrade(ui);
-        move |_| {
-            let Some(ui) = ui.upgrade() else { return };
-            let launcher = crate::captions_live::GioLauncher;
-            if let Err(why) = crate::captions_live::show(&launcher) {
-                ui.toast(crate::ui::error_toast(&why));
-            }
-        }
-    });
-    // The window shows the words of the setups that are on: with none on it
-    // would open empty, so the row says what to do instead.
-    let update = {
-        let (ui, row, button) = (Rc::downgrade(ui), row.downgrade(), button.downgrade());
-        move || {
-            let (Some(ui), Some(row), Some(button)) =
-                (ui.upgrade(), row.upgrade(), button.upgrade())
-            else {
-                return;
-            };
-            let any_on = any_captions_on(&ui);
-            button.set_sensitive(any_on);
-            row.set_subtitle(&if any_on {
-                gettextrs::gettext("Shows the words of the setups that are on")
-            } else {
-                gettextrs::gettext("Turn on a setup below to show its words")
-            });
-        }
-    };
-    update();
-    let changed = ui.settings.connect_changed(None, {
-        let update = update.clone();
-        move |_, key| {
-            if [KEY_ENABLED_CAPTIONS, KEY_GRAPHS].contains(&key) {
-                update();
-            }
-        }
-    });
-    let changed = RefCell::new(Some(changed));
-    row.connect_destroy({
-        let settings = ui.settings.clone();
-        move |_| {
-            if let Some(id) = changed.take() {
-                settings.disconnect(id);
-            }
-        }
-    });
-    // Beside the words, the button and the shortest word of its title
-    // are wider than a narrow window at large text: it takes a row below.
-    if !large {
-        row.add_suffix(&button);
-        row.set_activatable_widget(Some(&button));
-        return vec![row];
-    }
-    button.set_hexpand(true);
-    let below = adw::ActionRow::new();
-    below.add_suffix(&button);
-    below.set_activatable_widget(Some(&button));
-    vec![row, below]
 }
 
 /// What a captions setup says when its File output cannot be saved: the
@@ -332,8 +239,9 @@ impl Tab {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::processing_ui::tests::{NarrowWindow, all, installed};
+    use crate::processing_ui::tests::{all, installed};
     use myna_graphs::graphs::{Graph, Graphs};
+    use myna_graphs::graphs::{KEY_ENABLED_CAPTIONS, KEY_GRAPHS};
 
     fn tab_of(graphs: &Graphs, kind: Kind) -> (Rc<ProcessingUi>, adw::NavigationView) {
         let (ui, _page) = installed(graphs);
@@ -528,55 +436,19 @@ mod tests {
     }
 
     #[test]
-    fn the_shell_has_no_overlay_button_and_a_window_has_its_launcher() {
+    fn no_desktop_has_a_button_to_show_captions() {
         crate::ui::on_gtk_thread(|| {
-            let (_ui, nav) = tab_on(Surface::Shell);
-            let shown = texts(&nav);
-            assert!(!shown.contains(&"Caption Overlay".to_owned()), "{shown:?}");
-            assert!(
-                buttons(&nav)
-                    .iter()
-                    .all(|b| b.label().as_deref() != Some("Show Captions"))
-            );
-            assert!(!shown.contains(&"Hide captions".to_owned()));
-            let (_ui, nav) = tab_on(Surface::Window);
-            assert!(texts(&nav).contains(&"Caption Window".to_owned()));
-            assert!(
-                buttons(&nav)
-                    .iter()
-                    .any(|b| b.label().as_deref() == Some("Show Captions"))
-            );
-        });
-    }
-
-    #[test]
-    fn the_caption_window_button_waits_for_a_setup_that_is_on_and_says_so() {
-        crate::ui::on_gtk_thread(|| {
-            let (ui, nav) = tab_on(Surface::Window);
-            let show = || {
-                buttons(&nav)
-                    .into_iter()
-                    .find(|b| b.label().as_deref() == Some("Show Captions"))
-                    .expect("a Show Captions button")
-            };
-            ui.settings
-                .set_strv(KEY_ENABLED_CAPTIONS, Vec::<&str>::new().as_slice())
-                .unwrap();
-            assert!(!show().is_sensitive());
-            assert!(texts(&nav).contains(&"Turn on a setup below to show its words".to_owned()));
-            let id = ui
-                .processing()
-                .graphs
-                .iter()
-                .find(|g| g.kind == Kind::Captions)
-                .expect("a captions setup")
-                .id
-                .clone();
-            ui.settings
-                .set_strv(KEY_ENABLED_CAPTIONS, [id.as_str()].as_slice())
-                .unwrap();
-            assert!(show().is_sensitive());
-            assert!(texts(&nav).contains(&"Shows the words of the setups that are on".to_owned()));
+            for surface in [Surface::Shell, Surface::Window] {
+                let (_ui, nav) = tab_on(surface);
+                let shown = texts(&nav);
+                assert!(!shown.contains(&"Caption Overlay".to_owned()), "{shown:?}");
+                assert!(!shown.contains(&"Caption Window".to_owned()), "{shown:?}");
+                assert!(
+                    buttons(&nav)
+                        .iter()
+                        .all(|b| b.label().as_deref() != Some("Show Captions"))
+                );
+            }
         });
     }
 
@@ -588,41 +460,6 @@ mod tests {
             assert!(shown.contains(&"Captions".to_owned()), "{shown:?}");
             assert!(!shown.contains(&"Live Captions".to_owned()));
             assert!(!shown.iter().any(|t| t.contains("not a microphone yet")));
-        });
-    }
-
-    #[test]
-    fn the_caption_window_button_takes_a_row_below_its_words_only_at_large_text() {
-        crate::ui::on_gtk_thread(|| {
-            let row_title = |large: bool| {
-                let _window = large.then(NarrowWindow::large_text);
-                let (_ui, nav) = tab_on(Surface::Window);
-                let button = buttons(&nav)
-                    .into_iter()
-                    .find(|b| b.label().as_deref() == Some("Show Captions"))
-                    .expect("a Show Captions button");
-                let row = button.ancestor(adw::ActionRow::static_type());
-                row.and_downcast::<adw::ActionRow>().unwrap().title()
-            };
-            assert_eq!(row_title(false), "Caption Window");
-            assert_eq!(row_title(true), "");
-        });
-    }
-
-    #[test]
-    fn show_captions_keeps_its_words_on_one_line_unless_text_is_large() {
-        crate::ui::on_gtk_thread(|| {
-            let wraps = |large: bool| {
-                let _window = large.then(NarrowWindow::large_text);
-                let (_ui, nav) = tab_on(Surface::Window);
-                let button = buttons(&nav)
-                    .into_iter()
-                    .find(|b| b.label().as_deref() == Some("Show Captions"))
-                    .expect("a Show Captions button");
-                button.child().and_downcast::<gtk::Label>().unwrap().wraps()
-            };
-            assert!(!wraps(false));
-            assert!(wraps(true));
         });
     }
 

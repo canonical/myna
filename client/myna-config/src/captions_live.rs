@@ -141,41 +141,6 @@ pub fn status_line(graph: &Graph, on: bool, live: Option<&[Live]>) -> String {
     said
 }
 
-/// What opens the caption window.
-pub const SHOW_COMMAND: &str = "snap run myna.captions";
-
-/// Starts a program apart from Settings; tests use a fake.
-pub trait Launch {
-    fn launch(&self, command: &str) -> Result<(), String>;
-}
-
-/// Open the caption window; the error is words for a toast.
-pub fn show(launcher: &dyn Launch) -> Result<(), String> {
-    launcher.launch(SHOW_COMMAND).map_err(|e| {
-        // TRANSLATORS: {why} is the system's reason.
-        let frame = gettextrs::gettext("Could not open the captions: {why}");
-        frame.replace("{why}", &e)
-    })
-}
-
-/// The real launcher: detached through GIO, so the window outlives
-/// Settings and is not its child.
-#[derive(Debug)]
-pub struct GioLauncher;
-
-impl Launch for GioLauncher {
-    fn launch(&self, command: &str) -> Result<(), String> {
-        let app = gio::AppInfo::create_from_commandline(
-            command,
-            Some("Myna Captions"),
-            gio::AppInfoCreateFlags::NONE,
-        )
-        .map_err(|e| e.to_string())?;
-        app.launch(&[], None::<&gio::AppLaunchContext>)
-            .map_err(|e| e.to_string())
-    }
-}
-
 /// The switch on a captions setup `graph`, `name` as shown.
 pub fn switch(ui: &Rc<ProcessingUi>, graph: &Graph, name: &str) -> gtk::Switch {
     let switch = gtk::Switch::builder()
@@ -253,7 +218,6 @@ pub fn follow(changed: impl Fn(Option<Vec<Live>>) + 'static) {
 mod tests {
     use super::*;
     use myna_graphs::graphs::Source;
-    use std::cell::RefCell;
 
     fn caption(source: Source) -> Graph {
         let mut graph = Graph::new("cap", "Caption Firefox", vec![]);
@@ -341,24 +305,5 @@ mod tests {
         let said = status_line(&firefox(), true, None);
         assert!(said.starts_with("On"), "{said}");
         assert!(!said.contains("Listening"), "{said}");
-    }
-
-    struct Fake(RefCell<Vec<String>>, Result<(), String>);
-
-    impl Launch for Fake {
-        fn launch(&self, command: &str) -> Result<(), String> {
-            self.0.borrow_mut().push(command.to_owned());
-            self.1.clone()
-        }
-    }
-
-    #[test]
-    fn show_runs_the_snaps_captions_app_and_reports_a_failure() {
-        let ok = Fake(RefCell::default(), Ok(()));
-        assert_eq!(show(&ok), Ok(()));
-        assert_eq!(*ok.0.borrow(), ["snap run myna.captions"]);
-        let bad = Fake(RefCell::default(), Err("no snap".into()));
-        let said = show(&bad).unwrap_err();
-        assert!(said.contains("no snap"), "{said}");
     }
 }

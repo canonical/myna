@@ -24,8 +24,8 @@
 #      the clip into a null sink) shows its words; paused, it reads "Waiting
 #      for Firefox to play." without flipping; a File output gets a line per
 #      sentence and holds the committed text the daemon published; the Add
-#      Setup menu restores the ready-made setup; the Caption Window button opens the
-#      window, which owns its bus name
+#      Setup menu restores the ready-made setup; off GNOME the caption window
+#      shows itself while the words play, and owns its bus name
 #   5. everything on at once: dictation types while the captions run, and
 #      the whole run ends with no AppArmor denial (run-suite.sh's gate)
 set -uo pipefail
@@ -309,12 +309,15 @@ if [ "$DESKTOP" = gnome ]; then
         'test -f /usr/share/gnome/gnome-shell/extensions/myna-shell@canonical.com/metadata.json'
     assert_on "no caption window was opened" '! pgrep -x myna-captions'
 else
-step 4d "Captions: Show Captions opens the window"
-shot waitfor:Diagnostics "tab:Captions" "waitfor:Caption Window" \
-    "click:Caption Window@$BTN" \
-    "$(poll 'pgrep -x myna-captions')" wait:3 \
+step 4d "Captions: no button; the window shows itself while the words play"
+# The deb went in mid-session: its autostart entry starts the host at the
+# next login, which this suite does not do, so it starts it as login would.
+on '. myna-shot/dictation-lib.sh; hud_host_start' >/dev/null 2>&1
+assert_hud_host_up
+shot waitfor:Diagnostics "tab:Captions" "waitfor:Setups" "gone:Show Captions" \
+    "gone:Caption Window" "$(poll 'pgrep -x myna-captions')" wait:3 \
     "sh:pgrep -x myna-captions" shot:$S/12-show-captions.png "sh:sleep 4" \
-    || { echo "the caption window did not stay up" >&2; FAILED=1; }
+    || { echo "the caption window did not come up by itself" >&2; FAILED=1; }
 assert_on "the caption window's process is still up" 'pgrep -x myna-captions'
 assert_caption_window
 # shellcheck disable=SC2016 # expands in the VM

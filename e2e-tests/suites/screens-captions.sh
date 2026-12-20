@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # snapshot: dictation
 # shard: 1
-# The Captions tab's look rows, its Caption Window button and the
+# The Captions tab's look rows, the absence of a Show Captions button and the
 # Diagnostics tab, driven the way a person drives them, against the real
 # daemon and snapd of the snapshot.
 #
@@ -9,10 +9,8 @@
 #      Fade When Paused lands; the Font and Background Tint buttons open
 #      their dialogs and Escape closes them; Reset Appearance takes the
 #      stored look away again (the fade choice stays, it is not the look)
-#   2. where the shell draws the captions (GNOME) there is no Caption Window
-#      button and the Announce switch is there; elsewhere the button is
-#      greyed, saying to turn on a setup, until a captions setup is on, and
-#      then opens the caption window
+#   2. no desktop has a button to show captions: they come and go with
+#      the stream
 #   3. Diagnostics names the installed versions of Myna and its models,
 #      Refresh and Copy are named and work, and nothing is unnamed
 #   4. Settings printed no critical or warning
@@ -56,30 +54,16 @@ assert_on "Reset leaves the fade choice as it was" "$(stored captions-fade-on-pa
 assert_on "Escape on the font and tint dialogs stored no font or tint" \
     "$(unset_key captions-font) && $(unset_key captions-tint)"
 
-step 2 "the Caption Window button, or the shell's overlay"
-if [ "$DESKTOP" = gnome ]; then
-    shot --polkit allow \
-        waitfor:Diagnostics "tab:Captions" "waitfor:Setups" "gone:Show Captions" \
-        shot:$S/06-gnome.png \
-        || { echo "the GNOME Captions tab failed" >&2; FAILED=1; }
-    assert_on "no caption window was opened" '! pgrep -x myna-captions'
-else
-    shot --polkit allow \
-        waitfor:Diagnostics "tab:Captions" "waitfor:Caption Window" \
-        "disabled:Caption Window@$BTN" "waitfor:Turn on a setup below to show its words" \
-        shot:$S/06-window-waits.png \
-        "click:Add Setup" "popclick:Caption a video or call@$BTN" \
-        "waitfor:Delete Setup" "click:Back" "waitfor:Setups" \
-        "waitfor:Use Caption a video or call@$SW" "disabled:Caption Window@$BTN" \
-        "click:Use Caption a video or call@$SW" \
-        "enabled:Caption Window@$BTN" "waitfor:Shows the words of the setups that are on" \
-        "click:Caption Window@$BTN" "$(poll 'pgrep -x myna-captions')" wait:3 shot:$S/07-window.png \
-        "click:Use Caption a video or call@$SW" "disabled:Caption Window@$BTN" \
-        || { echo "Show Captions failed" >&2; FAILED=1; }
-    assert_on "the caption window process is up" 'pgrep -x myna-captions'
-    # Mapped on screen only once words play: the `setups` suite asserts it.
-    on 'pkill -x myna-captions; true' >/dev/null 2>&1
-fi
+step 2 "no button to show captions: they come with the stream"
+shot --polkit allow \
+    waitfor:Diagnostics "tab:Captions" "waitfor:Setups" "gone:Show Captions" \
+    "gone:Caption Window" shot:$S/06-captions-tab.png \
+    || { echo "the Captions tab failed" >&2; FAILED=1; }
+# Nothing plays here: the window, started with the session off GNOME, stays
+# hidden. The `setups` suite plays words and sees it come.
+# shellcheck disable=SC2016 # expands in the VM
+assert_on "no caption window shows without words" \
+    '! DISPLAY=${DISPLAY:-:0} xdotool search --onlyvisible --name "^Captions" 2>/dev/null | grep -q .'
 
 step 3 "Diagnostics"
 shot --polkit allow \

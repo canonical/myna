@@ -110,11 +110,11 @@ msgstr ""
 msgid "Dictation"
 msgstr ""
 
-#: data/main-window.blp:53 src/kind_tabs.rs:46 src/kind_tabs.rs:90
+#: data/main-window.blp:53 src/kind_tabs.rs:46 src/kind_tabs.rs:87
 msgid "Captions"
 msgstr ""
 
-#: data/main-window.blp:60 src/kind_tabs.rs:91
+#: data/main-window.blp:60 src/kind_tabs.rs:88
 msgid "Transcribe"
 msgstr ""
 
@@ -2082,7 +2082,7 @@ msgstr ""
 msgid "No speech model"
 msgstr ""
 
-#: src/graphs_ui/mod.rs:60 src/kind_tabs.rs:225
+#: src/graphs_ui/mod.rs:60 src/kind_tabs.rs:132
 msgid "Choose File…"
 msgstr ""
 
@@ -2102,7 +2102,7 @@ msgstr ""
 
 #. TRANSLATORS: the switch on a dictation setup's editor; {name} is the setup.
 #. TRANSLATORS: the switch on a graph's card; {name} is the graph.
-#: src/graphs_ui/mod.rs:118 src/captions_live.rs:186
+#: src/graphs_ui/mod.rs:118 src/captions_live.rs:151
 msgid "Use {name}"
 msgstr ""
 
@@ -2274,12 +2274,7 @@ msgstr ""
 msgid "Modified"
 msgstr ""
 
-#. TRANSLATORS: {why} is the system's reason.
-#: src/captions_live.rs:156
-msgid "Could not open the captions: {why}"
-msgstr ""
-
-#: src/captions_live.rs:198 src/processing_ui.rs:762
+#: src/captions_live.rs:163 src/processing_ui.rs:762
 msgid "Could not save the change"
 msgstr ""
 
@@ -2389,51 +2384,35 @@ msgstr ""
 msgid "Captions show what is said on your computer as text on the screen."
 msgstr ""
 
-#: src/kind_tabs.rs:55
+#: src/kind_tabs.rs:52
 msgid "Transcribe Files"
 msgstr ""
 
-#: src/kind_tabs.rs:57
+#: src/kind_tabs.rs:54
 msgid ""
 "Turn a recording into text on this computer. Drop an audio "
 "or                  video file on this window, or in Files choose Open With, "
 "then                  Transcribe with Myna."
 msgstr ""
 
-#: src/kind_tabs.rs:68
+#: src/kind_tabs.rs:65
 msgid "Setups"
 msgstr ""
 
 #. TRANSLATORS: {setup} is a setup's name, such as "Meeting recordings".
-#: src/kind_tabs.rs:106
+#: src/kind_tabs.rs:103
 msgid "A file given on this tab runs through {setup}."
 msgstr ""
 
-#: src/kind_tabs.rs:108
+#: src/kind_tabs.rs:105
 msgid "There is no setup to run a file through."
 msgstr ""
 
-#: src/kind_tabs.rs:131
-msgid "Caption Window"
-msgstr ""
-
-#: src/kind_tabs.rs:135
-msgid "Show Captions"
-msgstr ""
-
-#: src/kind_tabs.rs:164
-msgid "Shows the words of the setups that are on"
-msgstr ""
-
-#: src/kind_tabs.rs:166
-msgid "Turn on a setup below to show its words"
-msgstr ""
-
-#: src/kind_tabs.rs:226
+#: src/kind_tabs.rs:133
 msgid "Audio or video"
 msgstr ""
 
-#: src/kind_tabs.rs:306
+#: src/kind_tabs.rs:213
 msgid "No setups yet"
 msgstr ""
 
