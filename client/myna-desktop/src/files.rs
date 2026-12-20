@@ -14,7 +14,7 @@ use bytes::Bytes;
 use futures_util::StreamExt;
 use gettextrs::gettext;
 use myna_core::activity::Kind;
-use myna_core::diarization::{SpeakerTranscript, attribute_words, build_speaker_transcript};
+use myna_core::diarization::SpeakerTranscript;
 use myna_core::{AudioFormat, CaptureHealth, CaptureHealthStream, PcmChunk, Segment};
 use myna_graphs::graphs::{Graph, Output, Sink};
 use myna_orchestrator::backend::share::{ProviderDirs, ResolveError};
@@ -22,7 +22,6 @@ use myna_orchestrator::{AudioSource, CaptureError, CaptureStream};
 use myna_orchestrator::{BackendError, OrchestratorEvent, SessionOutcome};
 use myna_settings::history::Outcome as Ending;
 use serde::Serialize;
-use std::collections::HashMap;
 use tokio::io::AsyncReadExt;
 use tokio::net::UnixStream;
 use tokio::sync::mpsc;
@@ -378,16 +377,14 @@ async fn label_speakers(
         if let Some(activity) = activity {
             activity.begin(Kind::Step, &gettext("Identifying speakers"));
         }
-        match myna_providers::diarization::run_offline(&sock, &pcm).await {
-            Ok(turns) if !turns.is_empty() => {
-                let attributed = attribute_words(words, &turns);
-                let transcript = build_speaker_transcript(&attributed);
-                *text = transcript.render(&HashMap::new());
-                if transcript.speakers.len() >= 2 {
-                    files.set_speakers(Some(transcript));
+        match myna_providers::diarization::label(&sock, &pcm, words).await {
+            Ok(Some(labelled)) => {
+                *text = labelled.text;
+                if labelled.transcript.speakers.len() >= 2 {
+                    files.set_speakers(Some(labelled.transcript));
                 }
             }
-            Ok(_) => {}
+            Ok(None) => {}
             Err(e) => {
                 myna_core::info_log!("files", "offline diarization failed: {e}");
                 files.set_unlabelled(gettext(

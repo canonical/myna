@@ -7,7 +7,11 @@
 use std::path::{Path, PathBuf};
 
 use futures_util::{SinkExt, StreamExt};
-use myna_core::diarization::{ClientMessage, DiarizationMode, ServerMessage, SpeakerTurn};
+use myna_core::Segment;
+use myna_core::diarization::{
+    ClientMessage, DiarizationMode, ServerMessage, SpeakerTranscript, SpeakerTurn, attribute_words,
+    build_speaker_transcript,
+};
 use myna_core::{AudioFormat, AudioSource, CaptureHealthStream, CaptureStream};
 use myna_orchestrator::backend::share::{self, ProviderDirs};
 use tokio::net::UnixStream;
@@ -142,6 +146,34 @@ pub async fn run_offline(socket_path: &Path, pcm: &[u8]) -> Result<Vec<SpeakerTu
     Err("diarization closed before done".to_owned())
 }
 
+/// Who said what, from the speech model's word times and a diarization pass
+/// over the audio it heard.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Labelled {
+    /// The transcript with a label before each speaker's turn; unlabelled
+    /// when only one voice was heard.
+    pub text: String,
+    pub transcript: SpeakerTranscript,
+}
+
+/// Label `words` by asking the provider at `socket_path` for the speaker
+/// turns of `pcm` (16 kHz mono S16LE). None when it heard no speaker.
+pub async fn label(
+    socket_path: &Path,
+    pcm: &[u8],
+    words: &[Segment],
+) -> Result<Option<Labelled>, String> {
+    let turns = run_offline(socket_path, pcm).await?;
+    if turns.is_empty() {
+        return Ok(None);
+    }
+    let transcript = build_speaker_transcript(&attribute_words(words, &turns));
+    Ok(Some(Labelled {
+        text: transcript.render(&std::collections::HashMap::new()),
+        transcript,
+    }))
+}
+
 /// Handle to a live streaming diarization session (`DiarizationMode::Live`).
 #[derive(Debug)]
 pub struct LiveDiarizer {
@@ -229,4 +261,124 @@ pub async fn open_live(socket_path: &Path) -> Result<LiveDiarizer, String> {
     });
 
     Ok(LiveDiarizer { audio_tx, turns_rx })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::net::UnixListener;
+
+    /// A provider that answers an offline session with `turns`, and the
+    /// number of PCM bytes it was sent.
+    fn provider(
+        tag: &str,
+        turns: Vec<SpeakerTurn>,
+    ) -> (PathBuf, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        let dir = std::env::temp_dir().join(format!("myna-diar-{tag}-{}", std::process::id()));
+        drop(std::fs::remove_dir_all(&dir));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("d.sock");
+        let listener = UnixListener::bind(&path).unwrap();
+        let received = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = std::sync::Arc::clone(&received);
+        tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
+            while let Some(Ok(msg)) = ws.next().await {
+                match msg {
+                    Message::Text(text) => match serde_json::from_str::<ClientMessage>(&text) {
+                        Ok(ClientMessage::SessionStart { .. }) => {
+                            let ready = serde_json::to_string(&ServerMessage::SessionReady {
+                                protocol: "myna-diarization-v1".into(),
+                                mode: DiarizationMode::Offline,
+                            })
+                            .unwrap();
+                            ws.send(Message::text(ready)).await.unwrap();
+                        }
+                        Ok(ClientMessage::AudioCommit) => {
+                            let done = serde_json::to_string(&ServerMessage::Done {
+                                turns: turns.clone(),
+                            })
+                            .unwrap();
+                            ws.send(Message::text(done)).await.unwrap();
+                        }
+                        _ => {}
+                    },
+                    Message::Binary(pcm) => {
+                        counted.fetch_add(pcm.len(), std::sync::atomic::Ordering::SeqCst);
+                    }
+                    Message::Ping(_) | Message::Pong(_) | Message::Close(_) | Message::Frame(_) => {
+                    }
+                }
+            }
+        });
+        (path, received)
+    }
+
+    fn word(start: f64, end: f64, text: &str) -> Segment {
+        Segment {
+            start,
+            end,
+            text: text.into(),
+            score: None,
+        }
+    }
+
+    fn turn(start: f64, end: f64, speaker: u32) -> SpeakerTurn {
+        SpeakerTurn {
+            start,
+            end,
+            speaker,
+        }
+    }
+
+    #[tokio::test]
+    async fn two_voices_label_the_words_and_the_audio_reaches_the_provider() {
+        let (socket, received) = provider("two", vec![turn(0.0, 1.0, 0), turn(1.0, 2.0, 1)]);
+        let words = [
+            word(0.1, 0.4, "Hello"),
+            word(0.5, 0.9, "there."),
+            word(1.1, 1.5, "Hi"),
+            word(1.6, 1.9, "back."),
+        ];
+        let pcm = vec![0_u8; 70_000];
+        let labelled = label(&socket, &pcm, &words).await.unwrap().unwrap();
+        assert_eq!(labelled.transcript.speakers.len(), 2);
+        assert!(labelled.text.contains("Speaker 1"), "{}", labelled.text);
+        assert!(labelled.text.contains("Hi back."), "{}", labelled.text);
+        assert_eq!(
+            received.load(std::sync::atomic::Ordering::SeqCst),
+            70_000,
+            "sent in chunks, all of it"
+        );
+    }
+
+    #[tokio::test]
+    async fn no_speaker_heard_labels_nothing() {
+        let (socket, _) = provider("none", Vec::new());
+        assert_eq!(label(&socket, &[0; 100], &[]).await, Ok(None));
+    }
+
+    #[tokio::test]
+    async fn a_provider_that_is_not_there_is_an_error_not_a_hang() {
+        let gone = std::env::temp_dir().join("myna-diar-gone.sock");
+        assert!(label(&gone, &[0; 100], &[]).await.is_err());
+    }
+
+    #[test]
+    fn a_connected_diarization_provider_is_found_under_the_directory() {
+        let dir = std::env::temp_dir().join(format!("myna-diar-find-{}", std::process::id()));
+        drop(std::fs::remove_dir_all(&dir));
+        let share = dir.join("provider");
+        std::fs::create_dir_all(&share).unwrap();
+        std::fs::write(
+            share.join("provider.env"),
+            "SNAP_NAME=myna-diarization\nUNIX_SOCKET=d.sock\nROLE=diarization\n",
+        )
+        .unwrap();
+        let _listener = std::os::unix::net::UnixListener::bind(share.join("d.sock")).unwrap();
+        let dirs = ProviderDirs::from(dir.clone());
+        assert_eq!(discover_socket(Some(&dirs)), Some(share.join("d.sock")));
+        assert_eq!(discover_socket(None), None);
+    }
 }
