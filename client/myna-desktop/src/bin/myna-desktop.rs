@@ -279,23 +279,10 @@ fn banner(args: &Args, resolved: &Resolved) {
     }
 }
 
-fn exe_path() -> String {
-    std::env::current_exe()
-        .ok()
-        .and_then(|p| p.to_str().map(String::from))
-        .unwrap_or_else(|| "myna-desktop".to_string())
-}
-
-/// The command a desktop shortcut should invoke to poke the daemon. Under
-/// snap confinement `current_exe` is a *revisioned* path that goes stale on
-/// refresh — use the stable `/snap/bin/<instance>.toggle` entry instead.
+/// The command a desktop shortcut should invoke to poke the daemon: its
+/// D-Bus `Toggle`, the same under every packaging.
 fn toggle_command() -> String {
-    if let Ok(instance) = std::env::var("SNAP_INSTANCE_NAME") {
-        if !instance.is_empty() {
-            return format!("/snap/bin/{instance}.toggle");
-        }
-    }
-    format!("{} --toggle", exe_path())
+    myna_core::packaging::TOGGLE_COMMAND.to_owned()
 }
 
 /// `--install-shortcut <accel>`: FALLBACK for desktops without the

@@ -6,10 +6,7 @@
 /// The key setup installs.
 pub const DEFAULT_ACCELERATOR: &str = "<Super>j";
 
-/// What the shortcut runs: the daemon's `Toggle`, with no `snap run` startup
-/// in the way.
-pub const TOGGLE_COMMAND: &str = "gdbus call --session --dest com.canonical.Myna.Dictation \
-     --object-path /com/canonical/Myna/Dictation --method com.canonical.Myna.Dictation.Toggle";
+pub use myna_core::packaging::TOGGLE_COMMAND;
 
 /// The command for a daemon that publishes `Shortcut`, which only daemons
 /// whose `Toggle` does nothing do: the snap's app that pokes the control
