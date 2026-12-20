@@ -92,9 +92,8 @@ def render(langs: dict[str, str], row: list[str]) -> dict[str, str]:
     tier = "" if flavor == "mozilla" else f'"{flavor}" '
     files = [(cells[i], cells[i + 1]) for i in range(0, len(cells), 2)]
     names = [f"model.{code}.intgemm.alphas.bin", f"lex.50.50.{code}.s2t.bin"]
-    names += (
-        [f"vocab.{code}.spm"] if len(files) == 3 else [f"srcvocab.{code}.spm", f"trgvocab.{code}.spm"]
-    )
+    shared = len(files) == 3
+    names += [f"vocab.{code}.spm"] if shared else [f"srcvocab.{code}.spm", f"trgvocab.{code}.spm"]
     width = max(len(n) for n in names)
     hashes = "\n".join(f"  {n:<{width}}  {sha}" for n, (sha, _) in zip(names, files, strict=True))
     release = f"version {version}" if flavor == "mozilla" else f"{flavor} {version}"
@@ -123,9 +122,7 @@ def render(langs: dict[str, str], row: list[str]) -> dict[str, str]:
         ],
     }
     vocabs = [n for n in names if "vocab" in n]
-    config = CONFIG.format(
-        model=names[0], source=vocabs[0], target=vocabs[-1], shortlist=names[1]
-    )
+    config = CONFIG.format(model=names[0], source=vocabs[0], target=vocabs[-1], shortlist=names[1])
     notice = NOTICE.format(
         name=name, pair_name=pair_name, tier=tier, version=version, hashes=hashes
     )
@@ -160,7 +157,7 @@ def main() -> int:
                 directory.mkdir(parents=True, exist_ok=True)
                 path.write_text(text, encoding="utf-8")
     if args.check and stale:
-        print(f"{len(stale)} generated files are stale: run {Path(__file__).name}", file=sys.stderr)
+        sys.stderr.write(f"{len(stale)} generated files are stale: run {Path(__file__).name}\n")
         return 1
     return 0
 
