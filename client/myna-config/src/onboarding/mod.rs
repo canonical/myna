@@ -12,10 +12,6 @@ use crate::diagnostics::InstalledSnap;
 /// The client snap.
 pub const MYNA_SNAP: &str = "myna";
 
-/// The GNOME Shell extension, as the myna-config deb (and Ubuntu's
-/// `gnome-shell-ubuntu-extensions` on Stonking) ships it.
-pub const SHELL_EXTENSION_UUID: &str = "myna-shell@canonical.com";
-
 /// One thing onboarding checks for, in the order the component step lists
 /// them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -159,20 +155,19 @@ impl Component {
     }
 }
 
-mod extension;
 mod offer;
 #[cfg(test)]
 mod tests;
 
-pub use self::extension::{
-    ExtensionCopies, ExtensionCopy, ExtensionInfo, ExtensionListing, ExtensionReport, ExtensionRun,
-    extension_state,
-};
 pub(crate) use self::offer::is_model_component;
 pub use self::offer::{
     ModelOffer, family_offer, model_offer, seed_spoken_language, spoken_language,
 };
 use crate::downloads::{DownloadSize, Downloads};
+pub use myna_platform_linux::components::extension::{
+    ExtensionCopies, ExtensionCopy, ExtensionInfo, ExtensionListing, ExtensionReport, ExtensionRun,
+    SHELL_EXTENSION_UUID, extension_state,
+};
 
 /// The observations onboarding is assessed from. `backend_discovered` is
 /// discovery's answer, not a name match on the snap inventory: which snaps are

@@ -29,11 +29,7 @@ use crate::onboarding::ExtensionReport;
 use crate::ports::{FailedStep, SystemConfiguratorError};
 
 pub mod appearance;
-pub mod gnome;
-pub mod host;
-pub mod kde;
 pub mod logout;
-pub mod xfce;
 
 /// The backends of one desktop, as Settings uses them.
 pub struct Platform {
@@ -60,15 +56,19 @@ impl Platform {
                         let activation: Rc<dyn Activation> = Rc::new(activation);
                         activation
                     }),
-                    Rc::new(gnome::components::GnomeComponents::new()),
+                    Rc::new(myna_platform_linux::components::gnome::GnomeComponents::new()),
                 ),
                 Profile::Xfce => (
                     opened(XfconfActivation::open()),
-                    Rc::new(xfce::components::XfceComponents::new(commands())),
+                    Rc::new(myna_platform_linux::components::xfce::XfceComponents::new(
+                        commands(),
+                    )),
                 ),
                 Profile::Kde => (
                     opened(KglobalaccelActivation::open()),
-                    Rc::new(kde::components::KdeComponents::new(commands())),
+                    Rc::new(myna_platform_linux::components::kde::KdeComponents::new(
+                        commands(),
+                    )),
                 ),
                 Profile::Generic => (None, Rc::new(NoComponents)),
             };
@@ -150,7 +150,7 @@ impl Platform {
         let host = myna_platform::clipboard::host(self.profile);
         let running = match host {
             Some(Host::ShellExtension) => matches!(
-                gnome::components::extension_report(crate::onboarding::SHELL_EXTENSION_UUID),
+                myna_platform_linux::components::gnome::extension_report(crate::onboarding::SHELL_EXTENSION_UUID),
                 ExtensionReport::Known { ref state, .. } if state == "active"
             ),
             Some(Host::StatusSurface) => self.components.required().iter().any(|component| {
@@ -184,8 +184,8 @@ impl Platform {
     pub fn diagnostics(&self) -> DesktopDiagnostics {
         if self.profile == Profile::Gnome {
             return DesktopDiagnostics {
-                shell: gnome::components::shell_version(),
-                extension: Some(gnome::components::extension_report(
+                shell: myna_platform_linux::components::gnome::shell_version(),
+                extension: Some(myna_platform_linux::components::gnome::extension_report(
                     crate::onboarding::SHELL_EXTENSION_UUID,
                 )),
                 components: Vec::new(),
@@ -321,6 +321,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_failed_call_is_reported_as_the_call() {
+        let error = step_failure(ComponentError::Failed {
+            kind: StepKind::Call,
+            step: "org.gnome.Shell.Extensions.EnableExtension(\"myna-shell@canonical.com\")".into(),
+            message: "gnome-shell did not start it".into(),
+        });
+        assert_eq!(
+            crate::backend_ui::system_error_details(&error),
+            "D-Bus call: org.gnome.Shell.Extensions.EnableExtension(\"myna-shell@canonical.com\")\n\
+             Message: gnome-shell did not start it"
+        );
+    }
+
+    #[test]
     fn a_failed_step_is_reported_as_what_it_was() {
         let failure = |kind, step: &str| {
             step_failure(ComponentError::Failed {
@@ -428,10 +442,13 @@ mod tests {
                 .iter()
                 .map(|c| (c.id.as_str(), c.purpose))
                 .collect::<Vec<_>>(),
-            [host::IBUS, host::HUD_HOST_AUTOSTART]
-                .into_iter()
-                .zip(purposes)
-                .collect::<Vec<_>>()
+            [
+                myna_platform_linux::components::host::IBUS,
+                myna_platform_linux::components::host::HUD_HOST_AUTOSTART
+            ]
+            .into_iter()
+            .zip(purposes)
+            .collect::<Vec<_>>()
         );
         let diagnostics = platform.diagnostics();
         assert_eq!(diagnostics.shell, None);

@@ -16,7 +16,7 @@ pub mod backend_ui;
 mod captions_audio_ui;
 pub mod captions_live;
 mod captions_look_ui;
-pub mod command;
+pub use myna_platform_linux::command;
 mod daemon_owner;
 pub mod daemon_packaging;
 pub mod diagnostics;

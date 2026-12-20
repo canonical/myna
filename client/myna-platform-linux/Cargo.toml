@@ -23,6 +23,9 @@ zbus = "5"
 # Key names to keysyms, for kglobalaccel's Qt key codes.
 xkeysym = "0.2"
 gio.workspace = true
+thiserror = { workspace = true }
+serde_json = { workspace = true }
+libc = "0.2"
 myna-freedesktop = { path = "../myna-freedesktop" }
 
 [dev-dependencies]

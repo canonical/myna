@@ -7,14 +7,14 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use myna_config::command::{CommandError, CommandOutput, FakeCommandRunner};
-use myna_config::platform::gnome::components::GnomeComponents;
-use myna_config::platform::host::{FCITX5, HUD_HOST_AUTOSTART, Host, IBUS};
-use myna_config::platform::kde::components::KdeComponents;
-use myna_config::platform::xfce::components::XfceComponents;
 use myna_platform::components::{
     Blocker, ComponentError, ComponentStatus, Components, Purpose, StepKind,
 };
+use myna_platform_linux::command::{CommandError, CommandOutput, FakeCommandRunner};
+use myna_platform_linux::components::gnome::GnomeComponents;
+use myna_platform_linux::components::host::{FCITX5, HUD_HOST_AUTOSTART, Host, IBUS};
+use myna_platform_linux::components::kde::KdeComponents;
+use myna_platform_linux::components::xfce::XfceComponents;
 
 struct Scratch(PathBuf);
 
@@ -218,7 +218,7 @@ fn xubuntu_without_ibus_is_unavailable_and_nothing_is_installed() {
     assert!(matches!(error, ComponentError::Failed { .. }), "{error:?}");
     assert_eq!(
         runner.calls(),
-        <[myna_config::command::CommandRequest; 0]>::default()
+        <[myna_platform_linux::command::CommandRequest; 0]>::default()
     );
 }
 
@@ -238,7 +238,7 @@ fn ibus_installed_since_login_waits_for_a_relogin_once_chosen() {
     block_on(session.components(&runner).enable(IBUS)).unwrap();
     assert_eq!(
         runner.calls(),
-        <[myna_config::command::CommandRequest; 0]>::default()
+        <[myna_platform_linux::command::CommandRequest; 0]>::default()
     );
 }
 
@@ -300,7 +300,7 @@ fn another_input_method_is_left_alone() {
     assert!(block_on(session.components(&runner).enable(IBUS)).is_err());
     assert_eq!(
         runner.calls(),
-        <[myna_config::command::CommandRequest; 0]>::default()
+        <[myna_platform_linux::command::CommandRequest; 0]>::default()
     );
 }
 
@@ -424,7 +424,7 @@ fn a_running_or_turned_off_host_is_not_started() {
     );
     assert_eq!(
         runner.calls(),
-        <[myna_config::command::CommandRequest; 0]>::default()
+        <[myna_platform_linux::command::CommandRequest; 0]>::default()
     );
 
     std::fs::remove_dir_all(session.scratch.path("proc").join("myna-hud-host")).unwrap();
@@ -442,7 +442,7 @@ fn a_running_or_turned_off_host_is_not_started() {
     );
     assert_eq!(
         runner.calls(),
-        <[myna_config::command::CommandRequest; 0]>::default()
+        <[myna_platform_linux::command::CommandRequest; 0]>::default()
     );
 }
 
@@ -463,6 +463,8 @@ fn a_component_of_another_desktop_is_unknown() {
 #[test]
 fn the_shipped_entry_is_the_one_the_status_looks_for() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("myna-config")
         .join("data")
         .join(HUD_HOST_AUTOSTART);
     let entry = gio::glib::KeyFile::new();
@@ -500,7 +502,7 @@ fn ibus_run_by_kwin_is_active() {
     assert!(block_on(session.kde(&runner).enable(IBUS)).is_err());
     assert_eq!(
         runner.calls(),
-        <[myna_config::command::CommandRequest; 0]>::default()
+        <[myna_platform_linux::command::CommandRequest; 0]>::default()
     );
 }
 
@@ -566,7 +568,7 @@ fn fcitx5_chosen_on_plasma_but_not_running_is_left_alone() {
     assert!(block_on(session.kde(&runner).enable(IBUS)).is_err());
     assert_eq!(
         runner.calls(),
-        <[myna_config::command::CommandRequest; 0]>::default()
+        <[myna_platform_linux::command::CommandRequest; 0]>::default()
     );
 }
 
@@ -588,7 +590,7 @@ fn a_running_fcitx5_with_the_addon_is_the_input_method() {
     block_on(session.kde(&runner).enable(IBUS)).unwrap();
     assert_eq!(
         runner.calls(),
-        <[myna_config::command::CommandRequest; 0]>::default()
+        <[myna_platform_linux::command::CommandRequest; 0]>::default()
     );
 }
 
@@ -632,7 +634,7 @@ fn an_fcitx5_the_compositor_started_loads_the_addon_at_the_next_login() {
     block_on(session.kde(&runner).enable(IBUS)).unwrap();
     assert_eq!(
         runner.calls(),
-        <[myna_config::command::CommandRequest; 0]>::default()
+        <[myna_platform_linux::command::CommandRequest; 0]>::default()
     );
 }
 
@@ -680,7 +682,7 @@ fn plasma_without_ibus_is_unavailable_and_nothing_is_run() {
     assert!(block_on(session.kde(&runner).enable(IBUS)).is_err());
     assert_eq!(
         runner.calls(),
-        <[myna_config::command::CommandRequest; 0]>::default()
+        <[myna_platform_linux::command::CommandRequest; 0]>::default()
     );
     assert_eq!(
         block_on(session.kde(&runner).enable("myna-shell@canonical.com")),

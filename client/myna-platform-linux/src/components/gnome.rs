@@ -19,10 +19,10 @@ use myna_platform::components::{
     Component, ComponentError, ComponentStatus, Components, Purpose, StepKind,
 };
 
+use super::host::{FCITX5, Host, restart_fcitx5};
 use crate::command::{CommandRunner, GioCommandRunner};
-use crate::platform::host::{FCITX5, Host, restart_fcitx5};
 
-use crate::onboarding::{
+use super::extension::{
     ExtensionCopies, ExtensionCopy, ExtensionInfo, ExtensionListing, ExtensionReport, ExtensionRun,
     SHELL_EXTENSION_UUID, extension_state,
 };
@@ -631,20 +631,6 @@ fn enable_call(uuid: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_failed_call_is_reported_as_the_call() {
-        let error = crate::platform::step_failure(ComponentError::Failed {
-            kind: StepKind::Call,
-            step: enable_call(SHELL_EXTENSION_UUID),
-            message: "gnome-shell did not start it".into(),
-        });
-        assert_eq!(
-            crate::backend_ui::system_error_details(&error),
-            "D-Bus call: org.gnome.Shell.Extensions.EnableExtension(\"myna-shell@canonical.com\")\n\
-             Message: gnome-shell did not start it"
-        );
-    }
 
     #[test]
     fn an_extension_the_user_may_not_change_is_locked_or_turned_off() {

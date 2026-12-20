@@ -8,8 +8,8 @@ use std::time::Duration;
 use async_trait::async_trait;
 use myna_platform::components::{Blocker, ComponentError, ComponentStatus};
 
+use super::host::{Host, HostComponents, IbusSetup, command_failed as failed};
 use crate::command::{CancellationToken, CommandError, CommandRequest, CommandRunner};
-use crate::platform::host::{Host, HostComponents, IbusSetup, command_failed as failed};
 
 pub type KdeComponents = HostComponents<KwinInputMethod>;
 

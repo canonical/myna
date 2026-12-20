@@ -1,5 +1,9 @@
 use myna_platform::components::{Blocker, ComponentStatus};
 
+/// The GNOME Shell extension, as the myna-config deb (and Ubuntu's
+/// `gnome-shell-ubuntu-extensions` on Stonking) ships it.
+pub const SHELL_EXTENSION_UUID: &str = "myna-shell@canonical.com";
+
 /// How gnome-shell runs an extension (`GetExtensionInfo`'s `state`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExtensionRun {

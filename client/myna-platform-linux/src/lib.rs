@@ -3,4 +3,9 @@
 
 pub mod activation;
 pub mod bind;
+pub mod command;
+pub mod components;
 pub mod inject;
+
+/// The `GLib` log domain of the backends' messages.
+pub const LOG_DOMAIN: &str = "myna-platform-linux";

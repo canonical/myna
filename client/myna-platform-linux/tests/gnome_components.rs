@@ -17,9 +17,9 @@ use std::time::Duration;
 
 use gio::glib::{self, MainContext, Variant, VariantDict};
 use gio::prelude::*;
-use myna_config::onboarding::SHELL_EXTENSION_UUID;
-use myna_config::platform::gnome::components::GnomeComponents;
 use myna_platform::components::{Blocker, ComponentError, ComponentStatus, Components, StepKind};
+use myna_platform_linux::components::extension::SHELL_EXTENSION_UUID;
+use myna_platform_linux::components::gnome::GnomeComponents;
 
 const SHELL_XML: &str = "<node>\
   <interface name='org.gnome.Shell.Extensions'>\
