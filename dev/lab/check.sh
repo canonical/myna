@@ -44,7 +44,7 @@ ROOT=${MYNA_LAB_ROOT:-myna-lab}
 for f in $FILES; do [ -f "$f" ] || { echo "no file $f" >&2; exit 2; }; done
 
 TOP=$TREE
-NAME=$(basename "$TOP" | tr -c 'a-zA-Z0-9\n' - | cut -c1-24)
+NAME=$(basename "$TOP" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n' - | cut -c1-24)
 OUT=${MYNA_LAB_OUT:-$HOME/.cache/agent-tmp/myna/lab}/$NAME
 SRC=$ROOT/src/$NAME
 started=$EPOCHSECONDS

@@ -32,14 +32,12 @@ if [ -z "${E2E_POOL+x}" ]; then
 fi
 export E2E_POOL
 
-# E2E_VM_SUFFIX names a VM rebuilt beside the live one (refresh.sh).
-# The GNOME VM keeps its historical name so existing VMs and snapshots stay
-# valid; every other desktop is named after itself, so they coexist.
+# Every Myna VM is myna-<role>-<desktop>-<release>[-<suffix>]: role e2e
+# for the provisioned VMs, try and blank for try-desktop.sh's, lab for
+# dev/lab's copies. A run's copies add -run-<id> or -prep-<id>-<snapshot>,
+# and E2E_VM_SUFFIX names a VM rebuilt beside the live one (refresh.sh).
 vm_name() {
-    case $E2E_DESKTOP in
-        gnome) echo "myna-e2e-$1${E2E_VM_SUFFIX:-}" ;;
-        *) echo "myna-e2e-$E2E_DESKTOP-$1${E2E_VM_SUFFIX:-}" ;;
-    esac
+    echo "myna-e2e-$E2E_DESKTOP-$1${E2E_VM_SUFFIX:-}"
 }
 
 check_desktop() {

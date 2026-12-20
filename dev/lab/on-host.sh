@@ -13,7 +13,7 @@ one() {
     local desktop=${1%%:*} release=${1##*:} copy src
     export E2E_DESKTOP=$desktop
     src=$(vm_name "$release")
-    copy=lab-$NAME-$desktop-${release:0:3}
+    copy=myna-lab-$desktop-$release-$NAME
     local out=$RUN/out/$desktop-$release log=$RUN/logs/$desktop-$release.log
     rm -rf "$out"; mkdir -p "$out" "$RUN/logs"
     {

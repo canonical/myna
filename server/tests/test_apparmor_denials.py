@@ -124,7 +124,7 @@ A11Y = (
 
 
 RTKIT = (
-    "Oct 20 20:24:04.647567 myna-e2e-noble-run kernel: audit: type=1107 "
+    "Oct 20 20:24:04.647567 myna-e2e-gnome-noble-run kernel: audit: type=1107 "
     "audit(1792527844.642:191): pid=835 uid=101 auid=4294967295 ses=4294967295 "
     'subj=unconfined msg=\'apparmor="DENIED" operation="dbus_method_call"  bus="system" '
     'path="/org/freedesktop/RealtimeKit1" interface="org.freedesktop.RealtimeKit1" '
