@@ -187,7 +187,9 @@ def effective(argv: list[str]) -> dict[str, Any]:
         value = getattr(args, name, None)
         return default if value is None else value
 
-    base = lambda p: Path(p).name if p else None  # noqa: E731
+    def base(p: str | Path | None) -> str | None:
+        return Path(p).name if p else None
+
     chunked = adapter in ("parakeet", "indicconformer", "funasr")
     whisper = adapter == "whisper"
     return {
