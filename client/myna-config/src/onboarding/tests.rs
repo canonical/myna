@@ -29,7 +29,7 @@ fn with_extension(extension: ComponentStatus) -> Vec<Component> {
 }
 
 fn family(name: &str) -> ModelFamily {
-    ModelFamily::from_snap_name(&format!("myna-{name}")).unwrap()
+    ModelFamily::from_id(&format!("myna-{name}")).unwrap()
 }
 
 #[test]

@@ -191,7 +191,7 @@ mod tests {
     use super::*;
 
     fn family(name: &str) -> ModelFamily {
-        ModelFamily::from_snap_name(&format!("myna-{name}")).unwrap()
+        ModelFamily::from_id(&format!("myna-{name}")).unwrap()
     }
 
     /// The names `g_get_language_names()` lists for `locale`.
@@ -497,14 +497,16 @@ mod tests {
     }
 
     #[test]
-    fn families_are_named_by_their_snap() {
+    fn families_are_named_by_a_neutral_id_and_read_legacy_snap_names() {
         for family in ModelFamily::all().iter().copied() {
             assert_eq!(
-                ModelFamily::from_snap_name(family.snap_name()),
+                ModelFamily::from_id(&format!("myna-{}", family.id())),
                 Some(family)
             );
         }
-        assert_eq!(ModelFamily::from_snap_name("myna-fake-backend"), None);
+        assert_eq!(ModelFamily::from_id("myna-fake-backend"), None);
+        assert_eq!(ModelFamily::from_id("parakeet"), Some(family("parakeet")));
+        assert_eq!(family("nemotron").id(), "nemotron");
         assert_eq!(family("parakeet").snap_name(), "myna-parakeet");
         assert_eq!(family("funasr").snap_name(), "myna-funasr");
         assert_eq!(family("whisper").snap_name(), "myna-whisper");
@@ -515,7 +517,7 @@ mod tests {
     #[test]
     fn nemotron_is_a_known_streaming_family_of_35_languages() {
         assert_eq!(
-            ModelFamily::from_snap_name("myna-nemotron"),
+            ModelFamily::from_id("myna-nemotron"),
             Some(family("nemotron"))
         );
         assert!(ModelFamily::all().contains(&family("nemotron")));

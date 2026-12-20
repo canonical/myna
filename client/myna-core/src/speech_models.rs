@@ -99,11 +99,15 @@ impl ModelFamily {
         &CATALOG
     }
 
-    pub fn from_snap_name(snap_name: &str) -> Option<Self> {
-        Self::all()
-            .iter()
-            .copied()
-            .find(|family| family.snap == snap_name)
+    /// The family a provider id names, neutral or `myna-` prefixed.
+    pub fn from_id(id: &str) -> Option<Self> {
+        let id = id.strip_prefix("myna-").unwrap_or(id);
+        Self::all().iter().copied().find(|family| family.id() == id)
+    }
+
+    /// The packaging-neutral id: the declaring snap's name without `myna-`.
+    pub fn id(self) -> &'static str {
+        self.0.snap.strip_prefix("myna-").unwrap_or(self.0.snap)
     }
 
     pub fn snap_name(self) -> &'static str {

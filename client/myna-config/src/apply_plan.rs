@@ -244,7 +244,7 @@ pub fn validate_plan(kind: PlanKind, plan: &[PlanOperation]) -> Result<(), Strin
 fn validate_set_up(args: &[&str]) -> Result<(), String> {
     use crate::addons::{is_addon, is_addon_component};
     let is_provider = |snap: &str| {
-        myna_core::language::ModelFamily::from_snap_name(snap).is_some() || is_addon(snap)
+        myna_core::language::ModelFamily::from_id(snap).is_some() || is_addon(snap)
     };
     let is_mynas = |snap: &str| snap == crate::onboarding::MYNA_SNAP || is_provider(snap);
     match args {

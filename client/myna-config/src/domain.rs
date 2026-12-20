@@ -362,7 +362,7 @@ impl ContentSlot {
         let attribute = |key: &str| self.attrs.get(key).and_then(serde_json::Value::as_str);
         attribute("content") == Some(PROVIDER_CONTENT_ID)
             && (attribute("task") == Some(SPEECH_TO_TEXT_TASK)
-                || ModelFamily::from_snap_name(&self.snap).is_some())
+                || ModelFamily::from_id(&self.snap).is_some())
     }
 
     /// A text model or voice provider's slot, connected beside the speech

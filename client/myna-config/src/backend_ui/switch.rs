@@ -368,7 +368,7 @@ impl crate::processing_ui::ModelHub for BackendUi {
         recommended_first(snapshot.backends(), recommended)
             .into_iter()
             .map(|backend| {
-                let family = myna_core::language::ModelFamily::from_snap_name(backend.snap_name());
+                let family = myna_core::language::ModelFamily::from_id(backend.snap_name());
                 let best = family
                     .filter(|_| is_recommended(&backend, pill_for))
                     .map(|family| recommendation_label(family, language.as_deref()).text);

@@ -56,7 +56,7 @@ pub fn effective_mode(user: Option<StreamingMode>, backend_streams: Option<bool>
 /// matches `Capabilities.streaming` until someone overrides the engine by
 /// hand. A snap Myna does not know is taken as batch, like the fake backend.
 pub fn streams_by_default(snap_name: &str) -> bool {
-    crate::language::ModelFamily::from_snap_name(snap_name)
+    crate::language::ModelFamily::from_id(snap_name)
         .is_some_and(crate::language::ModelFamily::streams)
 }
 

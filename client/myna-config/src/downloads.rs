@@ -224,7 +224,7 @@ pub(crate) mod tests {
     }
 
     fn size(downloads: &Downloads, name: &str) -> Option<DownloadSize> {
-        let family = ModelFamily::from_snap_name(&format!("myna-{name}")).unwrap();
+        let family = ModelFamily::from_id(&format!("myna-{name}")).unwrap();
         downloads.model(family, None)
     }
 

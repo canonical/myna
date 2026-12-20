@@ -31,7 +31,7 @@ impl ModelOffer {
 
 /// Whether the catalog has Settings install `component` with `snap`.
 pub(crate) fn is_model_component(snap: &str, component: &str) -> bool {
-    ModelFamily::from_snap_name(snap).is_some_and(|family| {
+    ModelFamily::from_id(snap).is_some_and(|family| {
         let mut named = family.component_for_language.values();
         named.any(|named| *named == component)
     })

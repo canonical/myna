@@ -750,7 +750,7 @@ impl BackendUi {
 
     /// The install snapd is still running for `backend`'s family, if any.
     pub(super) fn installing(&self, backend: &BackendIdentity) -> Option<ModelInstall> {
-        let family = myna_core::language::ModelFamily::from_snap_name(backend.snap_name())?;
+        let family = myna_core::language::ModelFamily::from_id(backend.snap_name())?;
         self.model_installs.borrow().get(&family).copied()
     }
 
@@ -935,7 +935,7 @@ pub(super) mod tests {
     use super::*;
 
     fn family(name: &str) -> myna_core::language::ModelFamily {
-        myna_core::language::ModelFamily::from_snap_name(&format!("myna-{name}")).unwrap()
+        myna_core::language::ModelFamily::from_id(&format!("myna-{name}")).unwrap()
     }
     use crate::backend_apply::ApplyPreview;
     use crate::processing_ui::ModelHub;

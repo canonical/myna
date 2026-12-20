@@ -13,8 +13,7 @@ pub fn captions_model(installed: &[String]) -> Option<String> {
     installed
         .iter()
         .find(|snap| {
-            ModelFamily::from_snap_name(snap)
-                .is_some_and(|model| model.streaming == Streaming::Words)
+            ModelFamily::from_id(snap).is_some_and(|model| model.streaming == Streaming::Words)
         })
         .or_else(|| installed.iter().find(streams))
         .cloned()
@@ -22,7 +21,7 @@ pub fn captions_model(installed: &[String]) -> Option<String> {
 
 /// Whether `snap` shows words as they are said, which captions need.
 pub fn suits_captions(snap: &str) -> bool {
-    ModelFamily::from_snap_name(snap).is_some_and(ModelFamily::streams)
+    ModelFamily::from_id(snap).is_some_and(ModelFamily::streams)
 }
 
 /// What captions listen to when nothing was chosen: an application that

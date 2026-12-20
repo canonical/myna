@@ -81,7 +81,7 @@ impl BackendUi {
     /// backend's page to show.
     fn model_groups_for(&self, snap_name: &str) -> Vec<adw::PreferencesGroup> {
         self.detach_model_groups();
-        let Some(family) = myna_core::language::ModelFamily::from_snap_name(snap_name) else {
+        let Some(family) = myna_core::language::ModelFamily::from_id(snap_name) else {
             return Vec::new();
         };
         self.follows_model

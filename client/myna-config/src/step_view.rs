@@ -197,7 +197,7 @@ pub fn hearing(
     if own.is_some() {
         return fixed(own);
     }
-    let Some(family) = snap.and_then(myna_core::language::ModelFamily::from_snap_name) else {
+    let Some(family) = snap.and_then(myna_core::language::ModelFamily::from_id) else {
         return fixed(setting);
     };
     let languages = family.languages();

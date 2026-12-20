@@ -164,7 +164,7 @@ pub(super) fn channel_warning(input: &DiagnosticInput) -> Option<Warning> {
         .iter()
         .filter(|snap| {
             snap.name == "myna"
-                || myna_core::language::ModelFamily::from_snap_name(&snap.name).is_some()
+                || myna_core::language::ModelFamily::from_id(&snap.name).is_some()
                 || is_provider(&snap.name)
         })
         .filter(|snap| !snap.channel.is_empty() && snap.channel != channel)

@@ -17,7 +17,7 @@ pub struct ModelFamily {
 }
 
 pub fn model_family(snap_name: &str) -> ModelFamily {
-    match Family::from_snap_name(snap_name) {
+    match Family::from_id(snap_name) {
         Some(family) => ModelFamily {
             name: family.name.to_owned(),
             description: Some(gettextrs::gettext(family.description)),
@@ -54,7 +54,7 @@ pub fn recommendation<S: AsRef<str>>(
 ) -> Recommendation {
     let installed: Vec<Family> = backends
         .iter()
-        .filter_map(|backend| Family::from_snap_name(backend.snap_name()))
+        .filter_map(|backend| Family::from_id(backend.snap_name()))
         .collect();
     let best = myna_core::language::recommend(preferred);
     Recommendation {
@@ -66,7 +66,7 @@ pub fn recommendation<S: AsRef<str>>(
 /// Whether `backend` belongs to the `recommended` family; a backend of no
 /// known family never does.
 pub fn is_recommended(backend: &BackendIdentity, recommended: Option<Family>) -> bool {
-    recommended.is_some_and(|family| Family::from_snap_name(backend.snap_name()) == Some(family))
+    recommended.is_some_and(|family| Family::from_id(backend.snap_name()) == Some(family))
 }
 
 /// `backends` with the recommended family's first, the rest in order.
@@ -273,7 +273,7 @@ pub fn recommendation_label(family: Family, user_language: Option<&str>) -> Name
 /// the setup rows' "Cannot run on <language>"; none when it does, or when
 /// `snap_name` is of no known family.
 pub fn cannot_run_on(snap_name: &str, language: &str) -> Option<String> {
-    let family = Family::from_snap_name(snap_name)?;
+    let family = Family::from_id(snap_name)?;
     let language = myna_graphs::text::Tongue::parse(language).language;
     if family.languages().contains(&language.as_str()) {
         return None;
@@ -359,7 +359,7 @@ mod tests {
     use super::*;
 
     fn family(name: &str) -> Family {
-        Family::from_snap_name(&format!("myna-{name}")).unwrap()
+        Family::from_id(&format!("myna-{name}")).unwrap()
     }
 
     fn described(snap: &str) -> (String, Option<String>) {

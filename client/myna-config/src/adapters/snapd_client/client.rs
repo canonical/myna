@@ -247,7 +247,7 @@ impl SnapdClient for UnixSocketSnapdClient {
         // of its downloads, or a speech model whole.
         let invalid = match component {
             Some(component) => !is_addon_component(snap, component),
-            None => !is_addon(snap) && ModelFamily::from_snap_name(snap).is_none(),
+            None => !is_addon(snap) && ModelFamily::from_id(snap).is_none(),
         };
         if invalid {
             return Err(SnapdError::Transport {
