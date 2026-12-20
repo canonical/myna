@@ -149,7 +149,8 @@ echo "snapd still busy" >&2; exit 1'
 # (snapd's own cache key), so a suite from `bare` installs them without
 # fetching them again: onboarding-full otherwise re-downloads ~800 MB the
 # same job already fetched, and a slow store runs out its time.
-SNAPD_CACHE=$RUN_DIR/snapd-cache
+# E2E_SNAPD_CACHE: one cache for every checkout on a machine (dev/lab).
+SNAPD_CACHE=${E2E_SNAPD_CACHE:-$RUN_DIR/snapd-cache}
 snapd_cache_save() {
     local tmp f
     mkdir -p "$SNAPD_CACHE"
