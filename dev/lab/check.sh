@@ -8,7 +8,8 @@
 # its out/ back and deletes the copies.
 #
 # Usage: dev/lab/check.sh --bin NAME[,NAME] --probe FILE [options]
-#   --bin L        client binaries to build (cargo -p) and push
+#   --bin L        client binaries to build and push: PACKAGE (its binary of
+#                  the same name) or PACKAGE:BINARY, e.g. myna-config:myna-hud-host
 #   --probe FILE   bash script run in each VM from ~/lab, as the user, with
 #                  the desktop's environment and LAB_DESKTOP=<desktop>; it
 #                  writes what it saw to ~/lab/out/
@@ -40,7 +41,7 @@ while [ $# -gt 0 ]; do
 done
 HOST=${MYNA_LAB_HOST:?set MYNA_LAB_HOST to the lab machine (ssh destination)}
 ROOT=${MYNA_LAB_ROOT:-myna-lab}
-[ -n "$BINS" ] && [ -f "$PROBE" ] || { echo "--bin and --probe FILE are needed" >&2; exit 2; }
+if [ -z "$BINS" ] || [ ! -f "$PROBE" ]; then echo "--bin and --probe FILE are needed" >&2; exit 2; fi
 for f in $FILES; do [ -f "$f" ] || { echo "no file $f" >&2; exit 2; }; done
 
 TOP=$TREE
@@ -56,16 +57,19 @@ ssh "$HOST" "rm -rf $ROOT/run/$NAME/push && mkdir -p $SRC $ROOT/target $ROOT/tmp
     | rsync -a --from0 --files-from=- --delete-missing-args . "$HOST:$SRC/")
 probe_files=("$PROBE")
 for f in $FILES; do probe_files+=("$f"); done
+# No .git there: the builds read the version staged beside the workspace.
+(cd "$TOP" && dev/version.sh) | ssh "$HOST" "cat > $SRC/client/.version"
 rsync -a "${probe_files[@]}" "$HOST:$ROOT/run/$NAME/push/"
 rsync -a "$(dirname "$0")/on-host.sh" "$HOST:$ROOT/run/$NAME/"
 
 phase "build $BINS"
 pkgs=''
-for b in $BINS; do pkgs+=" -p $b"; done
+files=''
+for b in $BINS; do pkgs+=" -p ${b%%:*} --bin ${b##*:}"; files+=" ${b##*:}"; done
 # One target directory for every checkout: the dependencies are built once.
 ssh "$HOST" "R=\$(realpath $ROOT) && cd $SRC/client && export PATH=\$HOME/.cargo/bin:\$PATH \
     TMPDIR=\$R/tmp CARGO_TARGET_DIR=\$R/target && cargo build -q $pkgs \
-    && for b in $BINS; do cp \$R/target/debug/\$b \$R/run/$NAME/push/; done"
+    && for b in $files; do cp \$R/target/debug/\$b \$R/run/$NAME/push/; done"
 
 phase "run on $TARGETS"
 rc=0

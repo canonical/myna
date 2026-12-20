@@ -15,6 +15,6 @@ git -C "$MAIN" checkout -q -f --detach origin/main
 fake=$(find "$ROOT/fake" -maxdepth 1 -name '*.snap' -printf '%T@ %p\n' 2>/dev/null | sort -nr | sed -n '1s/^[^ ]* //p')
 started=$EPOCHSECONDS
 rc=0
-E2E_FAKE_SNAP=$fake TMPDIR=$ROOT/tmp "$MAIN/e2e-tests/vm/refresh.sh" "$@" || rc=$?
+E2E_FAKE_SNAP=$fake E2E_SNAPD_CACHE=$ROOT/snapd-cache TMPDIR=$ROOT/tmp "$MAIN/e2e-tests/vm/refresh.sh" "$@" || rc=$?
 echo "refresh of $(git -C "$MAIN" rev-parse --short HEAD) took $((EPOCHSECONDS - started))s, rc=$rc"
 exit $rc

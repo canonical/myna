@@ -9,37 +9,40 @@ RUN=$ROOT/run/$NAME
 # shellcheck source=e2e-tests/vm/lib.sh
 source "$ROOT/src/$NAME/e2e-tests/vm/lib.sh"
 t0=$EPOCHSECONDS
+# Boot COPY of the target's VM, run the probe in it, bring its out/ back.
+attempt() {
+    local desktop=$1 copy=$2 src=$3 out=$4 probe
+    lxc delete --force "$copy" 2>/dev/null
+    lxc copy "$src/$SNAP" "$copy" -c limits.cpu="$E2E_VM_CPUS" -c limits.memory="$E2E_VM_MEMORY" || return 1
+    lxc start "$copy" || return 1
+    echo "[$copy $((EPOCHSECONDS - t0))s] started"
+    local up=''
+    for _ in $(seq 120); do
+        if on_vm "$copy" "$(session_up)" >/dev/null 2>&1; then up=1; break; fi
+        sleep 1
+    done
+    [ -n "$up" ] || { echo "desktop never came up"; return 1; }
+    echo "[$copy $((EPOCHSECONDS - t0))s] desktop up"
+    on_vm "$copy" 'rm -rf ~/lab && mkdir -p ~/lab/out'
+    for f in "$RUN"/push/*; do
+        [ -f "$f" ] && lxc file push -q --uid 1000 --gid 1000 "$f" "$copy/home/ubuntu/lab/"
+    done
+    on_vm "$copy" "cd ~/lab && chmod +x * 2>/dev/null; LAB_DESKTOP=$desktop LD_LIBRARY_PATH=\$HOME/lab timeout 300 bash ./$PROBE"
+    probe=$?
+    echo "probe exit $probe"
+    echo "[$copy $((EPOCHSECONDS - t0))s] probe done"
+    lxc file pull -q -r "$copy/home/ubuntu/lab/out/." "$out/"
+    return "$probe"
+}
+
 one() {
-    local desktop=${1%%:*} release=${1##*:} copy src
+    local desktop=${1%%:*} release=${1##*:} rc=0
     export E2E_DESKTOP=$desktop
-    src=$(vm_name "$release")
-    copy=myna-lab-$desktop-$release-$NAME
-    local out=$RUN/out/$desktop-$release log=$RUN/logs/$desktop-$release.log
+    local copy=myna-lab-$desktop-$release-$NAME out=$RUN/out/$desktop-$release
     rm -rf "$out"; mkdir -p "$out" "$RUN/logs"
-    {
-        lxc delete --force "$copy" 2>/dev/null
-        lxc copy "$src/$SNAP" "$copy" -c limits.cpu="$E2E_VM_CPUS" -c limits.memory="$E2E_VM_MEMORY" || return 1
-        lxc start "$copy" || return 1
-        echo "[$desktop-$release $((EPOCHSECONDS - t0))s] started"
-        local up=''
-        for _ in $(seq 120); do
-            if on_vm "$copy" "$(session_up)" >/dev/null 2>&1; then up=1; break; fi
-            sleep 1
-        done
-        [ -n "$up" ] || { echo "desktop never came up"; return 1; }
-        echo "[$desktop-$release $((EPOCHSECONDS - t0))s] desktop up"
-        on_vm "$copy" 'rm -rf ~/lab && mkdir -p ~/lab/out'
-        for f in "$RUN"/push/*; do
-            [ -f "$f" ] && lxc file push -q --uid 1000 --gid 1000 "$f" "$copy/home/ubuntu/lab/"
-        done
-        on_vm "$copy" "cd ~/lab && chmod +x * 2>/dev/null; LAB_DESKTOP=$desktop LD_LIBRARY_PATH=\$HOME/lab timeout 300 bash ./$PROBE"
-        echo "probe exit $?"
-        echo "[$desktop-$release $((EPOCHSECONDS - t0))s] probe done"
-        lxc file pull -q -r "$copy/home/ubuntu/lab/out/." "$out/"
-    } > "$log" 2>&1
-    local rc=$?
+    attempt "$desktop" "$copy" "$(vm_name "$release")" "$out" > "$RUN/logs/$desktop-$release.log" 2>&1 || rc=$?
     [ -n "$KEEP" ] || lxc delete --force "$copy" >/dev/null 2>&1
-    return $rc
+    return "$rc"
 }
 pids=()
 for t in "$@"; do one "$t" & pids+=($!); done
