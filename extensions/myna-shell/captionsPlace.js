@@ -317,6 +317,26 @@ export function boxHeight({lines, lineHeight, statusHeight, padding}) {
     return lines * lineHeight + statusHeight + 2 * padding;
 }
 
+/** The least part of the strip above a box the title keeps beside the speakers. */
+const TITLE_SHARE = 0.4;
+/** More speakers than this are a row nobody reads. */
+const MOST_SPEAKERS = 4;
+
+/**
+ * How the title and the speakers share the `room` above a box: the title is
+ * shortened first, and speakers it still leaves no room for, or too many of
+ * them, are `folded` into one button, `button` wide. There are `count` of them,
+ * `speakers` wide side by side.
+ */
+export function shareStrip({room, title, count, speakers, button, gap}) {
+    if (count === 0)
+        return {folded: false, title: Math.min(title, room)};
+    const least = Math.min(title, Math.floor(room * TITLE_SHARE));
+    const folded = count > MOST_SPEAKERS || least + gap + speakers > room;
+    const left = room - gap - (folded ? button : speakers);
+    return {folded, title: Math.max(0, Math.min(title, left))};
+}
+
 /** The whole lines that fit `inner` pixels, as the nearest count. */
 export function linesForHeight(inner, lineHeight) {
     return Math.max(MIN_LINES, Math.round(inner / lineHeight));

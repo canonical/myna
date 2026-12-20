@@ -9,7 +9,7 @@ import {
     DEFAULT_LINES, GAP, MAX_MESSAGE_LINES, PAUSE_KEEP_MS, applyLiveSpeakerRename, bodyOf, NOTICE_MS,
     boxHeight, clampWidth, layoutFromRect, linesForHeight, linesForMessage, linesThatFit,
     titleOf, markupOf, markupOfPast, markupOfWithSpeakers, nearRect, parseCaptions, parseLayouts, parsePast, placeBox, scrolledTo,
-    plainWithSpeakers, resizedBox, serializeLayouts, speakerLabel, speakersInTurns, splitStable,
+    plainWithSpeakers, resizedBox, serializeLayouts, shareStrip, speakerLabel, speakersInTurns, splitStable,
     stackDefault, trackPresence, fadeDue,
 } from '../captionsPlace.js';
 
@@ -171,6 +171,23 @@ eq('a message gets as many lines as it wraps to, never fewer',
     [linesForMessage(40, 40), linesForMessage(41, 40), linesForMessage(0, 40)], [1, 2, 1]);
 eq('but not past the most', linesForMessage(9000, 40), MAX_MESSAGE_LINES);
 eq('two lines are the start', DEFAULT_LINES, 2);
+
+const STRIP = {room: 1000, title: 700, count: 4, button: 100, gap: 6};
+eq('with no speakers the title may take the strip',
+    [shareStrip({...STRIP, count: 0, speakers: 0}), shareStrip({...STRIP, title: 1200, count: 0, speakers: 0})],
+    [{folded: false, title: 700}, {folded: false, title: 1000}]);
+eq('speakers that fit beside the title leave it whole',
+    shareStrip({...STRIP, speakers: 200}), {folded: false, title: 700});
+eq('the title is shortened before the speakers are folded',
+    shareStrip({...STRIP, speakers: 594}), {folded: false, title: 400});
+eq('speakers that would shorten it further are folded into a button',
+    shareStrip({...STRIP, speakers: 595}), {folded: true, title: 700});
+eq('a short title leaves more room for speakers',
+    shareStrip({...STRIP, title: 100, speakers: 800}), {folded: false, title: 100});
+eq('a fifth speaker folds them, room or not',
+    shareStrip({...STRIP, title: 100, count: 5, speakers: 200}), {folded: true, title: 100});
+eq('a narrow box still has the button inside it',
+    shareStrip({room: 150, title: 700, count: 2, speakers: 800, button: 100, gap: 6}), {folded: true, title: 44});
 
 // --- Placement ---------------------------------------------------------------
 

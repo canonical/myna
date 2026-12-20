@@ -19,7 +19,7 @@ import {
     DEFAULT_LINES, DEFAULT_WIDTH, applyLiveSpeakerRename, bodyOf, boxHeight, clampWidth,
     layoutFromRect, markupOf, markupOfPast, markupOfWithSpeakers, nearRect, parseCaptions,
     parsePast, scrolledTo,
-    placeBox, plainWithSpeakers, resizedBox, speakerLabel,
+    placeBox, plainWithSpeakers, resizedBox, shareStrip, speakerLabel,
     speakersInTurns, linesForMessage, linesThatFit, stackDefault, titleOf, trackPresence, fadeDue,
 } from './captionsPlace.js';
 import {loadLayouts, saveLayouts} from './captionsStore.js';
@@ -38,6 +38,10 @@ const DIM = 115;
 const GLOW = 4;
 const CORNER = 26;
 const CLOSE = 28;
+// The strip above a box: its inset, between its parts, and the least title.
+const STRIP_START = 10;
+const CHIP_GAP = 6;
+const MIN_PILL = 60;
 
 const LAYOUT_FILE = GLib.build_filenamev(
     [GLib.get_user_config_dir(), 'myna-shell', 'captions-layout.json']);
@@ -62,7 +66,7 @@ class CaptionBox {
         this._lastNear = 0;
         // Session-only in-memory speaker renames; dropped on destroy, never written to disk.
         this._speakerNames = new Map();
-        this._chipKey = '';
+        this._chipKey = null;
         this._renamePopup = null;
         this._prevFocus = null;
         // Scrolled up: the words stand still and older ones are above them.
@@ -123,7 +127,13 @@ class CaptionBox {
         // Clickable speaker chips beside the pill: reactive buttons while the
         // rest of the caption box stays click-through.
         this.chipBar = new St.BoxLayout({reactive: false, visible: false, can_focus: false,
-            style: 'spacing: 6px;'});
+            style: `spacing: ${CHIP_GAP}px;`});
+        // The speakers the strip has no room for, listed while this is open.
+        this.drawer = new St.Widget({reactive: false, visible: false, can_focus: false,
+            layout_manager: new Clutter.BoxLayout({orientation: Clutter.Orientation.VERTICAL, spacing: CHIP_GAP})});
+        this._speakers = [];
+        this._speakersWidth = 0;
+        this._folded = false;
         this.close = new St.Button({style: styles.close, reactive: true, visible: false,
             can_focus: false, width: CLOSE, height: CLOSE,
             child: new St.Icon({icon_name: 'window-close-symbolic', icon_size: 16})});
@@ -149,13 +159,13 @@ class CaptionBox {
         this.latest.connectObject('clicked', () => this._backToLatest(), this);
 
         Main.layoutManager.uiGroup.add_child(this.actor);
-        const chrome = [this.pane, this.pill, this.chipBar, this.close, this.corner, this.latest].map(handle => this._addHandle(handle));
+        const chrome = this._handles().map(handle => this._addHandle(handle));
         this._chrome = chrome.every(Boolean);
         this.pill.connectObject('enter-event', () => {
             this._reveal(true);
             return Clutter.EVENT_PROPAGATE;
         }, this);
-        for (const handle of [this.pane, this.pill, this.chipBar, this.close, this.corner, this.latest])
+        for (const handle of this._handles())
             handle.connectObject('scroll-event', (_actor, event) => this._wheel(event), this);
         this._wire(this.pill, 'move');
         this._wire(this.corner, 'size');
@@ -170,7 +180,7 @@ class CaptionBox {
         this._closeRenamePopup(false);
         this._speakerNames.clear();
         this._leavePast();
-        for (const handle of [this.pane, this.pill, this.chipBar, this.close, this.corner, this.latest]) {
+        for (const handle of this._handles()) {
             handle.disconnectObject(this);
             if (this._chrome)
                 Main.layoutManager.removeChrome(handle);
@@ -181,6 +191,8 @@ class CaptionBox {
         this.latest = null;
         this.chipBar.destroy();
         this.chipBar = null;
+        this.drawer.destroy();
+        this.drawer = null;
         for (const bar of this._bars)
             bar.destroy();
         this._bars = [];
@@ -204,6 +216,11 @@ class CaptionBox {
         this.corner = null;
         this.actor.destroy();
         this.actor = null;
+    }
+
+    /** What takes the pointer, from the bottom up. */
+    _handles() {
+        return [this.pane, this.pill, this.chipBar, this.close, this.corner, this.latest, this.drawer];
     }
 
     // Shells before 48 take input only where chrome says so; later ones pick
@@ -334,6 +351,7 @@ class CaptionBox {
         this._reveal(false);
         this._leavePast();
         this._closeRenamePopup(false);
+        this.drawer.visible = false;
         if (!fade || !this.actor.visible) {
             for (const part of parts)
                 part.visible = false;
@@ -402,41 +420,86 @@ class CaptionBox {
             this._setMarkup(this.halo,
                 markupOfWithSpeakers(body.stable, body.tail, turns, this._speakerNames, null));
             this.actor.accessible_name = `${title}: ${said ? `${said}\n` : ''}${plain}`;
-            this._syncSpeakerChips(turns);
+            this._speakers = speakersInTurns(turns);
         } else {
             this.note.visible = false;
             this._setMarkup(this.words, esc(body.text));
             this._setMarkup(this.halo, esc(body.text));
             this.actor.accessible_name = `${title}: ${body.text}`;
-            this._syncSpeakerChips([]);
+            this._speakers = [];
         }
     }
 
-    _syncSpeakerChips(turns) {
-        const ids = speakersInTurns(turns);
-        const key = ids.map(id => `${id}:${speakerLabel(id, this._speakerNames)}`).join('|');
-        if (key === this._chipKey)
-            return;
-        this._chipKey = key;
+    /** The title and the speakers, in the strip above a box `width` wide. */
+    _shareStrip(width) {
+        const natural = actor => Math.ceil(actor.get_preferred_width(-1)[1]);
+        // The way back to the newest words is at its end.
+        const room = width - STRIP_START - natural(this.latest) - STRIP_START - CHIP_GAP;
+        this.pill.set_width(-1);
+        const title = natural(this.pill);
+        // Measured side by side only when they change: an open drawer or
+        // rename stays through the many times the words do.
+        const key = [this.actor.visible, this.styles.pill,
+            ...this._speakers.map(id => `${id}:${speakerLabel(id, this._speakerNames)}`)].join('|');
+        if (key !== this._chipKey) {
+            this._chipKey = key;
+            this._fillSpeakers(false);
+            this._speakersWidth = this._speakers.length ? natural(this.chipBar) : 0;
+        }
+        const strip = {room, title, count: this._speakers.length, speakers: this._speakersWidth, gap: CHIP_GAP};
+        const {folded} = shareStrip({...strip, button: 0});
+        if (folded !== this._folded)
+            this._fillSpeakers(folded);
+        const share = shareStrip({...strip, button: folded ? natural(this.chipBar) : 0});
+        this.pill.set_width(Math.max(share.title, MIN_PILL));
+        this.chipBar.visible = this.actor.visible && this._speakers.length > 0;
+    }
+
+    _fillSpeakers(folded) {
+        this._folded = folded;
         this.chipBar.destroy_all_children();
-        if (ids.length === 0) {
-            this.chipBar.visible = false;
-            return;
-        }
-        for (const id of ids) {
+        this.drawer.destroy_all_children();
+        const into = folded ? this.drawer : this.chipBar;
+        for (const id of this._speakers) {
             const label = speakerLabel(id, this._speakerNames);
-            const chip = new St.Button({
-                label,
-                reactive: true,
-                can_focus: true,
-                accessible_role: Atk.Role.PUSH_BUTTON,
-                accessible_name: `Rename ${label}`,
-                style: `${this.styles.pill} padding: 2px 8px; border-radius: 10px;`,
-            });
+            const chip = this._chip(label, `Rename ${label}`);
             chip.connect('clicked', () => this._openRenamePopup(id, chip));
-            this.chipBar.add_child(chip);
+            into.add_child(chip);
         }
-        this.chipBar.visible = this.actor.visible;
+        if (folded) {
+            const said = `${this._speakers.length} speakers`;
+            const button = this._chip(said, said);
+            button.connect('clicked', () => {
+                this._closeRenamePopup(false);
+                this.drawer.visible = !this.drawer.visible;
+                this._placeDrawer();
+            });
+            this.chipBar.add_child(button);
+        }
+    }
+
+    _chip(label, name) {
+        return new St.Button({
+            label,
+            reactive: true,
+            can_focus: true,
+            x_align: Clutter.ActorAlign.START,
+            accessible_role: Atk.Role.PUSH_BUTTON,
+            accessible_name: name,
+            style: `${this.styles.pill}; padding: 3px 8px`,
+        });
+    }
+
+    // Above its button, or over the words when the screen ends there.
+    _placeDrawer() {
+        if (this.drawer.get_n_children() === 0)
+            this.drawer.visible = false;
+        if (!this.drawer.visible)
+            return;
+        const [x, top] = this.chipBar.get_position();
+        const height = this.drawer.get_preferred_height(-1)[1];
+        const above = top - CHIP_GAP - height;
+        this.drawer.set_position(x, above >= this._top ? above : top + this.strip);
     }
 
     _openRenamePopup(speakerId, chip) {
@@ -447,12 +510,23 @@ class CaptionBox {
             hint_text: `Speaker ${speakerId}`,
             can_focus: true,
             reactive: true,
-            style: `${this.styles.pill} min-width: 140px; padding: 4px 8px;`,
+            style: `${this.styles.pill}; min-width: 140px; padding: 4px 8px`,
             accessible_name: `Name for Speaker ${speakerId}`,
         });
-        const [cx, cy] = chip.get_transformed_position();
-        entry.set_position(Math.max(8, cx), Math.max(8, cy - 36));
         Main.layoutManager.addChrome(entry);
+        const [x, y] = chip.get_transformed_position();
+        // Above a name in the strip; in the list, where the name is.
+        const listed = chip.get_parent() === this.drawer;
+        if (listed) {
+            // The entry is not quite opaque, and the list may be rebuilt under it.
+            let under = chip;
+            under.opacity = 0;
+            chip.connect('destroy', () => (under = null));
+            entry.connect('destroy', () => under?.set_opacity(255));
+        }
+        const height = entry.get_preferred_height(-1)[1];
+        const above = y - CHIP_GAP - height;
+        entry.set_position(x, listed ? y : above >= this._top ? above : y + this.strip);
         this._renamePopup = entry;
         entry.clutter_text.connect('activate', () => {
             applyLiveSpeakerRename(this._speakerNames, speakerId, entry.text);
@@ -516,9 +590,8 @@ class CaptionBox {
         this._placeWords();
         this.actor.set_size(width, height);
         this.strip = geometry.strip;
-        this.pill.set_width(-1);
-        const [, natural] = this.pill.get_preferred_width(-1);
-        this.pill.set_width(Math.min(natural, Math.max(60, width - CLOSE - 30)));
+        this._top = monitor.y;
+        this._shareStrip(width);
         return {width, height};
     }
 
@@ -526,7 +599,8 @@ class CaptionBox {
         this.rect = {x, y, width: this.actor.width, height: this.actor.height};
         this.actor.set_position(x, y);
         this.pill.set_position(x + 10, y - this.strip);
-        this.chipBar.set_position(x + 16 + this.pill.width, y - this.strip);
+        this.chipBar.set_position(x + STRIP_START + CHIP_GAP + this.pill.width, y - this.strip);
+        this._placeDrawer();
         this.close.set_position(x + this.rect.width - CLOSE - 6, y + 6);
         this.corner.set_position(x + this.rect.width - CORNER - 4, y + this.rect.height - CORNER - 4);
         this.pane.set_position(x, y);
@@ -534,7 +608,7 @@ class CaptionBox {
         this.latest.set_position(x + this.rect.width - this.latest.get_preferred_width(-1)[1] - 10, y - this.strip);
         const group = this.actor.get_parent();
         group?.set_child_above_sibling(this.actor, null);
-        for (const handle of [this.pane, this.pill, this.chipBar, this.close, this.corner, this.latest])
+        for (const handle of [...this._handles(), this._renamePopup].filter(Boolean))
             group?.set_child_above_sibling(handle, null);
     }
 
@@ -815,6 +889,9 @@ export class CaptionsOverlay {
             const body = bodyOf(c, this._presence.get(c.id), now, this._fade);
             if (!body)
                 continue;
+            // Nothing hidden has its style yet: it would be measured wrong.
+            if (!box.actor.visible)
+                box.show(true);
             box.set(c, body);
             const layout = this._layouts[c.id];
             const monitor = this._monitor(layout ? layout.monitor : this._targetMonitor());
