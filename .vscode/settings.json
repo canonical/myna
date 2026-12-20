@@ -1,3 +1,6 @@
 {
-  "rust-analyzer.linkedProjects": ["client/Cargo.toml"]
+  "rust-analyzer.linkedProjects": [
+    "client/Cargo.toml"
+  ],
+  "cmake.sourceDirectory": "/home/charles/Projects/myna/client/fcitx5-addon"
 }
