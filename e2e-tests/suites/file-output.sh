@@ -11,6 +11,8 @@
 #      on the Captions tab or from the daemon
 #   2. the clip's words land in that file
 #   3. the daemon restarts and still writes to it
+#   3b. the file portal restarts under the running daemon, as it does at a
+#      logout that leaves the user's services up, and it still writes
 #   4. a second setup adds to that existing file through the open chooser,
 #      which never asks to replace it and leaves what is in it
 set -uo pipefail
@@ -108,6 +110,19 @@ assert_soon "still no save complaint" "! $(caption_is save 'Not saved')"
 shot --monitor "file-output-after-$REL" waitfor:Diagnostics "tab:Captions" wait:2 shot:$S/05-after-restart.png \
     || FAILED=1
 evidence restarted
+
+step 3b "after the file portal restarts it still writes"
+on 'systemctl --user show -p MainPID --value snap.myna.myna.service > myna-shot/out/pid-before' >/dev/null 2>&1
+assert_on "the file portal restarts" "systemctl --user restart xdg-document-portal.service"
+assert_soon "the daemon is replaced, and idle" \
+    "$LIB && [ \$(systemctl --user show -p MainPID --value snap.myna.myna.service) != \$(cat myna-shot/out/pid-before) ] && dictation_state_is idle"
+assert_on "the file's length now" "wc -c < $FILE > myna-shot/out/len-before-portal"
+on 'systemctl --user kill -s USR1 corker; sleep 1; systemctl --user kill -s USR2 corker; true' >/dev/null 2>&1
+assert_soon "more is written after the portal restart" \
+    "[ \$(wc -c < $FILE) -gt \$(cat myna-shot/out/len-before-portal) ]"
+assert_soon "and no save complaint is left" "! $(caption_is save 'Not saved')"
+evidence portal-restarted
+
 step 4 "an existing file is added to through the open chooser, and kept"
 # GNOME's and Plasma's open chooser may only select on the first Enter. Xfce's
 # is on the display the app is on, where a second one would press a button of

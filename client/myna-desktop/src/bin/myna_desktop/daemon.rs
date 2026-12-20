@@ -20,7 +20,7 @@ use myna_desktop::sound::{
     Chiming,
     player::{Player, Previewer},
 };
-use myna_desktop::{DesktopController, Indicator, Live, RunEnd};
+use myna_desktop::{DesktopController, Indicator, Live, RunEnd, portal_mount};
 use myna_orchestrator::StdinTrigger;
 use myna_orchestrator::backend::lost;
 use myna_orchestrator::backend::share::BackendSocket;
@@ -328,6 +328,10 @@ pub(super) async fn run_controller(
     };
     let builder = match &wired.backend_dir {
         Some(dir) => builder.retire_when(lost::watch(dir)),
+        None => builder,
+    };
+    let builder = match portal_mount::path() {
+        Some(mount) => builder.retire_when(portal_mount::watch(mount)),
         None => builder,
     };
 

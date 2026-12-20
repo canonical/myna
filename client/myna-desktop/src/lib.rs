@@ -40,6 +40,7 @@ pub mod indicator;
 pub mod inject;
 pub mod live;
 pub mod platform;
+pub mod portal_mount;
 pub mod process;
 pub mod shortcut;
 pub mod sound;

@@ -20,16 +20,23 @@ use super::state::{
     AudioDrops, DictationState, Ending, RETIRE_AFTER_IDLE, advance, event_to_indicator,
 };
 
-/// Return once `retire` has held true for [`RETIRE_AFTER_IDLE`] from now.
-pub(super) async fn retirement(retire: &mut Option<watch::Receiver<bool>>) {
-    if let Some(retire) = retire {
-        while retire.wait_for(|retire| *retire).await.is_ok() {
-            tokio::select! {
-                () = tokio::time::sleep(RETIRE_AFTER_IDLE) => return,
-                changed = retire.changed() => if changed.is_err() {
-                    break;
-                },
-            }
+/// Return once one of `retire` has held true for [`RETIRE_AFTER_IDLE`] from
+/// now.
+pub(super) async fn retirement(retire: &mut [watch::Receiver<bool>]) {
+    if retire.is_empty() {
+        return std::future::pending().await;
+    }
+    let held = retire.iter_mut().map(|retire| Box::pin(held(retire)));
+    futures_util::future::select_all(held).await;
+}
+
+async fn held(retire: &mut watch::Receiver<bool>) {
+    while retire.wait_for(|retire| *retire).await.is_ok() {
+        tokio::select! {
+            () = tokio::time::sleep(RETIRE_AFTER_IDLE) => return,
+            changed = retire.changed() => if changed.is_err() {
+                break;
+            },
         }
     }
     std::future::pending::<()>().await;

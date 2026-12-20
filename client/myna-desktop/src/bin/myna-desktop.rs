@@ -679,7 +679,7 @@ fn report_exit(exit: ControllerExit) -> ExitCode {
         }
         ControllerExit::Retired => {
             eprintln!(
-                "a model was unmounted from this daemon (https://bugs.launchpad.net/snapd/+bug/2175592); exiting so the service restarts and mounts what is connected"
+                "a model (https://bugs.launchpad.net/snapd/+bug/2175592) or the file portal was unmounted from this daemon; exiting so the service restarts and mounts what is there"
             );
             ExitCode::FAILURE
         }

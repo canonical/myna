@@ -78,9 +78,9 @@ pub struct DesktopController {
     processor: Box<dyn Processor>,
     /// Where text held back for processing is shown while the user speaks.
     draft: Box<dyn DraftView>,
-    /// When this holds `true` for [`RETIRE_AFTER_IDLE`] while idle,
+    /// When one of these holds `true` for [`RETIRE_AFTER_IDLE`] while idle,
     /// [`DesktopController::run`] returns [`RunEnd::Retired`].
-    retire: Option<watch::Receiver<bool>>,
+    retire: Vec<watch::Receiver<bool>>,
 }
 
 impl std::fmt::Debug for DesktopController {
@@ -108,7 +108,7 @@ pub struct DesktopControllerBuilder<T = (), I = (), N = (), S = ()> {
     auto_stop: Live<AutoStop>,
     processor: Option<Box<dyn Processor>>,
     draft: Option<Box<dyn DraftView>>,
-    retire: Option<watch::Receiver<bool>>,
+    retire: Vec<watch::Receiver<bool>>,
 }
 
 impl Default for DesktopControllerBuilder {
@@ -122,7 +122,7 @@ impl Default for DesktopControllerBuilder {
             auto_stop: Live::default(),
             processor: None,
             draft: None,
-            retire: None,
+            retire: Vec::new(),
         }
     }
 }
@@ -236,11 +236,11 @@ impl<T, I, N, S> DesktopControllerBuilder<T, I, N, S> {
         self
     }
 
-    /// End [`DesktopController::run`] once `retire` has held true while
-    /// idle. Never by default.
+    /// End [`DesktopController::run`] once `retire`, or another given here,
+    /// has held true while idle. Never by default.
     #[must_use]
     pub fn retire_when(mut self, retire: watch::Receiver<bool>) -> Self {
-        self.retire = Some(retire);
+        self.retire.push(retire);
         self
     }
 
