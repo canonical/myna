@@ -316,6 +316,7 @@ LANGUAGES = (
     "it",
     "lt",
     "lv",
+    "mt",
     "nl",
     "pl",
     "pt",
