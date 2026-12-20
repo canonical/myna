@@ -755,6 +755,9 @@ pub(crate) fn window(
     window.add_controller(escape);
     let reveal = Reveal::install(&window, source.upcast_ref());
     pass_clicks_through(&window, source.upcast_ref(), &reveal);
+    // Its controllers hold it weakly: the window keeps it, until it goes.
+    let kept = Rc::clone(&reveal);
+    window.connect_destroy(move |_| kept.cancel());
     (window, source.upcast(), reveal)
 }
 
@@ -1336,6 +1339,22 @@ pub(crate) mod tests {
             until("they go once the pointer has", || {
                 !rig.window.has_css_class("revealed")
             });
+        });
+    }
+
+    #[test]
+    fn the_window_keeps_its_controls_coming_when_the_caller_lets_go() {
+        on_gtk_thread(|| {
+            install_css();
+            let caption = Caption::new(Style::default());
+            let (window, _, held) = window(&application(), "Talk", &caption);
+            let reveal = Rc::downgrade(&held);
+            drop(held);
+            window.present();
+            let reveal = reveal.upgrade().expect("the window holds it");
+            reveal.pointer(true);
+            assert!(window.has_css_class("revealed"));
+            window.destroy();
         });
     }
 
