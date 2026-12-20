@@ -197,7 +197,7 @@ def test_no_corpus_is_a_loud_skip_not_a_pass(tmp_path, capsys):
 def test_speech_providers_are_found_beside_text_and_voice_ones(tmp_path):
     for snap, env in {
         "myna-parakeet": "UNIX_SOCKET=myna.sock\n",
-        "myna-text": "UNIX_SOCKET=text.sock\nMYNA_ROLE=text\n",
+        "myna-text": "UNIX_SOCKET=text.sock\nROLE=text\n",
         "gemma4": "SNAP_NAME=gemma4\n",
     }.items():
         share = tmp_path / snap / "common/share/provider"

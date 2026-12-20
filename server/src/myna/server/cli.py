@@ -90,8 +90,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--share-provider",
         action="store_true",
-        help="write provider.env (SNAP_NAME, SNAP_INSTANCE_NAME, UNIX_SOCKET) beside the "
-        "socket for the inference-provider content interface; needs the snap environment",
+        help="write provider.env (PROVIDER_ID, ROLE, UNIX_SOCKET) beside the socket so "
+        "the daemon finds this server; needs --provider-id outside a snap",
+    )
+    parser.add_argument(
+        "--provider-id",
+        default=None,
+        help="the id --share-provider publishes (default: the snap's name)",
     )
     parser.add_argument("--preload", action="store_true", help="load the model at startup")
     parser.add_argument(
@@ -371,7 +376,7 @@ async def serve(args: argparse.Namespace) -> None:
     if args.share_provider:
         from myna.server import provider_env
 
-        provider_env.share(args.socket, os.environ)
+        provider_env.share(args.socket, os.environ, args.provider_id)
 
     # Imported here so --help works without the adapter's extra installed.
     try:

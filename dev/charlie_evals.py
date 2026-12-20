@@ -258,7 +258,7 @@ def backends(root: Path = PROVIDERS) -> dict[str, Path]:
     found = {}
     for env in sorted(root.glob("*/common/share/provider/provider.env")):
         fields = dict(line.split("=", 1) for line in env.read_text().splitlines() if "=" in line)
-        if fields.get("UNIX_SOCKET") and fields.get("MYNA_ROLE", "speech") == "speech":
+        if fields.get("UNIX_SOCKET") and fields.get("ROLE", "speech") == "speech":
             found[env.parents[3].name] = env.parent / fields["UNIX_SOCKET"]
     return found
 

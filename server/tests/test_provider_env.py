@@ -1,4 +1,4 @@
-"""Tests for provider.env, the provider side of the inference-provider share."""
+"""Tests for provider.env, the provider side of provider discovery."""
 
 import stat
 
@@ -6,19 +6,21 @@ import pytest
 
 from myna.server import provider_env
 
+SNAP = {"SNAP_NAME": "myna-parakeet", "SNAP_INSTANCE_NAME": "myna-parakeet_dev"}
 
-def test_render_is_exactly_the_three_contract_lines():
-    assert provider_env.render("myna-whisper", "myna-whisper_dev", "myna.sock") == (
-        "SNAP_NAME=myna-whisper\nSNAP_INSTANCE_NAME=myna-whisper_dev\nUNIX_SOCKET=myna.sock\n"
+
+def test_render_is_the_three_neutral_lines():
+    assert provider_env.render("myna-whisper", "myna.sock") == (
+        "PROVIDER_ID=myna-whisper\nROLE=speech\nUNIX_SOCKET=myna.sock\n"
     )
 
 
 @pytest.mark.parametrize(
     "args",
     [
-        ("myna\nOPENAI_BASE_URL=http://x", "i", "myna.sock"),
-        ("n", "i\r", "myna.sock"),
-        ("n", "i", "my\nna.sock"),
+        ("myna\nROLE=text", "myna.sock"),
+        ("n", "my\nna.sock"),
+        ("n\r", "myna.sock"),
     ],
 )
 def test_render_rejects_a_value_that_would_inject_a_line(args):
@@ -28,49 +30,61 @@ def test_render_rejects_a_value_that_would_inject_a_line(args):
 
 def test_write_replaces_the_file_atomically(tmp_path):
     path = tmp_path / "provider.env"
-    path.write_text("SNAP_NAME=stale\nEXTRA=1\n")
+    path.write_text("PROVIDER_ID=stale\nEXTRA=1\n")
 
-    provider_env.write(path, "SNAP_NAME=fresh\n")
+    provider_env.write(path, "PROVIDER_ID=fresh\n")
 
-    assert path.read_text() == "SNAP_NAME=fresh\n"
+    assert path.read_text() == "PROVIDER_ID=fresh\n"
     assert [p.name for p in tmp_path.iterdir()] == ["provider.env"]
     assert stat.S_IMODE(path.stat().st_mode) == 0o644
 
 
-def test_share_writes_beside_the_socket_from_the_snap_environment(tmp_path):
-    socket = tmp_path / "share" / "provider" / "myna.sock"
+def test_share_succeeds_with_no_snap_variables_at_all(tmp_path):
+    socket = tmp_path / "myna" / "providers" / "whisper" / "myna.sock"
 
-    written = provider_env.share(
-        socket, {"SNAP_NAME": "myna-parakeet", "SNAP_INSTANCE_NAME": "myna-parakeet"}
-    )
+    written = provider_env.share(socket, {}, provider_id="whisper")
 
     assert written == socket.parent / "provider.env"
+    assert written.read_text() == "PROVIDER_ID=whisper\nROLE=speech\nUNIX_SOCKET=myna.sock\n"
+
+
+def test_share_in_a_snap_adds_the_identity_released_daemons_read(tmp_path):
+    socket = tmp_path / "share" / "provider" / "myna.sock"
+
+    written = provider_env.share(socket, SNAP)
+
     assert written.read_text() == (
-        "SNAP_NAME=myna-parakeet\nSNAP_INSTANCE_NAME=myna-parakeet\nUNIX_SOCKET=myna.sock\n"
+        "PROVIDER_ID=myna-parakeet\nROLE=speech\nUNIX_SOCKET=myna.sock\n"
+        "SNAP_NAME=myna-parakeet\nSNAP_INSTANCE_NAME=myna-parakeet_dev\n"
     )
 
 
-def test_share_rewrites_into_an_existing_share_directory_on_restart(tmp_path):
+def test_an_explicit_id_wins_over_the_snap_name(tmp_path):
+    written = provider_env.share(tmp_path / "myna.sock", SNAP, provider_id="chosen")
+
+    assert written.read_text().startswith("PROVIDER_ID=chosen\n")
+
+
+def test_the_instance_name_defaults_to_the_snap_name(tmp_path):
+    written = provider_env.share(tmp_path / "myna.sock", {"SNAP_NAME": "myna-x"})
+
+    assert "SNAP_INSTANCE_NAME=myna-x\n" in written.read_text()
+
+
+def test_share_rewrites_into_an_existing_directory_on_restart(tmp_path):
     socket = tmp_path / "provider" / "myna.sock"
     socket.parent.mkdir()
-    provider_env.share(socket, {"SNAP_NAME": "old", "SNAP_INSTANCE_NAME": "old"})
+    provider_env.share(socket, {}, provider_id="old")
 
-    provider_env.share(socket, {"SNAP_NAME": "new", "SNAP_INSTANCE_NAME": "new_x"})
+    provider_env.share(socket, {}, provider_id="new")
 
     assert (socket.parent / "provider.env").read_text() == (
-        "SNAP_NAME=new\nSNAP_INSTANCE_NAME=new_x\nUNIX_SOCKET=myna.sock\n"
+        "PROVIDER_ID=new\nROLE=speech\nUNIX_SOCKET=myna.sock\n"
     )
 
 
-@pytest.mark.parametrize("missing", ["SNAP_NAME", "SNAP_INSTANCE_NAME"])
-def test_share_refuses_to_guess_a_missing_snap_identity(tmp_path, missing):
-    environ = {"SNAP_NAME": "myna-whisper", "SNAP_INSTANCE_NAME": "myna-whisper"}
-    environ[missing] = ""
-
-    with pytest.raises(SystemExit, match=missing):
-        provider_env.share(tmp_path / "myna.sock", environ)
-
-    with pytest.raises(SystemExit, match=missing):
-        provider_env.share(tmp_path / "myna.sock", {k: v for k, v in environ.items() if v})
+def test_share_refuses_to_guess_an_id(tmp_path):
+    with pytest.raises(SystemExit, match="--provider-id"):
+        provider_env.share(tmp_path / "myna.sock", {"SNAP_NAME": ""})
 
     assert list(tmp_path.iterdir()) == []

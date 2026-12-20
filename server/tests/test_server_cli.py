@@ -261,7 +261,22 @@ async def test_share_provider_writes_provider_env_before_binding(tmp_path, monke
 
     assert await _serve_until_bound(args, monkeypatch) == [True]
     assert (socket.parent / "provider.env").read_text() == (
-        "SNAP_NAME=myna-whisper\nSNAP_INSTANCE_NAME=myna-whisper_dev\nUNIX_SOCKET=myna.sock\n"
+        "PROVIDER_ID=myna-whisper\nROLE=speech\nUNIX_SOCKET=myna.sock\n"
+        "SNAP_NAME=myna-whisper\nSNAP_INSTANCE_NAME=myna-whisper_dev\n"
+    )
+
+
+async def test_share_provider_needs_no_snap_environment(tmp_path, monkeypatch):
+    for key in SNAP_ENV:
+        monkeypatch.delenv(key, raising=False)
+    socket = tmp_path / "providers" / "whisper" / "myna.sock"
+    args = build_parser().parse_args(
+        ["--socket", str(socket), "--adapter", "fake", "--share-provider", "--provider-id", "w"]
+    )
+
+    assert await _serve_until_bound(args, monkeypatch) == [True]
+    assert (socket.parent / "provider.env").read_text() == (
+        "PROVIDER_ID=w\nROLE=speech\nUNIX_SOCKET=myna.sock\n"
     )
 
 
@@ -275,12 +290,11 @@ async def test_without_share_provider_no_env_file_is_written(tmp_path, monkeypat
     assert not (tmp_path / "provider.env").exists()
 
 
-def test_share_provider_without_snap_identity_exits_before_binding(tmp_path, monkeypatch):
-    monkeypatch.setenv("SNAP_NAME", "myna-whisper")
-    monkeypatch.delenv("SNAP_INSTANCE_NAME", raising=False)
+def test_share_provider_without_an_id_exits_before_binding(tmp_path, monkeypatch):
+    monkeypatch.delenv("SNAP_NAME", raising=False)
     socket = tmp_path / "myna.sock"
 
-    with pytest.raises(SystemExit, match="SNAP_INSTANCE_NAME"):
+    with pytest.raises(SystemExit, match="--provider-id"):
         main(["--socket", str(socket), "--adapter", "fake", "--share-provider"])
 
     assert list(tmp_path.iterdir()) == []
