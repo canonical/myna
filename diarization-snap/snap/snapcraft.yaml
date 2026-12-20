@@ -72,19 +72,21 @@ parts:
     organize:
       "*": usr/share/doc/myna-diarization/
 
+  # The Rust workspace, staged by dev/prepare.sh; only myna-diarization is built.
   myna-diarization:
     plugin: nil
-    source: .
+    source: client
     build-packages:
       - rustup
       - gcc
       - pkg-config
     override-build: |
-      # client/rust-toolchain.toml's pin, staged by dev/prepare.sh.
+      # client/rust-toolchain.toml's pin, as in text-snap's client part.
       channel=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
       rustup set profile minimal
       rustup default "$channel"
-      cargo install -f --locked --path . --root "$CRAFT_PART_INSTALL"
+      export PATH="$HOME/.rustup/toolchains/$channel-$(uname -m)-unknown-linux-gnu/bin:$PATH"
+      cargo install -f --locked --path myna-diarization --root "$CRAFT_PART_INSTALL"
       rm -f "$CRAFT_PART_INSTALL"/.crates.toml "$CRAFT_PART_INSTALL"/.crates2.json
       strip --strip-debug "$CRAFT_PART_INSTALL"/bin/*
 

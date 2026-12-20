@@ -3,7 +3,7 @@
 //! Speaker state lives strictly in RAM for one session and is reset/dropped
 //! when the session ends or is aborted.
 
-use crate::protocol::{DiarizationMode, SpeakerTurn};
+use myna_core::diarization::{DiarizationMode, SpeakerTurn};
 
 pub trait DiarizerSession: Send {
     /// Feed S16LE 16 kHz mono PCM bytes. In live mode, returns newly merged
@@ -20,7 +20,6 @@ pub trait DiarizerFactory: Send + Sync {
     fn open(&self, mode: DiarizationMode) -> Result<Box<dyn DiarizerSession>, String>;
 }
 
-#[cfg(feature = "sortformer")]
 pub mod sortformer_impl {
     use std::path::Path;
     use std::sync::{Arc, Mutex};
@@ -28,10 +27,10 @@ pub mod sortformer_impl {
     use parakeet_rs::ExecutionConfig;
     use parakeet_rs::sortformer::{DiarizationConfig, Sortformer, StreamingProfile};
 
+    use super::s16le_to_f32;
     use super::{DiarizerFactory, DiarizerSession};
-    use crate::protocol::{
-        DiarizationMode, SAMPLE_RATE_HZ, SpeakerTurn, WINDOW_EDGE_MERGE_GAP_S,
-        merge_adjacent_turns, s16le_to_f32,
+    use myna_core::diarization::{
+        DiarizationMode, SAMPLE_RATE_HZ, SpeakerTurn, WINDOW_EDGE_MERGE_GAP_S, merge_adjacent_turns,
     };
 
     /// 80 ms frame at 16 kHz, matching Nemotron 3 Diarization's streaming step.
@@ -40,6 +39,14 @@ pub mod sortformer_impl {
     pub struct SortformerFactory {
         model_name: String,
         inner: Arc<Mutex<Sortformer>>,
+    }
+
+    impl std::fmt::Debug for SortformerFactory {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.debug_struct("SortformerFactory")
+                .field("model_name", &self.model_name)
+                .finish_non_exhaustive()
+        }
     }
 
     impl SortformerFactory {
@@ -74,7 +81,7 @@ pub mod sortformer_impl {
                 let mut guard = self
                     .inner
                     .lock()
-                    .map_err(|_| "diarizer lock poisoned".to_owned())?;
+                    .map_err(|e| format!("diarizer lock poisoned: {e}"))?;
                 let profile = match mode {
                     DiarizationMode::Offline => StreamingProfile::offline(),
                     DiarizationMode::Live => StreamingProfile::low_latency(),
@@ -115,18 +122,24 @@ pub mod sortformer_impl {
         }
     }
 
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_precision_loss,
+        reason = "sample counts of an audio session are far below 2^52"
+    )]
     fn segs_to_turns<I>(segs: I) -> Vec<SpeakerTurn>
     where
         I: IntoIterator<Item = parakeet_rs::sortformer::SpeakerSegment>,
     {
         segs.into_iter()
             .filter_map(|s| {
-                let start = s.start as f64 / SAMPLE_RATE_HZ as f64;
-                let end = s.end as f64 / SAMPLE_RATE_HZ as f64;
+                let rate = f64::from(SAMPLE_RATE_HZ);
+                let start = s.start as f64 / rate;
+                let end = s.end as f64 / rate;
                 (end > start).then_some(SpeakerTurn {
                     start,
                     end,
-                    speaker: s.speaker_id as u32,
+                    speaker: u32::try_from(s.speaker_id).ok()?,
                 })
             })
             .collect()
@@ -148,14 +161,11 @@ pub mod sortformer_impl {
                     let mut guard = self
                         .inner
                         .lock()
-                        .map_err(|_| "diarizer lock poisoned".to_owned())?;
+                        .map_err(|e| format!("diarizer lock poisoned: {e}"))?;
                     let mut new_raw = Vec::new();
                     let full_chunks = self.live_pending.len() / LIVE_STEP_SAMPLES;
                     let consume = full_chunks * LIVE_STEP_SAMPLES;
-                    for chunk in self.live_pending[..consume]
-                        .as_chunks::<LIVE_STEP_SAMPLES>()
-                        .0
-                    {
+                    for chunk in self.live_pending.chunks_exact(LIVE_STEP_SAMPLES) {
                         let segs = guard
                             .feed(chunk)
                             .map_err(|e| format!("sortformer feed failed: {e}"))?;
@@ -183,7 +193,7 @@ pub mod sortformer_impl {
             let mut guard = self
                 .inner
                 .lock()
-                .map_err(|_| "diarizer lock poisoned".to_owned())?;
+                .map_err(|e| format!("diarizer lock poisoned: {e}"))?;
             let result = match self.mode {
                 DiarizationMode::Offline => {
                     let audio = std::mem::take(&mut self.pcm_buf);
@@ -221,4 +231,13 @@ pub mod sortformer_impl {
             result
         }
     }
+}
+
+/// Decode little-endian 16-bit signed PCM bytes to normalized f32 samples.
+fn s16le_to_f32(bytes: &[u8]) -> Vec<f32> {
+    bytes
+        .chunks_exact(2)
+        .filter_map(|b| <[u8; 2]>::try_from(b).ok())
+        .map(|b| f32::from(i16::from_le_bytes(b)) / 32768.0)
+        .collect()
 }

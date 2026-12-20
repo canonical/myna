@@ -96,7 +96,14 @@ def main() -> int:
             "server/uv.lock",
         ]
     elif snap == DIARIZATION:
-        paths += ["client/rust-toolchain.toml", "dev/stage-onnxruntime.sh", "server/uv.lock"]
+        paths += [
+            *crate_closure("client/myna-diarization"),
+            "client/Cargo.toml",
+            "client/Cargo.lock",
+            "client/rust-toolchain.toml",
+            "dev/stage-onnxruntime.sh",
+            "server/uv.lock",
+        ]
     else:
         paths += ["server/src", "server/pyproject.toml", "server/uv.lock", *MODEL_SCRIPTS[snap]]
     listing = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml

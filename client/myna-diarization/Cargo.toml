@@ -1,0 +1,18 @@
+[package]
+name = "myna-diarization"
+description = "A myna-diarization-v1 provider: Nemotron 3 speaker diarization behind a Unix socket"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+myna-core = { path = "../myna-core" }
+futures-util.workspace = true
+parakeet-rs = { version = "0.4.4", default-features = false, features = ["sortformer", "ort", "load-dynamic"] }
+serde_json.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
+
+[lints]
+workspace = true

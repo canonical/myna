@@ -41,7 +41,7 @@ class ChecksTests(unittest.TestCase):
             ("test-dev", "client/myna-graphs/src/graph_store.rs"),
             ("test-dev", "client/myna-graphs/schemas/graphs.schema.json"),
             ("test-dev", "client/myna-graphs/tests/fixtures/v1.json"),
-            ("lint-client", "diarization-snap/src/main.rs"),
+            ("lint-client", "client/myna-diarization/src/lib.rs"),
             ("lint-shell", "client/myna-config/build/probe.sh"),
             ("lint-shell", "server/native/engine/build.sh"),
             ("lint-client-deps", "client/myna-config/src/main.rs"),

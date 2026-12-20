@@ -27,6 +27,7 @@ Myna is intentionally polyglot: Rust for native desktop and audio integration, P
 - `myna-captions` - Live-captions GTK window.
 - `myna-config` - Unconfined Myna Settings GTK app and `myna-hud-host` supervisor (packaged in `myna-config-deb/`).
 - `myna-text` - `myna-text-v1` text-model provider daemon (packaged in `text-snap/` and `translation-snap/`).
+- `myna-diarization` - `myna-diarization-v1` provider daemon (packaged in `diarization-snap/`); wire types come from `myna-core`.
 
 External boundaries are traits with test doubles so transport, capture, activation, injection, and indication remain replaceable without changing the orchestrator.
 

@@ -18,6 +18,12 @@ pub const DIARIZATION_PROTOCOL: &str = "myna-diarization-v1";
 /// The speaker identification providers Myna knows by name.
 pub const CURATED: [&str; 1] = ["myna-diarization"];
 
+/// The one sample rate providers accept: mono S16LE PCM.
+pub const SAMPLE_RATE_HZ: u32 = 16_000;
+
+/// The most speakers a provider tells apart.
+pub const MAX_SPEAKERS: u32 = 8;
+
 /// Maximum gap (seconds) between two turns of the same speaker that are merged
 /// when a streaming window edge splits a single continuous turn.
 pub const WINDOW_EDGE_MERGE_GAP_S: f64 = 0.08;

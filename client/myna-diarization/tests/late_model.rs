@@ -2,6 +2,13 @@
 //! is installed first: it must wait for the file, not exit into systemd's
 //! start limit.
 
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration test helpers"
+)]
+
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
@@ -35,7 +42,7 @@ impl Server {
                 let line = line.expect("read server stderr");
                 log.push_str(&line);
                 log.push('\n');
-                let _ = sender.send(line);
+                drop(sender.send(line));
             }
             log
         });
@@ -72,12 +79,12 @@ impl Server {
 
 impl Drop for Server {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        drop(self.child.kill());
+        drop(self.child.wait());
         if let Some(reader) = self.reader.take() {
-            let _ = reader.join();
+            drop(reader.join());
         }
-        let _ = std::fs::remove_dir_all(&self.dir);
+        drop(std::fs::remove_dir_all(&self.dir));
     }
 }
 

@@ -12,8 +12,9 @@ Strictly confined Nemotron 3 Diarization audio annotator serving the
 ## Local run
 
 ```sh
+cd client
 ORT_DYLIB_PATH=/path/to/libonnxruntime.so \
-  cargo run --release -- \
+  cargo run --release -p myna-diarization -- \
     --socket /tmp/myna-diarization.sock \
     --model /path/to/nemotron3_diar_v3_int8.onnx \
     --threads 2
