@@ -70,6 +70,43 @@ fn follow_look(caption: &overlay::Caption, last: &RefCell<Option<Look>>, wire: &
 
 type RenderSlot = Rc<RefCell<Option<Rc<dyn Fn(&str)>>>>;
 
+/// More speakers than this are a row nobody reads: they fold into one button.
+const MOST_SPEAKERS: usize = 4;
+
+/// The entry that renames speaker `id`, for this session only.
+fn rename_entry(
+    id: u32,
+    names_snap: &HashMap<u32, String>,
+    speaker_names: &Rc<RefCell<HashMap<u32, String>>>,
+    last: &Rc<RefCell<String>>,
+    show_cell: &RenderSlot,
+    pop: &gtk::Popover,
+) -> gtk::Entry {
+    let entry = gtk::Entry::builder()
+        .text(names_snap.get(&id).map_or("", String::as_str))
+        .placeholder_text(format!("Speaker {id}"))
+        .build();
+    let (names_ref, last_ref, show_ref, pop_ref) = (
+        Rc::clone(speaker_names),
+        Rc::clone(last),
+        Rc::clone(show_cell),
+        pop.clone(),
+    );
+    entry.connect_activate(move |e| {
+        let raw = e.text().to_string();
+        if raw.trim().is_empty() {
+            names_ref.borrow_mut().remove(&id);
+        } else {
+            names_ref.borrow_mut().insert(id, raw.trim().to_owned());
+        }
+        pop_ref.popdown();
+        if let Some(cb) = show_ref.borrow().as_ref() {
+            cb(&last_ref.borrow().clone());
+        }
+    });
+    entry
+}
+
 fn sync_speaker_chips(
     chip_bar: &gtk::Box,
     chip_key: &RefCell<String>,
@@ -91,37 +128,31 @@ fn sync_speaker_chips(
     while let Some(child) = chip_bar.first_child() {
         chip_bar.remove(&child);
     }
-    for &id in speakers {
-        let label = resolved_speaker_name(id, names_snap);
-        let chip = gtk::MenuButton::builder()
-            .label(&label)
-            .css_classes(["pill", "flat"])
-            .build();
+    let rename =
+        |id, pop: &gtk::Popover| rename_entry(id, names_snap, speaker_names, last, show_cell, pop);
+    if speakers.len() > MOST_SPEAKERS {
         let pop = gtk::Popover::new();
-        let entry = gtk::Entry::builder()
-            .text(names_snap.get(&id).map_or("", String::as_str))
-            .placeholder_text(format!("Speaker {id}"))
+        let rows = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        for &id in speakers {
+            rows.append(&rename(id, &pop));
+        }
+        pop.set_child(Some(&rows));
+        let all = gtk::MenuButton::builder()
+            .label(format!("{} speakers", speakers.len()))
+            .css_classes(["flat"])
+            .popover(&pop)
             .build();
-        pop.set_child(Some(&entry));
-        chip.set_popover(Some(&pop));
-        let (names_ref, last_ref, show_ref, pop_ref) = (
-            Rc::clone(speaker_names),
-            Rc::clone(last),
-            Rc::clone(show_cell),
-            pop.clone(),
-        );
-        entry.connect_activate(move |e| {
-            let raw = e.text().to_string();
-            if raw.trim().is_empty() {
-                names_ref.borrow_mut().remove(&id);
-            } else {
-                names_ref.borrow_mut().insert(id, raw.trim().to_owned());
-            }
-            pop_ref.popdown();
-            if let Some(cb) = show_ref.borrow().as_ref() {
-                cb(&last_ref.borrow().clone());
-            }
-        });
+        chip_bar.append(&all);
+        return;
+    }
+    for &id in speakers {
+        let pop = gtk::Popover::new();
+        pop.set_child(Some(&rename(id, &pop)));
+        let chip = gtk::MenuButton::builder()
+            .label(resolved_speaker_name(id, names_snap))
+            .css_classes(["flat"])
+            .popover(&pop)
+            .build();
         chip_bar.append(&chip);
     }
 }
@@ -496,6 +527,46 @@ mod tests {
             });
 
             window.destroy();
+        });
+    }
+
+    /// The labels of the speaker buttons `speakers` make.
+    fn chips(speakers: &[u32]) -> Vec<(String, bool)> {
+        let bar = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        let (names, last, slot) = (Rc::default(), Rc::default(), RenderSlot::default());
+        sync_speaker_chips(
+            &bar,
+            &RefCell::default(),
+            speakers,
+            &HashMap::new(),
+            &names,
+            &last,
+            &slot,
+        );
+        all(bar.upcast_ref())
+            .into_iter()
+            .filter_map(|w| w.downcast::<gtk::MenuButton>().ok())
+            .map(|b| {
+                (
+                    b.label().unwrap_or_default().to_string(),
+                    b.has_css_class("pill"),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn four_speakers_are_named_and_more_fold_into_one_button() {
+        on_gtk_thread(|| {
+            let named = |n| (format!("Speaker {n}"), false);
+            assert_eq!(
+                chips(&[1, 2, 3, 4]),
+                [named(1), named(2), named(3), named(4)]
+            );
+            assert_eq!(
+                chips(&[1, 2, 3, 4, 5, 6, 7]),
+                [("7 speakers".to_owned(), false)]
+            );
         });
     }
 
