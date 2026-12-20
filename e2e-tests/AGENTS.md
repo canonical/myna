@@ -478,6 +478,11 @@ has run on main. The e2e job `pull`s it while the workshop launches, and
 the tree's fake backend. Keep tree-dependent work out of the stages up to
 `rig`.
 
+`dev/lab/check.sh` copies these VMs' snapshots for the inner loop of a desktop
+change (a probe beside the tree's binaries, no snap, deb or suite; see
+`.kb/verification.md`), and `dev/lab/setup-host.sh` refreshes them nightly.
+Every Myna VM is `myna-<role>-<desktop>-<release>[-<suffix>]` (`vm_name`).
+
 `dev/try-desktop.sh` (`make try-desktop`) reuses the provisioning above for a
 manual-test VM; it only ever copies the `installed` snapshot of an e2e VM,
 except `onboard`, which copies `bare` (only the myna-config deb, then a
