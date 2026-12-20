@@ -239,7 +239,18 @@ impl Rig {
 
     /// The host as a session with only the display variables `vars` starts it.
     fn start_host_on(&self, grace_ms: &str, vars: &[(&str, &str)]) -> Child {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_myna-hud-host"));
+        // A native host looks beside itself first, and the build's own
+        // myna-hud sits beside the built host: run a copy next to the fake.
+        let exe = if self.overridden {
+            PathBuf::from(env!("CARGO_BIN_EXE_myna-hud-host"))
+        } else {
+            let copy = self.dir.join("bin/myna-hud-host");
+            if !copy.exists() {
+                std::fs::copy(env!("CARGO_BIN_EXE_myna-hud-host"), &copy).unwrap();
+            }
+            copy
+        };
+        let mut command = Command::new(exe);
         for name in ["DISPLAY", "WAYLAND_DISPLAY", "XDG_SESSION_TYPE"] {
             command.env_remove(name);
         }
@@ -380,7 +391,7 @@ fn the_hud_runs_only_while_the_daemon_owns_the_name() {
 /// The daemon says how it is packaged and the host runs that HUD: a native
 /// daemon's `myna-hud` from the path, where no `snap` exists to be run.
 #[test]
-fn a_native_daemons_hud_is_myna_hud_from_the_path() {
+fn a_native_daemons_hud_is_the_myna_hud_beside_the_host() {
     let rig = Rig::native("native", r#"{"kind":"native"}"#);
     rig.daemon_up();
     rig.wait_for("start", |log| Rig::count(log, "start") == 1);
