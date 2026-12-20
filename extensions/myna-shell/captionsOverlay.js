@@ -20,7 +20,7 @@ import {
     layoutFromRect, markupOf, markupOfPast, markupOfWithSpeakers, nearRect, parseCaptions,
     parsePast, scrolledTo,
     placeBox, plainWithSpeakers, resizedBox, speakerLabel,
-    speakersInTurns, linesForMessage, stackDefault, titleOf, trackPresence, fadeDue,
+    speakersInTurns, linesForMessage, linesThatFit, stackDefault, titleOf, trackPresence, fadeDue,
 } from './captionsPlace.js';
 import {loadLayouts, saveLayouts} from './captionsStore.js';
 import {parseLook, stylesOf} from './captionsLook.js';
@@ -489,16 +489,19 @@ class CaptionBox {
     }
 
     /** Lay the box out for `geometry`; returns its size. A message shows whole. */
-    size({width, lines, geometry}) {
+    size({width, lines, geometry, monitor}) {
         this._leavePast();
         const inner = width - 2 * PADDING_X;
         this.words.set_width(inner);
         this.halo.set_width(inner);
         const [, content] = this.words.get_preferred_height(inner);
-        const shown = this.body?.kind === 'message'
-            ? linesForMessage(content, geometry.lineHeight) : lines;
         this.note.set_width(inner);
         this.noteHeight = this.note.visible ? Math.ceil(this.note.get_preferred_height(inner)[1]) : 0;
+        const wanted = this.body?.kind === 'message'
+            ? linesForMessage(content, geometry.lineHeight) : lines;
+        // Remembered from a taller monitor or smaller text, it may not fit.
+        const shown = Math.min(wanted, linesThatFit({height: monitor.height, strip: geometry.strip,
+            lineHeight: geometry.lineHeight, statusHeight: this.noteHeight, padding: PADDING_Y}));
         const height = boxHeight({lines: shown, lineHeight: geometry.lineHeight,
             statusHeight: this.noteHeight, padding: PADDING_Y});
         this.note.set_position(PADDING_X, PADDING_Y);
@@ -817,7 +820,7 @@ export class CaptionsOverlay {
             const monitor = this._monitor(layout ? layout.monitor : this._targetMonitor());
             const width = Math.round(clampWidth(layout?.width ?? DEFAULT_WIDTH) * monitor.width);
             box.settings = {width: clampWidth(layout?.width ?? DEFAULT_WIDTH), lines: layout?.lines ?? DEFAULT_LINES};
-            const size = box.size({width, lines: box.settings.lines, geometry});
+            const size = box.size({width, lines: box.settings.lines, geometry, monitor});
             if (layout) {
                 const at = placeBox({layout, size, monitor});
                 box.moveTo(at.x, Math.max(at.y, monitor.y + geometry.strip));
@@ -877,14 +880,15 @@ export class CaptionsOverlay {
             return;
         }
         const geometry = this._geometry();
+        const monitor = this._monitor(this._monitorIndexAt(drag.rect));
         const grown = resizedBox({
-            rect: drag.rect, pointer, monitor: this._monitor(this._monitorIndexAt(drag.rect)),
+            rect: drag.rect, pointer, monitor, strip: geometry.strip,
             lineHeight: geometry.lineHeight, statusHeight: box.noteHeight, padding: PADDING_Y,
         });
-        box.size({width: grown.width, lines: grown.lines, geometry});
+        box.size({width: grown.width, lines: grown.lines, geometry, monitor});
         box.moveTo(grown.x, grown.y);
         box.settings = {
-            width: clampWidth(grown.width / this._monitor(this._monitorIndexAt(drag.rect)).width),
+            width: clampWidth(grown.width / monitor.width),
             lines: grown.lines,
         };
     }

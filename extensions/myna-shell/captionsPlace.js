@@ -8,7 +8,8 @@ export const PAUSE_KEEP_MS = 5000;
 export const NOTICE_MS = 7000;
 
 export const MIN_LINES = 1;
-export const MAX_LINES = 8;
+/** The most lines a message takes; captions take what the monitor has room for. */
+export const MAX_MESSAGE_LINES = 8;
 export const DEFAULT_LINES = 2;
 export const MIN_WIDTH = 0.2;
 export const DEFAULT_WIDTH = 0.62;
@@ -67,7 +68,7 @@ export function titleOf(caption) {
 
 /** The lines a message wraps to: all of them, up to the most. */
 export function linesForMessage(contentHeight, lineHeight) {
-    return clamp(Math.ceil(contentHeight / lineHeight), MIN_LINES, MAX_LINES);
+    return clamp(Math.ceil(contentHeight / lineHeight), MIN_LINES, MAX_MESSAGE_LINES);
 }
 
 /** `text` cut where its first `bytes` UTF-8 bytes end: [settled, guess]. */
@@ -318,7 +319,13 @@ export function boxHeight({lines, lineHeight, statusHeight, padding}) {
 
 /** The whole lines that fit `inner` pixels, as the nearest count. */
 export function linesForHeight(inner, lineHeight) {
-    return clamp(Math.round(inner / lineHeight), MIN_LINES, MAX_LINES);
+    return Math.max(MIN_LINES, Math.round(inner / lineHeight));
+}
+
+/** The most lines a box on a monitor `height` tall can show, its pill above it. */
+export function linesThatFit({height, strip, lineHeight, statusHeight, padding}) {
+    const room = height - strip - statusHeight - 2 * padding;
+    return Math.max(MIN_LINES, Math.floor(room / lineHeight));
 }
 
 /** Where a box of `size` goes: its stored left edge and bottom edge, kept on `monitor`. */
@@ -360,13 +367,14 @@ export function stackDefault({sizes, workArea, avoidTop}) {
 /**
  * The box the resize corner at `pointer` makes of `rect`: the top-left stays,
  * the width follows the pointer, and the height becomes a whole number of
- * lines.
+ * lines, no more than the monitor has room for.
  */
-export function resizedBox({rect, pointer, monitor, lineHeight, statusHeight, padding}) {
+export function resizedBox({rect, pointer, monitor, strip, lineHeight, statusHeight, padding}) {
     const room = monitor.x + monitor.width - rect.x;
     const width = Math.round(clamp(pointer.x - rect.x, Math.min(MIN_WIDTH * monitor.width, room), room));
     const inner = pointer.y - rect.y - statusHeight - 2 * padding;
-    const lines = linesForHeight(inner, lineHeight);
+    const most = linesThatFit({height: monitor.height, strip, lineHeight, statusHeight, padding});
+    const lines = Math.min(linesForHeight(inner, lineHeight), most);
     return {
         width,
         lines,
@@ -401,7 +409,7 @@ export function parseLayouts(json) {
             fx: clamp(v.fx, 0, 1),
             fb: clamp(v.fb, 0, 1),
             width: clampWidth(v.width),
-            lines: clamp(Math.round(v.lines), MIN_LINES, MAX_LINES),
+            lines: Math.max(MIN_LINES, Math.round(v.lines)),
         };
     }
     return kept;

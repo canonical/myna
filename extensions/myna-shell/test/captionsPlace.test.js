@@ -6,8 +6,8 @@
 import System from 'system';
 
 import {
-    DEFAULT_LINES, GAP, MAX_LINES, PAUSE_KEEP_MS, applyLiveSpeakerRename, bodyOf, NOTICE_MS,
-    boxHeight, clampWidth, layoutFromRect, linesForHeight, linesForMessage,
+    DEFAULT_LINES, GAP, MAX_MESSAGE_LINES, PAUSE_KEEP_MS, applyLiveSpeakerRename, bodyOf, NOTICE_MS,
+    boxHeight, clampWidth, layoutFromRect, linesForHeight, linesForMessage, linesThatFit,
     titleOf, markupOf, markupOfPast, markupOfWithSpeakers, nearRect, parseCaptions, parseLayouts, parsePast, placeBox, scrolledTo,
     plainWithSpeakers, resizedBox, serializeLayouts, speakerLabel, speakersInTurns, splitStable,
     stackDefault, trackPresence, fadeDue,
@@ -162,11 +162,14 @@ eq('a box is its lines tall, plus the status and the padding',
     boxHeight({lines: 2, lineHeight: 40, statusHeight: 20, padding: 14}), 2 * 40 + 20 + 28);
 eq('a height asks for the nearest whole number of lines',
     [linesForHeight(99, 40), linesForHeight(119, 40), linesForHeight(121, 40)], [2, 3, 3]);
-eq('lines stay between one and the most', [linesForHeight(1, 40), linesForHeight(9000, 40)],
-    [1, MAX_LINES]);
+eq('a height is never less than one line', linesForHeight(1, 40), 1);
+eq('a monitor takes the whole lines left beside the pill, the status and the padding',
+    linesThatFit({height: 1000, strip: 30, lineHeight: 40, statusHeight: 20, padding: 14}), 23);
+eq('and one line however little room it has',
+    linesThatFit({height: 50, strip: 30, lineHeight: 40, statusHeight: 20, padding: 14}), 1);
 eq('a message gets as many lines as it wraps to, never fewer',
     [linesForMessage(40, 40), linesForMessage(41, 40), linesForMessage(0, 40)], [1, 2, 1]);
-eq('but not past the most', linesForMessage(9000, 40), MAX_LINES);
+eq('but not past the most', linesForMessage(9000, 40), MAX_MESSAGE_LINES);
 eq('two lines are the start', DEFAULT_LINES, 2);
 
 // --- Placement ---------------------------------------------------------------
@@ -203,7 +206,7 @@ eq('a stack is kept inside the work area',
 
 // --- Resizing ----------------------------------------------------------------
 
-const GEOM = {lineHeight: 40, statusHeight: 20, padding: 14};
+const GEOM = {strip: 30, lineHeight: 40, statusHeight: 20, padding: 14};
 eq('dragging the corner sets the width and the lines, keeping the top-left',
     resizedBox({rect: {x: 100, y: 500, width: 800, height: 128}, pointer: {x: 1300, y: 720},
         monitor: MONITOR, ...GEOM}),
@@ -215,6 +218,12 @@ eq('a corner dragged too small stops at one line and the least width',
 eq('a corner dragged past the monitor stops at its edge',
     resizedBox({rect: {x: 100, y: 500, width: 800, height: 128}, pointer: {x: 9000, y: 740},
         monitor: MONITOR, ...GEOM}).width, 1900);
+eq('a corner dragged down the monitor takes all the lines on the way',
+    resizedBox({rect: {x: 100, y: 40, width: 800, height: 128}, pointer: {x: 900, y: 728},
+        monitor: MONITOR, ...GEOM}).lines, 16);
+eq('but no more than the monitor has room for',
+    resizedBox({rect: {x: 100, y: 40, width: 800, height: 128}, pointer: {x: 900, y: 5000},
+        monitor: MONITOR, ...GEOM}).lines, 23);
 
 // --- Where the pointer is ------------------------------------------------------
 
@@ -235,7 +244,7 @@ eq('a bad entry is dropped, the good one kept',
     {a: {monitor: 0, fx: 0.1, fb: 0.5, width: 0.4, lines: 2}});
 eq('values are held to their range',
     parseLayouts('{"a":{"monitor":-3,"fx":9,"fb":-1,"width":9,"lines":99}}'),
-    {a: {monitor: 0, fx: 1, fb: 0, width: 1, lines: MAX_LINES}});
+    {a: {monitor: 0, fx: 1, fb: 0, width: 1, lines: 99}});
 
 // --- Live speaker chips and session-only rename ------------------------------
 
