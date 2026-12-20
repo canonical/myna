@@ -33,6 +33,7 @@ import {
     LAUNCHER_INTERFACE,
     LAUNCHER_METHOD,
     LAUNCHER_PATH,
+    privilegedLauncherAvailable,
 } from './snapAdapter.js';
 import {LaunchGuard} from './launchGuard.js';
 import {DictationAnnouncer} from './announcer.js';
@@ -450,13 +451,11 @@ export class OverlayHost {
      * window-side type API (Mutter 17+), because adoption of a window we did
      * not spawn goes through `get_sandboxed_app_id()`. */
     _canUsePrivilegedLauncher() {
-        if (GLib.getenv('SNAP_NAME') === null)
-            return false;
-        if (!GLib.file_test(
-            `/var/lib/snapd/desktop/applications/${HUD_DESKTOP_ID}`,
-            GLib.FileTest.EXISTS))
-            return false;
-        return typeof Meta.Window.prototype.set_type === 'function';
+        return privilegedLauncherAvailable({
+            getenv: GLib.getenv,
+            fileExists: path => GLib.file_test(path, GLib.FileTest.EXISTS),
+            canTypeForeignWindow: typeof Meta.Window.prototype.set_type === 'function',
+        });
     }
 
     /** Start the renderer through snapd, and supervise it by its name.

@@ -30,3 +30,12 @@ export function releasedDaemon() {
         hud: [SNAP_LAUNCHER, 'run', SNAP_APP],
     };
 }
+
+/** Whether snapd's privileged desktop launcher can start the renderer: the
+ * Shell is confined (`SNAP_NAME` set), the renderer's desktop entry is
+ * installed, and the Shell can type a window it does not own. */
+export function privilegedLauncherAvailable({getenv, fileExists, canTypeForeignWindow}) {
+    return getenv('SNAP_NAME') !== null &&
+        fileExists(`/var/lib/snapd/desktop/applications/${HUD_DESKTOP_ID}`) &&
+        canTypeForeignWindow;
+}

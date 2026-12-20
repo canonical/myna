@@ -13,7 +13,12 @@ import {
     parsePackaging,
     resolveHudLaunch,
 } from '../resolve.js';
-import {HUD_DESKTOP_ID, SNAP_APP, SNAP_LAUNCHER} from '../snapAdapter.js';
+import {
+    HUD_DESKTOP_ID,
+    SNAP_APP,
+    SNAP_LAUNCHER,
+    privilegedLauncherAvailable,
+} from '../snapAdapter.js';
 
 let failures = 0;
 
@@ -201,6 +206,22 @@ const FLATPAK = parsePackaging('{"kind":"flatpak","portal_app_id":"org.x.Myna",'
         [SNAP_LAUNCHER, 'run', SNAP_APP]);
     deepEq('a malformed launcher list is dropped, not run',
         parsePackaging('{"kind":"native","hud":[1]}').hud, []);
+}
+
+// --- The privileged launcher needs a confined Shell, the entry, Mutter 17 -
+
+{
+    const entry = `/var/lib/snapd/desktop/applications/${HUD_DESKTOP_ID}`;
+    const can = (env, files, type) => privilegedLauncherAvailable({
+        getenv: name => env[name] ?? null,
+        fileExists: path => files.includes(path),
+        canTypeForeignWindow: type,
+    });
+    check('a confined Shell with the entry and Mutter 17 can',
+        can({SNAP_NAME: 'x'}, [entry], true));
+    check('an unconfined Shell cannot', !can({}, [entry], true));
+    check('without the desktop entry it cannot', !can({SNAP_NAME: 'x'}, [], true));
+    check('without Mutter 17 it cannot', !can({SNAP_NAME: 'x'}, [entry], false));
 }
 
 print(failures === 0 ? 'PASS resolve.test.js' : `FAIL resolve.test.js: ${failures} failure(s)`);
