@@ -8,7 +8,7 @@ mod model;
 mod overlay;
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use gio::prelude::*;
@@ -126,6 +126,24 @@ fn sync_speaker_chips(
     }
 }
 
+/// The close button and Escape hide the captions of the setup in `shown`
+/// until it is off: its id goes in `closed`.
+fn close_until_off(
+    window: &gtk::Window,
+    shown: &Rc<RefCell<String>>,
+    closed: &Rc<RefCell<HashSet<String>>>,
+) {
+    let (shown, closed) = (Rc::clone(shown), Rc::clone(closed));
+    window.connect_close_request(move |window| {
+        let id = shown.borrow().clone();
+        if !id.is_empty() {
+            closed.borrow_mut().insert(id);
+        }
+        window.set_visible(false);
+        glib::Propagation::Stop
+    });
+}
+
 /// Ask the daemon for what the setup in `shown` said before.
 fn older_words(
     proxy: &gio::DBusProxy,
@@ -236,8 +254,11 @@ fn activate(app: &adw::Application) {
     }
     overlay::install_css();
     let caption = overlay::Caption::new(overlay::Style::default());
-    let (window, title_box, _reveal) = overlay::window(app, "", &caption);
+    let (window, title_box, _) = overlay::window(app, "", &caption);
     window.set_default_size(720, 150);
+    // As on GNOME: a closed setup's captions carry on unseen, and come back
+    // once it has gone off and on again.
+    let closed: Rc<RefCell<HashSet<String>>> = Rc::default();
     let title = title_box
         .first_child()
         .and_then(|icon| icon.next_sibling())
@@ -257,15 +278,24 @@ fn activate(app: &adw::Application) {
     let presence = Rc::new(RefCell::new(model::Presence::default()));
     let show_slot: RenderSlot = Rc::default();
     let show: Rc<dyn Fn(&str)> = {
-        let (window, caption, look) = (window.clone(), caption.clone(), Rc::clone(&look));
+        let (window, caption, look) = (window.downgrade(), caption.clone(), Rc::clone(&look));
+        let closed = Rc::clone(&closed);
         let (last, presence) = (Rc::clone(&last), Rc::clone(&presence));
         let (show_cell, shown) = (Rc::clone(&show_slot), Rc::clone(&shown));
         let speaker_names = Rc::clone(&speaker_names);
         Rc::new(move |json: &str| {
+            // Its toplevel list holds it; once destroyed it is not to be shown.
+            let Some(window) = window.upgrade() else {
+                return;
+            };
             if *last.borrow() != json {
                 last.replace(json.to_owned());
             }
-            let captions = model::parse(json);
+            let mut captions = model::parse(json);
+            closed
+                .borrow_mut()
+                .retain(|id| captions.iter().any(|c| c.id == *id));
+            captions.retain(|c| !closed.borrow().contains(&c.id));
             let chosen = model::choose(&captions, preferred.as_deref());
             // Being read: it stays as it is until its reader is done.
             let reading = |c: &model::Caption| c.id == *shown.borrow();
@@ -312,6 +342,7 @@ fn activate(app: &adw::Application) {
         })
     };
     show_slot.replace(Some(Rc::clone(&show)));
+    close_until_off(&window, &shown, &closed);
     glib::timeout_add_local(std::time::Duration::from_millis(250), {
         let (show, last) = (Rc::clone(&show), Rc::clone(&last));
         move || {
@@ -347,13 +378,19 @@ mod tests {
         )
     }
 
-    /// The window against a daemon on the bus: the words it publishes, and
-    /// those it only gives when asked.
-    #[test]
-    fn scrolling_up_reads_what_the_daemon_kept_and_holds_the_window_still() {
-        on_gtk_thread(|| {
+    /// A daemon on the bus, saying what `says` holds.
+    struct Daemon {
+        bus: gio::DBusConnection,
+        says: Rc<RefCell<String>>,
+        asked: Rc<RefCell<Vec<(String, u64)>>>,
+        served: Option<gio::RegistrationId>,
+        name: Option<gio::OwnerId>,
+    }
+
+    impl Daemon {
+        fn new(says: String) -> Self {
             let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).unwrap();
-            let says = Rc::new(RefCell::new(captions("talk", "Now.", 5)));
+            let says = Rc::new(RefCell::new(says));
             let asked: Rc<RefCell<Vec<(String, u64)>>> = Rc::default();
             let node = gio::DBusNodeInfo::for_xml(DAEMON).unwrap();
             let served = bus
@@ -382,11 +419,21 @@ mod tests {
                 |_, _| {},
                 |_, _| {},
             );
-            let publish = |json: String| {
-                says.replace(json.clone());
-                let changed = HashMap::from([("Captions", json.to_variant())]);
-                let args = (BUS_NAME, changed, Vec::<String>::new()).to_variant();
-                bus.emit_signal(
+            Self {
+                bus,
+                says,
+                asked,
+                served: Some(served),
+                name: Some(name),
+            }
+        }
+
+        fn publish(&self, json: &str) {
+            self.says.replace(json.to_owned());
+            let changed = HashMap::from([("Captions", json.to_variant())]);
+            let args = (BUS_NAME, changed, Vec::<String>::new()).to_variant();
+            self.bus
+                .emit_signal(
                     None,
                     OBJECT_PATH,
                     "org.freedesktop.DBus.Properties",
@@ -394,7 +441,27 @@ mod tests {
                     Some(&args),
                 )
                 .unwrap();
-            };
+        }
+    }
+
+    impl Drop for Daemon {
+        fn drop(&mut self) {
+            if let Some(name) = self.name.take() {
+                gio::bus_unown_name(name);
+            }
+            if let Some(served) = self.served.take() {
+                self.bus.unregister_object(served).unwrap();
+            }
+        }
+    }
+
+    /// The window against a daemon on the bus: the words it publishes, and
+    /// those it only gives when asked.
+    #[test]
+    fn scrolling_up_reads_what_the_daemon_kept_and_holds_the_window_still() {
+        on_gtk_thread(|| {
+            let daemon = Daemon::new(captions("talk", "Now.", 5));
+            let (asked, publish) = (&daemon.asked, |json: String| daemon.publish(&json));
 
             let app = application();
             activate(&app);
@@ -428,8 +495,40 @@ mod tests {
                 caption.reads() == ["Someone else."]
             });
 
-            gio::bus_unown_name(name);
-            bus.unregister_object(served).unwrap();
+            window.destroy();
+        });
+    }
+
+    #[test]
+    fn closed_captions_stay_closed_until_their_setup_comes_back() {
+        on_gtk_thread(|| {
+            let daemon = Daemon::new(captions("talk", "Now.", 0));
+            let app = application();
+            activate(&app);
+            let window = app.windows().into_iter().next().expect("the window");
+            until("the window is up", || window.is_visible());
+            let caption = all(window.upcast_ref())
+                .into_iter()
+                .find_map(|w| w.downcast::<overlay::Caption>().ok())
+                .expect("the caption");
+
+            window.close();
+            daemon.publish(&captions("talk", "Now. And more.", 0));
+            let start = std::time::Instant::now();
+            until("the redraw timer comes round", || {
+                start.elapsed().as_millis() > 600
+            });
+            assert!(
+                !window.is_visible(),
+                "it stays closed while its setup is on"
+            );
+
+            daemon.publish(r#"{"captions":[]}"#);
+            until("the setup is off", || !window.is_visible());
+            daemon.publish(&captions("talk", "Again.", 0));
+            until("it comes back with its setup", || {
+                window.is_visible() && caption.reads() == ["Again."]
+            });
             window.destroy();
         });
     }
