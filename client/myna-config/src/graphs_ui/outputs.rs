@@ -277,7 +277,8 @@ fn pick_file(
             return;
         };
         glib::spawn_future_local(async move {
-            let granted = crate::file_grant::grant(&path, mode == PickMode::New).await;
+            let daemon = crate::daemon_packaging::read().await;
+            let granted = crate::file_grant::grant(&daemon, &path, mode == PickMode::New).await;
             file_granted(&ui, &id, index, &path, granted);
         });
     };

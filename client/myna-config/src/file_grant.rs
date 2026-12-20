@@ -1,5 +1,7 @@
-//! Give the sandboxed daemon a file the user picked: the document portal
-//! exports it to `snap.myna`, which sees it under `/run/user/UID/doc`.
+//! Give the daemon a file the user picked. A sandboxed daemon (it says so in
+//! its `Packaging`) gets it through the document portal, which exports it to
+//! the daemon's application id, and sees it under `/run/user/UID/doc`; an
+//! unconfined daemon opens the file where it is.
 
 use std::os::fd::{FromRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
@@ -7,9 +9,8 @@ use std::path::{Path, PathBuf};
 use gettextrs::gettext;
 use gio::prelude::*;
 use gtk4::glib::{self, variant::Handle};
+use myna_core::packaging::Packaging;
 
-/// The daemon's application id in the portal: a snap's is `snap.NAME`.
-const APP_ID: &str = "snap.myna";
 /// `reuse-existing` and `persistent`: one document per file, kept across logins.
 const FLAGS: u32 = 1 | 2;
 /// `export-directory`: the document is a folder and all it holds.
@@ -50,10 +51,14 @@ pub(crate) fn doc_path(mountpoint: &Path, id: &str, name: &std::ffi::OsStr) -> P
     mountpoint.join(id).join(name)
 }
 
-/// Make `file` exist and share it read-write with the daemon; the path the
-/// daemon opens. `empty` starts it empty (a name the person chose to
+/// Make `file` exist and share it read-write with the daemon packaged as
+/// `daemon`; the path the daemon opens. `empty` starts it empty (a name the person chose to
 /// replace, or a new one); otherwise what is in it stays.
-pub(crate) async fn grant(file: &Path, empty: bool) -> Result<PathBuf, GrantError> {
+pub(crate) async fn grant(
+    daemon: &Packaging,
+    file: &Path,
+    empty: bool,
+) -> Result<PathBuf, GrantError> {
     let name = file.file_name().ok_or(GrantError::NotAFile)?.to_owned();
     if !file.is_absolute() || file.is_dir() {
         return Err(GrantError::NotAFile);
@@ -64,20 +69,39 @@ pub(crate) async fn grant(file: &Path, empty: bool) -> Result<PathBuf, GrantErro
         .truncate(empty)
         .open(file)
         .map_err(|e| GrantError::Unreachable(e.to_string()))?;
-    share(file, &name, FLAGS).await
+    portal(daemon, file, &name, FLAGS).await
 }
 
 /// Share the folder `folder` read-write with the daemon; the path the daemon
 /// finds it at.
-pub(crate) async fn grant_folder(folder: &Path) -> Result<PathBuf, GrantError> {
+pub(crate) async fn grant_folder(daemon: &Packaging, folder: &Path) -> Result<PathBuf, GrantError> {
     let name = folder.file_name().ok_or(GrantError::NotAFolder)?.to_owned();
     if !folder.is_absolute() || !folder.is_dir() {
         return Err(GrantError::NotAFolder);
     }
-    share(folder, &name, FLAGS | FOLDER).await
+    portal(daemon, folder, &name, FLAGS | FOLDER).await
 }
 
-async fn share(file: &Path, name: &std::ffi::OsStr, flags: u32) -> Result<PathBuf, GrantError> {
+/// `file` as the daemon opens it: through the document portal when the
+/// daemon is sandboxed, else where it is.
+async fn portal(
+    daemon: &Packaging,
+    file: &Path,
+    name: &std::ffi::OsStr,
+    flags: u32,
+) -> Result<PathBuf, GrantError> {
+    match &daemon.portal_app_id {
+        Some(app_id) => share(file, name, flags, app_id).await,
+        None => Ok(file.to_path_buf()),
+    }
+}
+
+async fn share(
+    file: &Path,
+    name: &std::ffi::OsStr,
+    flags: u32,
+    app_id: &str,
+) -> Result<PathBuf, GrantError> {
     let raw = {
         use std::os::unix::ffi::OsStrExt;
         let c = std::ffi::CString::new(file.as_os_str().as_bytes())
@@ -107,7 +131,7 @@ async fn share(file: &Path, name: &std::ffi::OsStr, flags: u32) -> Result<PathBu
     let bus = gio::bus_get_future(gio::BusType::Session)
         .await
         .map_err(|e| GrantError::Refused(e.to_string()))?;
-    let params = (vec![Handle(index)], flags, APP_ID, vec!["read", "write"]).to_variant();
+    let params = (vec![Handle(index)], flags, app_id, vec!["read", "write"]).to_variant();
     let (reply, _) = bus
         .call_with_unix_fd_list_future(
             Some("org.freedesktop.portal.Documents"),
@@ -192,17 +216,46 @@ mod tests {
     fn a_folder_or_a_relative_name_is_not_a_file_to_share() {
         let done = futures_lite_block(async {
             (
-                grant(Path::new("/tmp"), false).await,
-                grant(Path::new("notes.txt"), false).await,
+                grant(&snap(), Path::new("/tmp"), false).await,
+                grant(&snap(), Path::new("notes.txt"), false).await,
             )
         });
         assert_eq!(done.0, Err(GrantError::NotAFile));
         assert_eq!(done.1, Err(GrantError::NotAFile));
         let file = std::env::current_exe().unwrap();
         for not in [Path::new("/"), Path::new("notes"), &file] {
-            let refused = futures_lite_block(grant_folder(not));
+            let refused = futures_lite_block(grant_folder(&snap(), not));
             assert_eq!(refused, Err(GrantError::NotAFolder), "{not:?}");
         }
+    }
+
+    fn snap() -> Packaging {
+        crate::adapters::snap_daemon::released()
+    }
+
+    #[test]
+    fn an_unconfined_daemon_opens_the_file_where_it_is_with_no_portal() {
+        let dir = std::env::temp_dir().join(format!("myna-grant-direct-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("notes.txt");
+        std::fs::write(&file, "kept").unwrap();
+        let native = Packaging::default();
+        assert_eq!(
+            futures_lite_block(grant(&native, &file, false)),
+            Ok(file.clone())
+        );
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "kept");
+        let fresh = dir.join("new.txt");
+        assert_eq!(
+            futures_lite_block(grant(&native, &fresh, true)),
+            Ok(fresh.clone())
+        );
+        assert!(fresh.exists());
+        assert_eq!(
+            futures_lite_block(grant_folder(&native, &dir)),
+            Ok(dir.clone())
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     fn futures_lite_block<T>(f: impl Future<Output = T>) -> T {

@@ -613,11 +613,12 @@ async fn transcribe_file(
     let seconds = probe_duration(&uri).await.ok_or_else(unreadable)?;
 
     let text = transcribe::text_name(name, |candidate| output_dir().join(candidate).exists());
-    // The daemon is confined: Settings makes the text file and hands it the
-    // portal's path to it, so no folder needs a plug.
+    // A confined daemon gets the portal's path to the text file Settings
+    // makes, so no folder needs a plug.
     std::fs::create_dir_all(output_dir()).map_err(|e| e.to_string())?;
     let path = output_dir().join(&text);
-    let grant = crate::file_grant::grant(&path, true)
+    let daemon = crate::daemon_packaging::read().await;
+    let grant = crate::file_grant::grant(&daemon, &path, true)
         .await
         .map_err(|e| discarded(&path, e.to_string()))?;
     let (path, grant) = (
