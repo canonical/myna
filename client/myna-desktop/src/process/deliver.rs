@@ -57,19 +57,23 @@ fn files(graph: &Graph) -> Vec<Target<'_>> {
     found
 }
 
-/// Open the granted file to add to it. One never granted is refused.
-fn open((_, grant): Target) -> io::Result<std::fs::File> {
-    let grant = grant
-        .filter(|g| Path::new(g).is_absolute())
+/// Open the file to add to it: the granted path, else the file's own path
+/// when the daemon is unconfined. Inside a sandbox only what the document
+/// portal granted opens; one never granted is refused.
+fn open((path, grant): Target, confined: bool) -> io::Result<std::fs::File> {
+    let absolute = |p: &&str| Path::new(p).is_absolute();
+    let opened = grant
+        .filter(absolute)
+        .or_else(|| (!confined).then_some(path).filter(absolute))
         .ok_or_else(|| io::Error::from(io::ErrorKind::PermissionDenied))?;
-    std::fs::OpenOptions::new().append(true).open(grant)
+    std::fs::OpenOptions::new().append(true).open(opened)
 }
 
-/// Append `text` exactly to the granted file, which is never made here: a
-/// file the grant lost is told, not recreated. A file never begins with a
-/// line break: the line it would end was refused before the file existed.
-fn append(target: Target, text: &str) -> io::Result<()> {
-    let mut file = open(target)?;
+/// Append `text` exactly to the file, which is never made here: a file the
+/// grant lost is told, not recreated. A file never begins with a line
+/// break: the line it would end was refused before the file existed.
+fn append(target: Target, text: &str, confined: bool) -> io::Result<()> {
+    let mut file = open(target, confined)?;
     let text = if file.metadata()?.len() == 0 {
         text.trim_start_matches('\n')
     } else {
@@ -81,30 +85,42 @@ fn append(target: Target, text: &str) -> io::Result<()> {
 /// Why `graph` could not save its text, said before anything is transcribed:
 /// the first file output that does not open, as [`save`] would report it.
 pub fn unreachable(graph: &Graph) -> Option<String> {
+    unreachable_in(graph, crate::adapters::current().confined())
+}
+
+fn unreachable_in(graph: &Graph, confined: bool) -> Option<String> {
     files(graph)
         .into_iter()
-        .find_map(|target| open(target).err().map(|e| failure(target.0, &e)))
+        .find_map(|target| open(target, confined).err().map(|e| failure(target.0, &e)))
 }
 
 /// Save `text` to every file output of `graph`; the others are still
 /// written when one fails.
 pub fn save(graph: &Graph, text: &str) -> Report {
+    save_in(graph, text, crate::adapters::current().confined())
+}
+
+fn save_in(graph: &Graph, text: &str, confined: bool) -> Report {
     if text.trim().is_empty() {
         return Report::default();
     }
-    write(graph, &format!("{}\n", text.trim()))
+    write_in(graph, &format!("{}\n", text.trim()), confined)
 }
 
 /// Append `raw` as it is to every file output of `graph`: a caption's words
 /// reach its files as they come, line breaks and all.
 pub fn write(graph: &Graph, raw: &str) -> Report {
+    write_in(graph, raw, crate::adapters::current().confined())
+}
+
+fn write_in(graph: &Graph, raw: &str, confined: bool) -> Report {
     let mut report = Report::default();
     if raw.is_empty() {
         return report;
     }
     for target in files(graph) {
         let name = target.0;
-        let failure = append(target, raw).err().map(|e| {
+        let failure = append(target, raw, confined).err().map(|e| {
             myna_core::info_log!("process", "file output {name:?} failed: {e}");
             failure(name, &e)
         });
@@ -293,6 +309,45 @@ mod tests {
             assert!(told.starts_with("Not saved"), "{told}");
             assert!(!told.contains("again"), "{told}");
         }
+    }
+
+    /// Inside a sandbox only the portal's grant opens; unconfined, the
+    /// file's own path does when nothing was granted.
+    #[test]
+    fn an_ungranted_path_opens_only_when_the_daemon_is_unconfined() {
+        let (path, _) = granted("direct", "own.txt");
+        let own = Sink::File {
+            path: path.to_string_lossy().into_owned(),
+            grant: None,
+        };
+        let graph = setup(vec![own]);
+        assert_eq!(unreachable_in(&graph, false), None);
+        assert_eq!(
+            unreachable_in(&graph, true).as_deref(),
+            Some(
+                "Not saved: Myna is not allowed to write to own.txt. Choose it again in this setup"
+            )
+        );
+        assert!(save_in(&graph, "Hi.", true).notice.is_some());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "");
+        assert_eq!(save_in(&graph, "Hi.", false).notice, None);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "Hi.\n");
+    }
+
+    #[test]
+    fn an_unconfined_file_that_is_gone_is_told_and_not_made() {
+        let (path, _) = granted("direct-gone", "gone.txt");
+        std::fs::remove_file(&path).unwrap();
+        let own = Sink::File {
+            path: path.to_string_lossy().into_owned(),
+            grant: None,
+        };
+        let graph = setup(vec![own]);
+        assert_eq!(
+            unreachable_in(&graph, false).as_deref(),
+            Some("Not saved: gone.txt was moved or deleted. Choose a file again in this setup")
+        );
+        assert!(!path.exists());
     }
 
     #[test]
