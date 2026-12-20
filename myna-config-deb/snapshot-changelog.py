@@ -28,6 +28,7 @@ PACKED = [
     "client/myna-graphs",
     "client/myna-settings",
     "client/myna-platform",
+    "client/myna-platform-linux",
     "client/myna-freedesktop",
     "client/myna-audio",
     "client/data",

@@ -16,6 +16,7 @@ flowchart TB
         graphs["myna-graphs<br/>processing graphs, topology, solver, text_wire, step_options"]
         settings["myna-settings<br/>GSettings/GIO store, history, session locale"]
         platform["myna-platform<br/>desktop-neutral contracts"]
+        platformlinux["myna-platform-linux<br/>toolkit-free injection, shortcut and component backends"]
         freedesktop["myna-freedesktop<br/>shared freedesktop.org backends"]
         audio["myna-audio<br/>PipeWire capture, devices and cues"]
         orchestrator["myna-orchestrator<br/>session and residency FSMs"]
@@ -42,6 +43,11 @@ flowchart TB
         desktop --> audio
         desktop --> orchestrator
         desktop --> platform
+        desktop --> platformlinux
+        platformlinux --> platform
+        platformlinux --> freedesktop
+        platformlinux --> core
+        platformlinux --> settings
         freedesktop --> platform
         hud --> freedesktop
         captions --> core
@@ -52,6 +58,7 @@ flowchart TB
         config --> audio
         config --> platform
         config --> freedesktop
+        config --> platformlinux
         text --> core
         text --> graphs
         piper --> core
@@ -71,4 +78,4 @@ flowchart TB
     desktop <-.->|"myna-voice-v1"| piper
 ```
 
-`myna-core` is the lowest internal layer (pure protocol, audio, text-diff, retraction, socket, locale/language, and wire types; zero GLib/GIO, GTK, or regex dependencies) and must not depend on higher crates. `myna-graphs` sits directly above `myna-core` (processing graphs, topology, step solver, `text_wire`, and declarative `step_options`; zero GLib/GIO or GTK). `myna-settings` owns the GSettings/GIO persistence and session-locale adapters on top of `myna-core` and `myna-graphs`, keeping GLib/GIO out of pure wire, audio, CLI, and provider crates. `myna-platform` sits beside `myna-core` with no internal dependencies and no GTK/D-Bus/gio. Desktop backends live in the crate of the process that runs them (`.kb/platform-layer.md`), except backends shared by the HUD and Settings, which live in `myna-freedesktop` (gio only, no toolkit, headless-testable). `myna-audio` and `myna-orchestrator` are peers over `myna-core` (`myna-audio` also reads `myna-graphs` source descriptors). `myna-text` is the text-model snaps' daemon and depends only on `myna-core` and `myna-graphs` (zero GLib/GIO). `myna-piper` is the voice-model snap's daemon and depends only on `myna-core`. `myna-hud` and `myna-captions` are separate processes consuming daemon state over D-Bus. `myna-config` ships outside the snap (in `myna-config-deb/`) and also provides `myna-hud-host` for Xfce and Plasma.
+`myna-core` is the lowest internal layer (pure protocol, audio, text-diff, retraction, socket, locale/language, and wire types; zero GLib/GIO, GTK, or regex dependencies) and must not depend on higher crates. `myna-graphs` sits directly above `myna-core` (processing graphs, topology, step solver, `text_wire`, and declarative `step_options`; zero GLib/GIO or GTK). `myna-settings` owns the GSettings/GIO persistence and session-locale adapters on top of `myna-core` and `myna-graphs`, keeping GLib/GIO out of pure wire, audio, CLI, and provider crates. `myna-platform` sits beside `myna-core` with no internal dependencies and no GTK/D-Bus/gio. The toolkit-free Linux backends live in `myna-platform-linux`, a feature per family (`inject`, `activation`, `components`), for the daemon, Settings and command-line tools alike (`.kb/platform-layer.md`); backends shared by the HUD and Settings stay in `myna-freedesktop` (gio only, no toolkit, headless-testable), which `myna-platform-linux` builds on. `myna-audio` and `myna-orchestrator` are peers over `myna-core` (`myna-audio` also reads `myna-graphs` source descriptors). `myna-text` is the text-model snaps' daemon and depends only on `myna-core` and `myna-graphs` (zero GLib/GIO). `myna-piper` is the voice-model snap's daemon and depends only on `myna-core`. `myna-hud` and `myna-captions` are separate processes consuming daemon state over D-Bus. `myna-config` ships outside the snap (in `myna-config-deb/`) and also provides `myna-hud-host` for Xfce and Plasma.

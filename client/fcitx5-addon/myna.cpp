@@ -1,6 +1,6 @@
 // The fcitx5 half of Myna's fcitx5 text input backend: types what the daemon
 // sends into the focused input context, and tells it about focus. The daemon's
-// half, and the protocol, are in myna-desktop/src/inject/fcitx5/.
+// half, and the protocol, are in myna-platform-linux/src/inject/fcitx5/.
 
 #include <algorithm>
 #include <cerrno>

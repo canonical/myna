@@ -19,6 +19,7 @@ The client is a Rust workspace that turns activation events into bounded microph
 - `myna-graphs/` - Processing graphs, topology, step solver, text-provider wire, and declarative step options (depends on `myna-core`, zero GLib/GIO).
 - `myna-settings/` - GSettings/GIO persistence, dictation history, captions look, and session-locale adapters (depends on `myna-core` and `myna-graphs`).
 - `myna-platform/` - Desktop-neutral contracts (session and profile, text input, activation, appearance, components, status surface placement) and their conformance kit.
+- `myna-platform-linux/` - The toolkit-free Linux backends of the `myna-platform` contracts, one feature each: `inject` (IBus and fcitx5 text injection, focus rules, mock), `activation` (GNOME media-keys, Xfce xfconf, Plasma kglobalaccel) and `components` (GNOME extension, Xfce and Plasma IBus setup, command runner). The daemon, Settings and any command-line tool compose them.
 - `myna-freedesktop/` - Backends over freedesktop.org services shared by the HUD and Myna Settings (the settings portal's appearance, bounded bus calls) and the private-bus test kit.
 - `myna-audio/` - Native PipeWire capture, device discovery, one-shot playback, media-file decoding to 16 kHz mono PCM (`media`) and, behind the `cues` feature, the session cue sets.
 - `myna-orchestrator/` - Session and residency state machines plus boundary traits.

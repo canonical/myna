@@ -66,7 +66,7 @@ Where the snaps are more than a wrapper.
 ## Confinement-only code paths
 
 26. `client/myna-orchestrator/src/backend/share.rs`: `is_mount_point` reads `/proc/self/mountinfo` only under `--watch-mounts` (the snap wrappers pass it); otherwise an empty directory is a provider yet to start. Resolved 2026-12-20.
-27. `client/myna-desktop/src/inject/ibus.rs:295-296`: also looks in `$SNAP_REAL_HOME/.config/ibus/bus`.
+27. `client/myna-platform-linux/src/inject/ibus/adapters/snap.rs`: the IBus address search also looks in `$SNAP_REAL_HOME/.config/ibus/bus`.
 28. Fixed: the shortcut command is the daemon's D-Bus `Toggle` (`myna_core::packaging::TOGGLE_COMMAND`) under every packaging; `/snap/bin/<instance>.toggle` stays only a recognised legacy command. A shell that came from a snap still leaks `SNAP_*`, which `client/myna-desktop/src/adapters/snap.rs` reads as a snap identity: dev-up scrubs them in process mode.
 29. Fixed: the `myna-desktop status` hint that a `/var/snap` share is invisible unconfined comes from `client/myna-orchestrator/src/backend/adapters/snap.rs` (`BackendSocket::unreachable_hint`). The trust in text and voice providers is a `myna_core::provider_trust::ProviderTrust` per packaging (`client/myna-desktop/src/adapters/mod.rs`): a snap takes its curated ids, every other packaging any provider in its provider directories.
 30. `client/myna-desktop/src/bin/myna_desktop/daemon.rs`: `backend::lost` (snapd LP 2175592) runs only under `--watch-mounts`, so a tree daemon never retires; `RunEnd::Retired` exits non-zero so the unit restarts. Resolved 2026-12-20.
