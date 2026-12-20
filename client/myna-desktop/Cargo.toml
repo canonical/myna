@@ -18,13 +18,14 @@ path = "src/bin/myna-desktop.rs"
 default = []
 # The hermetic MockInjector and MockIndicator, for the integration tests only:
 # the shipped binary does not carry them.
-test-support = []
+test-support = ["myna-platform-linux/test-support"]
 
 [dependencies]
 myna-core = { path = "../myna-core" }
 myna-graphs = { path = "../myna-graphs" }
 myna-settings = { path = "../myna-settings" }
 myna-platform = { path = "../myna-platform" }
+myna-platform-linux = { path = "../myna-platform-linux" }
 myna-audio = { path = "../myna-audio", features = ["cues"] }
 myna-orchestrator = { path = "../myna-orchestrator" }
 bytes = "1"

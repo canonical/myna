@@ -1603,6 +1603,7 @@ dependencies = [
  "myna-graphs",
  "myna-orchestrator",
  "myna-platform",
+ "myna-platform-linux",
  "myna-settings",
  "serde",
  "serde_json",
@@ -1701,6 +1702,21 @@ dependencies = [
  "myna-platform",
  "thiserror",
  "tokio",
+]
+
+[[package]]
+name = "myna-platform-linux"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "myna-core",
+ "myna-platform",
+ "myna-platform-linux",
+ "myna-settings",
+ "serde",
+ "tokio",
+ "zbus",
 ]
 
 [[package]]

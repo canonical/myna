@@ -19,9 +19,9 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use futures_util::{FutureExt, StreamExt};
-use myna_desktop::inject::fcitx5::{Fcitx5Injector, default_socket_path};
-use myna_desktop::inject::{InjectError, Injector};
 use myna_platform::conformance::text_input::{self as suite, FieldKind, FieldView};
+use myna_platform_linux::inject::fcitx5::{Fcitx5Injector, default_socket_path};
+use myna_platform_linux::inject::{InjectError, Injector};
 use zbus::zvariant::OwnedObjectPath;
 use zbus::{Connection, MessageStream};
 

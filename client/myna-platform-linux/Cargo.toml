@@ -1,0 +1,30 @@
+[package]
+name = "myna-platform-linux"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Linux desktop backends for the myna-platform contracts, free of any GUI toolkit"
+
+[features]
+default = []
+# The hermetic MockInjector, for tests of crates that take an Injector.
+test-support = []
+
+[dependencies]
+myna-core = { path = "../myna-core" }
+myna-settings = { path = "../myna-settings" }
+myna-platform = { path = "../myna-platform" }
+tokio = { workspace = true }
+async-trait = { workspace = true }
+futures-util = { workspace = true }
+serde = { workspace = true }
+zbus = "5"
+
+[dev-dependencies]
+myna-platform-linux = { path = ".", features = ["test-support"] }
+myna-platform = { path = "../myna-platform", features = ["conformance"] }
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

@@ -38,7 +38,6 @@ pub mod engines;
 pub mod files;
 pub mod hold;
 pub mod indicator;
-pub mod inject;
 pub mod live;
 pub mod platform;
 pub mod portal_mount;
@@ -56,4 +55,5 @@ pub use controller::{
 pub use indicator::{Indicator, IndicatorState, InputLevels};
 pub use inject::{FocusEvent, InjectError, Injector, Target};
 pub use live::Live;
+pub use myna_platform_linux::inject;
 pub use shortcut::{Trigger, TriggerEdge};

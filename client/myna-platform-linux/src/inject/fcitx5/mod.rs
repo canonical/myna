@@ -247,7 +247,7 @@ impl Fcitx5Injector {
 
 async fn serve(path: PathBuf, shared: Arc<Shared>) {
     let (listener, _guard): (UnixListener, _) =
-        crate::shortcut::control::bind_retrying("inject", "fcitx5 addon socket", &path).await;
+        crate::bind::bind_retrying("inject", "fcitx5 addon socket", &path).await;
     // Connections end with the listener.
     let mut connections = tokio::task::JoinSet::new();
     let mut id = 0;

@@ -16,12 +16,13 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use tokio::io::AsyncReadExt;
-use tokio::net::{UnixListener, UnixStream};
+use tokio::net::UnixStream;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
 use super::{Trigger, TriggerEdge};
 use crate::inject::Activation;
+use myna_platform_linux::bind::bind_retrying;
 
 /// The default control-socket path (`$XDG_RUNTIME_DIR/myna-desktop.sock`,
 /// else `/tmp`). Under snap confinement `$XDG_RUNTIME_DIR` is already
@@ -47,9 +48,6 @@ pub const REPEAT_QUIET: Duration = Duration::from_millis(800);
 /// this, as repeats do and a second press does not. Consecutive repeats were
 /// measured up to 93 ms apart.
 pub const REPEAT_FOLLOW: Duration = Duration::from_millis(200);
-/// First socket bind retry delay; doubles per failure up to [`RETRY_MAX`].
-const RETRY_START: Duration = Duration::from_secs(1);
-const RETRY_MAX: Duration = Duration::from_secs(30);
 
 /// A [`Trigger`] that yields one edge per press, alternating
 /// `Press`/`Release`, and none for a held key's repeats.
@@ -272,36 +270,6 @@ pub async fn listen(path: PathBuf, poke: Poke) {
         drop(conn.read(&mut buf).await); // content ignored; presence is the signal
         poke.poke();
     }
-}
-
-/// [`bind`] `path`, however long it takes to be there.
-pub(crate) async fn bind_retrying(
-    tag: &'static str,
-    what: &str,
-    path: &Path,
-) -> (UnixListener, myna_core::socket::SocketGuard) {
-    let mut delay = RETRY_START;
-    loop {
-        match bind(path) {
-            Ok(bound) => return bound,
-            Err(e) if delay == RETRY_START => myna_core::info_log!(
-                tag,
-                "cannot bind {what} {} ({e}); retrying, backing off to {RETRY_MAX:?}",
-                path.display()
-            ),
-            Err(e) => myna_core::dbg_log!(tag, "still cannot bind {what} {} ({e})", path.display()),
-        }
-        tokio::time::sleep(delay).await;
-        delay = (delay * 2).min(RETRY_MAX);
-    }
-}
-
-/// Atomically stage (0700 dir, 0600 mode before rename) and bind `path`,
-/// replacing a stale socket a crashed daemon left behind.
-fn bind(path: &Path) -> std::io::Result<(UnixListener, myna_core::socket::SocketGuard)> {
-    let (std_listener, guard) = myna_core::socket::bind(path)?.into_parts();
-    std_listener.set_nonblocking(true)?;
-    Ok((UnixListener::from_std(std_listener)?, guard))
 }
 
 /// Client side of `--toggle`: connect to the daemon's control socket and poke
