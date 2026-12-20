@@ -10,7 +10,6 @@
 //! daemon reports and publishes the `Activity` and `Announcement`
 //! properties.
 
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -29,13 +28,7 @@ pub struct Phase {
     pub percent: Option<u8>,
 }
 
-/// How a phase ended.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Ending {
-    Done,
-    Failed,
-    Skipped,
-}
+pub use myna_providers::{Cancel, Ending, Progress};
 
 #[derive(Debug)]
 struct Current {
@@ -230,44 +223,6 @@ fn ended_words(phase: &Phase, ending: Ending) -> Option<String> {
 pub enum Out {
     Activity(String),
     Announcement(String),
-}
-
-/// Whether the user gave the dictation under way up. Shared with whatever
-/// has to stop what it is doing: the controller, which owns the microphone,
-/// and the pipeline, which owns the steps and the outputs.
-#[derive(Debug, Default)]
-pub struct Cancel {
-    set: AtomicBool,
-    wake: Notify,
-}
-
-impl Cancel {
-    pub fn is_set(&self) -> bool {
-        self.set.load(Ordering::SeqCst)
-    }
-
-    pub fn set(&self) {
-        self.set.store(true, Ordering::SeqCst);
-        self.wake.notify_waiters();
-    }
-
-    /// A new dictation: the last one's cancel is no longer news.
-    pub fn clear(&self) {
-        self.set.store(false, Ordering::SeqCst);
-    }
-
-    /// Resolves once the dictation is cancelled.
-    pub async fn wait(&self) {
-        loop {
-            let woken = self.wake.notified();
-            tokio::pin!(woken);
-            woken.as_mut().enable();
-            if self.is_set() {
-                return;
-            }
-            woken.await;
-        }
-    }
 }
 
 struct Inner {
@@ -628,6 +583,32 @@ pub fn publish(
             }
         }
     });
+}
+
+impl Progress for Tracker {
+    fn begin(&self, kind: Kind, name: &str) {
+        Tracker::begin(self, kind, name);
+    }
+
+    fn report(&self, step: &StepProgress) {
+        Tracker::report(self, step);
+    }
+
+    fn end(&self, ending: Ending) {
+        Tracker::end(self, ending);
+    }
+
+    fn was_skipped(&self, name: &str) -> bool {
+        Tracker::was_skipped(self, name)
+    }
+
+    fn skipped(&self) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        Box::pin(Tracker::skipped(self))
+    }
+
+    fn cancelled(&self) -> bool {
+        self.cancel.is_set()
+    }
 }
 
 #[cfg(test)]

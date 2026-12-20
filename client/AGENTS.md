@@ -23,8 +23,9 @@ The client is a Rust workspace that turns activation events into bounded microph
 - `myna-freedesktop/` - Backends over freedesktop.org services shared by the HUD and Myna Settings (the settings portal's appearance, bounded bus calls) and the private-bus test kit.
 - `myna-audio/` - Native PipeWire capture, device discovery, one-shot playback, media-file decoding to 16 kHz mono PCM (`media`) and, behind the `cues` feature, the session cue sets.
 - `myna-orchestrator/` - Session and residency state machines plus boundary traits.
+- `myna-providers/` - Clients of the speech-adjacent providers (`myna-text-v1` catalog and steps, `myna-voice-v1`, `myna-diarization-v1`, engine scan), the headless run of a processing graph on text, output delivery and the held-text rules; no desktop session, bus or toolkit.
 - `myna-cli/` - `myna-testbed` development binary.
-- `myna-desktop/` - Desktop activation, IBus injection, and state publication.
+- `myna-desktop/` - Desktop activation, injection, state publication, and the daemon's pipeline (history record, file jobs, activity) around `myna-providers`.
 - `myna-hud/` - Focus-safe dictation status renderer.
 - `myna-captions/` - Live-captions GTK window.
 - `myna-text/` - The `myna-text-v1` provider the text-model snaps run: the models installed beside it, behind a Unix socket.
@@ -43,4 +44,5 @@ The client is a Rust workspace that turns activation events into bounded microph
 - `.kb/processing-graphs.md` - Provider-declared text steps, the solver, the daemon's pipeline, held text and the record.
 - `.kb/platform-layer.md` - The porting layer: contracts, profile selection, capabilities, conformance, where backends live.
 - `.kb/runtime-settings.md` - Persisted client settings, streaming mode, and live reload.
+- `myna-providers/AGENTS.md` - Provider clients, the headless graph run, delivery and held text, shared by the daemon and the CLI.
 - `myna-config/AGENTS.md` - Privilege paths, plan executor, and refresh budget of Myna Settings.

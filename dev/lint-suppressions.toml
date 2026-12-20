@@ -263,7 +263,7 @@ lint = "clippy::expect_used"
 why = "derived Serialize on Activity cannot fail; derived Serialize on Announcement cannot fail"
 
 [[rust.approved]]
-path = "client/myna-desktop/src/process/wire.rs"
+path = "client/myna-providers/src/text/wire.rs"
 lint = "clippy::expect_used"
 why = "derived Serialize on Call cannot fail"
 

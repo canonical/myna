@@ -164,7 +164,11 @@ fn wire_pipelines(
     };
     files.set_backend_dir(backend_dir.clone());
     // One for both pipelines, so a file's reading waits for a dictation's.
-    let speaker = Arc::new(myna_desktop::speech::VoiceSpeech::new(backend_dir.clone()));
+    let speaker = Arc::new(
+        myna_providers::voice::VoiceSpeech::new(backend_dir.clone()).trusting(
+            myna_desktop::adapters::trust(myna_desktop::adapters::current()),
+        ),
+    );
     let backend_watched = backend_dir.clone();
     let pipeline = Pipeline::new(
         live.graph.subscribe(),
@@ -443,7 +447,7 @@ pub(super) async fn publish_engines(
     let mut last = (String::new(), String::new());
     loop {
         requests.notified().await;
-        let found = myna_desktop::engines::scan(&backend).await;
+        let found = myna_providers::engines::scan(&backend).await;
         let engines = if found.engines.is_empty() {
             String::new()
         } else {

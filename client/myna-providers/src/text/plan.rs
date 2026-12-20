@@ -10,23 +10,21 @@ use myna_graphs::text::{self, Implementation, Outcome, Step, Tongue};
 use myna_graphs::text_wire::{Call, StepProgress};
 use myna_settings::history;
 
-use crate::activity::{Ending as Wait, Tracker};
-
-use super::super::check;
-use super::super::providers::Catalog;
-use super::super::wire;
+use super::catalog::Catalog;
+use super::{check, wire};
+use crate::progress::{Ending as Wait, Progress};
 
 /// How long one step may take, all its models together.
 pub const STEP_BUDGET: Duration = Duration::from_millis(1000);
-pub(super) const WARM_WITHIN: Duration = Duration::from_secs(30);
+pub const WARM_WITHIN: Duration = Duration::from_secs(30);
 /// How long text waits for the providers to say what they serve.
-pub(super) const CATALOG_WAIT: Duration = Duration::from_secs(2);
+pub const CATALOG_WAIT: Duration = Duration::from_secs(2);
 
 /// The least time between two looks for a component a step lacks.
-pub(super) const LOOK_AGAIN_EVERY: Duration = Duration::from_secs(5);
+pub const LOOK_AGAIN_EVERY: Duration = Duration::from_secs(5);
 
 /// Make `found` what the providers serve, telling watchers only of a change.
-pub(super) fn publish(catalog: &tokio::sync::watch::Sender<Catalog>, found: Catalog) {
+pub fn publish(catalog: &tokio::sync::watch::Sender<Catalog>, found: Catalog) {
     catalog.send_if_modified(|was| {
         let changed = *was != found;
         *was = found;
@@ -46,16 +44,17 @@ pub fn steps(graph: &Graph) -> Vec<Step> {
 
 /// One runnable step: the indices of its models in the catalog and the
 /// settings the graph holds for it, handed on to each model unchanged.
-pub(super) struct Planned {
-    models: Vec<usize>,
-    options: BTreeMap<String, String>,
+#[derive(Debug)]
+pub struct Planned {
+    pub(super) models: Vec<usize>,
+    pub(super) options: BTreeMap<String, String>,
 }
 
 /// The catalog's implementations, where a step that names a `model` among
 /// its settings leaves only that model to run its task, as long as it is
 /// installed: speed and quality rank the models of a task, and a user's
 /// choice outranks both.
-pub(super) fn preferring(graph: &Graph, catalog: &Catalog) -> Vec<Implementation> {
+pub fn preferring(graph: &Graph, catalog: &Catalog) -> Vec<Implementation> {
     let mut implementations = catalog.implementations.clone();
     for step in graph.steps.iter().filter(|step| step.on) {
         let Some(chosen) = step.params.get("model") else {
@@ -87,7 +86,7 @@ pub(super) fn preferring(graph: &Graph, catalog: &Catalog) -> Vec<Implementation
 }
 
 /// The runnable steps.
-pub(super) fn plan(graph: &Graph, language: Option<&str>, catalog: &Catalog) -> Vec<Planned> {
+pub fn plan(graph: &Graph, language: Option<&str>, catalog: &Catalog) -> Vec<Planned> {
     let input = myna_settings::language::dictated(language);
     let on = graph.steps.iter().filter(|step| step.on);
     let implementations = preferring(graph, catalog);
@@ -114,7 +113,7 @@ pub(super) fn plan(graph: &Graph, language: Option<&str>, catalog: &Catalog) -> 
 /// How many of the steps have something to do on text in `language`: those
 /// whose text is already what they make have nothing to do and are not
 /// failures.
-pub(super) fn wanted(graph: &Graph, language: Option<&str>, catalog: &Catalog) -> usize {
+pub fn wanted(graph: &Graph, language: Option<&str>, catalog: &Catalog) -> usize {
     let input = myna_settings::language::dictated(language);
     let implementations = preferring(graph, catalog);
     text::solve(&steps(graph), &input, &implementations)
@@ -125,7 +124,7 @@ pub(super) fn wanted(graph: &Graph, language: Option<&str>, catalog: &Catalog) -
 
 /// Load the models `graph`'s steps run on text in `language`, so the first
 /// sentence is not given up on while one loads.
-pub(super) async fn warm(graph: &Graph, language: Option<&str>, found: &Catalog) {
+pub async fn warm(graph: &Graph, language: Option<&str>, found: &Catalog) {
     for step in plan(graph, language, found) {
         for &i in &step.models {
             let Some(model) = found.models.get(i) else {
@@ -146,11 +145,7 @@ pub(super) async fn warm(graph: &Graph, language: Option<&str>, found: &Catalog)
 
 /// The steps that would run on `language` but for a model not installed:
 /// each step's task and the component that is to be installed.
-pub(super) fn missing(
-    graph: &Graph,
-    language: Option<&str>,
-    catalog: &Catalog,
-) -> Vec<(String, String)> {
+pub fn missing(graph: &Graph, language: Option<&str>, catalog: &Catalog) -> Vec<(String, String)> {
     let input = myna_settings::language::dictated(language);
     let on = graph.steps.iter().filter(|step| step.on);
     let implementations = preferring(graph, catalog);
@@ -187,7 +182,7 @@ pub(super) fn missing(
 }
 
 /// What a step is called: its provider's label, else its task.
-pub(super) fn step_label(catalog: &Catalog, task: &str) -> String {
+pub fn step_label(catalog: &Catalog, task: &str) -> String {
     catalog
         .served
         .iter()
@@ -200,11 +195,7 @@ pub(super) fn step_label(catalog: &Catalog, task: &str) -> String {
 
 /// The language the text is in after the steps: the setup's, else the
 /// dictation's, carried through any translation.
-pub(super) fn spoken_language(
-    graph: &Graph,
-    dictated: Option<&str>,
-    impls: &[Implementation],
-) -> String {
+pub fn spoken_language(graph: &Graph, dictated: Option<&str>, impls: &[Implementation]) -> String {
     let said = Some(graph.language.as_str())
         .filter(|l| !l.is_empty())
         .or(dictated);
@@ -214,7 +205,7 @@ pub(super) fn spoken_language(
 
 /// What a Speak output reads, and the language it is in: the typed text
 /// after that output's own steps, which type never sees.
-pub(super) async fn for_speaking(
+pub async fn for_speaking(
     graph: &Graph,
     dictated: Option<&str>,
     catalog: &Catalog,
@@ -247,7 +238,7 @@ pub(super) async fn for_speaking(
 }
 
 /// What the step is called to the user: the provider's label for its task.
-pub(super) fn step_name(catalog: &Catalog, task: &str) -> String {
+pub fn step_name(catalog: &Catalog, task: &str) -> String {
     catalog
         .served
         .iter()
@@ -261,12 +252,12 @@ pub(super) fn step_name(catalog: &Catalog, task: &str) -> String {
 
 /// One step through its models, all or nothing, each answer checked by its
 /// class against the text it was given.
-pub(super) async fn run(
+pub async fn run(
     catalog: &Catalog,
     step: &Planned,
     text: &str,
     trace: &mut Vec<history::Step>,
-    activity: Option<&Tracker>,
+    activity: Option<&dyn Progress>,
     silent: &mut bool,
 ) -> Option<String> {
     let models = &step.models;

@@ -20,6 +20,7 @@ flowchart TB
         freedesktop["myna-freedesktop<br/>shared freedesktop.org backends"]
         audio["myna-audio<br/>PipeWire capture, devices and cues"]
         orchestrator["myna-orchestrator<br/>session and residency FSMs"]
+        providers["myna-providers<br/>provider clients, graph run, delivery, hold"]
         cli["myna-cli<br/>myna-testbed"]
         desktop["myna-desktop<br/>activation, controller, injection"]
         hud["myna-hud<br/>focus-safe GTK renderer"]
@@ -34,6 +35,12 @@ flowchart TB
         audio --> core
         audio --> graphs
         orchestrator --> core
+        providers --> core
+        providers --> graphs
+        providers --> settings
+        providers --> platform
+        providers --> audio
+        providers --> orchestrator
         cli --> core
         cli --> audio
         cli --> orchestrator
@@ -42,6 +49,7 @@ flowchart TB
         desktop --> settings
         desktop --> audio
         desktop --> orchestrator
+        desktop --> providers
         desktop --> platform
         desktop --> platformlinux
         platformlinux --> platform
@@ -78,4 +86,4 @@ flowchart TB
     desktop <-.->|"myna-voice-v1"| piper
 ```
 
-`myna-core` is the lowest internal layer (pure protocol, audio, text-diff, retraction, socket, locale/language, and wire types; zero GLib/GIO, GTK, or regex dependencies) and must not depend on higher crates. `myna-graphs` sits directly above `myna-core` (processing graphs, topology, step solver, `text_wire`, and declarative `step_options`; zero GLib/GIO or GTK). `myna-settings` owns the GSettings/GIO persistence and session-locale adapters on top of `myna-core` and `myna-graphs`, keeping GLib/GIO out of pure wire, audio, CLI, and provider crates. `myna-platform` sits beside `myna-core` with no internal dependencies and no GTK/D-Bus/gio. The toolkit-free Linux backends live in `myna-platform-linux`, a feature per family (`inject`, `activation`, `components`), for the daemon, Settings and command-line tools alike (`.kb/platform-layer.md`); backends shared by the HUD and Settings stay in `myna-freedesktop` (gio only, no toolkit, headless-testable), which `myna-platform-linux` builds on. `myna-audio` and `myna-orchestrator` are peers over `myna-core` (`myna-audio` also reads `myna-graphs` source descriptors). `myna-text` is the text-model snaps' daemon and depends only on `myna-core` and `myna-graphs` (zero GLib/GIO). `myna-piper` is the voice-model snap's daemon and depends only on `myna-core`. `myna-hud` and `myna-captions` are separate processes consuming daemon state over D-Bus. `myna-config` ships outside the snap (in `myna-config-deb/`) and also provides `myna-hud-host` for Xfce and Plasma.
+`myna-core` is the lowest internal layer (pure protocol, audio, text-diff, retraction, socket, locale/language, and wire types; zero GLib/GIO, GTK, or regex dependencies) and must not depend on higher crates. `myna-graphs` sits directly above `myna-core` (processing graphs, topology, step solver, `text_wire`, and declarative `step_options`; zero GLib/GIO or GTK). `myna-settings` owns the GSettings/GIO persistence and session-locale adapters on top of `myna-core` and `myna-graphs`, keeping GLib/GIO out of pure wire, audio, CLI, and provider crates. `myna-platform` sits beside `myna-core` with no internal dependencies and no GTK/D-Bus/gio. The toolkit-free Linux backends live in `myna-platform-linux`, a feature per family (`inject`, `activation`, `components`), for the daemon, Settings and command-line tools alike (`.kb/platform-layer.md`); backends shared by the HUD and Settings stay in `myna-freedesktop` (gio only, no toolkit, headless-testable), which `myna-platform-linux` builds on. `myna-audio` and `myna-orchestrator` are peers over `myna-core` (`myna-audio` also reads `myna-graphs` source descriptors). `myna-text` is the text-model snaps' daemon and depends only on `myna-core` and `myna-graphs` (zero GLib/GIO). `myna-piper` is the voice-model snap's daemon and depends only on `myna-core`. `myna-providers` is where every process that runs a graph or talks to a provider gets its clients: the text catalog and `process` (a graph's steps on a piece of text, headless), the voice and diarization clients, the engine scan, output delivery and the held-text rules. It reads provider directories through `myna-orchestrator`'s `backend::share`, history record types through `myna-settings`, and knows no packaging (a caller passes `ProviderTrust` and whether it is confined). The daemon's `Pipeline` (record, file jobs, activity, warm-up) and the `myna` CLI are its consumers; the daemon's `Tracker` is a `Progress`, a command line passes none. `myna-hud` and `myna-captions` are separate processes consuming daemon state over D-Bus. `myna-config` ships outside the snap (in `myna-config-deb/`) and also provides `myna-hud-host` for Xfce and Plasma.

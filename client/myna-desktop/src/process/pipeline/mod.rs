@@ -18,17 +18,16 @@ use super::deliver;
 use super::providers::{self, Catalog, Source};
 use crate::activity::{Cancel, Ending as Wait, Tracker};
 use crate::live::Live;
-
-mod plan;
+use myna_providers::Progress;
 
 #[cfg(test)]
 mod tests;
 
-pub use plan::{STEP_BUDGET, steps};
+pub use myna_providers::text::{STEP_BUDGET, steps};
 
-use plan::{
-    CATALOG_WAIT, LOOK_AGAIN_EVERY, WARM_WITHIN, for_speaking, missing, plan, publish, run,
-    step_label, wanted, warm,
+use myna_providers::text::{
+    CATALOG_WAIT, LOOK_AGAIN_EVERY, WARM_WITHIN, for_speaking, missing, process, publish,
+    step_label, warm,
 };
 
 #[async_trait]
@@ -195,7 +194,7 @@ impl Pipeline {
             history,
             record: Entry::default(),
             record_to: history::path(),
-            speaker: std::sync::Arc::new(crate::speech::VoiceSpeech::new(None)),
+            speaker: std::sync::Arc::new(myna_providers::voice::VoiceSpeech::new(None)),
             clipboard: None,
             notice: None,
             files: None,
@@ -319,36 +318,19 @@ impl Pipeline {
             self.record.language =
                 myna_settings::language::dictated(language.as_deref()).to_string();
         }
-        let mut text = text;
-        let planned = plan(graph, language.as_deref(), &catalog);
-        self.skipped = planned.len() < wanted(graph, language.as_deref(), &catalog);
-        self.missing = if self.skipped {
-            missing(graph, language.as_deref(), &catalog)
-        } else {
-            Vec::new()
-        };
+        let done = process(
+            graph,
+            language.as_deref(),
+            &catalog,
+            &text,
+            self.activity.as_deref().map(|a| -> &dyn Progress { a }),
+        )
+        .await;
+        (self.skipped, self.missing, self.silent) = (done.skipped, done.missing, done.silent);
         if !self.missing.is_empty() {
             self.look_again();
         }
-        let mut trace = Vec::new();
-        self.silent = false;
-        for step in planned {
-            if self.cancel().is_some_and(|c| c.is_set()) {
-                break;
-            }
-            if let Some(answer) = run(
-                &catalog,
-                &step,
-                &text,
-                &mut trace,
-                self.activity.as_deref(),
-                &mut self.silent,
-            )
-            .await
-            {
-                text = answer;
-            }
-        }
+        let (text, trace) = (done.text, done.trace);
         if record {
             self.record.add_piece(trace);
             crate::hold::append(&mut self.record.typed, &text);

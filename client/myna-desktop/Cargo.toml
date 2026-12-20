@@ -28,6 +28,7 @@ myna-platform = { path = "../myna-platform" }
 myna-platform-linux = { path = "../myna-platform-linux", features = ["inject"] }
 myna-audio = { path = "../myna-audio", features = ["cues"] }
 myna-orchestrator = { path = "../myna-orchestrator" }
+myna-providers = { path = "../myna-providers" }
 bytes = "1"
 tokio = { workspace = true }
 tokio-tungstenite = { workspace = true }

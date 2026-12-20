@@ -238,7 +238,7 @@ pub(super) struct CaptionBackend {
     text_dir: Option<ProviderDirs>,
     /// The voice a captions setup's Read aloud output speaks with: the one
     /// dictation uses, so what is said never overlaps.
-    speaker: Arc<myna_desktop::speech::VoiceSpeech>,
+    speaker: Arc<myna_providers::voice::VoiceSpeech>,
 }
 
 impl CaptionBackend {
@@ -321,7 +321,7 @@ impl myna_desktop::captions::CaptionSessions for CaptionBackend {
     ) -> Session {
         let diar_sock = graph
             .speaker_labels
-            .then(|| myna_desktop::diarization::discover_socket(self.text_dir.as_ref()))
+            .then(|| myna_providers::diarization::discover_socket(self.text_dir.as_ref()))
             .flatten();
         let Some(diar_sock) = diar_sock else {
             return self.start(graph, target, events);
@@ -355,7 +355,7 @@ impl myna_desktop::captions::CaptionSessions for CaptionBackend {
         };
         let run: SessionRun = Box::pin(async move {
             let mut sink = ChannelSink(events);
-            match myna_desktop::diarization::open_live(&diar_sock).await {
+            match myna_providers::diarization::open_live(&diar_sock).await {
                 Ok(live) => {
                     let mut rx = live.turns_rx;
                     let pump = tokio::spawn(async move {
@@ -366,7 +366,7 @@ impl myna_desktop::captions::CaptionSessions for CaptionBackend {
                         }
                     });
                     let teed =
-                        myna_desktop::diarization::TeeAudioSource::new(source, live.audio_tx);
+                        myna_providers::diarization::TeeAudioSource::new(source, live.audio_tx);
                     let res = run_dictation(&backend, config, teed, &mut sink).await;
                     pump.abort();
                     res
@@ -387,7 +387,7 @@ pub(super) fn spawn_captions(
     args: &Args,
     live: &LiveSettings,
     board: myna_desktop::captions::Board,
-    speaker: Arc<myna_desktop::speech::VoiceSpeech>,
+    speaker: Arc<myna_providers::voice::VoiceSpeech>,
 ) {
     let Some(socket) = args.backend.clone() else {
         return;

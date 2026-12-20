@@ -1,13 +1,12 @@
 #![cfg(test)]
 
-use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use myna_graphs::text::{self, Implementation, Tongue};
 
-use super::plan::*;
 use super::*;
 use myna_graphs::graphs::GraphStep;
+use myna_providers::text::*;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixListener;
 
@@ -36,44 +35,6 @@ fn provider(name: &str, answer: &'static str) -> PathBuf {
         }
     });
     path
-}
-
-fn two_cleanup_models() -> Catalog {
-    let mut catalog = Catalog::default();
-    for id in ["a", "b"] {
-        let cap = myna_graphs::text_wire::Capability {
-            id: id.into(),
-            task: "text.cleanup".into(),
-            class: "edit".into(),
-            covers: BTreeMap::from([("language".to_owned(), vec!["en".to_owned()])]),
-            ..Default::default()
-        };
-        catalog.add(std::path::Path::new("/none"), &cap);
-    }
-    catalog
-}
-
-#[test]
-fn a_step_that_names_an_installed_model_leaves_only_it_to_run_and_a_gone_one_changes_nothing() {
-    let catalog = two_cleanup_models();
-    let graph = |model: Option<&str>| {
-        let step = GraphStep::new("text.cleanup");
-        let step = model.map_or(step.clone(), |m| step.with("model", m));
-        Graph::new("g", "G", vec![step])
-    };
-    let installed = |g: &Graph| -> Vec<bool> {
-        preferring(g, &catalog)
-            .iter()
-            .map(|i| i.installed)
-            .collect()
-    };
-    assert_eq!(installed(&graph(None)), [true, true]);
-    assert_eq!(installed(&graph(Some("b"))), [false, true]);
-    assert_eq!(installed(&graph(Some("a"))), [true, false]);
-    assert_eq!(installed(&graph(Some("gone"))), [true, true]);
-    let mut off = graph(Some("b"));
-    off.steps[0].on = false;
-    assert_eq!(installed(&off), [true, true]);
 }
 
 /// A provider of one English cleanup model that answers "hi" to a run

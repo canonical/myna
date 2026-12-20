@@ -133,10 +133,12 @@ impl VoiceSpeech {
         Self::playing(dir, pipewire())
     }
 
+    /// Takes voices from every provider under `dir`: [`trusting`](Self::trusting)
+    /// narrows that to what a packaging names.
     pub fn playing(dir: Option<ProviderDirs>, play: Play) -> Self {
         Self {
             dir,
-            trust: crate::adapters::trust(crate::adapters::current()),
+            trust: ProviderTrust::DIRECTORY,
             play,
             turn: Arc::default(),
             hushed: Mutex::default(),
@@ -144,7 +146,7 @@ impl VoiceSpeech {
         }
     }
 
-    /// Takes voices from the providers `trust` names, not the packaging's.
+    /// Takes voices from the providers `trust` names.
     #[must_use]
     pub fn trusting(mut self, trust: ProviderTrust) -> Self {
         self.trust = trust;

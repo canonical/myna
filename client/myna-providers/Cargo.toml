@@ -1,0 +1,34 @@
+[package]
+name = "myna-providers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Clients of Myna's providers and the processing-graph pipeline, without a desktop session"
+
+[dependencies]
+myna-core = { path = "../myna-core" }
+myna-graphs = { path = "../myna-graphs" }
+myna-settings = { path = "../myna-settings" }
+myna-platform = { path = "../myna-platform" }
+myna-audio = { path = "../myna-audio" }
+myna-orchestrator = { path = "../myna-orchestrator" }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tokio-tungstenite = { workspace = true }
+async-trait = { workspace = true }
+futures-util = { workspace = true }
+serde_json = { workspace = true }
+# deliver.rs words its notices through the process' default gettext domain
+# (the daemon's catalog lists the file in its POTFILES).
+gettext-rs = { version = "0.7", features = ["gettext-system"] }
+
+[dev-dependencies]
+myna-platform = { path = "../myna-platform", features = ["conformance"] }
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true
+
+[package.metadata.cargo-machete]
+ignored = ["gettext-rs"]

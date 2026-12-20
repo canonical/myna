@@ -5,7 +5,6 @@
 //! steps; its outputs are the setup's clipboard and File outputs, else the
 //! file's own text.
 
-use std::collections::HashMap;
 use std::os::fd::OwnedFd;
 #[cfg(test)]
 use std::path::PathBuf;
@@ -23,6 +22,7 @@ use myna_orchestrator::{AudioSource, CaptureError, CaptureStream};
 use myna_orchestrator::{BackendError, OrchestratorEvent, SessionOutcome};
 use myna_settings::history::Outcome as Ending;
 use serde::Serialize;
+use std::collections::HashMap;
 use tokio::io::AsyncReadExt;
 use tokio::net::UnixStream;
 use tokio::sync::mpsc;
@@ -362,7 +362,7 @@ async fn label_speakers(
     let dir = files.backend_dir();
     let said = !text.trim().is_empty() && !pcm.is_empty();
     let sock = said
-        .then(|| crate::diarization::discover_socket(dir.as_ref()))
+        .then(|| myna_providers::diarization::discover_socket(dir.as_ref()))
         .flatten();
     if !said {
         // No speech: nobody to label, and "No speech found" says so.
@@ -378,7 +378,7 @@ async fn label_speakers(
         if let Some(activity) = activity {
             activity.begin(Kind::Step, &gettext("Identifying speakers"));
         }
-        match crate::diarization::run_offline(&sock, &pcm).await {
+        match myna_providers::diarization::run_offline(&sock, &pcm).await {
             Ok(turns) if !turns.is_empty() => {
                 let attributed = attribute_words(words, &turns);
                 let transcript = build_speaker_transcript(&attributed);

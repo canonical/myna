@@ -33,8 +33,6 @@ pub mod captions_speech;
 pub mod captions_steps;
 pub mod controller;
 pub mod dbus;
-pub mod diarization;
-pub mod engines;
 pub mod files;
 pub mod hold;
 pub mod indicator;
@@ -44,7 +42,6 @@ pub mod portal_mount;
 pub mod process;
 pub mod shortcut;
 pub mod sound;
-pub mod speech;
 pub mod tape;
 
 pub use controller::{
