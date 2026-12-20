@@ -20,7 +20,7 @@ use std::path::PathBuf;
 use gio::glib;
 use gio::prelude::{SettingsExt, SettingsExtManual};
 
-use myna_core::StreamingMode;
+use myna_core::{SoundSet, StreamingMode};
 use myna_graphs::graphs::Graphs;
 
 /// The schema every myna client settings key lives under.
@@ -59,58 +59,6 @@ pub const DEFAULT_SOUNDS: bool = true;
 
 /// Which set of cues the daemon plays.
 pub const KEY_SOUND_SET: &str = "sound-set";
-
-/// A set of start, stop and error cues (`sound-set`). The default is the
-/// schema's, and what a machine with no schema installed gets.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum SoundSet {
-    /// Whistled chirps, after the bird.
-    Myna,
-    /// A struck bar.
-    #[default]
-    Tine,
-    /// The pitch contours of spoken backchannels.
-    Hum,
-    /// A marimba's rising fifth: Myna's first cues.
-    Marimba,
-    /// Water drops.
-    Drop,
-    /// A walkie-talkie.
-    Radio,
-    /// A plucked koto.
-    Koto,
-}
-
-impl SoundSet {
-    /// Every set, in schema order.
-    pub const ALL: [Self; 7] = [
-        Self::Myna,
-        Self::Tine,
-        Self::Hum,
-        Self::Marimba,
-        Self::Drop,
-        Self::Radio,
-        Self::Koto,
-    ];
-
-    /// The schema enum nick.
-    pub fn nick(self) -> &'static str {
-        match self {
-            Self::Myna => "myna",
-            Self::Tine => "tine",
-            Self::Hum => "hum",
-            Self::Marimba => "marimba",
-            Self::Drop => "drop",
-            Self::Radio => "radio",
-            Self::Koto => "koto",
-        }
-    }
-
-    /// The set a nick names; `None` for one this build does not know.
-    pub fn from_nick(nick: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|set| set.nick() == nick)
-    }
-}
 
 /// The schema default for [`KEY_SILENCE_TIMEOUT`], also what a machine with
 /// no schema installed gets - a forgotten session should end there too.

@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = ["numpy", "scipy"]
 # ///
-"""Synthesize the daemon's session cues into ``client/myna-desktop/sounds/``.
+"""Synthesize the daemon's session cues into ``client/myna-audio/sounds/``.
 
     uv run dev/synth_cues.py
 
@@ -55,7 +55,7 @@ from scipy.signal import butter, fftconvolve, lfilter, sosfilt
 
 RATE = 48_000
 LEN = 0.56
-OUT = Path(__file__).resolve().parent.parent / "client" / "myna-desktop" / "sounds"
+OUT = Path(__file__).resolve().parent.parent / "client" / "myna-audio" / "sounds"
 
 Signal = npt.NDArray[np.float64]
 

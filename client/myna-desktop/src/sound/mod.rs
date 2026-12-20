@@ -15,13 +15,7 @@ use crate::live::Live;
 pub mod player;
 pub mod quiet;
 
-/// The three moments a session is heard.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Cue {
-    Start,
-    Stop,
-    Error,
-}
+pub use myna_audio::cues::Cue;
 
 /// Plays a cue. Must return at once: the controller awaits the indicator.
 pub trait Chime: Send {

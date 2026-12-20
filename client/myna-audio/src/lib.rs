@@ -36,6 +36,8 @@
 //! microphone's audio.
 
 mod backend;
+#[cfg(feature = "cues")]
+pub mod cues;
 mod devices;
 mod fake;
 pub mod media;

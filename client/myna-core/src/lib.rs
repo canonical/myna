@@ -35,6 +35,7 @@ pub mod provider_trust;
 pub mod retraction;
 pub mod session;
 pub mod socket;
+pub mod sound;
 pub mod speech_models;
 pub mod store;
 pub mod transcript;
@@ -57,3 +58,4 @@ pub use protocol::PROTOCOL_VERSION;
 pub use session::{
     Commit, KEYWORDS_MAX_ENTRIES, KEYWORDS_MAX_ENTRY_CHARS, SessionConfig, normalize_keywords,
 };
+pub use sound::SoundSet;

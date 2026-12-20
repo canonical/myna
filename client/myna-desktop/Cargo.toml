@@ -25,7 +25,7 @@ myna-core = { path = "../myna-core" }
 myna-graphs = { path = "../myna-graphs" }
 myna-settings = { path = "../myna-settings" }
 myna-platform = { path = "../myna-platform" }
-myna-audio = { path = "../myna-audio" }
+myna-audio = { path = "../myna-audio", features = ["cues"] }
 myna-orchestrator = { path = "../myna-orchestrator" }
 bytes = "1"
 tokio = { workspace = true }

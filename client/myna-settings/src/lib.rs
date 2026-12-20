@@ -17,4 +17,5 @@ pub mod language;
 pub mod locale;
 pub mod settings;
 
-pub use settings::{Settings, SettingsWatch, SoundSet};
+pub use myna_core::SoundSet;
+pub use settings::{Settings, SettingsWatch};
