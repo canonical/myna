@@ -5,15 +5,16 @@
 # cpu engine drives CTranslate2: no FastFlowLM server beside it. The adapter
 # is commit-on-finalize only, so the `streaming` key does not apply.
 
-socket_path="$(modelctl get ws.unix-socket)"
-idle="$(modelctl get sleep-idle-seconds)"
+flags=()
+idle="$(modelctl get sleep-idle-seconds 2>/dev/null || true)"
+[ -z "$idle" ] || flags+=(--sleep-idle-seconds "$idle")
 
 exec "$SNAP/bin/python3" -m myna.server \
-    --socket "$socket_path" \
+    --socket "$(modelctl get ws.unix-socket)" \
     --share-provider \
     --adapter amd-npu \
     --model "${MODEL_DIR:?MODEL_DIR unset - is the model-large-v3-turbo-npu component installed?}" \
     --npu-runtime "${AMD_NPU_RUNTIME:?AMD_NPU_RUNTIME unset - is the amd-npu-runtime component installed?}" \
-    --sleep-idle-seconds "${idle:-0}" \
     --idle-action unload \
+    "${flags[@]}" \
     "$@"

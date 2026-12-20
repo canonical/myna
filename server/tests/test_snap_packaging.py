@@ -37,6 +37,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from myna.server import profiles
+
 # Reads the repository outside server/ (see [tool.mutmut] in pyproject.toml).
 pytestmark = pytest.mark.repo_tree
 
@@ -906,7 +908,7 @@ def test_streaming_toggle_is_a_config_key_not_a_hardcoded_flag(snap) -> None:
         script = server.read_text(encoding="utf-8")
         if "--streaming" not in script:
             continue
-        assert "stream_args" in script, (
+        assert "modelctl get streaming" in script, (
             f"{name}: engines/{server.parent.name}/server hardcodes --streaming; "
             "read the `streaming` config key instead so both modes are measurable"
         )
@@ -981,17 +983,11 @@ def test_gpu_engines_reach_the_gpu(snap) -> None:
 def test_whisper_quantization_describes_the_packaged_artifact() -> None:
     """Model metadata describes disk weights, not a runtime compute policy."""
     model_dir = REPO_ROOT / "whisper-snap" / "models"
-    expected_compute_type = {
-        "tiny": "int8",
-        "base": "float32",
-        "small": "float32",
-    }
-
-    for name, compute_type in expected_compute_type.items():
+    for name in ("tiny", "base", "small"):
         manifest = yaml.safe_load((model_dir / name / "model.yaml").read_text(encoding="utf-8"))
         assert manifest["quantization"] == "float16"
         assert manifest["format"] == "CTranslate2"
-        assert f"MODEL_COMPUTE_TYPE={compute_type}" in manifest["environment"]
+        assert not any(e.startswith("MODEL_COMPUTE_TYPE") for e in manifest["environment"])
 
 
 # Snaps whose adapter leaves ORT to size its own pool, so ORT also pins it
@@ -1257,13 +1253,10 @@ def _engine_runs_silero(root: Path, engine_name: str, engine: dict) -> bool:
     adapter = m.group(1) if (m := re.search(r"--adapter\s+(\S+)", server)) else "whisper"
     if adapter in _silero_adapters():
         return True
-    if "--batch-vad-filter" not in server:
+    if adapter != "whisper":
         return False
-    for model in engine["model"]["options"]:
-        manifest = yaml.safe_load((root / "models" / model / "model.yaml").read_text("utf-8"))
-        if "MODEL_BATCH_VAD_FILTER=true" in (manifest.get("environment") or []):
-            return True
-    return False
+    models = [engine["model"]["default"], *engine["model"]["options"]]
+    return any(profiles.whisper_policy(model).batch_vad_filter for model in models)
 
 
 def _requirements(root: Path, part: dict) -> list[str]:

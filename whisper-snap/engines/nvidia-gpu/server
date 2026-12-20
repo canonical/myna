@@ -1,46 +1,34 @@
 #!/bin/bash -eu
 
 # The gpu-nvidia component adds the cuBLAS libraries on LD_LIBRARY_PATH (see
-# runtimes/faster-whisper-cuda/runtime.yaml); the venv's server module and
-# CTranslate2 run as on cpu, on the GPU.
+# runtimes/faster-whisper-cuda/runtime.yaml). --also-cpu serves a CPU copy of
+# the same model as <model>@cpu beside the GPU one, loaded only when a session
+# asks for it.
 
-socket_path="$(modelctl get ws.unix-socket)"
-compute_type="$(modelctl get compute-type)"
-idle="$(modelctl get sleep-idle-seconds)"
+# Defaults (streaming, idle unload, chunking, decode policy per model) are the
+# server's profiles (server/src/myna/server/profiles.py); this passes what
+# modelctl holds and what only the snap knows.
 
-# --also-cpu serves a CPU copy of the same model as <model>@cpu beside the GPU
-# one, so a setup can run on either; it loads only when a session asks for it.
-
-# Idle-unload (T27) matters most here: frees GPU weights after idle. Full VRAM
-# release (process exit via socket activation) is blocked upstream — modelctl
-# run forks and doesn't pass the listening fd (design note §4).
-# Emission mode (set at install, overridable with `modelctl set streaming=`).
-# A config key rather than a build-time flag, so batch and streaming are two
-# measurable configurations of one shipped artifact.
-streaming="$(modelctl get streaming 2>/dev/null || true)"
-stream_args=()
-[ "${streaming:-false}" = "true" ] && stream_args=(--streaming)
-
-# Per-model batch decode policy (models/*/model.yaml MODEL_BATCH_*). The
-# large weights loop when each batch window is conditioned on the previous
-# one; the small models measured better keeping it. Unset takes the server
-# defaults, which are the small-model policy.
-batch_policy=()
-[ "${MODEL_BATCH_CONDITION_ON_PREVIOUS_TEXT:-true}" = "false" ] &&
-    batch_policy+=(--no-batch-condition-on-previous-text)
-[ "${MODEL_BATCH_VAD_FILTER:-false}" = "true" ] &&
-    batch_policy+=(--batch-vad-filter)
+flags=()
+opt() {
+    local value
+    value="$(modelctl get "$2" 2>/dev/null || true)"
+    [ -z "$value" ] || flags+=("$1" "$value")
+}
+opt --sleep-idle-seconds sleep-idle-seconds
+opt --compute-type compute-type
+case "$(modelctl get streaming 2>/dev/null || true)" in
+    true) flags+=(--streaming) ;;
+    false) flags+=(--no-streaming) ;;
+esac
 
 exec "$SNAP/bin/python3" -m myna.server \
-    --socket "$socket_path" \
+    --socket "$(modelctl get ws.unix-socket)" \
     --share-provider \
-    --model "${MODEL_DIR:?MODEL_DIR unset — is a model component installed? try: myna-whisper.whisper use-model small}" \
+    --model "${MODEL_DIR:?MODEL_DIR unset - is a model component installed? try: myna-whisper.whisper use-model small}" \
     --device cuda \
     --restart-if-late-device /dev/nvidia-uvm \
-    --compute-type "${compute_type:-float16}" \
     --also-cpu \
-    --sleep-idle-seconds "${idle:-0}" \
     --idle-action unload \
-    "${stream_args[@]}" \
-    "${batch_policy[@]}" \
+    "${flags[@]}" \
     "$@"

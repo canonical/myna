@@ -1,22 +1,26 @@
 #!/bin/bash -eu
 
-socket_path="$(modelctl get ws.unix-socket)"
-idle="$(modelctl get sleep-idle-seconds)"
+# Defaults (streaming, idle unload, chunking, decode policy per model) are the
+# server's profiles (server/src/myna/server/profiles.py); this passes what
+# modelctl holds and what only the snap knows.
 
-# Emission mode (set at install, overridable with `modelctl set streaming=`).
-# The decode is the same either way; batch holds the text for one final.
-streaming="$(modelctl get streaming 2>/dev/null || true)"
-stream_args=()
-[ "${streaming:-false}" = "true" ] && stream_args=(--streaming)
+flags=()
+opt() {
+    local value
+    value="$(modelctl get "$2" 2>/dev/null || true)"
+    [ -z "$value" ] || flags+=("$1" "$value")
+}
+opt --sleep-idle-seconds sleep-idle-seconds
+case "$(modelctl get streaming 2>/dev/null || true)" in
+    true) flags+=(--streaming) ;;
+    false) flags+=(--no-streaming) ;;
+esac
 
-# MODEL_DIR is exported from the active model.yaml and points at the
-# installed model component (see models/*/model.yaml).
 exec "$SNAP/bin/myna-server" \
-    --socket "$socket_path" \
+    --socket "$(modelctl get ws.unix-socket)" \
     --share-provider \
     --adapter nemotron \
-    "${stream_args[@]}" \
-    --model "${MODEL_DIR:?MODEL_DIR unset — is a model component installed? try: myna-nemotron.nemotron use-model nemotron-en}" \
-    --sleep-idle-seconds "${idle:-0}" \
+    --model "${MODEL_DIR:?MODEL_DIR unset - is a model component installed? try: myna-nemotron.nemotron use-model nemotron-en}" \
     --idle-action unload \
+    "${flags[@]}" \
     "$@"
