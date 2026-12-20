@@ -36,6 +36,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="myna-server", description=__doc__)
     parser.add_argument("--socket", required=True, type=Path, help="Unix socket path to serve on")
     parser.add_argument(
+        "--version",
+        default=None,
+        help="the build to report in capabilities; default $MYNA_VERSION, "
+        "then the packaging's own (a snap's $SNAP_VERSION)",
+    )
+    parser.add_argument(
         "--adapter",
         default="whisper",
         choices=("whisper", "parakeet", "nemotron", "indicconformer", "funasr", "amd-npu", "fake"),
@@ -344,6 +350,19 @@ def build_adapter(args: argparse.Namespace) -> Adapter:
     raise ValueError(f"unknown adapter: {args.adapter!r}")
 
 
+def resolve_version(args: argparse.Namespace) -> str | None:
+    """The build that serves: ``--version``, ``$MYNA_VERSION``, then the
+    packaging's. The pyproject version is a placeholder, so there is no
+    metadata fallback."""
+    from myna.server import snap_adapter
+
+    return (
+        getattr(args, "version", None)
+        or os.environ.get("MYNA_VERSION")
+        or snap_adapter.version(os.environ)
+    )
+
+
 def build_pool(args: argparse.Namespace) -> ModelPool:
     """The pairs this server offers: the adapter ``--device`` names, and with
     ``--also-cpu`` a CPU copy of the same model beside the GPU one. Nothing
@@ -366,8 +385,7 @@ def build_pool(args: argparse.Namespace) -> ModelPool:
     for adapter, pair_engine in adapters:
         model = adapter.capabilities().models[0]
         entries.append((adapter, pair_engine, pair_cost(args.adapter, model, pair_engine)))
-    # snapd sets SNAP_VERSION for every app it runs: the build that serves.
-    return ModelPool(entries, default=engine, log=log, version=os.environ.get("SNAP_VERSION"))
+    return ModelPool(entries, default=engine, log=log, version=resolve_version(args))
 
 
 async def serve(args: argparse.Namespace) -> None:

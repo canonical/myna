@@ -12,7 +12,7 @@ The last annotated `vX.Y.Z` tag is the single version source. `dev/version.sh` p
 
 # Important
 
-- `version = "0.0.0"` in `client/Cargo.toml` and `server/pyproject.toml` is a permanent placeholder. Clients report `MYNA_VERSION`; the server reports no runtime version.
+- `version = "0.0.0"` in `client/Cargo.toml` and `server/pyproject.toml` is a permanent placeholder. Clients report `MYNA_VERSION`; the server reports `--version`, else `MYNA_VERSION`, else its snap adapter's `SNAP_VERSION`, else none (the placeholder is never reported).
 - Inference snaps reference `myna-0.0.0-py3-none-any.whl` literally because `python-packages` cannot glob and bare-name installs via `find-links` risk index shadowing.
 - Client builds fail without a staged `.version` or reachable git checkout; never fall back to Cargo's `0.0.0`.
 - Never hardcode versions in packaging or hand-edit changelogs to fake one.

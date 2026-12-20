@@ -371,10 +371,16 @@ def whisper_args(*extra):
     return parse("--adapter", "whisper", "--model", "tiny", *extra)
 
 
-def test_a_snapped_server_reports_its_snaps_version(monkeypatch):
+def test_the_server_reports_the_build_the_flag_the_env_or_the_snap_names(monkeypatch):
+    monkeypatch.delenv("MYNA_VERSION", raising=False)
     monkeypatch.setenv("SNAP_VERSION", "0.3.2+git5.abc")
     assert build_pool(parse("--adapter", "fake")).capabilities().version == "0.3.2+git5.abc"
+    monkeypatch.setenv("MYNA_VERSION", "0.4.0")
+    assert build_pool(parse("--adapter", "fake")).capabilities().version == "0.4.0"
+    pool = build_pool(parse("--adapter", "fake", "--version", "9.9"))
+    assert pool.capabilities().version == "9.9"
     monkeypatch.delenv("SNAP_VERSION")
+    monkeypatch.delenv("MYNA_VERSION")
     assert build_pool(parse("--adapter", "fake")).capabilities().version is None
 
 

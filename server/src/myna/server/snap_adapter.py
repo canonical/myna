@@ -10,6 +10,11 @@ def provider_id(environ: Mapping[str, str]) -> str | None:
     return environ.get("SNAP_NAME") or None
 
 
+def version(environ: Mapping[str, str]) -> str | None:
+    """The build snapd runs: it sets ``SNAP_VERSION`` for every app."""
+    return environ.get("SNAP_VERSION") or None
+
+
 def legacy_fields(environ: Mapping[str, str]) -> dict[str, str]:
     """``SNAP_NAME`` and ``SNAP_INSTANCE_NAME``; empty outside a snap."""
     name = provider_id(environ)
