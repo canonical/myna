@@ -300,3 +300,30 @@ fn snap_build_keeps_the_native_ui_host_only() {
     assert!(!config_app.contains("extensions:"));
     assert!(!config_app.contains("plugs:"));
 }
+
+/// The offers are the voice snap's components and each voice is pinned, so
+/// an install never names one the store does not have.
+#[test]
+fn every_voice_offer_is_a_component_of_the_voice_snap() {
+    let root = repository_root();
+    let manifest = std::fs::read_to_string(root.join("piper-snap/snap/snapcraft.yaml")).unwrap();
+    let pins = std::fs::read_to_string(root.join("client/myna-piper/data/voices.sha256")).unwrap();
+    let declared: Vec<&str> = manifest
+        .lines()
+        .skip_while(|line| *line != "components:")
+        .skip(1)
+        .take_while(|line| line.is_empty() || line.starts_with(' '))
+        .filter_map(|line| line.strip_prefix("  voice-")?.strip_suffix(':'))
+        .collect();
+    let offered: Vec<&str> = myna_config::voices::OFFERS
+        .iter()
+        .map(|o| o.component.strip_prefix("voice-").unwrap())
+        .collect();
+    assert_eq!(declared, offered);
+    for offer in &myna_config::voices::OFFERS {
+        let mention = format!("Piper voice {}", offer.id);
+        assert!(manifest.contains(&mention), "{mention}");
+        let onnx = format!("  {}.onnx\n", offer.id);
+        assert!(pins.contains(&onnx), "{} is not pinned", offer.id);
+    }
+}

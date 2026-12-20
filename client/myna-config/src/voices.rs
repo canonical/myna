@@ -30,7 +30,7 @@ impl Offer {
     }
 }
 
-/// The components `piper-snap/snap/snapcraft.yaml` declares, in the order
+/// The components of the voice snap, in the order
 /// a language's first is offered.
 pub const OFFERS: [Offer; 8] = [
     Offer {
@@ -173,35 +173,5 @@ mod tests {
             None,
             "no licensed voice reads Japanese"
         );
-    }
-
-    /// The offers are the snap's components, so an install never names one
-    /// the store does not have. The deb's cut-down source has no snap
-    /// directories; there is nothing to compare there.
-    #[test]
-    fn every_offer_is_a_component_of_the_voice_snap() {
-        let manifest = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../piper-snap/snap/snapcraft.yaml"
-        );
-        let Ok(manifest) = std::fs::read_to_string(manifest) else {
-            return;
-        };
-        let declared: Vec<&str> = manifest
-            .lines()
-            .skip_while(|line| *line != "components:")
-            .skip(1)
-            .take_while(|line| line.is_empty() || line.starts_with(' '))
-            .filter_map(|line| line.strip_prefix("  voice-")?.strip_suffix(':'))
-            .collect();
-        let offered: Vec<&str> = OFFERS
-            .iter()
-            .map(|o| o.component.strip_prefix("voice-").unwrap())
-            .collect();
-        assert_eq!(declared, offered);
-        for offer in &OFFERS {
-            let mention = format!("Piper voice {}", offer.id);
-            assert!(manifest.contains(&mention), "{mention}");
-        }
     }
 }

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Stage the Piper voices into components/ so `snapcraft pack` ships each as
 # its own component, with its model card and the notices beside it. Every
-# file is pinned by sha256 in voices.sha256.
+# file is pinned by sha256 in client/myna-piper/data/voices.sha256.
 #
 #   ./dev/download-models.sh
 #
@@ -30,7 +30,7 @@ voices=(
 
 fetch() { # name url
     local pin
-    pin=$(awk -v name="$1" '$2 == name {print $1}' "$snap_dir/dev/voices.sha256")
+    pin=$(awk -v name="$1" '$2 == name {print $1}' "$snap_dir/../client/myna-piper/data/voices.sha256")
     [ -n "$pin" ] || { echo "error: $1 is not pinned" >&2; exit 1; }
     pinned() { [ "$(sha256sum "$cache/$1" 2>/dev/null | cut -d' ' -f1)" = "$pin" ]; }
     if ! pinned "$1"; then
