@@ -800,6 +800,138 @@ pub(crate) fn window(
     (window, source.upcast(), reveal)
 }
 
+/// Let `window` move and resize itself, where nothing else can: a drag on
+/// `pill` moves it `by` the pointer's travel, one on the corner grip sizes
+/// it `to_size`. Both take the press before the window manager's handlers.
+pub(crate) fn moves_itself(
+    window: &gtk::Window,
+    pill: &gtk::Widget,
+    by: Rc<dyn Fn(i32, i32)>,
+    to_size: Rc<dyn Fn(i32, i32)>,
+) {
+    let drag = gtk::GestureDrag::new();
+    drag.set_propagation_phase(gtk::PropagationPhase::Capture);
+    // Until the pointer has gone a little way it is a click, for the
+    // speaker buttons. Then the window moves under the pointer, so each
+    // offset is what is left of the travel since the last move.
+    let moving = Rc::new(Cell::new(false));
+    drag.connect_drag_begin(glib::clone!(
+        #[strong]
+        moving,
+        move |_, _, _| moving.set(false)
+    ));
+    drag.connect_drag_update(move |gesture, x, y| {
+        let step = drag_step(&moving, pixels(x), pixels(y));
+        if step.claim {
+            gesture.set_state(gtk::EventSequenceState::Claimed);
+        }
+        if let Some((dx, dy)) = step.by {
+            by(dx, dy);
+        }
+    });
+    pill.add_controller(drag);
+
+    let Some(grip) = all_below(window.upcast_ref()).find(|w| w.has_css_class("grip")) else {
+        return;
+    };
+    // The window grows from its top left corner, which stays put: the
+    // pointer in the window's own coordinates is where the corner goes.
+    let resize = gtk::GestureDrag::new();
+    resize.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let start = Rc::new(Cell::new((0, 0, 0, 0)));
+    let in_window = glib::clone!(
+        #[weak]
+        window,
+        #[weak]
+        grip,
+        #[upgrade_or]
+        None,
+        move |x: f64, y: f64| {
+            #[expect(
+                clippy::as_conversions,
+                clippy::cast_possible_truncation,
+                reason = "GTK gesture f64 coordinates to graphene f32"
+            )]
+            let point = graphene::Point::new(x as f32, y as f32);
+            let at = grip.compute_point(&window, &point)?;
+            Some((pixels(f64::from(at.x())), pixels(f64::from(at.y()))))
+        }
+    );
+    let begin_at = in_window.clone();
+    resize.connect_drag_begin(glib::clone!(
+        #[weak]
+        window,
+        #[strong]
+        start,
+        move |gesture, x, y| {
+            gesture.set_state(gtk::EventSequenceState::Claimed);
+            let (px, py) = begin_at(x, y).unwrap_or_default();
+            start.set((window.width(), window.height(), px, py));
+        }
+    ));
+    resize.connect_drag_update(move |gesture, x, y| {
+        let Some((sx, sy)) = gesture.start_point() else {
+            return;
+        };
+        let Some((px, py)) = in_window(sx + x, sy + y) else {
+            return;
+        };
+        let (width, height, x0, y0) = start.get();
+        to_size(width + px - x0, height + py - y0);
+    });
+    grip.add_controller(resize);
+}
+
+/// How far the pointer goes on the pill before a press is a drag.
+const CLICK_SLOP: i32 = 4;
+
+/// What a drag on the pill does with the pointer `dx`, `dy` from where the
+/// window was last moved to.
+#[derive(Debug, PartialEq, Eq)]
+struct DragStep {
+    /// The press is a drag from now on: the buttons under it get no click.
+    claim: bool,
+    by: Option<(i32, i32)>,
+}
+
+fn drag_step(moving: &Cell<bool>, dx: i32, dy: i32) -> DragStep {
+    if !moving.get() && dx.abs() + dy.abs() < CLICK_SLOP {
+        return DragStep {
+            claim: false,
+            by: None,
+        };
+    }
+    DragStep {
+        claim: !moving.replace(true),
+        by: (dx != 0 || dy != 0).then_some((dx, dy)),
+    }
+}
+
+/// A pointer offset in whole pixels.
+fn pixels(offset: f64) -> i32 {
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        reason = "a pointer offset on a screen fits an i32"
+    )]
+    let whole = offset.round() as i32;
+    whole
+}
+
+/// Every widget under `root`.
+fn all_below(root: &gtk::Widget) -> impl Iterator<Item = gtk::Widget> {
+    let mut stack = vec![root.clone()];
+    std::iter::from_fn(move || {
+        let widget = stack.pop()?;
+        let mut child = widget.first_child();
+        while let Some(c) = child {
+            child = c.next_sibling();
+            stack.push(c);
+        }
+        Some(widget)
+    })
+}
+
 /// Clicks go to whatever is under the captions, except on the pill, until the
 /// overlay is revealed (the pointer is near): then the whole of it takes
 /// input, so it can be moved, resized or closed.
@@ -1392,6 +1524,61 @@ pub(crate) mod tests {
         on_gtk_thread(|| {
             let rig = Rig::new();
             assert!(all(&rig.pill).iter().all(|w| !w.is::<gtk::Image>()));
+        });
+    }
+
+    #[test]
+    fn a_press_on_the_pill_is_a_click_until_the_pointer_goes_a_little_way() {
+        let moving = Cell::new(false);
+        let step = |dx, dy| drag_step(&moving, dx, dy);
+        assert_eq!(
+            step(1, 2),
+            DragStep {
+                claim: false,
+                by: None
+            }
+        );
+        assert_eq!(
+            step(3, 2),
+            DragStep {
+                claim: true,
+                by: Some((3, 2))
+            }
+        );
+        assert_eq!(
+            step(0, 0),
+            DragStep {
+                claim: false,
+                by: None
+            }
+        );
+        assert_eq!(
+            step(-1, 0),
+            DragStep {
+                claim: false,
+                by: Some((-1, 0))
+            }
+        );
+    }
+
+    #[test]
+    fn a_window_that_moves_itself_takes_the_drags_on_its_pill_and_grip() {
+        on_gtk_thread(|| {
+            let rig = Rig::new();
+            let count = |w: &gtk::Widget| w.observe_controllers().n_items();
+            let grip = all(rig.window.upcast_ref())
+                .into_iter()
+                .find(|w| w.has_css_class("grip"))
+                .unwrap();
+            let (pill, corner) = (count(&rig.pill), count(&grip));
+            moves_itself(
+                &rig.window,
+                &rig.pill,
+                Rc::new(|_, _| {}),
+                Rc::new(|_, _| {}),
+            );
+            assert_eq!(count(&rig.pill), pill + 1);
+            assert_eq!(count(&grip), corner + 1);
         });
     }
 

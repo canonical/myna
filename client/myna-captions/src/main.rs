@@ -4,6 +4,7 @@
 //! Closing it only closes the window; a graph is switched off in Myna
 //! Settings.
 
+mod host;
 mod model;
 mod overlay;
 
@@ -34,7 +35,25 @@ fn single_instance() -> Option<std::fs::File> {
     Some(file)
 }
 
+/// A `--host` this session cannot run: retrying cannot help (`EX_CONFIG`).
+const EXIT_WRONG_SESSION: u8 = 78;
+
 fn main() -> glib::ExitCode {
+    let host = match argument("--host").map(|name| host::Kind::parse(&name).ok_or(name)) {
+        None => None,
+        Some(Ok(kind)) => Some(kind),
+        Some(Err(name)) => {
+            myna_core::info_log!("captions", "unknown host {name}");
+            return glib::ExitCode::new(EXIT_WRONG_SESSION);
+        }
+    };
+    if let Some(kind) = host {
+        gtk::gdk::set_allowed_backends(kind.backend());
+        if gtk::init().is_err() || !kind.display_supports() {
+            myna_core::info_log!("captions", "--host {kind:?}: the display cannot host it");
+            return glib::ExitCode::new(EXIT_WRONG_SESSION);
+        }
+    }
     let Some(_lock) = single_instance() else {
         return glib::ExitCode::SUCCESS;
     };
@@ -42,20 +61,25 @@ fn main() -> glib::ExitCode {
         .application_id(APP_ID)
         .flags(gio::ApplicationFlags::NON_UNIQUE)
         .build();
-    app.connect_activate(activate);
-    app.run()
+    app.connect_activate(move |app| activate(app, host));
+    app.run_with_args::<&str>(&[])
+}
+
+/// The value after `flag` on the command line.
+fn argument(flag: &str) -> Option<String> {
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        if arg == flag {
+            return args.next();
+        }
+    }
+    None
 }
 
 /// The captions graph to show instead of the one with words, from the
 /// command line's `--graph <id>`.
 fn preferred() -> Option<String> {
-    let mut args = std::env::args().skip(1);
-    while let Some(arg) = args.next() {
-        if arg == "--graph" {
-            return args.next();
-        }
-    }
-    None
+    argument("--graph")
 }
 
 /// Draw the caption in the look the daemon published, when it changed.
@@ -157,14 +181,67 @@ fn sync_speaker_chips(
     }
 }
 
+/// The pill's title, and the speaker chips put beside it (names kept for the
+/// session only).
+fn title_parts(pill: &gtk::Widget) -> (Option<gtk::Label>, gtk::Box) {
+    let title = pill
+        .first_child()
+        .and_then(|grip| grip.next_sibling())
+        .and_downcast::<gtk::Label>();
+    let chip_bar = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+    if let Some(pill) = pill.downcast_ref::<gtk::Box>() {
+        pill.append(&chip_bar);
+    }
+    (title, chip_bar)
+}
+
+/// Let `kind` host `window`: it moves itself by `pill` where it must, and
+/// takes the keyboard only while a speaker in `chips` is being renamed.
+fn hosted(kind: host::Kind, window: &gtk::Window, pill: &gtk::Widget, chips: &gtk::Box) {
+    // GTK's own input method, not the session's: through IBus the window
+    // would hold an input context that KWin's input method takes for the
+    // focused one, and dictated text went to it rather than the field.
+    if let Some(settings) = gtk::Settings::default() {
+        settings.set_gtk_im_module(Some("gtk-im-context-simple"));
+    }
+    let host = Rc::new(host::Host::install(kind, window));
+    overlay::moves_itself(window, pill, host.mover(), host.resizer());
+    // The keyboard comes in as a speaker button is pressed, before its list
+    // opens: a layer surface changing its keyboard mode dismisses an open
+    // popover. It goes again when the list closes.
+    let press = gtk::GestureClick::new();
+    press.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let opened = Rc::clone(&host);
+    press.connect_pressed(move |_, _, _, _| opened.take_keys(true));
+    chips.add_controller(press);
+    let children = chips.observe_children();
+    children.connect_items_changed(move |children, at, _, added| {
+        for item in at..at + added {
+            let Some(pop) = children
+                .item(item)
+                .and_downcast::<gtk::MenuButton>()
+                .and_then(|button| button.popover())
+            else {
+                continue;
+            };
+            let closed = Rc::clone(&host);
+            pop.connect_closed(move |_| closed.take_keys(false));
+        }
+    });
+    // The list stops telling once dropped: the chips keep it.
+    chips.connect_destroy(move |_| {
+        let _: &gio::ListModel = &children;
+    });
+}
+
 /// The close button and Escape hide the captions of the setup in `shown`
-/// until it is off: its id goes in `closed`.
+/// until it is off, as on GNOME: the ids of those closed.
 fn close_until_off(
     window: &gtk::Window,
     shown: &Rc<RefCell<String>>,
-    closed: &Rc<RefCell<HashSet<String>>>,
-) {
-    let (shown, closed) = (Rc::clone(shown), Rc::clone(closed));
+) -> Rc<RefCell<HashSet<String>>> {
+    let closed: Rc<RefCell<HashSet<String>>> = Rc::default();
+    let (shown, kept) = (Rc::clone(shown), Rc::clone(&closed));
     window.connect_close_request(move |window| {
         let id = shown.borrow().clone();
         if !id.is_empty() {
@@ -173,6 +250,7 @@ fn close_until_off(
         window.set_visible(false);
         glib::Propagation::Stop
     });
+    kept
 }
 
 /// Ask the daemon for what the setup in `shown` said before.
@@ -278,7 +356,7 @@ fn connect_dbus_proxy(
     );
 }
 
-fn activate(app: &adw::Application) {
+fn activate(app: &adw::Application, host: Option<host::Kind>) {
     if let Some(window) = app.active_window() {
         window.present();
         return;
@@ -286,18 +364,10 @@ fn activate(app: &adw::Application) {
     overlay::install_css();
     let caption = overlay::Caption::new(overlay::Style::default());
     let (window, title_box, _) = overlay::window(app, "", &caption);
-    window.set_default_size(720, 150);
-    // As on GNOME: a closed setup's captions carry on unseen, and come back
-    // once it has gone off and on again.
-    let closed: Rc<RefCell<HashSet<String>>> = Rc::default();
-    let title = title_box
-        .first_child()
-        .and_then(|icon| icon.next_sibling())
-        .and_downcast::<gtk::Label>();
-    // Clickable speaker chips beside the title pill (session-only in-memory names).
-    let chip_bar = gtk::Box::new(gtk::Orientation::Horizontal, 4);
-    if let Some(pill_box) = title_box.downcast_ref::<gtk::Box>() {
-        pill_box.append(&chip_bar);
+    window.set_default_size(host::DEFAULT_SIZE.0, host::DEFAULT_SIZE.1);
+    let (title, chip_bar) = title_parts(&title_box);
+    if let Some(kind) = host {
+        hosted(kind, &window, &title_box, &chip_bar);
     }
     let speaker_names: Rc<RefCell<HashMap<u32, String>>> = Rc::default();
     let chip_key: Rc<RefCell<String>> = Rc::default();
@@ -306,6 +376,7 @@ fn activate(app: &adw::Application) {
     let last = Rc::new(RefCell::new(String::new()));
     // The setup whose words are up.
     let shown: Rc<RefCell<String>> = Rc::default();
+    let closed = close_until_off(&window, &shown);
     let presence = Rc::new(RefCell::new(model::Presence::default()));
     let show_slot: RenderSlot = Rc::default();
     let show: Rc<dyn Fn(&str)> = {
@@ -373,7 +444,6 @@ fn activate(app: &adw::Application) {
         })
     };
     show_slot.replace(Some(Rc::clone(&show)));
-    close_until_off(&window, &shown, &closed);
     glib::timeout_add_local(std::time::Duration::from_millis(250), {
         let (show, last) = (Rc::clone(&show), Rc::clone(&last));
         move || {
@@ -495,7 +565,7 @@ mod tests {
             let (asked, publish) = (&daemon.asked, |json: String| daemon.publish(&json));
 
             let app = application();
-            activate(&app);
+            activate(&app, None);
             let window = app.windows().into_iter().next().expect("the window");
             let caption = all(window.upcast_ref())
                 .into_iter()
@@ -575,7 +645,7 @@ mod tests {
         on_gtk_thread(|| {
             let daemon = Daemon::new(captions("talk", "Now.", 0));
             let app = application();
-            activate(&app);
+            activate(&app, None);
             let window = app.windows().into_iter().next().expect("the window");
             until("the window is up", || window.is_visible());
             let caption = all(window.upcast_ref())
