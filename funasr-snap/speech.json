@@ -1,0 +1,14 @@
+{
+  "position": 3,
+  "name": "FunASR",
+  "description": "Best for Chinese, Japanese and Korean",
+  "languages": ["zh", "yue", "ja", "ko"],
+  "takes_spoken_language": true,
+  "error_rates": {
+    "ja": 11.96,
+    "ko": 8.28,
+    "yue": 7.09,
+    "zh": 10.78
+  },
+  "error_rates_source": "SenseVoice-Small, Common Voice, SenseVoice paper (arXiv 2407.04051) table 6."
+}

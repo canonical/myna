@@ -1,0 +1,11 @@
+{
+  "position": 4,
+  "name": "IndicConformer",
+  "description": "Best for Hindi",
+  "languages": ["hi"],
+  "takes_spoken_language": false,
+  "error_rates": {
+    "hi": 12.02
+  },
+  "error_rates_source": "The whole FLEURS hi_in test split (server/.kb/model-evaluation.md)."
+}

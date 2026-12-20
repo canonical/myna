@@ -201,6 +201,7 @@ select = ["E", "W", "F", "I", "UP", "B", "C90", "S", "SIM", "RET", "PT", "RUF", 
 "../dev/smoke-voice.py" = ["T201"]
 "../dev/snap-inputs.py" = ["T201"]
 "../dev/stage-models.py" = ["T201"]
+"../dev/speech-models.py" = ["T201"]
 "../dev/sync-components.py" = ["T201"]
 "../dev/tagger/evaluate.py" = ["T201"]
 "../dev/tagger/export.py" = ["T201"]

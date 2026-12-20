@@ -227,6 +227,11 @@ lint = "clippy::expect_used"
 why = "embedded data/addons.json is static and validated by unit tests"
 
 [[rust.approved]]
+path = "client/myna-core/src/speech_models.rs"
+lint = "clippy::expect_used"
+why = "embedded data/speech-models.json is static and validated by unit tests"
+
+[[rust.approved]]
 path = "client/myna-config/src/platform/gnome/components.rs"
 lint = "clippy::expect_used"
 why = "callers pass static D-Bus reply signature literals; static D-Bus signature literal"

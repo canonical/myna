@@ -1,0 +1,17 @@
+{
+  "position": 2,
+  "name": "Whisper",
+  "description": "Most languages, with uneven accuracy",
+  "languages": ["en", "zh", "de", "es", "ru", "ko", "fr", "ja", "pt", "tr", "pl", "ca", "nl", "ar", "sv", "it", "id", "hi", "fi", "vi", "he", "uk", "el", "ms", "cs", "ro", "da", "hu", "ta", "no", "th", "ur", "hr", "bg", "lt", "la", "mi", "ml", "cy", "sk", "te", "fa", "lv", "bn", "sr", "az", "sl", "kn", "et", "mk", "br", "eu", "is", "hy", "ne", "mn", "bs", "kk", "sq", "sw", "gl", "mr", "pa", "si", "km", "sn", "yo", "so", "af", "oc", "ka", "be", "tg", "sd", "gu", "am", "yi", "lo", "uz", "fo", "ht", "ps", "tk", "nn", "mt", "sa", "lb", "my", "bo", "tl", "mg", "as", "tt", "haw", "ln", "ha", "ba", "jv", "su"],
+  "takes_spoken_language": true,
+  "fallback": true,
+  "error_rates": {
+    "en": 14.85,
+    "ja": 19.51,
+    "ko": 10.48,
+    "yue": 38.97,
+    "zh": 19.6,
+    "hi": 31.47
+  },
+  "error_rates_source": "zh, yue, ja, ko, en: Whisper-small, Common Voice, SenseVoice paper (arXiv 2407.04051) table 6. hi: large-v3-turbo, the whole FLEURS hi_in test split (server/.kb/model-evaluation.md)."
+}

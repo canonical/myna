@@ -32,6 +32,7 @@ pub mod protocol;
 pub mod retraction;
 pub mod session;
 pub mod socket;
+pub mod speech_models;
 pub mod transcript;
 pub mod voice_wire;
 pub mod word_diff;
