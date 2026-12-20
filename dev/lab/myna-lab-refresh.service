@@ -1,0 +1,7 @@
+[Unit]
+Description=Refresh Myna's e2e VMs (dev/lab/refresh.sh)
+
+[Service]
+Type=oneshot
+ExecStart=%h/myna-lab/bin/refresh.sh --jobs 3
+TimeoutStartSec=4h

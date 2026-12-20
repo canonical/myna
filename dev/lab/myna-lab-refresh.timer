@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh Myna's e2e VMs every night
+
+[Timer]
+OnCalendar=*-*-* 03:00
+Persistent=true
+RandomizedDelaySec=15m
+
+[Install]
+WantedBy=timers.target
