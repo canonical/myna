@@ -4,16 +4,20 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
-description = "Demo binary for the myna dictation orchestrator."
+description = "The myna command line: config, status, toggle, devices, models and the testbed."
 
 [[bin]]
-name = "myna-testbed"
+name = "myna"
 path = "src/main.rs"
 
 [dependencies]
 myna-core = { path = "../myna-core" }
 myna-audio = { path = "../myna-audio" }
 myna-orchestrator = { path = "../myna-orchestrator" }
+myna-settings = { path = "../myna-settings" }
+zbus = "5"
+serde = { workspace = true }
+gio.workspace = true
 tokio = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
@@ -23,3 +27,7 @@ async-trait.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+zbus = "5"

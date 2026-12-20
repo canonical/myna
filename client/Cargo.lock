@@ -1545,13 +1545,18 @@ version = "0.0.0"
 dependencies = [
  "async-trait",
  "audioadapter-buffers",
+ "gio",
  "myna-audio",
  "myna-core",
  "myna-orchestrator",
+ "myna-settings",
  "rubato",
+ "serde",
  "serde_json",
  "sha2",
+ "tempfile",
  "tokio",
+ "zbus",
 ]
 
 [[package]]
