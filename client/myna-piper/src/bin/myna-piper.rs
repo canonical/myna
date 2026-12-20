@@ -1,5 +1,5 @@
 //! `myna-piper --socket PATH --voices DIR... [--espeak PATH] [--threads N]
-//! [--share-provider]`
+//! [--share-provider] [--provider-id ID]`
 //!
 //! Serves the voices under each `--voices` directory on `PATH` until killed.
 //! `--share-provider` writes `provider.env` beside the socket, as a snap
@@ -15,7 +15,7 @@ use myna_piper::share;
 use myna_piper::synth::Onnx;
 
 const USAGE: &str = "usage: myna-piper --socket PATH --voices DIR... [--espeak PATH] \
-                     [--threads N] [--share-provider]";
+                     [--threads N] [--share-provider] [--provider-id ID]";
 
 struct Args {
     socket: PathBuf,
@@ -23,10 +23,12 @@ struct Args {
     espeak: PathBuf,
     threads: usize,
     shared: bool,
+    provider_id: Option<String>,
 }
 
 fn parse(mut args: impl Iterator<Item = String>) -> Option<Args> {
     let (mut socket, mut voices, mut shared) = (None, Vec::new(), false);
+    let mut provider_id = None;
     let (mut espeak, mut threads) = (PathBuf::from("espeak-ng"), 2);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -35,6 +37,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Option<Args> {
             "--espeak" => espeak = PathBuf::from(args.next()?),
             "--threads" => threads = args.next()?.parse().ok()?,
             "--share-provider" => shared = true,
+            "--provider-id" => provider_id = Some(args.next()?),
             _ => return None,
         }
     }
@@ -44,6 +47,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Option<Args> {
         espeak,
         threads,
         shared,
+        provider_id,
     })
 }
 
@@ -74,7 +78,7 @@ fn run(args: Args) -> std::io::Result<()> {
     // SAFETY: main has not started threads; server construction happens below.
     let bound = unsafe { myna_core::socket::listen_with_mode(&args.socket, Some(0o666)) }?;
     if args.shared {
-        share::share(&args.socket)?;
+        share::share(&args.socket, args.provider_id.as_deref())?;
     }
     myna_core::info_log!("piper", "serving {} from {:?}", bound, args.voices);
     let server = Server::new(

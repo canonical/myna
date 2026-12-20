@@ -1,6 +1,7 @@
 //! A `myna-text-v1` provider: the text models installed beside it, served
 //! to the Myna daemon over a Unix socket.
 
+mod adapters;
 pub mod bergamot;
 mod commands;
 mod format;
