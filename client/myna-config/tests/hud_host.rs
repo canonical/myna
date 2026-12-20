@@ -30,6 +30,10 @@ impl Drop for Killer {
 const IFACE_XML: &str = "<node><interface name='com.canonical.Myna.Dictation'>\
     <method name='RegisterClient'><arg type='u' direction='out'/></method>\
     <method name='UnregisterClient'><arg type='u' direction='out'/></method>\
+    </interface>\
+    <interface name='org.freedesktop.DBus.Properties'>\
+    <method name='Get'><arg type='s' direction='in'/><arg type='s' direction='in'/>\
+    <arg type='v' direction='out'/></method>\
     </interface></node>";
 
 /// The daemon's side of the bus: owns the name on request, and answers
@@ -42,7 +46,9 @@ struct Daemon {
 }
 
 impl Daemon {
-    fn start(address: &str, log: PathBuf) -> Self {
+    /// `packaging` is the daemon's `Packaging` property, or none for a
+    /// daemon released before it.
+    fn start(address: &str, log: PathBuf, packaging: Option<String>) -> Self {
         let (commands, inbox) =
             std::sync::mpsc::channel::<(&'static str, std::sync::mpsc::Sender<()>)>();
         let context = MainContext::new();
@@ -82,6 +88,24 @@ impl Daemon {
                                 .unwrap();
                             writeln!(file, "{verb} {}", sender.unwrap_or("")).unwrap();
                             invocation.return_value(Some(&(1u32,).to_variant()));
+                        })
+                        .build()
+                        .unwrap();
+                    let _properties = conn
+                        .register_object(
+                            "/com/canonical/Myna/Dictation",
+                            &info
+                                .lookup_interface("org.freedesktop.DBus.Properties")
+                                .unwrap(),
+                        )
+                        .method_call(move |_, _, _, _, _, _, invocation| match &packaging {
+                            Some(wire) => {
+                                invocation.return_value(Some(&(wire.to_variant(),).to_variant()));
+                            }
+                            None => invocation.return_dbus_error(
+                                "org.freedesktop.DBus.Error.UnknownProperty",
+                                "no Packaging",
+                            ),
                         })
                         .build()
                         .unwrap();
@@ -136,11 +160,29 @@ struct Rig {
     _bus: Killer,
     daemon: Daemon,
     host: Option<Child>,
+    /// Whether the host is told the HUD by `$MYNA_HUD_BINARY`.
+    overridden: bool,
 }
 
 impl Rig {
     /// `body` is the fake HUD's script; it gets the log path as `$LOG`.
     fn new(tag: &str, body: &str, grace_ms: &str) -> Self {
+        Self::build(tag, body, grace_ms, None, true)
+    }
+
+    /// A rig whose daemon says it is packaged as `packaging`, and whose HUD
+    /// is the `myna-hud` on the host's `PATH`, with no override.
+    fn native(tag: &str, packaging: &str) -> Self {
+        Self::build(tag, WELL_BEHAVED, "3000", Some(packaging.to_owned()), false)
+    }
+
+    fn build(
+        tag: &str,
+        body: &str,
+        grace_ms: &str,
+        packaging: Option<String>,
+        overridden: bool,
+    ) -> Self {
         use std::os::unix::fs::PermissionsExt;
         let dir = std::env::temp_dir().join(format!("hud-host-{tag}-{}", std::process::id()));
         drop(std::fs::remove_dir_all(&dir));
@@ -165,6 +207,8 @@ impl Rig {
         )
         .unwrap();
         std::fs::set_permissions(&captions, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::create_dir_all(dir.join("bin")).unwrap();
+        std::os::unix::fs::symlink(&script, dir.join("bin/myna-hud")).unwrap();
 
         let mut bus = Command::new("dbus-daemon")
             .args(["--session", "--nofork", "--print-address"])
@@ -176,13 +220,14 @@ impl Rig {
             .read_line(&mut address)
             .unwrap();
         let address = address.trim().to_owned();
-        let daemon = Daemon::start(&address, dir.join("log"));
+        let daemon = Daemon::start(&address, dir.join("log"), packaging);
         let mut rig = Self {
             dir,
             address,
             _bus: Killer(bus),
             daemon,
             host: None,
+            overridden,
         };
         rig.host = Some(rig.start_host(grace_ms));
         rig
@@ -201,12 +246,16 @@ impl Rig {
         command
             .envs(vars.iter().copied())
             .env("DBUS_SESSION_BUS_ADDRESS", &self.address)
-            .env("MYNA_HUD_BINARY", self.dir.join("hud"))
             .env("MYNA_CAPTIONS_BINARY", self.dir.join("captions"))
-            .env("MYNA_HUD_HOST_GRACE_MS", grace_ms)
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap()
+            .env("MYNA_HUD_HOST_GRACE_MS", grace_ms);
+        if self.overridden {
+            command.env("MYNA_HUD_BINARY", self.dir.join("hud"));
+        } else {
+            command
+                .env_remove("MYNA_HUD_BINARY")
+                .env("PATH", self.dir.join("bin"));
+        }
+        command.stderr(Stdio::piped()).spawn().unwrap()
     }
 
     fn daemon_up(&self) {
@@ -328,6 +377,27 @@ fn the_hud_runs_only_while_the_daemon_owns_the_name() {
 /// The HUD takes seconds to register itself, and until something is
 /// registered the daemon shows toasts: the host's registration must be on the
 /// daemon's books before the HUD even starts.
+/// The daemon says how it is packaged and the host runs that HUD: a native
+/// daemon's `myna-hud` from the path, where no `snap` exists to be run.
+#[test]
+fn a_native_daemons_hud_is_myna_hud_from_the_path() {
+    let rig = Rig::native("native", r#"{"kind":"native"}"#);
+    rig.daemon_up();
+    rig.wait_for("start", |log| Rig::count(log, "start") == 1);
+    assert_eq!(rig.log()[1], "start --host x11", "{:?}", rig.log());
+}
+
+/// A daemon released before the property reads as the snap: the host asks
+/// for `snap run`, which is not installed here, and starts nothing.
+#[test]
+fn a_daemon_without_packaging_is_the_snap_and_never_a_system_binary() {
+    let rig = Rig::build("legacy", WELL_BEHAVED, "3000", None, false);
+    rig.daemon_up();
+    rig.wait_for("registration", |log| Rig::count(log, "register") >= 1);
+    rig.settle();
+    assert_eq!(Rig::count(&rig.log(), "start"), 0, "{:?}", rig.log());
+}
+
 #[test]
 fn the_host_registers_with_the_daemon_before_it_starts_the_hud() {
     let rig = Rig::new("register", WELL_BEHAVED, "3000");

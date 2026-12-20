@@ -14,14 +14,14 @@ use gio::glib::{self, ControlFlow};
 use myna_platform::session::wayland_socket;
 use myna_platform::{Session, SessionEnv, SessionKind};
 
-use super::launch::Child;
+use super::launch::{Child, is_executable};
 use super::machine::{Action, EXIT_CANNOT_HOST, Event, Machine, Note};
 use super::{DAEMON_BUS_NAME, DAEMON_OBJECT_PATH, launch};
 
 struct Supervisor {
     what: Child,
     machine: Machine,
-    argv: Vec<String>,
+    kind: SessionKind,
     /// The session bus, as of the daemon's name last appearing.
     conn: Option<gio::DBusConnection>,
     child: Option<gio::Subprocess>,
@@ -152,8 +152,43 @@ fn tell_daemon(shared: &Shared, method: &str) {
     }
 }
 
+/// What to run for the daemon that owns the name now: its own answer to how
+/// it is packaged decides which binary, so none is chosen before it appears.
+fn command(shared: &Shared) -> Result<Vec<String>, String> {
+    let (conn, what, kind) = {
+        let sup = shared.borrow();
+        (sup.conn.clone(), sup.what, sup.kind)
+    };
+    let packaging = conn.map_or_else(
+        || crate::daemon_packaging::from_property(None),
+        |conn| crate::daemon_packaging::read_on(&conn),
+    );
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.to_string_lossy().into_owned()));
+    launch::argv(
+        what,
+        kind,
+        &packaging,
+        |name| std::env::var(name).ok(),
+        is_executable,
+        exe_dir.as_deref(),
+    )
+}
+
 fn spawn(shared: &Shared) {
-    let command = shared.borrow().argv.clone();
+    let command = match command(shared) {
+        Ok(command) => command,
+        Err(error) => {
+            log(&format!(
+                "cannot host {}: {error}",
+                shared.borrow().what.name()
+            ));
+            let now = now_ms(&shared.borrow());
+            feed(shared, Event::SpawnFailed { now_ms: now });
+            return;
+        }
+    };
     let args: Vec<&std::ffi::OsStr> = command.iter().map(std::ffi::OsStr::new).collect();
     match gio::Subprocess::newv(&args, gio::SubprocessFlags::NONE) {
         Ok(child) => {
@@ -204,17 +239,23 @@ pub fn run() -> i32 {
         .and_then(|ms| ms.parse().ok());
     let mut supervisors: Vec<Shared> = Vec::new();
     for what in [Child::Hud, Child::Captions] {
-        let argv = match launch::argv(what, kind, |name| std::env::var(name).ok(), is_executable) {
-            Ok(argv) => argv,
-            Err(error) => {
-                log(&format!("not hosting {}: {error}", what.name()));
-                continue;
-            }
-        };
+        // A wrong override is a configuration error whichever daemon
+        // appears: say so now rather than when the first one does.
+        let name = what.override_env();
+        if let Some(path) = std::env::var(name)
+            .ok()
+            .filter(|path| !path.is_empty() && !is_executable(path))
+        {
+            log(&format!(
+                "not hosting {}: {name} is not executable: {path}",
+                what.name()
+            ));
+            continue;
+        }
         let shared: Shared = Rc::new(RefCell::new(Supervisor {
             what,
             machine: grace.map_or_else(Machine::new, |ms| Machine::new().with_grace(ms)),
-            argv,
+            kind,
             conn: None,
             child: None,
             restart: None,
@@ -342,23 +383,4 @@ fn watch_display(supervisors: &Rc<[Shared]>, display: Option<Display>) {
             ControlFlow::Continue
         },
     );
-}
-
-fn is_executable(path: &str) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    let candidates: Vec<PathBuf> = if path.contains('/') {
-        vec![path.into()]
-    } else {
-        std::env::var_os("PATH")
-            .map(|paths| {
-                std::env::split_paths(&paths)
-                    .map(|dir| dir.join(path))
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
-    candidates.iter().any(|candidate| {
-        std::fs::metadata(candidate)
-            .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
-    })
 }
