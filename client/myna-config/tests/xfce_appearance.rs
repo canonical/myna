@@ -4,16 +4,15 @@
 
 #![expect(clippy::unwrap_used, reason = "integration test helpers")]
 
-mod common;
-
 use std::cell::Cell;
 use std::rc::Rc;
 
-use common::*;
 use gio::prelude::*;
 use myna_config::platform::appearance::GtkAppearance;
-use myna_config::platform::xfce::xfconf::Xfconf;
+use myna_freedesktop::testing::xfconfd::connect;
+use myna_freedesktop::testing::*;
 use myna_platform::appearance::Appearance;
+use myna_platform_linux::activation::xfconf::Xfconf;
 
 const THEME: &str = "/Net/ThemeName";
 

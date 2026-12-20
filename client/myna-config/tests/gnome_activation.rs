@@ -3,8 +3,8 @@
 use std::path::{Path, PathBuf};
 
 use gio::prelude::*;
-use myna_config::platform::gnome::activation::GnomeActivation;
 use myna_platform::activation::{Accelerator, Action, Activation, ActivationError, Conflict};
+use myna_platform_linux::activation::gnome::GnomeActivation;
 
 const MEDIA_KEYS: &str = "org.gnome.settings-daemon.plugins.media-keys";
 const OURS: &str = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/myna/";

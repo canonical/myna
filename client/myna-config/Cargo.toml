@@ -33,6 +33,7 @@ myna-graphs = { path = "../myna-graphs" }
 myna-settings = { path = "../myna-settings" }
 myna-freedesktop = { path = "../myna-freedesktop" }
 myna-platform = { path = "../myna-platform" }
+myna-platform-linux = { path = "../myna-platform-linux" }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 soup = { package = "soup3", version = "0.8" }

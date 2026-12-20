@@ -22,7 +22,7 @@ use myna_platform::appearance::{
     Appearance, AppearanceReadings, Freshness, is_dark_theme, is_high_contrast_theme,
 };
 
-use super::xfce::xfconf::Xfconf;
+use myna_platform_linux::activation::xfconf::Xfconf;
 
 /// What GTK, and xfconf where the desktop has it, say.
 #[derive(Debug, Default)]

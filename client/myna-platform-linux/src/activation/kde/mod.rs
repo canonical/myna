@@ -5,7 +5,7 @@
 //! `X-KDE-GlobalAccel-CommandShortcut=true`; kglobalaccel (inside `KWin` on
 //! Plasma 6) launches it on the `_launch` action of the component named by the
 //! entry's file name. Myna's binding is the component whose entry runs a
-//! command Myna recognises as its own ([`crate::shortcut::is_toggle_command`]),
+//! command Myna recognises as its own ([`super::commands::is_toggle_command`]),
 //! so a shortcut the user made by hand counts.
 //!
 //! kglobalaccel keeps the entry it loaded until the session ends, so an edited
@@ -13,6 +13,8 @@
 //! new command is a new entry. It refuses a key another shortcut holds, and
 //! aborts `KWin` on a key sequence of fewer than four ints, so every key is sent
 //! as four.
+
+pub mod keys;
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -22,10 +24,9 @@ use gio::prelude::*;
 use myna_platform::Subscription;
 use myna_platform::activation::{Accelerator, Action, Activation, ActivationError, Conflict};
 
-use super::keys;
-use crate::platform::applications::{self, Entry};
-use crate::platform::dbus::{self, unavailable};
-use crate::shortcut::{is_myna_command, is_toggle_command, setup_of_command};
+use super::applications::{self, Entry};
+use super::commands::{is_myna_command, is_toggle_command, setup_of_command};
+use crate::activation::dbus::{self, unavailable};
 
 const SERVICE: &str = "org.kde.kglobalaccel";
 const PATH: &str = "/kglobalaccel";
@@ -470,8 +471,11 @@ mod tests {
 
     #[test]
     fn each_command_has_an_entry_of_its_own() {
-        let toggle = component_for(crate::shortcut::TOGGLE_COMMAND);
-        assert_eq!(toggle, component_for(crate::shortcut::TOGGLE_COMMAND));
+        let toggle = component_for(crate::activation::commands::TOGGLE_COMMAND);
+        assert_eq!(
+            toggle,
+            component_for(crate::activation::commands::TOGGLE_COMMAND)
+        );
         assert!(toggle.starts_with(PREFIX) && toggle.ends_with(".desktop"));
         assert_ne!(toggle, component_for("/snap/bin/myna.toggle"));
         assert_eq!(component_for(""), format!("{PREFIX}811c9dc5.desktop"));

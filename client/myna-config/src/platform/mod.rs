@@ -20,13 +20,15 @@ use myna_platform::components::{
 };
 use myna_platform::logout::Logout;
 use myna_platform::{Profile, SessionEnv};
+use myna_platform_linux::activation::gnome::GnomeActivation;
+use myna_platform_linux::activation::kde::KglobalaccelActivation;
+use myna_platform_linux::activation::xfce::XfconfActivation;
+use myna_platform_linux::activation::xfconf::Xfconf;
 
 use crate::onboarding::ExtensionReport;
 use crate::ports::{FailedStep, SystemConfiguratorError};
 
 pub mod appearance;
-pub mod applications;
-pub mod dbus;
 pub mod gnome;
 pub mod host;
 pub mod kde;
@@ -54,18 +56,18 @@ impl Platform {
         let (activation, components): (Option<Rc<dyn Activation>>, Rc<dyn Components>) =
             match profile {
                 Profile::Gnome => (
-                    gnome::activation::GnomeActivation::open().map(|activation| {
+                    GnomeActivation::open().map(|activation| {
                         let activation: Rc<dyn Activation> = Rc::new(activation);
                         activation
                     }),
                     Rc::new(gnome::components::GnomeComponents::new()),
                 ),
                 Profile::Xfce => (
-                    opened(xfce::activation::XfconfActivation::open()),
+                    opened(XfconfActivation::open()),
                     Rc::new(xfce::components::XfceComponents::new(commands())),
                 ),
                 Profile::Kde => (
-                    opened(kde::activation::KglobalaccelActivation::open()),
+                    opened(KglobalaccelActivation::open()),
                     Rc::new(kde::components::KdeComponents::new(commands())),
                 ),
                 Profile::Generic => (None, Rc::new(NoComponents)),
@@ -112,7 +114,7 @@ impl Platform {
     pub fn appearance(&self) -> Rc<dyn Appearance> {
         Rc::clone(self.appearance.get_or_init(|| {
             let gtk: Rc<dyn Appearance> = match self.profile {
-                Profile::Xfce => Rc::new(match xfce::xfconf::Xfconf::session("xsettings") {
+                Profile::Xfce => Rc::new(match Xfconf::session("xsettings") {
                     Ok(xfconf) => appearance::GtkAppearance::with_xfconf(xfconf),
                     Err(_) => appearance::GtkAppearance::default(),
                 }),

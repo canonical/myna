@@ -20,8 +20,13 @@ async-trait = { workspace = true }
 futures-util = { workspace = true }
 serde = { workspace = true }
 zbus = "5"
+# Key names to keysyms, for kglobalaccel's Qt key codes.
+xkeysym = "0.2"
+gio.workspace = true
+myna-freedesktop = { path = "../myna-freedesktop" }
 
 [dev-dependencies]
+myna-freedesktop = { path = "../myna-freedesktop", features = ["testing"] }
 myna-platform-linux = { path = ".", features = ["test-support"] }
 myna-platform = { path = "../myna-platform", features = ["conformance"] }
 tokio = { workspace = true, features = ["test-util"] }

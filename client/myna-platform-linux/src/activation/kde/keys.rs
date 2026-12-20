@@ -4,9 +4,11 @@
 //! bits. A printable key is its character, upper case for a letter; other
 //! keys have codes of their own. Qt's Meta is the Super key.
 
-use gtk4::gdk;
-use gtk4::glib::translate::{FromGlib, IntoGlib};
+use std::collections::HashMap;
+use std::sync::OnceLock;
+
 use myna_platform::activation::Accelerator;
+use xkeysym::Keysym;
 
 const SHIFT: i32 = 0x0200_0000;
 const CONTROL: i32 = 0x0400_0000;
@@ -28,7 +30,7 @@ const F1: i32 = 0x0100_0030;
 const F35: i32 = 0x0100_0052;
 
 /// The keys that type nothing, by GDK name and `Qt::Key`.
-const SPECIAL: [(&str, i32); 30] = [
+const SPECIAL: [(&str, i32); 32] = [
     ("Escape", 0x0100_0000),
     ("Tab", 0x0100_0001),
     ("ISO_Left_Tab", 0x0100_0002),
@@ -48,6 +50,8 @@ const SPECIAL: [(&str, i32); 30] = [
     ("Down", 0x0100_0015),
     ("Page_Up", 0x0100_0016),
     ("Page_Down", 0x0100_0017),
+    ("Prior", 0x0100_0016),
+    ("Next", 0x0100_0017),
     ("Menu", 0x0100_0055),
     ("Help", 0x0100_0058),
     ("XF86AudioLowerVolume", 0x0100_0070),
@@ -61,6 +65,26 @@ const SPECIAL: [(&str, i32); 30] = [
     ("XF86AudioPause", 0x0100_0085),
 ];
 
+/// The X11 name of a keysym, which xkeysym spells `XK_<name>`.
+fn keysym_name(keysym: Keysym) -> Option<&'static str> {
+    keysym.name()?.strip_prefix("XK_")
+}
+
+/// The keysym an X11 name spells (`eacute`, `Cyrillic_ya`, `U044f`).
+fn keysym_named(name: &str) -> Option<Keysym> {
+    static NAMES: OnceLock<HashMap<&'static str, u32>> = OnceLock::new();
+    if let Some(hex) = name.strip_prefix('U').filter(|hex| hex.len() >= 4) {
+        let code = u32::from_str_radix(hex, 16).ok()?;
+        return char::from_u32(code).map(Keysym::from_char);
+    }
+    let names = NAMES.get_or_init(|| {
+        (0x20..=0xffff_u32)
+            .filter_map(|raw| Some((keysym_name(Keysym::new(raw))?, raw)))
+            .collect()
+    });
+    names.get(name).map(|raw| Keysym::new(*raw))
+}
+
 /// `accelerator` as one Qt key, `None` for a key or modifier (Meta, Hyper)
 /// Qt has no code for.
 pub fn to_qt(accelerator: &Accelerator) -> Option<i32> {
@@ -70,14 +94,11 @@ pub fn to_qt(accelerator: &Accelerator) -> Option<i32> {
         .into_iter()
         .map(|m| bit(m).map(|b| b.2))
         .sum::<Option<i32>>()?;
-    // GDK's own name for the key (`Prior` is `Page_Up`), else the spelling,
-    // which `same_keys` reads in either case (`f4`).
-    let canonical = gdk::Key::from_name(name).and_then(|key| key.to_lower().name());
-    Some(code | key_code(canonical.as_deref().unwrap_or(name))?)
+    Some(code | key_code(name)?)
 }
 
 fn key_code(name: &str) -> Option<i32> {
-    // GDK names the media keys without their `XF86`.
+    // The media keys are also spelled without their `XF86`.
     let bare = |name: &'static str| name.strip_prefix("XF86").unwrap_or(name);
     if let Some((_, code)) = SPECIAL
         .iter()
@@ -92,12 +113,12 @@ fn key_code(name: &str) -> Option<i32> {
         let code = F1 + n - 1;
         return (n >= 1 && code <= F35).then_some(code);
     }
-    let key = gdk::Key::from_name(name)?;
+    let keysym = keysym_named(name)?;
     // Keypad, dead and other function keysyms carry no character of their own.
-    if (0xfd00..=0xffff).contains(&key.into_glib()) {
+    if (0xfd00..=0xffff).contains(&keysym.raw()) {
         return None;
     }
-    let character = key.to_unicode().filter(|c| !c.is_control())?;
+    let character = keysym.key_char().filter(|c| !c.is_control())?;
     single(character.to_uppercase()).and_then(|upper| i32::try_from(u32::from(upper)).ok())
 }
 
@@ -119,9 +140,8 @@ pub fn from_qt(code: i32) -> Option<Accelerator> {
         format!("F{}", key - F1 + 1)
     } else {
         let character = char::from_u32(u32::try_from(key).ok()?)?;
-        keysym(single(character.to_lowercase())?)
-            .name()?
-            .to_string()
+        let lower = single(character.to_lowercase())?;
+        keysym_name(Keysym::from_char(lower))?.to_owned()
     };
     let modifiers: String = MODIFIER_NAMES
         .iter()
@@ -129,23 +149,6 @@ pub fn from_qt(code: i32) -> Option<Accelerator> {
         .map(|(_, spelled, _)| *spelled)
         .collect();
     Accelerator::parse(&format!("{modifiers}{name}")).ok()
-}
-
-/// The keysym of a character: Latin-1's is its code point, any other's the
-/// code point in the Unicode keysym range. (`gdk_unicode_to_keyval` would
-/// pick the legacy keysyms too, but needs GTK set up on the main thread.)
-fn keysym(character: char) -> gdk::Key {
-    let code = u32::from(character);
-    let keysym = if code <= 0xff {
-        code
-    } else {
-        0x0100_0000 | code
-    };
-    #[expect(unsafe_code, reason = "convert X11/Unicode keysym to gdk::Key")]
-    // SAFETY: gdk::Key wraps a raw u32 X11 keysym; any u32 is valid.
-    unsafe {
-        gdk::Key::from_glib(keysym)
-    }
 }
 
 #[cfg(test)]

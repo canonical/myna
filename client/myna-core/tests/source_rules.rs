@@ -178,6 +178,7 @@ fn no_production_error_is_thrown_away() {
             || text.ends_with("/fake.rs")
             || text.ends_with("/lifecycle_tests.rs")
             || text.contains("/conformance/")
+            || text.contains("/testing/")
         {
             continue;
         }

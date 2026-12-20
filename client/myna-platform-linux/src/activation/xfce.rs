@@ -4,7 +4,7 @@
 //! `xfce4-keyboard-shortcuts` channel and runs its string value when the key
 //! goes down, so a write is live at once. Xfce stores no label, so Myna's
 //! binding is the entry whose command Myna recognises as its own
-//! ([`crate::shortcut::is_toggle_command`]). xfsettingsd honours
+//! ([`super::commands::is_toggle_command`]). xfsettingsd honours
 //! `/commands/custom` only while `/commands/custom/override` is true, and
 //! finds the entry by its stored spelling, so any spelling of a chord works.
 
@@ -12,8 +12,8 @@ use gio::glib::Variant;
 use myna_platform::Subscription;
 use myna_platform::activation::{Accelerator, Action, Activation, ActivationError, Conflict};
 
+use super::commands::{is_myna_command, is_toggle_command, setup_of_command};
 use super::xfconf::Xfconf;
-use crate::shortcut::{is_myna_command, is_toggle_command, setup_of_command};
 
 pub const CHANNEL: &str = "xfce4-keyboard-shortcuts";
 const COMMANDS: &str = "/commands";
@@ -31,7 +31,7 @@ impl XfconfActivation {
     /// The session bus's xfconfd.
     pub fn open() -> Result<Self, ActivationError> {
         Ok(Self::with_xfconf(Xfconf::session(CHANNEL)?)
-            .with_applications(crate::platform::applications::application_dirs()))
+            .with_applications(super::applications::application_dirs()))
     }
 
     pub fn with_xfconf(xfconf: Xfconf) -> Self {
@@ -203,8 +203,7 @@ impl Activation for XfconfActivation {
                 }
                 found.push(Conflict {
                     action: if provider == COMMANDS {
-                        crate::platform::applications::name_of(&what, &self.applications)
-                            .unwrap_or(what)
+                        super::applications::name_of(&what, &self.applications).unwrap_or(what)
                     } else {
                         window_manager_action(&what)
                     },

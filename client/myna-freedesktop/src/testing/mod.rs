@@ -9,6 +9,9 @@
     reason = "testing-feature private bus harness"
 )]
 
+pub mod kglobalaccel;
+pub mod xfconfd;
+
 use std::io::BufRead;
 
 use gio::glib::{MainContext, MainLoop};

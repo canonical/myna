@@ -229,7 +229,7 @@ impl Activation for GnomeActivation {
         accelerator: &Accelerator,
         action: &Action,
     ) -> Result<(), ActivationError> {
-        if !crate::shortcut::is_setup_id(id) {
+        if !super::commands::is_setup_id(id) {
             return Err(ActivationError::Refused(format!(
                 "{id:?} is not a setup id"
             )));

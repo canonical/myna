@@ -9,20 +9,18 @@
     reason = "integration test helpers"
 )]
 
-mod common;
-
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
-use common::kglobalaccel::State;
-use common::*;
 use gio::glib::Variant;
 use gio::prelude::*;
-use myna_config::platform::kde::activation::KglobalaccelActivation;
-use myna_config::shortcut::TOGGLE_COMMAND;
+use myna_freedesktop::testing::kglobalaccel::{self, State};
+use myna_freedesktop::testing::*;
 use myna_platform::activation::{Accelerator, Action, Activation, ActivationError};
+use myna_platform_linux::activation::commands::TOGGLE_COMMAND;
+use myna_platform_linux::activation::kde::KglobalaccelActivation;
 
 const LEGACY: &str = "/snap/bin/myna.toggle";
 const SUPER_J: i32 = 0x1000_0000 | 0x4a;
@@ -408,7 +406,7 @@ mod conformance {
             if reserved {
                 return false;
             }
-            let code = myna_config::platform::kde::keys::to_qt(accelerator).unwrap();
+            let code = myna_platform_linux::activation::kde::keys::to_qt(accelerator).unwrap();
             self.desktop()
                 .hold("kwin", &format!("held {code}"), "Something", &[code]);
             true
@@ -419,14 +417,14 @@ mod conformance {
         }
 
         fn setup_command(&self, id: &str) -> String {
-            myna_config::shortcut::setup_command(id)
+            myna_platform_linux::activation::commands::setup_command(id)
         }
 
         /// The user sets Myna's key in Plasma's Shortcuts settings.
         fn change_outside(&mut self, binding: Option<&Accelerator>) {
             let desktop = self.desktop();
             let keys: Vec<i32> = binding
-                .map(|b| myna_config::platform::kde::keys::to_qt(b).unwrap())
+                .map(|b| myna_platform_linux::activation::kde::keys::to_qt(b).unwrap())
                 .into_iter()
                 .collect();
             for (id, _) in desktop.entries() {

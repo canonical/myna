@@ -1,25 +1,19 @@
-//! Stand-in desktop services on a private session bus
-//! ([`myna_freedesktop::testing`]), shared by the backends' tests: xfconfd
-//! here, kglobalaccel in [`kglobalaccel`].
+//! A stand-in xfconfd: `org.xfce.Xfconf`'s property calls over an in-memory
+//! store.
+
 #![expect(
     clippy::unwrap_used,
     clippy::expect_used,
-    reason = "integration test helpers"
+    reason = "testing-feature stand-in service"
 )]
-#![allow(
-    dead_code,
-    reason = "shared integration-test helper compiled per test binary"
-)]
-
-pub(crate) mod kglobalaccel;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use super::{Bus, connect_with, serve_as};
 use gio::glib::{Variant, VariantTy};
 use gio::prelude::*;
-pub(crate) use myna_freedesktop::testing::*;
 
 const XML: &str = "<node>\
   <interface name='org.xfce.Xfconf'>\
@@ -51,7 +45,7 @@ type Store = Rc<RefCell<BTreeMap<String, Variant>>>;
 
 /// Serve xfconf's methods on the bus at `address` until it goes.
 #[expect(clippy::too_many_lines, reason = "integration test scenario")]
-pub(crate) fn serve(address: &str, ready: std::sync::mpsc::Sender<()>) {
+pub fn serve(address: &str, ready: std::sync::mpsc::Sender<()>) {
     serve_as(address, "org.xfce.Xfconf", ready, |connection| {
         let store = Store::default();
         let interface = gio::DBusNodeInfo::for_xml(XML)
@@ -162,6 +156,6 @@ pub(crate) fn serve(address: &str, ready: std::sync::mpsc::Sender<()>) {
 
 /// The client end of a stand-in xfconfd on a fresh bus. The server thread
 /// ends when the bus does.
-pub(crate) fn connect() -> (gio::DBusConnection, Bus, std::thread::JoinHandle<()>) {
+pub fn connect() -> (gio::DBusConnection, Bus, std::thread::JoinHandle<()>) {
     connect_with(serve)
 }

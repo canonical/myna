@@ -11,17 +11,16 @@
     reason = "integration test helpers"
 )]
 
-mod common;
-
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use common::*;
 use gio::prelude::*;
-use myna_config::platform::xfce::activation::{CHANNEL, XfconfActivation};
-use myna_config::platform::xfce::xfconf::Xfconf;
-use myna_config::shortcut::TOGGLE_COMMAND;
+use myna_freedesktop::testing::xfconfd::connect;
+use myna_freedesktop::testing::*;
 use myna_platform::activation::{Accelerator, Action, Activation, ActivationError};
+use myna_platform_linux::activation::commands::TOGGLE_COMMAND;
+use myna_platform_linux::activation::xfce::{CHANNEL, XfconfActivation};
+use myna_platform_linux::activation::xfconf::Xfconf;
 
 fn key(text: &str) -> Accelerator {
     Accelerator::parse(text).unwrap()
@@ -404,7 +403,7 @@ mod conformance {
         }
 
         fn setup_command(&self, id: &str) -> String {
-            myna_config::shortcut::setup_command(id)
+            myna_platform_linux::activation::commands::setup_command(id)
         }
 
         fn change_outside(&mut self, binding: Option<&Accelerator>) {
@@ -412,7 +411,7 @@ mod conformance {
             for (property, value) in desktop.other.all("/commands/custom").unwrap() {
                 if value
                     .str()
-                    .is_some_and(myna_config::shortcut::is_toggle_command)
+                    .is_some_and(myna_platform_linux::activation::commands::is_toggle_command)
                 {
                     desktop.other.reset(&property, true).unwrap();
                 }

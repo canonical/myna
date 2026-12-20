@@ -8,7 +8,7 @@ use gio::glib::{self, Variant};
 use gio::prelude::*;
 use myna_platform::activation::ActivationError;
 
-use crate::platform::dbus::{self, unavailable};
+use super::dbus::{self, unavailable};
 
 const SERVICE: &str = "org.xfce.Xfconf";
 const PATH: &str = "/org/xfce/Xfconf";

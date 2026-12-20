@@ -14,7 +14,7 @@
     clippy::indexing_slicing,
     clippy::unwrap_used,
     clippy::expect_used,
-    reason = "integration test helpers"
+    reason = "testing-feature stand-in service"
 )]
 
 use std::sync::{Arc, Mutex};
@@ -52,7 +52,7 @@ const INTERFACE: &str = "org.kde.KGlobalAccel";
 const ABORT: &str = "org.example.Abort";
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Action {
+pub struct Action {
     pub name: String,
     pub friendly: String,
     pub keys: Vec<i32>,
@@ -61,14 +61,14 @@ pub(crate) struct Action {
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Component {
+pub struct Component {
     pub name: String,
     pub friendly: String,
     pub actions: Vec<Action>,
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct State {
+pub struct State {
     pub components: Vec<Component>,
     /// How many registrations of a new desktop entry's component go unseen,
     /// as while `KSycoca` has not looked at the disk since the entry was written.
@@ -80,7 +80,7 @@ impl State {
         self.components.iter_mut().find(|c| c.name == name)
     }
 
-    pub(crate) fn action(&self, component: &str, action: &str) -> Option<&Action> {
+    pub fn action(&self, component: &str, action: &str) -> Option<&Action> {
         let component = self.components.iter().find(|c| c.name == component)?;
         component.actions.iter().find(|a| a.name == action)
     }
@@ -132,7 +132,7 @@ impl State {
 }
 
 /// Each key as the four-int sequence kglobalaccel stores.
-pub(crate) fn sequences(keys: &[i32]) -> Variant {
+pub fn sequences(keys: &[i32]) -> Variant {
     let sequences: Vec<(Vec<i32>,)> = keys.iter().map(|key| (vec![*key, 0, 0, 0],)).collect();
     sequences.to_variant()
 }
@@ -152,7 +152,7 @@ fn key_of(sequence: &Variant) -> Result<i32, String> {
 
 /// Serve kglobalaccel on the bus at `address` until it goes.
 #[expect(clippy::too_many_lines, reason = "integration test scenario")]
-pub(crate) fn serve(address: &str, ready: std::sync::mpsc::Sender<()>, state: Arc<Mutex<State>>) {
+pub fn serve(address: &str, ready: std::sync::mpsc::Sender<()>, state: Arc<Mutex<State>>) {
     super::serve_as(address, "org.kde.kglobalaccel", ready, |connection| {
         let interface = gio::DBusNodeInfo::for_xml(XML)
             .unwrap()
@@ -280,7 +280,7 @@ pub(crate) fn serve(address: &str, ready: std::sync::mpsc::Sender<()>, state: Ar
 
 /// The client end of a stand-in kglobalaccel on a fresh bus, and what it
 /// holds.
-pub(crate) fn connect() -> (
+pub fn connect() -> (
     gio::DBusConnection,
     super::Bus,
     std::thread::JoinHandle<()>,
