@@ -146,8 +146,10 @@ apps:
   # `/snap/bin/myna.toggle` only where that portal is unavailable, or run
   # `myna.install-shortcut`.
   toggle:
-    command: bin/myna-desktop --toggle
+    command: bin/myna toggle
     environment: *settings-env
+    plugs:
+      - desktop
 
   # FALLBACK: bind <accel> → `myna.toggle` via dconf, which needs no schema: the GNOME
   # schemas are not visible inside the snap's core24 /usr. The ONE app with
@@ -188,11 +190,11 @@ apps:
     command: bin/myna-config
     environment: *settings-env
 
-  # The testbed CLI (myna-testbed): device listing, WAV-clip sessions, wire
+  # The testbed CLI (`myna testbed`): WAV-clip sessions, wire
   # dialect selection. `home` lets it read clips from the user's files.
   testbed:
     command: bin/myna-testbed-wrapper
-    # myna-testbed resolves streaming-mode from the settings store (keyfile).
+    # `myna testbed` resolves streaming-mode from the settings store (keyfile).
     environment:
       <<: *settings-env
       PIPEWIRE_RUNTIME_DIR: /run/user/$SNAP_UID
@@ -402,7 +404,7 @@ parts:
       # pointing at them. Over-pruning is not silent: snapcraft's `library`
       # linter reports anything left with a missing dependency.
        keep=$(mktemp) todo=$(mktemp) next=$(mktemp)
-      { ls bin/myna-desktop bin/myna-testbed bin/myna-hud bin/myna-captions usr/bin/* usr/libexec/* 2>/dev/null
+      { ls bin/myna-desktop bin/myna bin/myna-hud bin/myna-captions usr/bin/* usr/libexec/* 2>/dev/null
         find "$lib"/pipewire-0.3 "$lib"/spa-0.2 "$lib"/gio -name '*.so' 2>/dev/null
       } > "$todo" || true
       while [ -s "$todo" ]; do

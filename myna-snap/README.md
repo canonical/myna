@@ -1,7 +1,7 @@
 # myna-snap
 
 The Myna dictation **client** snap - ships the Rust orchestrator
-(`client/myna-desktop`, the push-to-talk app, plus the `myna-testbed`
+(`client/myna-desktop`, the push-to-talk app, plus the `myna` CLI
 CLI). Feature `005-myna-orchestrator-snap`
 (`specs/005-myna-orchestrator-snap/`); plan task T57.
 
@@ -216,10 +216,10 @@ region. `myna --preedit` / `myna --no-preedit` force it either way.
 |---|---|
 | `myna` | the dictation daemon - a user service, so no `/snap/bin` entry |
 | `myna.status` | what state dictation is in, and why - start here |
-| `myna.config` | query/change the persisted settings: glib's gsettings over the snap's keyfile store. Bare, it lists every key; `set`/`get`/`reset` take bare values (`myna.config set language fr`) |
-| `myna.toggle` | poke the daemon's control socket (start/stop) |
+| `myna.config` | `myna config` over the snap's keyfile store: `list` (the default), `get`, `set`, `reset`; values are GVariant text, bare for strings (`myna.config set language fr`) |
+| `myna.toggle` | `myna toggle`: start/stop dictation over D-Bus |
 | `myna.install-shortcut` | bind a GNOME custom shortcut → `myna.toggle` (dconf); the one app with the `gsettings` plug |
-| `myna.testbed` | the `myna-testbed` CLI (`--list-devices`, `--clip`, `--dialect`, …) |
+| `myna.testbed` | `myna testbed` (`--clip`, `--dialect`, …); `myna devices` lists the inputs |
 
 ### `myna.status`
 
@@ -260,7 +260,7 @@ unreachable. It says so when it notices.
 myna.testbed --language en --clip ~/path/to/clip.wav
 
 # 2. device enumeration over the confined PipeWire socket
-myna.testbed --list-devices
+$SNAP/bin/myna devices   # from `snap run --shell myna.testbed`
 
 # 3. daemon + bus: com.canonical.Myna.Dictation is owned while `myna` runs
 gdbus introspect --session --dest com.canonical.Myna.Dictation \

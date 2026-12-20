@@ -120,7 +120,7 @@ execute: |
     denials=$(daemon_log "$before" | grep -c "cannot bind control socket" || true)
     test "$denials" -eq 0
 
-    # The end a user actually presses. `myna.toggle` is a *separate* confined
+    # The end a user actually presses. `myna.toggle` (`myna toggle`, over D-Bus) is a *separate* confined
     # app that connects to the same path; snapd scopes XDG_RUNTIME_DIR for it,
     # so the host passes the unscoped one. Poked twice: the listener has to
     # survive the first connection to deliver a second edge (press, release).
@@ -128,7 +128,7 @@ execute: |
         if sudo -u "$USER_NAME" env "XDG_RUNTIME_DIR=/run/user/$USER_UID" \
             /snap/bin/myna.toggle > "toggle-$poke.out" 2>&1; then rc=0; else rc=$?; fi
         cat "toggle-$poke.out"
-        if [ "$rc" -ne 0 ] || grep -q "cannot reach the myna-desktop daemon" "toggle-$poke.out"; then
+        if [ "$rc" -ne 0 ] || grep -q "cannot reach the myna daemon" "toggle-$poke.out"; then
             echo "FAIL: poke $poke did not reach the daemon (rc=$rc)"
             daemon_log "$before" | tail -40
             exit 1

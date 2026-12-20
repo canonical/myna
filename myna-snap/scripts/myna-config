@@ -1,19 +1,7 @@
 #!/bin/sh
-# myna.config: glib's own gsettings CLI, pointed at this snap's schema and
-# its private keyfile store (GSETTINGS_SCHEMA_DIR snap-wide, GSETTINGS_BACKEND
-# + XDG_CONFIG_HOME per app - all in snapcraft.yaml). The schema id is filled
-# in for the verbs that take one; anything else passes through. Bare, it
-# lists every key.
-#
-# `set` accepts bare strings for the string-typed keys (all four today):
-# gsettings falls back to string parsing when GVariant parsing fails.
+# myna.config: `myna config` over this snap's settings store. The schema
+# directory (GSETTINGS_SCHEMA_DIR) is snap-wide and the store's XDG_CONFIG_HOME
+# per app, both in snapcraft.yaml. Bare, it lists every key.
 set -eu
-SCHEMA=com.canonical.Myna.Dictation
-GS="$SNAP/usr/bin/gsettings"
-case "${1:-}" in
-    "") exec "$GS" list-recursively "$SCHEMA" ;;
-    get | set | reset | reset-recursively | range | describe | list-keys \
-    | list-children | list-recursively | monitor | writable)
-        verb=$1; shift; exec "$GS" "$verb" "$SCHEMA" "$@" ;;
-    *) exec "$GS" "$@" ;;
-esac
+[ "$#" -gt 0 ] || set -- list
+exec "$SNAP/bin/myna" config "$@"
