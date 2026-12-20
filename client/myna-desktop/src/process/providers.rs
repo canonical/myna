@@ -8,7 +8,7 @@ use myna_core::voice_wire::{self, Voice};
 use myna_graphs::text::{self, CURATED, Implementation, Params};
 use myna_graphs::text_wire::{Capabilities, Capability, Served};
 
-use myna_orchestrator::backend::share::{self, Provider};
+use myna_orchestrator::backend::share::{self, Provider, ProviderDirs};
 
 use super::wire;
 
@@ -50,7 +50,7 @@ pub struct Source {
 }
 
 /// The curated text and voice providers connected under `dir`.
-pub fn sources(dir: &Path) -> Vec<Source> {
+pub fn sources(dir: &ProviderDirs) -> Vec<Source> {
     let curated = |providers: Vec<Provider>, snaps: &'static [&str], voice| {
         providers.into_iter().filter_map(move |p| {
             let snap = p.snap_name.filter(|n| snaps.contains(&n.as_str()))?;
@@ -164,7 +164,7 @@ mod voice_tests {
         std::fs::create_dir_all(&share).expect("share");
         std::fs::write(
             share.join("provider.env"),
-            "SNAP_NAME=myna-piper\nUNIX_SOCKET=v.sock\nMYNA_ROLE=voice\n",
+            "SNAP_NAME=myna-piper\nUNIX_SOCKET=v.sock\nROLE=voice\n",
         )
         .expect("env");
         let listener = tokio::net::UnixListener::bind(share.join("v.sock")).expect("bind");
@@ -176,7 +176,7 @@ mod voice_tests {
                 stream.write_all(reply).await.expect("reply");
             }
         });
-        let found = sources(&dir);
+        let found = sources(&dir.clone().into());
         assert_eq!(found.len(), 1);
         assert!(found[0].voice);
         let catalog = scan(&found).await;

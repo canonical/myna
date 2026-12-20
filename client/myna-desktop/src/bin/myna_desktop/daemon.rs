@@ -23,7 +23,7 @@ use myna_desktop::sound::{
 use myna_desktop::{DesktopController, Indicator, Live, RunEnd, portal_mount};
 use myna_orchestrator::StdinTrigger;
 use myna_orchestrator::backend::lost;
-use myna_orchestrator::backend::share::BackendSocket;
+use myna_orchestrator::backend::share::{BackendSocket, ProviderDirs};
 use myna_settings::SoundSet;
 
 use super::activation::{PortalTask, control_activation, portal_activation, shutdown_signal};
@@ -139,7 +139,7 @@ struct WiredPipelines {
     pipeline: Pipeline,
     tape: myna_desktop::tape::Tape,
     served: Live<Option<(String, String)>>,
-    backend_dir: Option<std::path::PathBuf>,
+    backend_dir: Option<ProviderDirs>,
 }
 
 #[expect(
@@ -172,7 +172,7 @@ fn wire_pipelines(
         live.history.clone(),
         move || {
             backend_dir
-                .as_deref()
+                .as_ref()
                 .map(providers::sources)
                 .unwrap_or_default()
         },
@@ -199,7 +199,7 @@ fn wire_pipelines(
         live.history.clone(),
         {
             let dir = backend_watched.clone();
-            move || dir.as_deref().map(providers::sources).unwrap_or_default()
+            move || dir.as_ref().map(providers::sources).unwrap_or_default()
         },
     )
     .clipboard(clipboard)
@@ -327,8 +327,8 @@ pub(super) async fn run_controller(
         None => builder,
     };
     let builder = match &wired.backend_dir {
-        Some(dir) => builder.retire_when(lost::watch(dir)),
-        None => builder,
+        Some(dirs) if dirs.watch_mounts() => builder.retire_when(lost::watch(dirs.dirs())),
+        _ => builder,
     };
     let builder = match portal_mount::path() {
         Some(mount) => builder.retire_when(portal_mount::watch(mount)),

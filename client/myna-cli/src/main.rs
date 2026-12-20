@@ -38,7 +38,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use myna_audio::{AudioStats, CaptureSource, PipeWireBackend};
 use myna_core::{AudioFormat, SessionConfig};
-use myna_orchestrator::backend::share::BackendSocket;
+use myna_orchestrator::backend::share::{BackendSocket, ProviderDirs};
 use myna_orchestrator::{
     BackendClient, SessionOutcome, StdinTrigger, StdoutSink, TextSink, Trigger, TriggerEdge,
     WavFileSource, WsUnixBackend, WsUnixIe115Backend, run_dictation,
@@ -77,13 +77,14 @@ const USAGE: &str = "\
 myna-testbed - drive a backend session from WAV clips, a corpus or the microphone
 
 USAGE:
-    myna-testbed (--socket <path> | --backend-dir <d>) (--clip <wav> | --corpus <dir> | --mic) [options]
+    myna-testbed (--socket <path> | --provider-dir <d>) (--clip <wav> | --corpus <dir> | --mic) [options]
 
 OPTIONS:
     --socket <path>    Unix socket of a running myna-server
-    --backend-dir <d>  directory to find the backend socket under
-                       (<d>/*/provider.env - how the snap wires the `backend`
-                       content share). One of these two is required.
+    --provider-dir <d> directory to find the backend socket under
+                       (<d>/*/provider.env); repeatable, alias --backend-dir.
+                       One of these two is required.
+    --watch-mounts     snapd content shares: notice one connected after start
     --clip <wav>       a single PCM WAV clip to dictate (repeatable); any rate,
                        channel count or integer width, converted to 16 kHz mono
     --corpus <dir>     a corpus dir with manifest.json; cycles its clips
@@ -107,7 +108,8 @@ OPTIONS:
 
 fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
     let mut socket = None;
-    let mut backend_dir = None;
+    let mut provider_dirs = Vec::new();
+    let mut watch_mounts = false;
     let mut clips = Vec::new();
     let mut mic = false;
     let mut target = None;
@@ -125,7 +127,10 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
                 std::process::exit(0);
             }
             "--socket" => socket = Some(PathBuf::from(next(&mut it, "--socket")?)),
-            "--backend-dir" => backend_dir = Some(PathBuf::from(next(&mut it, "--backend-dir")?)),
+            "--provider-dir" | "--backend-dir" => {
+                provider_dirs.push(PathBuf::from(next(&mut it, &arg)?));
+            }
+            "--watch-mounts" => watch_mounts = true,
             "--clip" => clips.push(Clip {
                 path: PathBuf::from(next(&mut it, "--clip")?),
                 reference: None,
@@ -154,8 +159,10 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
             other => return Err(format!("unknown argument: {other}\n\n{USAGE}")),
         }
     }
-    let backend = BackendSocket::from_flags(socket, backend_dir)?
-        .ok_or_else(|| format!("--socket or --backend-dir is required\n\n{USAGE}"))?;
+    let dirs = (!provider_dirs.is_empty())
+        .then(|| ProviderDirs::new(provider_dirs).watching_mounts(watch_mounts));
+    let backend = BackendSocket::from_flags(socket, dirs)?
+        .ok_or_else(|| format!("--socket or --provider-dir is required\n\n{USAGE}"))?;
     if mic && !clips.is_empty() {
         return Err("--mic and --clip/--corpus are mutually exclusive".into());
     }
@@ -187,7 +194,14 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
 /// line, the untranslated detail naming where it looked.
 fn resolve_socket(backend: &BackendSocket) -> Result<PathBuf, String> {
     let provider = backend.resolve().map_err(|e| match backend {
-        BackendSocket::Search(dir) => format!("{}\n{}: {e}", e.headline(), dir.display()),
+        BackendSocket::Search(dirs) => {
+            let dirs: Vec<_> = dirs
+                .dirs()
+                .iter()
+                .map(|d| d.display().to_string())
+                .collect();
+            format!("{}\n{}: {e}", e.headline(), dirs.join(", "))
+        }
         BackendSocket::Fixed(_) => format!("{}\n{e}", e.headline()),
     })?;
     Ok(provider.socket)
@@ -787,7 +801,7 @@ mod tests {
     #[test]
     fn a_failed_search_names_the_directory() {
         let dir = PathBuf::from("/nonexistent/share");
-        let err = resolve_socket(&BackendSocket::Search(dir)).unwrap_err();
+        let err = resolve_socket(&BackendSocket::Search(dir.into())).unwrap_err();
         let (headline, detail) = err.split_once('\n').expect("two lines");
         assert_eq!(headline, "Model not connected");
         assert!(

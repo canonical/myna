@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 use std::os::fd::OwnedFd;
+#[cfg(test)]
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -17,7 +18,7 @@ use myna_core::activity::Kind;
 use myna_core::diarization::{SpeakerTranscript, attribute_words, build_speaker_transcript};
 use myna_core::{AudioFormat, CaptureHealth, CaptureHealthStream, PcmChunk, Segment};
 use myna_graphs::graphs::{Graph, Output, Sink};
-use myna_orchestrator::backend::share::ResolveError;
+use myna_orchestrator::backend::share::{ProviderDirs, ResolveError};
 use myna_orchestrator::{AudioSource, CaptureError, CaptureStream};
 use myna_orchestrator::{BackendError, OrchestratorEvent, SessionOutcome};
 use myna_settings::history::Outcome as Ending;
@@ -71,8 +72,8 @@ struct Jobs {
     /// Structured speaker transcript produced by offline diarization, attached
     /// to `FileResult` when `finish` publishes it.
     speakers: Option<SpeakerTranscript>,
-    /// Provider search dir for discovering `MYNA_ROLE=diarization`.
-    backend_dir: Option<PathBuf>,
+    /// Provider search dir for discovering `ROLE=diarization`.
+    backend_dir: Option<ProviderDirs>,
     /// Why a job with speaker labels on came out without them.
     unlabelled: Option<String>,
 }
@@ -158,7 +159,7 @@ impl FileJobs {
     }
 
     /// Remember the backend search directory for diarization provider discovery.
-    pub fn set_backend_dir(&self, dir: Option<PathBuf>) {
+    pub fn set_backend_dir(&self, dir: Option<ProviderDirs>) {
         self.jobs
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -181,7 +182,7 @@ impl FileJobs {
             .take()
     }
 
-    fn backend_dir(&self) -> Option<PathBuf> {
+    fn backend_dir(&self) -> Option<ProviderDirs> {
         self.jobs
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -361,7 +362,7 @@ async fn label_speakers(
     let dir = files.backend_dir();
     let said = !text.trim().is_empty() && !pcm.is_empty();
     let sock = said
-        .then(|| crate::diarization::discover_socket(dir.as_deref()))
+        .then(|| crate::diarization::discover_socket(dir.as_ref()))
         .flatten();
     if !said {
         // No speech: nobody to label, and "No speech found" says so.
@@ -887,7 +888,7 @@ mod tests {
         drop(std::fs::remove_file(&sock));
         std::fs::write(
             provider_dir.join("provider.env"),
-            format!("MYNA_ROLE=diarization\nMYNA_SOCKET={}\n", sock.display()),
+            "PROVIDER_ID=d\nROLE=diarization\nUNIX_SOCKET=diarization.sock\n",
         )
         .unwrap();
 
@@ -909,7 +910,7 @@ mod tests {
         );
 
         let files = Arc::new(FileJobs::default());
-        files.set_backend_dir(Some(dir.clone()));
+        files.set_backend_dir(Some(dir.clone().into()));
         let (tx, mut rx) = mpsc::unbounded_channel();
         files.announce_on(tx);
         let (queued, _write) = job("files", "interview.txt");
@@ -965,7 +966,7 @@ mod tests {
     /// times) before its text.
     fn run_labelled(dir: Option<PathBuf>, segments: Vec<Segment>) -> (FileResult, String) {
         let files = Arc::new(FileJobs::default());
-        files.set_backend_dir(dir);
+        files.set_backend_dir(dir.map(Into::into));
         let (tx, mut rx) = mpsc::unbounded_channel();
         files.announce_on(tx);
         let (queued, _write) = job("files", "interview.txt");
@@ -1025,7 +1026,7 @@ mod tests {
         std::fs::create_dir_all(&provider).unwrap();
         std::fs::write(
             provider.join("provider.env"),
-            "MYNA_ROLE=diarization\nUNIX_SOCKET=diarization.sock\n",
+            "PROVIDER_ID=d\nROLE=diarization\nUNIX_SOCKET=diarization.sock\n",
         )
         .unwrap();
         drop(std::os::unix::net::UnixListener::bind(

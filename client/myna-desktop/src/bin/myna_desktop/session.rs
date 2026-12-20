@@ -14,7 +14,7 @@ use myna_desktop::indicator::readiness::{Readiness, ReadinessTee};
 use myna_desktop::process::{pipeline::Pipeline, providers};
 use myna_desktop::{Live, Session};
 use myna_graphs::graphs::Graph;
-use myna_orchestrator::backend::share::{BackendSocket, ResolveError};
+use myna_orchestrator::backend::share::{BackendSocket, ProviderDirs, ResolveError};
 use myna_orchestrator::{
     BackendError, OrchestratorEvent, StopHandle, WsUnixIe115Backend, run_dictation,
 };
@@ -235,7 +235,7 @@ pub(super) struct CaptionBackend {
     /// Where what the captions hear is saved, while it is.
     audio_folder: Live<Option<PathBuf>>,
     /// Where the text providers are, for the steps of a setup.
-    text_dir: Option<PathBuf>,
+    text_dir: Option<ProviderDirs>,
     /// The voice a captions setup's Read aloud output speaks with: the one
     /// dictation uses, so what is said never overlaps.
     speaker: Arc<myna_desktop::speech::VoiceSpeech>,
@@ -264,7 +264,7 @@ impl myna_desktop::captions::CaptionSessions for CaptionBackend {
             tokio::sync::watch::channel(None).1,
             Live::new(language),
             Live::new(None),
-            move || dir.as_deref().map(providers::sources).unwrap_or_default(),
+            move || dir.as_ref().map(providers::sources).unwrap_or_default(),
         )
         .per_press(move || Some(own.clone()));
         myna_desktop::process::pipeline::Processor::prepare(&mut pipeline);
@@ -319,7 +319,7 @@ impl myna_desktop::captions::CaptionSessions for CaptionBackend {
     ) -> Session {
         let diar_sock = graph
             .speaker_labels
-            .then(|| myna_desktop::diarization::discover_socket(self.text_dir.as_deref()))
+            .then(|| myna_desktop::diarization::discover_socket(self.text_dir.as_ref()))
             .flatten();
         let Some(diar_sock) = diar_sock else {
             return self.start(graph, target, events);

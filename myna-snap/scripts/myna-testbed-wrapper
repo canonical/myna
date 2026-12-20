@@ -4,7 +4,7 @@
 set -eu
 for arg in "$@"; do
     case "$arg" in
-        --socket | --backend-dir) exec "$SNAP/bin/myna-testbed" "$@" ;;
+        --socket | --provider-dir | --backend-dir) exec "$SNAP/bin/myna-testbed" "$@" ;;
     esac
 done
-exec "$SNAP/bin/myna-testbed" --backend-dir "$SNAP_DATA/backend" "$@"
+exec "$SNAP/bin/myna-testbed" --provider-dir "$SNAP_DATA/backend" --watch-mounts "$@"

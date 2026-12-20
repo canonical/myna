@@ -41,7 +41,7 @@ fi
 if [ -n "${MYNA_BACKEND_SOCKET:-}" ]; then
     set -- --socket "$MYNA_BACKEND_SOCKET" "$@"
 else
-    set -- --backend-dir "$SNAP_DATA/backend" "$@"
+    set -- --provider-dir "$SNAP_DATA/backend" --watch-mounts "$@"
 fi
 
 if [ -n "${MYNA_LANGUAGE:-}" ]; then

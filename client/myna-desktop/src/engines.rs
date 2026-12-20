@@ -110,7 +110,9 @@ mod tests {
         let (dir, listener) = share("myna-whisper");
         tokio::spawn(answer(listener, models));
 
-        let found = scan(&BackendSocket::Search(dir.clone())).await.engines;
+        let found = scan(&BackendSocket::Search(dir.clone().into()))
+            .await
+            .engines;
 
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].snap, "myna-whisper");
@@ -127,7 +129,9 @@ mod tests {
         tokio::spawn(answer(listener, models));
 
         assert_eq!(
-            scan(&BackendSocket::Search(dir.clone())).await.engines,
+            scan(&BackendSocket::Search(dir.clone().into()))
+                .await
+                .engines,
             <[ModelEngines; 0]>::default()
         );
         drop(std::fs::remove_dir_all(dir));
@@ -152,7 +156,7 @@ mod tests {
             json!({"keywords": true, "timestamps": false, "version": "0.3.2"}),
         ));
 
-        let found = scan(&BackendSocket::Search(dir.clone())).await;
+        let found = scan(&BackendSocket::Search(dir.clone().into())).await;
 
         assert_eq!(
             found.features.speech,
@@ -173,7 +177,7 @@ mod tests {
         let (dir, listener) = share("myna-nemotron");
         drop(listener);
 
-        let found = scan(&BackendSocket::Search(dir.clone())).await;
+        let found = scan(&BackendSocket::Search(dir.clone().into())).await;
 
         assert_eq!(
             found.features.speech,
@@ -190,12 +194,12 @@ mod tests {
         std::fs::create_dir_all(&provider).unwrap();
         std::fs::write(
             provider.join("provider.env"),
-            "MYNA_ROLE=diarization\nUNIX_SOCKET=d.sock\n",
+            "PROVIDER_ID=d\nROLE=diarization\nUNIX_SOCKET=d.sock\n",
         )
         .unwrap();
         let _diarizer = std::os::unix::net::UnixListener::bind(provider.join("d.sock")).unwrap();
 
-        let found = scan(&BackendSocket::Search(dir.clone())).await;
+        let found = scan(&BackendSocket::Search(dir.clone().into())).await;
 
         assert!(found.features.diarization);
         drop(std::fs::remove_dir_all(dir));

@@ -12,25 +12,101 @@
 //! So resolution happens at each Press instead, and "no backend" is an error
 //! the user sees on the indicator rather than a reason to exit.
 
-use std::collections::HashMap;
 use std::fmt;
 use std::io;
 use std::os::unix::fs::FileTypeExt;
 use std::path::{Component, Path, PathBuf};
 
+use myna_core::provider_env::{
+    self, FILE as PROVIDER_ENV, ROLE_DIARIZATION, ROLE_SPEECH, ROLE_TEXT, ROLE_VOICE,
+};
+
+use super::adapters::snap;
 use crate::i18n::tr;
 
-/// The identity file every `inference-provider` share holds.
-const PROVIDER_ENV: &str = "provider.env";
+/// The `provider.env` key a provider declares its role in.
+const ROLE_KEY: &str = "ROLE";
 
-/// The `provider.env` key a Myna provider declares its role in; ignored
-/// by other consumers of the `inference-provider` interface.
-const ROLE_KEY: &str = "MYNA_ROLE";
-const ROLE_TEXT: &str = "text";
-const ROLE_VOICE: &str = "voice";
+/// The runtime-directory leaf Myna's providers publish under.
+const PROVIDERS_LEAF: &str = "myna/providers";
+
+/// The system-wide directory searched after the user's.
+const SYSTEM_DIR: &str = "/run/myna/providers";
+
+/// Where providers are searched for, and whether a directory that is empty
+/// and not a mount point counts as a share connected after start. That
+/// last check exists for snapd's content shares; it is off unless asked for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderDirs {
+    dirs: Vec<PathBuf>,
+    watch_mounts: bool,
+}
+
+impl ProviderDirs {
+    pub fn new(dirs: Vec<PathBuf>) -> Self {
+        Self {
+            dirs,
+            watch_mounts: false,
+        }
+    }
+
+    /// The directories to search: those named by flag, else `MYNA_PROVIDER_DIRS`
+    /// (colon-separated), else the user's runtime directory and the system's.
+    pub fn discover(flags: Vec<PathBuf>) -> Self {
+        Self::discover_from(
+            flags,
+            std::env::var("MYNA_PROVIDER_DIRS").ok().as_deref(),
+            std::env::var("XDG_RUNTIME_DIR").ok().as_deref(),
+        )
+    }
+
+    fn discover_from(flags: Vec<PathBuf>, env: Option<&str>, runtime: Option<&str>) -> Self {
+        if !flags.is_empty() {
+            return Self::new(flags);
+        }
+        let from_env: Vec<PathBuf> = env
+            .into_iter()
+            .flat_map(|list| list.split(':'))
+            .filter(|dir| !dir.is_empty())
+            .map(PathBuf::from)
+            .collect();
+        if !from_env.is_empty() {
+            return Self::new(from_env);
+        }
+        let user = runtime
+            .filter(|dir| !dir.is_empty())
+            .map(|dir| Path::new(dir).join(PROVIDERS_LEAF));
+        Self::new(
+            user.into_iter()
+                .chain([PathBuf::from(SYSTEM_DIR)])
+                .collect(),
+        )
+    }
+
+    /// Notice shares connected after this process started (snapd).
+    #[must_use]
+    pub fn watching_mounts(mut self, watch: bool) -> Self {
+        self.watch_mounts = watch;
+        self
+    }
+
+    pub fn dirs(&self) -> &[PathBuf] {
+        &self.dirs
+    }
+
+    pub fn watch_mounts(&self) -> bool {
+        self.watch_mounts
+    }
+}
+
+impl From<PathBuf> for ProviderDirs {
+    fn from(dir: PathBuf) -> Self {
+        Self::new(vec![dir])
+    }
+}
 
 fn is_speech_role(role: Option<&str>) -> bool {
-    matches!(role, None | Some("speech"))
+    matches!(role, None | Some(ROLE_SPEECH))
 }
 
 /// A backend socket, and the snap providing it when a share named one.
@@ -161,23 +237,23 @@ impl std::error::Error for ResolveError {}
 /// Find the one backend socket under `dir`, reading `dir/<entry>/provider.env`
 /// for every subdirectory in name order. Missing `dir` reads as "not
 /// connected": before the first `snap connect` there is no mount point at all.
-pub fn resolve(dir: &Path) -> Result<Provider, ResolveError> {
-    resolve_with(dir, None, is_mount_point)
+pub fn resolve(dirs: &ProviderDirs) -> Result<Provider, ResolveError> {
+    resolve_with(dirs, None, is_mount_point)
 }
 
 /// [`resolve`], or with `wanted` the speech model snap a graph names: that
 /// one, among however many are connected, and never another in its place.
-pub fn resolve_for(dir: &Path, wanted: Option<&str>) -> Result<Provider, ResolveError> {
-    resolve_with(dir, wanted, is_mount_point)
+pub fn resolve_for(dirs: &ProviderDirs, wanted: Option<&str>) -> Result<Provider, ResolveError> {
+    resolve_with(dirs, wanted, is_mount_point)
 }
 
 /// [`resolve_for`], asking `mounted` whether an empty share is a mount point.
 fn resolve_with(
-    dir: &Path,
+    dirs: &ProviderDirs,
     wanted: Option<&str>,
     mounted: impl Fn(&Path) -> bool,
 ) -> Result<Provider, ResolveError> {
-    let (serving, unusable) = serving(dir, mounted)?;
+    let (serving, unusable) = serving(dirs, mounted);
     let found: Vec<Provider> = serving
         .into_iter()
         .filter_map(|(provider, role)| is_speech_role(role.as_deref()).then_some(provider))
@@ -211,41 +287,36 @@ fn resolve_with(
 /// The text model providers under `dir`: the shares whose `provider.env`
 /// declares `MYNA_ROLE=text`. They share the speech snaps' plug, so the
 /// speech lookup passes over them.
-pub fn text_providers(dir: &Path) -> Vec<Provider> {
-    providers_of(dir, ROLE_TEXT)
+pub fn text_providers(dirs: &ProviderDirs) -> Vec<Provider> {
+    providers_of(dirs, ROLE_TEXT)
 }
 
 /// The voice providers under `dir` (`MYNA_ROLE=voice`), on the same plug.
-pub fn voice_providers(dir: &Path) -> Vec<Provider> {
-    providers_of(dir, ROLE_VOICE)
+pub fn voice_providers(dirs: &ProviderDirs) -> Vec<Provider> {
+    providers_of(dirs, ROLE_VOICE)
 }
 
-fn providers_of(dir: &Path, wanted: &str) -> Vec<Provider> {
-    serving(dir, is_mount_point).map_or_else(
-        |_| Vec::new(),
-        |(serving, _)| {
-            serving
-                .into_iter()
-                .filter_map(|(provider, role)| {
-                    (role.as_deref() == Some(wanted)).then_some(provider)
-                })
-                .collect()
-        },
-    )
+/// The diarization providers under `dirs` (`ROLE=diarization`).
+pub fn diarization_providers(dirs: &ProviderDirs) -> Vec<Provider> {
+    providers_of(dirs, ROLE_DIARIZATION)
+}
+
+fn providers_of(dirs: &ProviderDirs, wanted: &str) -> Vec<Provider> {
+    serving(dirs, is_mount_point)
+        .0
+        .into_iter()
+        .filter_map(|(provider, role)| (role.as_deref() == Some(wanted)).then_some(provider))
+        .collect()
 }
 
 /// Every speech backend connected under `dir`, whichever the daemon runs a
 /// setup on: the shares that declare no other role.
-pub fn speech_providers(dir: &Path) -> Vec<Provider> {
-    serving(dir, is_mount_point).map_or_else(
-        |_| Vec::new(),
-        |(serving, _)| {
-            serving
-                .into_iter()
-                .filter_map(|(provider, role)| is_speech_role(role.as_deref()).then_some(provider))
-                .collect()
-        },
-    )
+pub fn speech_providers(dirs: &ProviderDirs) -> Vec<Provider> {
+    serving(dirs, is_mount_point)
+        .0
+        .into_iter()
+        .filter_map(|(provider, role)| is_speech_role(role.as_deref()).then_some(provider))
+        .collect()
 }
 
 /// A provider with a live socket, and the role it declares.
@@ -253,17 +324,16 @@ type Serving = (Provider, Option<String>);
 
 /// Every share under `dir` with a live socket, and the role its
 /// `provider.env` declares; a share with none is a speech provider.
-fn serving(
-    dir: &Path,
-    mounted: impl Fn(&Path) -> bool,
-) -> Result<(Vec<Serving>, Unusable), ResolveError> {
-    let mut shares: Vec<PathBuf> = match std::fs::read_dir(dir) {
-        Ok(entries) => entries.flatten().map(|entry| entry.path()).collect(),
-        // Absent before the first `snap connect`; a broken mount (EIO,
-        // ENOTCONN) means the same thing to the user: nothing to dictate
-        // through.
-        Err(_) => return Err(ResolveError::NotConnected(Unusable::default())),
-    };
+fn serving(dirs: &ProviderDirs, mounted: impl Fn(&Path) -> bool) -> (Vec<Serving>, Unusable) {
+    // A directory absent before the first provider starts (or snap connect),
+    // or a broken mount (EIO, ENOTCONN), has no shares: nothing to dictate
+    // through.
+    let mut shares: Vec<PathBuf> = dirs
+        .dirs()
+        .iter()
+        .filter_map(|dir| std::fs::read_dir(dir).ok())
+        .flat_map(|entries| entries.flatten().map(|entry| entry.path()))
+        .collect();
     shares.retain(|path| path.is_dir());
     shares.sort();
 
@@ -273,10 +343,10 @@ fn serving(
         let text = match std::fs::read_to_string(share.join(PROVIDER_ENV)) {
             Ok(text) => text,
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                // snapd removes the mount point on disconnect, so an empty one
-                // outside this process's mounts is a connection it missed.
-                // Mounted and empty is a backend yet to start: not counted.
-                if is_empty_dir(&share) && !mounted(&share) {
+                // Opt-in (snapd): it removes the mount point on disconnect, so
+                // an empty one outside this process's mounts is a connection
+                // it missed. Mounted and empty is a backend yet to start.
+                if dirs.watch_mounts() && is_empty_dir(&share) && !mounted(&share) {
                     myna_core::info_log!(
                         "backend",
                         "{} is empty and not mounted in this namespace: connected after start",
@@ -291,15 +361,15 @@ fn serving(
                 continue;
             }
         };
-        let Some(env) = parse_env(&text) else {
+        let Some(env) = provider_env::parse(&text) else {
             malformed(&mut unusable, &share, "not KEY=value lines");
             continue;
         };
-        let Some(snap_name) = env.get("SNAP_NAME").filter(|name| !name.is_empty()) else {
-            malformed(&mut unusable, &share, "no SNAP_NAME");
+        let id = env.get("PROVIDER_ID").filter(|id| !id.is_empty());
+        let Some(snap_name) = id.or_else(|| snap::legacy_id(&env)).cloned() else {
+            malformed(&mut unusable, &share, "no PROVIDER_ID");
             continue;
         };
-        let snap_name = snap_name.clone();
         let Some(relative) = env.get("UNIX_SOCKET").filter(|s| !s.is_empty()) else {
             myna_core::info_log!("backend", "{snap_name}: {PROVIDER_ENV} has no UNIX_SOCKET");
             unusable.no_unix_socket.push(snap_name);
@@ -325,7 +395,7 @@ fn serving(
             unusable.not_serving.push(snap_name);
         }
     }
-    Ok((found, unusable))
+    (found, unusable)
 }
 
 fn malformed(unusable: &mut Unusable, share: &Path, why: &str) {
@@ -375,29 +445,6 @@ fn unescape_mountinfo(field: &str) -> PathBuf {
     PathBuf::from(std::ffi::OsString::from_vec(out))
 }
 
-/// A `provider.env`: `KEY=value` lines, blank lines and `#` comments ignored,
-/// one pair of matching quotes stripped. No interpolation, no escapes.
-fn parse_env(text: &str) -> Option<HashMap<String, String>> {
-    let mut env = HashMap::new();
-    for line in text.lines().map(str::trim) {
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let (key, value) = line.split_once('=')?;
-        let key = key.trim();
-        if key.is_empty() {
-            return None;
-        }
-        let value = value.trim();
-        let unquoted = ['"', '\'']
-            .iter()
-            .find_map(|&q| value.strip_prefix(q).and_then(|rest| rest.strip_suffix(q)))
-            .unwrap_or(value);
-        env.insert(key.to_string(), unquoted.to_string());
-    }
-    Some(env)
-}
-
 /// Either an explicit socket path (`--socket`, the dev/testbed path) or a
 /// directory to resolve one out of at each Press (`--backend-dir`, how the
 /// snap is wired).
@@ -407,7 +454,7 @@ pub enum BackendSocket {
     /// the connect happens per session, so a backend that starts later works.
     Fixed(PathBuf),
     /// A content-share target to search at each session start.
-    Search(PathBuf),
+    Search(ProviderDirs),
 }
 
 impl BackendSocket {
@@ -415,11 +462,11 @@ impl BackendSocket {
     /// `None` when neither was given.
     pub fn from_flags(
         socket: Option<PathBuf>,
-        backend_dir: Option<PathBuf>,
+        dirs: Option<ProviderDirs>,
     ) -> Result<Option<Self>, String> {
-        match (socket, backend_dir) {
+        match (socket, dirs) {
             (Some(_), Some(_)) => {
-                Err("--socket and --backend-dir are alternatives (pick one)".into())
+                Err("--socket and --provider-dir are alternatives (pick one)".into())
             }
             (Some(path), None) => Ok(Some(Self::Fixed(path))),
             (None, Some(dir)) => Ok(Some(Self::Search(dir))),
@@ -460,7 +507,12 @@ impl BackendSocket {
     pub fn describe(&self) -> String {
         match self {
             Self::Fixed(path) => path.display().to_string(),
-            Self::Search(dir) => format!("{}/*/{PROVIDER_ENV}", dir.display()),
+            Self::Search(dirs) => dirs
+                .dirs()
+                .iter()
+                .map(|dir| format!("{}/*/{PROVIDER_ENV}", dir.display()))
+                .collect::<Vec<_>>()
+                .join(", "),
         }
     }
 }
@@ -469,6 +521,35 @@ impl BackendSocket {
 mod tests {
     use super::*;
     use std::os::unix::net::UnixListener;
+
+    /// The tests' directories are single and watched, as a snap's is.
+    fn watched(dir: &Path) -> ProviderDirs {
+        ProviderDirs::from(dir.to_path_buf()).watching_mounts(true)
+    }
+
+    fn resolve_with(
+        dir: &Path,
+        wanted: Option<&str>,
+        mounted: impl Fn(&Path) -> bool,
+    ) -> Result<Provider, ResolveError> {
+        super::resolve_with(&watched(dir), wanted, mounted)
+    }
+
+    fn resolve(dir: &Path) -> Result<Provider, ResolveError> {
+        super::resolve(&watched(dir))
+    }
+
+    fn text_providers(dir: &Path) -> Vec<Provider> {
+        super::text_providers(&watched(dir))
+    }
+
+    fn voice_providers(dir: &Path) -> Vec<Provider> {
+        super::voice_providers(&watched(dir))
+    }
+
+    fn speech_providers(dir: &Path) -> Vec<Provider> {
+        super::speech_providers(&watched(dir))
+    }
 
     fn tmpdir() -> PathBuf {
         let base = std::env::temp_dir().join(format!(
@@ -531,13 +612,13 @@ mod tests {
         let text = share(
             &dir,
             "provider-2",
-            &format!("{}MYNA_ROLE=text\n", env("myna-text")),
+            &format!("{}ROLE=text\n", env("myna-text")),
         );
         let _text = UnixListener::bind(text.join("myna.sock")).expect("bind");
         let voice = share(
             &dir,
             "provider-3",
-            &format!("{}MYNA_ROLE=voice\n", env("myna-piper")),
+            &format!("{}ROLE=voice\n", env("myna-piper")),
         );
         let _voice = UnixListener::bind(voice.join("myna.sock")).expect("bind");
         let speech = resolve_with(&dir, None, |_| true).expect("one speech backend");
@@ -919,28 +1000,13 @@ mod tests {
     }
 
     #[test]
-    fn env_parsing() {
-        let parsed = parse_env(
-            "# written by myna-server\n\n  SNAP_NAME = myna-whisper \n\
-             DOUBLE=\"a b\"\nSINGLE='c'\nMISMATCHED=\"d'\nLONE=\"\nURL=http://h/?x=1\nEMPTY=\n",
-        )
-        .expect("parses");
-        assert_eq!(parsed["SNAP_NAME"], "myna-whisper");
-        assert_eq!(parsed["DOUBLE"], "a b");
-        assert_eq!(parsed["SINGLE"], "c");
-        assert_eq!(parsed["MISMATCHED"], "\"d'");
-        assert_eq!(parsed["LONE"], "\"");
-        assert_eq!(parsed["URL"], "http://h/?x=1");
-        assert_eq!(parsed["EMPTY"], "");
-        assert_eq!(parsed.len(), 7);
-        assert_eq!(parse_env("NO_EQUALS\n"), None);
-        assert_eq!(parse_env("=value\n"), None);
-    }
-
-    #[test]
     fn flags_name_at_most_one_backend() {
         let socket = || Some(PathBuf::from("/run/x.sock"));
-        let dir = || Some(PathBuf::from("/var/snap/myna/x1/backend"));
+        let dir = || {
+            Some(ProviderDirs::from(PathBuf::from(
+                "/var/snap/myna/x1/backend",
+            )))
+        };
 
         assert!(matches!(
             BackendSocket::from_flags(socket(), None),
@@ -948,12 +1014,12 @@ mod tests {
         ));
         assert!(matches!(
             BackendSocket::from_flags(None, dir()),
-            Ok(Some(BackendSocket::Search(path))) if path == Path::new("/var/snap/myna/x1/backend")
+            Ok(Some(BackendSocket::Search(found))) if found.dirs() == [PathBuf::from("/var/snap/myna/x1/backend")]
         ));
         assert!(matches!(BackendSocket::from_flags(None, None), Ok(None)));
         assert_eq!(
             BackendSocket::from_flags(socket(), dir()).unwrap_err(),
-            "--socket and --backend-dir are alternatives (pick one)"
+            "--socket and --provider-dir are alternatives (pick one)"
         );
     }
 
@@ -969,8 +1035,144 @@ mod tests {
         );
         assert_eq!(fixed.describe(), "/run/x.sock");
         assert_eq!(
-            BackendSocket::Search(PathBuf::from("/var/snap/myna/x1/backend")).describe(),
+            BackendSocket::Search(PathBuf::from("/var/snap/myna/x1/backend").into()).describe(),
             "/var/snap/myna/x1/backend/*/provider.env"
         );
+    }
+
+    /// Each role's provider, written as its server writes it (the neutral
+    /// descriptor), is found by the reader for that role and no other.
+    #[test]
+    fn neutral_descriptors_of_all_four_roles_are_read_back() {
+        use myna_core::provider_env::{
+            Descriptor, ROLE_DIARIZATION, ROLE_SPEECH, ROLE_TEXT, ROLE_VOICE,
+        };
+        let dir = tmpdir();
+        let mut sockets = Vec::new();
+        for (role, id) in [
+            (ROLE_SPEECH, "s"),
+            (ROLE_TEXT, "t"),
+            (ROLE_VOICE, "v"),
+            (ROLE_DIARIZATION, "d"),
+        ] {
+            let socket = dir.join(id).join(format!("{id}.sock"));
+            Descriptor {
+                id,
+                role,
+                socket: "",
+                protocol: None,
+                extra: &[],
+            }
+            .write_beside(&socket)
+            .expect("write");
+            sockets.push(UnixListener::bind(&socket).expect("bind"));
+        }
+        let dirs = ProviderDirs::from(dir.clone());
+        let ids = |found: Vec<Provider>| -> Vec<Option<String>> {
+            found.into_iter().map(|p| p.snap_name).collect()
+        };
+        assert_eq!(ids(super::speech_providers(&dirs)), [Some("s".to_owned())]);
+        assert_eq!(ids(super::text_providers(&dirs)), [Some("t".to_owned())]);
+        assert_eq!(ids(super::voice_providers(&dirs)), [Some("v".to_owned())]);
+        assert_eq!(ids(diarization_providers(&dirs)), [Some("d".to_owned())]);
+        assert_eq!(
+            super::resolve(&dirs)
+                .expect("one speech")
+                .snap_name
+                .as_deref(),
+            Some("s")
+        );
+    }
+
+    /// A share an earlier release's snap wrote: `SNAP_NAME` names it, and no
+    /// role means speech.
+    #[test]
+    fn a_legacy_snap_descriptor_is_a_speech_provider_named_by_snap_name() {
+        let dir = tmpdir();
+        let _held = serving(&dir, "provider", "myna-parakeet");
+        let found = super::speech_providers(&ProviderDirs::from(dir));
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].snap_name.as_deref(), Some("myna-parakeet"));
+    }
+
+    #[test]
+    fn provider_id_wins_over_snap_name() {
+        let dir = tmpdir();
+        let sub = share(
+            &dir,
+            "p",
+            "PROVIDER_ID=neutral\nSNAP_NAME=legacy\nUNIX_SOCKET=myna.sock\n",
+        );
+        let _held = UnixListener::bind(sub.join("myna.sock")).expect("bind");
+        let found = super::speech_providers(&ProviderDirs::from(dir));
+        assert_eq!(found[0].snap_name.as_deref(), Some("neutral"));
+    }
+
+    #[test]
+    fn the_traversal_check_covers_a_neutral_descriptor() {
+        let dir = tmpdir();
+        share(
+            &dir,
+            "p",
+            "PROVIDER_ID=a\nUNIX_SOCKET=../elsewhere/myna.sock\n",
+        );
+        let unusable = not_connected(super::resolve(&ProviderDirs::from(dir)));
+        assert_eq!(unusable.malformed, 1);
+    }
+
+    /// Without the opt-in, an empty directory is a provider yet to start,
+    /// never a share this process cannot see.
+    #[test]
+    fn an_empty_share_is_never_unmounted_unless_mounts_are_watched() {
+        let dir = tmpdir();
+        std::fs::create_dir_all(dir.join("provider")).expect("empty share");
+        let off = ProviderDirs::from(dir.clone());
+        let unusable = not_connected(super::resolve_with(&off, None, |_| false));
+        assert_eq!(unusable.unmounted, 0);
+        let on = off.watching_mounts(true);
+        let unusable = not_connected(super::resolve_with(&on, None, |_| false));
+        assert_eq!(unusable.unmounted, 1);
+    }
+
+    #[test]
+    fn providers_are_found_across_every_directory() {
+        let (a, b) = (tmpdir().join("a"), tmpdir().join("b"));
+        let _x = serving(&a, "provider", "myna-parakeet");
+        let _y = serving(&b, "provider", "myna-whisper");
+        let dirs = ProviderDirs::new(vec![a, b]);
+        let found = super::speech_providers(&dirs);
+        assert_eq!(found.len(), 2);
+        assert!(matches!(
+            super::resolve(&dirs),
+            Err(ResolveError::Ambiguous(_))
+        ));
+        let named = resolve_for(&dirs, Some("myna-whisper")).expect("named");
+        assert_eq!(named.snap_name.as_deref(), Some("myna-whisper"));
+    }
+
+    #[test]
+    fn directories_come_from_flags_then_the_environment_then_the_xdg_defaults() {
+        let flag = vec![PathBuf::from("/f")];
+        let discover = ProviderDirs::discover_from;
+        assert_eq!(
+            discover(flag.clone(), Some("/e1:/e2"), Some("/rt")).dirs(),
+            flag
+        );
+        assert_eq!(
+            discover(Vec::new(), Some("/e1::/e2"), Some("/rt")).dirs(),
+            [PathBuf::from("/e1"), PathBuf::from("/e2")]
+        );
+        assert_eq!(
+            discover(Vec::new(), None, Some("/rt")).dirs(),
+            [
+                PathBuf::from("/rt/myna/providers"),
+                PathBuf::from("/run/myna/providers")
+            ]
+        );
+        assert_eq!(
+            discover(Vec::new(), Some(""), None).dirs(),
+            [PathBuf::from("/run/myna/providers")]
+        );
+        assert!(!discover(Vec::new(), None, None).watch_mounts());
     }
 }

@@ -1,6 +1,6 @@
 //! Client for `myna-diarization-v1` providers over Unix WebSocket.
 //!
-//! Discovers a connected `MYNA_ROLE=diarization` provider (or
+//! Discovers a connected `ROLE=diarization` provider (or
 //! `MYNA_DIARIZATION_SOCKET`), streams the same 16 kHz mono S16LE PCM sent to
 //! the speech backend, and returns timestamped speaker turns.
 
@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use futures_util::{SinkExt, StreamExt};
 use myna_core::diarization::{ClientMessage, DiarizationMode, ServerMessage, SpeakerTurn};
 use myna_core::{AudioFormat, AudioSource, CaptureHealthStream, CaptureStream};
+use myna_orchestrator::backend::share::{self, ProviderDirs};
 use tokio::net::UnixStream;
 use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
@@ -59,44 +60,18 @@ pub const ENV_SOCKET: &str = "MYNA_DIARIZATION_SOCKET";
 const OFFLINE_CHUNK_BYTES: usize = 32_000;
 
 /// Find a diarization provider Unix socket: `MYNA_DIARIZATION_SOCKET` first,
-/// then any `<backend_dir>/*/provider.env` declaring `MYNA_ROLE=diarization`.
-pub fn discover_socket(backend_dir: Option<&Path>) -> Option<PathBuf> {
+/// then the first `ROLE=diarization` provider under `dirs`.
+pub fn discover_socket(dirs: Option<&ProviderDirs>) -> Option<PathBuf> {
     if let Ok(path) = std::env::var(ENV_SOCKET) {
         let p = PathBuf::from(path);
         if p.exists() {
             return Some(p);
         }
     }
-    let dir = backend_dir?;
-    let entries = std::fs::read_dir(dir).ok()?;
-    for entry in entries.flatten() {
-        let env_path = entry.path().join("provider.env");
-        let Ok(body) = std::fs::read_to_string(&env_path) else {
-            continue;
-        };
-        let mut role = None;
-        let mut unix_socket = None;
-        let mut abs_socket = None;
-        for line in body.lines() {
-            if let Some((k, v)) = line.split_once('=') {
-                let k = k.trim();
-                let v = v.trim().trim_matches('"').trim_matches('\'');
-                match k {
-                    "MYNA_ROLE" => role = Some(v.to_owned()),
-                    "UNIX_SOCKET" => unix_socket = Some(entry.path().join(v)),
-                    "MYNA_SOCKET" => abs_socket = Some(PathBuf::from(v)),
-                    _ => {}
-                }
-            }
-        }
-        if role.as_deref() == Some("diarization") {
-            let candidate = unix_socket.or(abs_socket);
-            if let Some(sock) = candidate.filter(|s| s.exists()) {
-                return Some(sock);
-            }
-        }
-    }
-    None
+    share::diarization_providers(dirs?)
+        .into_iter()
+        .next()
+        .map(|provider| provider.socket)
 }
 
 /// Run an offline diarization pass on `pcm` (16 kHz mono S16LE) against the

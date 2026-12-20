@@ -6,4 +6,4 @@
 # the snap's private keyfile (GSETTINGS_BACKEND=keyfile, set per app in
 # snapcraft.yaml). Extra args go straight through.
 set -eu
-exec "$SNAP/bin/myna-desktop" --status --backend-dir "$SNAP_DATA/backend" "$@"
+exec "$SNAP/bin/myna-desktop" --status --provider-dir "$SNAP_DATA/backend" --watch-mounts "$@"

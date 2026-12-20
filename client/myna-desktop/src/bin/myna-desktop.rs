@@ -54,7 +54,7 @@ use myna_desktop::indicator::notify::NotifyIndicator;
 use myna_desktop::indicator::readiness::Readiness;
 use myna_desktop::platform::Platform;
 use myna_desktop::shortcut::control::{default_socket_path, send_toggle};
-use myna_orchestrator::backend::share::{BackendSocket, Provider, ResolveError};
+use myna_orchestrator::backend::share::{BackendSocket, Provider, ProviderDirs, ResolveError};
 
 #[path = "myna_desktop/activation.rs"]
 mod activation;
@@ -89,9 +89,13 @@ backend streams. A correct setup needs none of the overrides below.
 
 OPTIONS:
     --socket <path>    Unix socket of a running myna-server
-    --backend-dir <d>  directory to find the backend socket under, re-checked at
-                       every press (<d>/*/provider.env - how the snap wires the
-                       `backend` content share). One of these two is required.
+    --provider-dir <d> directory to find providers under, re-checked at every
+                       press (<d>/*/provider.env); repeatable, alias
+                       --backend-dir. Default: $MYNA_PROVIDER_DIRS (colon
+                       separated), else $XDG_RUNTIME_DIR/myna/providers and
+                       /run/myna/providers. Not with --socket.
+    --watch-mounts     snapd content shares: notice a share connected after
+                       start, and ask to be replaced when one is detached
     --language <lang>  language hint sent in the session config (e.g. en)
     --target <node>    PipeWire node.name to capture from (default: system default)
     --control-socket <path>
@@ -146,7 +150,7 @@ fn parse_args_from(
     mut it: std::iter::Peekable<impl Iterator<Item = String>>,
 ) -> Result<Args, String> {
     let mut a = Args::default();
-    let (mut socket, mut backend_dir) = (None, None);
+    let (mut socket, mut provider_dirs, mut watch_mounts) = (None, Vec::new(), false);
     while let Some(arg) = it.next() {
         match arg.as_str() {
             "-h" | "--help" => {
@@ -154,7 +158,10 @@ fn parse_args_from(
                 std::process::exit(0);
             }
             "--socket" => socket = Some(PathBuf::from(next(&mut it, "--socket")?)),
-            "--backend-dir" => backend_dir = Some(PathBuf::from(next(&mut it, "--backend-dir")?)),
+            "--provider-dir" | "--backend-dir" => {
+                provider_dirs.push(PathBuf::from(next(&mut it, &arg)?));
+            }
+            "--watch-mounts" => watch_mounts = true,
             "--language" => a.language = Some(next(&mut it, "--language")?),
             "--target" => a.target = Some(next(&mut it, "--target")?),
             "--control-socket" => {
@@ -174,7 +181,15 @@ fn parse_args_from(
             other => return Err(format!("unknown argument: {other}\n\n{USAGE}")),
         }
     }
-    a.backend = BackendSocket::from_flags(socket, backend_dir)?;
+    if socket.is_some() && !provider_dirs.is_empty() {
+        return Err("--socket and --provider-dir are alternatives (pick one)".into());
+    }
+    a.backend = Some(match socket {
+        Some(path) => BackendSocket::Fixed(path),
+        None => BackendSocket::Search(
+            ProviderDirs::discover(provider_dirs).watching_mounts(watch_mounts),
+        ),
+    });
     Ok(a)
 }
 
@@ -476,7 +491,7 @@ fn print_backend_status(backend: Option<&BackendSocket>, probed: Option<&ProbedB
     println!("\nbackend");
     match backend.zip(probed) {
         None => println!(
-            "  {:<15} (none - pass --socket or --backend-dir)",
+            "  {:<15} (none - pass --socket or --provider-dir)",
             "configured"
         ),
         Some((backend, probed)) => {
@@ -624,7 +639,7 @@ fn main() -> ExitCode {
     }
 
     let Some(backend_socket) = args.backend.clone() else {
-        eprintln!("--socket or --backend-dir is required to run the daemon\n\n{USAGE}");
+        eprintln!("no backend configured\n\n{USAGE}");
         return ExitCode::FAILURE;
     };
 

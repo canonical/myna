@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use myna_core::voice_wire::{self, Line, Request, Voice, Voices};
-use myna_orchestrator::backend::share;
+use myna_orchestrator::backend::share::{self, ProviderDirs};
 use myna_platform::speech::{SpeakError, Speaker};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
@@ -45,7 +45,7 @@ fn pipewire() -> Play {
 
 pub struct VoiceSpeech {
     /// Where the connected providers' shares are mounted.
-    dir: Option<PathBuf>,
+    dir: Option<ProviderDirs>,
     play: Play,
     /// Held while one text is playing, so the next waits its turn.
     turn: Arc<tokio::sync::Mutex<()>>,
@@ -127,11 +127,11 @@ pub async fn voices(socket: &Path) -> Result<Vec<Voice>, SpeakError> {
 impl VoiceSpeech {
     /// The voices of the providers shared under `dir`, played on the
     /// default output.
-    pub fn new(dir: Option<PathBuf>) -> Self {
+    pub fn new(dir: Option<ProviderDirs>) -> Self {
         Self::playing(dir, pipewire())
     }
 
-    pub fn playing(dir: Option<PathBuf>, play: Play) -> Self {
+    pub fn playing(dir: Option<ProviderDirs>, play: Play) -> Self {
         Self {
             dir,
             play,
@@ -147,7 +147,7 @@ impl VoiceSpeech {
         language: Option<&str>,
         chosen: Option<&str>,
     ) -> Result<(PathBuf, String), SpeakError> {
-        let providers = self.dir.as_deref().map(share::voice_providers);
+        let providers = self.dir.as_ref().map(share::voice_providers);
         let mut found: Vec<(PathBuf, Voice)> = Vec::new();
         let (mut failure, mut connected) = (None, false);
         for provider in providers.into_iter().flatten() {
@@ -339,7 +339,7 @@ mod tests {
         std::fs::create_dir_all(&share).unwrap();
         std::fs::write(
             share.join("provider.env"),
-            format!("SNAP_NAME={snap}\nUNIX_SOCKET=v.sock\nMYNA_ROLE=voice\n"),
+            format!("SNAP_NAME={snap}\nUNIX_SOCKET=v.sock\nROLE=voice\n"),
         )
         .unwrap();
         let listener = UnixListener::bind(share.join("v.sock")).unwrap();
@@ -399,7 +399,7 @@ mod tests {
         fn setup(&mut self) -> Box<dyn Speaker> {
             self.provider.asked.lock().unwrap().clear();
             Box::new(VoiceSpeech::playing(
-                Some(self.provider.dir.clone()),
+                Some(self.provider.dir.clone().into()),
                 recorder().0,
             ))
         }
@@ -429,7 +429,7 @@ mod tests {
     async fn every_sentence_is_played_in_order() {
         let provider = provider("play", "myna-piper", SPOKEN);
         let (play, played) = recorder();
-        let speech = VoiceSpeech::playing(Some(provider.dir.clone()), play);
+        let speech = VoiceSpeech::playing(Some(provider.dir.clone().into()), play);
         speech.speak("Hi.", Some("en"), None).await.unwrap();
         played_all(&played, 2).await;
         assert_eq!(
@@ -443,7 +443,7 @@ mod tests {
     #[tokio::test]
     async fn a_faster_read_is_asked_for_and_the_normal_pace_sends_no_speed() {
         let provider = provider("speed", "myna-piper", SPOKEN);
-        let speech = VoiceSpeech::playing(Some(provider.dir.clone()), recorder().0);
+        let speech = VoiceSpeech::playing(Some(provider.dir.clone().into()), recorder().0);
         assert!(format!("{speech:?}").contains("VoiceSpeech"));
         speech.speak("Hi.", Some("en"), None).await.unwrap();
         speech.speak_at("Hi.", Some("en"), None, 1.0).await.unwrap();
@@ -476,7 +476,7 @@ mod tests {
             }
             Ok(())
         });
-        let speech = VoiceSpeech::playing(Some(provider.dir.clone()), play);
+        let speech = VoiceSpeech::playing(Some(provider.dir.clone().into()), play);
         assert_eq!(speech.backlog(), 0);
         speech.speak("Hi.", Some("en"), None).await.unwrap();
         assert_eq!(speech.backlog(), 1);
@@ -494,7 +494,7 @@ mod tests {
     #[tokio::test]
     async fn the_chosen_voice_reads_and_never_another_language() {
         let provider = provider("choose", "myna-piper", SPOKEN);
-        let speech = VoiceSpeech::playing(Some(provider.dir.clone()), recorder().0);
+        let speech = VoiceSpeech::playing(Some(provider.dir.clone().into()), recorder().0);
         speech.speak("a", Some("es"), Some("en-one")).await.unwrap();
         speech.speak("b", Some("en"), Some("en-one")).await.unwrap();
         speech.speak("c", None, Some("es-one")).await.unwrap();
@@ -518,7 +518,7 @@ mod tests {
     async fn without_a_voice_snap_there_is_no_voice() {
         let stranger = provider("stranger", "some-snap", SPOKEN);
         for dir in [None, Some(stranger.dir.clone())] {
-            let speech = VoiceSpeech::playing(dir, recorder().0);
+            let speech = VoiceSpeech::playing(dir.map(Into::into), recorder().0);
             assert_eq!(
                 speech.speak("Hi.", None, None).await,
                 Err(SpeakError::NoVoiceSnap)
@@ -544,7 +544,7 @@ mod tests {
             }
             Err("never told to stop".into())
         });
-        let speech = VoiceSpeech::playing(Some(provider.dir.clone()), play);
+        let speech = VoiceSpeech::playing(Some(provider.dir.clone().into()), play);
         speech.speak("Hi.", Some("en"), None).await.unwrap();
         assert_eq!(playing.recv().await, Some(vec![1, 2]));
         speech.hush();
@@ -558,7 +558,7 @@ mod tests {
     #[tokio::test]
     async fn a_refusal_is_reported() {
         let provider = provider("refused", "myna-piper", b"{\"error\":\"broken voice\"}\n");
-        let speech = VoiceSpeech::playing(Some(provider.dir.clone()), recorder().0);
+        let speech = VoiceSpeech::playing(Some(provider.dir.clone().into()), recorder().0);
         assert_eq!(
             speech.speak("Hi.", Some("en"), None).await,
             Err(SpeakError::Refused("broken voice".into()))

@@ -750,7 +750,7 @@ async fn an_unreachable_backend_streams_unknown() {
 fn make_session_resets_readiness_synchronously_before_run_is_polled() {
     for backend in [
         BackendSocket::Fixed(PathBuf::from("/tmp/myna-desktop-test-unused.sock")),
-        BackendSocket::Search(PathBuf::from("/nonexistent/share")),
+        BackendSocket::Search(PathBuf::from("/nonexistent/share").into()),
     ] {
         resets_readiness_before_run_is_polled(backend);
     }
@@ -817,7 +817,7 @@ async fn engines_leave_idle_backends_alone() {
     let requests = Arc::new(tokio::sync::Notify::new());
     let worker = tokio::spawn(daemon::publish_engines(
         service.bus(),
-        BackendSocket::Search(dir.0.clone()),
+        BackendSocket::Search(dir.0.clone().into()),
         Arc::clone(&requests),
     ));
     tokio::task::yield_now().await;

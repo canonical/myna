@@ -35,13 +35,13 @@ pub const SETTLE: Duration = Duration::from_secs(5);
 /// Whether a share under `dir` that this process saw filled is no longer the
 /// directory it was. True only after [`SETTLE`]; false again if every one
 /// comes back. Needs a tokio runtime; stops with the last receiver.
-pub fn watch(dir: &Path) -> watch::Receiver<bool> {
+pub fn watch(dirs: &[PathBuf]) -> watch::Receiver<bool> {
     let (lost, seen) = watch::channel(false);
-    tokio::spawn(follow(dir.to_owned(), lost));
+    tokio::spawn(follow(dirs.to_vec(), lost));
     seen
 }
 
-async fn follow(dir: PathBuf, lost: watch::Sender<bool>) {
+async fn follow(dirs: Vec<PathBuf>, lost: watch::Sender<bool>) {
     let mut tick = tokio::time::interval(INTERVAL);
     tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
     // The directory each share was when it was last seen filled.
@@ -50,7 +50,7 @@ async fn follow(dir: PathBuf, lost: watch::Sender<bool>) {
     let mut unchanged_since = Instant::now();
     while !lost.is_closed() {
         tick.tick().await;
-        let Ok(now) = look(&dir) else { continue };
+        let Ok(now) = look_all(&dirs) else { continue };
         for (path, share) in &now {
             if share.filled {
                 held.insert(path.clone(), share.id);
@@ -90,6 +90,14 @@ impl Look {
     fn is_still(&self, held: Id) -> bool {
         self.filled || self.id == held
     }
+}
+
+fn look_all(dirs: &[PathBuf]) -> io::Result<BTreeMap<PathBuf, Look>> {
+    let mut all = BTreeMap::new();
+    for dir in dirs {
+        all.extend(look(dir)?);
+    }
+    Ok(all)
 }
 
 /// Every share under `dir`. A missing `dir` has none; one that cannot be
@@ -189,7 +197,7 @@ mod tests {
         let backend = Backend::new("detach");
         backend.mount("provider");
         backend.mount("provider-2");
-        let mut lost = watch(&backend.dir());
+        let mut lost = watch(&[backend.dir()]);
         looked().await;
         backend.detach("provider");
         assert!(!lost_within(&mut lost, SETTLE).await, "not settled yet");
@@ -200,7 +208,7 @@ mod tests {
     async fn a_removed_share_is_lost() {
         let backend = Backend::new("removed");
         backend.mount("provider");
-        let mut lost = watch(&backend.dir());
+        let mut lost = watch(&[backend.dir()]);
         looked().await;
         std::fs::remove_dir_all(backend.dir().join("provider")).expect("disconnect");
         assert!(lost_within(&mut lost, LONG).await);
@@ -210,7 +218,7 @@ mod tests {
     async fn a_share_filled_after_the_start_counts_once_lost() {
         let backend = Backend::new("late");
         std::fs::create_dir_all(backend.dir().join("provider")).expect("mounted, empty");
-        let mut lost = watch(&backend.dir());
+        let mut lost = watch(&[backend.dir()]);
         looked().await;
         backend.mount("provider");
         looked().await;
@@ -222,7 +230,7 @@ mod tests {
     async fn what_the_process_started_without_is_no_loss() {
         let backend = Backend::new("never");
         std::fs::create_dir_all(backend.dir().join("provider")).expect("never mounted");
-        let mut lost = watch(&backend.dir());
+        let mut lost = watch(&[backend.dir()]);
         looked().await;
         std::fs::remove_dir(backend.dir().join("provider")).expect("disconnect");
         looked().await;
@@ -235,7 +243,7 @@ mod tests {
     async fn a_share_its_provider_empties_is_no_loss() {
         let backend = Backend::new("emptied");
         backend.mount("provider");
-        let mut lost = watch(&backend.dir());
+        let mut lost = watch(&[backend.dir()]);
         looked().await;
         backend.empty("provider");
         assert!(!lost_within(&mut lost, LONG).await);
@@ -246,7 +254,7 @@ mod tests {
     async fn a_share_that_comes_back_is_not_lost() {
         let backend = Backend::new("back");
         backend.mount("provider");
-        let mut lost = watch(&backend.dir());
+        let mut lost = watch(&[backend.dir()]);
         looked().await;
         backend.detach("provider");
         looked().await;
@@ -264,7 +272,7 @@ mod tests {
         let backend = Backend::new("churn");
         backend.mount("provider");
         backend.mount("provider-2");
-        let mut lost = watch(&backend.dir());
+        let mut lost = watch(&[backend.dir()]);
         looked().await;
         backend.detach("provider");
         tokio::time::sleep(SETTLE.saturating_sub(Duration::from_secs(1))).await;
@@ -279,7 +287,7 @@ mod tests {
     async fn a_backend_directory_may_be_missing() {
         let backend = Backend::new("missing");
         std::fs::remove_dir(backend.dir()).expect("none yet");
-        let mut lost = watch(&backend.dir());
+        let mut lost = watch(&[backend.dir()]);
         assert!(!lost_within(&mut lost, LONG).await);
         backend.mount("provider");
         looked().await;

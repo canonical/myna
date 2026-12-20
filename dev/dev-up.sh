@@ -135,7 +135,7 @@ connected_shares() {
     done
 }
 
-role_of() { sed -n 's/^MYNA_ROLE=//p' "$1/provider.env"; }
+role_of() { sed -n 's/^ROLE=//p' "$1/provider.env"; }
 
 cmd_up() {
     local backend="" backend_args=() config=1 build=1
@@ -198,7 +198,7 @@ cmd_up() {
         local py=${MYNA_DEV_PYTHON:-python3}
         mkdir -p "$STATE/backends/myna-dev-backend"
         entry=$STATE/backends/myna-dev-backend
-        printf 'SNAP_NAME=myna-dev-backend\nSNAP_INSTANCE_NAME=myna-dev-backend\nUNIX_SOCKET=myna.sock\n' \
+        printf 'PROVIDER_ID=myna-dev-backend\nROLE=speech\nUNIX_SOCKET=myna.sock\n' \
             >"$entry/provider.env"
         start_unit myna-dev-backend "PYTHONPATH=$ROOT/server/src" -- \
             "$py" -m myna.server --adapter "$backend" --socket "$entry/myna.sock" ${backend_args[@]+"${backend_args[@]}"}
@@ -216,7 +216,7 @@ cmd_up() {
     rm -f "$control"
     start_unit myna-dev-daemon \
         "GSETTINGS_SCHEMA_DIR=$STATE/schemas" "MYNA_CONFIG_DIR=$SNAP_CONFIG_DIR" MYNA_DEBUG=1 -- \
-        "$BIN/myna-desktop" --backend-dir "$STATE/backends" --control --control-socket "$control"
+        "$BIN/myna-desktop" --provider-dir "$STATE/backends" --control --control-socket "$control"
     wait_for 100 bus_owned ||
         die_unit myna-dev-daemon "the tree daemon never took $BUS_NAME"
     t_up=$(date +%s.%N)
