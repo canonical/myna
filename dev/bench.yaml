@@ -71,7 +71,7 @@ targets:
     # Both modes: precision is a decode property, not an emission one.
     #
     # What ships is `compute-type: auto`, which defers to each model's measured
-    # MODEL_COMPUTE_TYPE (T70: int8 for tiny, float32 for base and small). That
+    # per-model compute type (server profiles.py; T70: int8 for tiny, float32 for base and small). That
     # is the right product default and the wrong benchmark row, so the mapping
     # is checked by reading the explicit rows against each other rather than by
     # measuring a row that cannot say what it ran.

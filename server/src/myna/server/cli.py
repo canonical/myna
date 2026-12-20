@@ -20,6 +20,7 @@ import logging
 import os
 import signal
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -48,6 +49,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="ASR backend ('fake' = scripted, no model — for wire/contract testing)",
     )
     parser.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help="TOML file of persistent settings (default: "
+        "$XDG_CONFIG_HOME/myna/backends/<provider id or adapter>.toml when it exists); "
+        "a flag overrides it, it overrides the family's profile",
+    )
+    parser.add_argument(
         "--model",
         default=None,
         help="model id/path; default per adapter (whisper: tiny; "
@@ -63,13 +72,23 @@ def build_parser() -> argparse.ArgumentParser:
         "it links and xclbins/",
     )
     parser.add_argument(
-        "--device",
+        "--npu-model",
         default=None,
-        choices=("cpu", "cuda"),
-        help="inference device; default per adapter (whisper, parakeet: cpu)",
+        help="whisper with --device auto: the NPU model directory; the NPU is tried "
+        "first when this and --npu-runtime are given",
     )
     parser.add_argument(
-        "--compute-type", default="default", help="CTranslate2 compute type (whisper)"
+        "--device",
+        default=None,
+        choices=("cpu", "cuda", "auto"),
+        help="inference device; 'auto' takes the first the machine can run of "
+        "NPU, CUDA, CPU; default per adapter (whisper, parakeet: cpu)",
+    )
+    parser.add_argument(
+        "--compute-type",
+        default=None,
+        help="CTranslate2 compute type (whisper); default and 'auto': the model's "
+        "measured choice (profiles.py)",
     )
     parser.add_argument(
         "--also-cpu",
@@ -116,8 +135,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--streaming",
-        action="store_true",
-        help="enable streaming mode (progressive committed segments; "
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="enable streaming mode (default per family, profiles.py; "
+        "progressive committed segments; "
         "whisper/parakeet/nemotron/indicconformer; "
         "fake: one unstable hypothesis ahead of the first segment)",
     )
@@ -148,18 +169,19 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--batch-condition-on-previous-text",
         action=argparse.BooleanOptionalAction,
-        default=True,
+        default=None,
         help="chain each batch window's text into the next window's prompt "
-        "(whisper; default on - the small models measured better with it, the "
-        "large ones loop on it and their model.yaml turns it off)",
+        "(whisper; default per model: on for the small ones, which measured "
+        "better with it, off for the large ones, which loop on it)",
     )
     parser.add_argument(
         "--batch-vad-filter",
         action=argparse.BooleanOptionalAction,
-        default=False,
+        default=None,
         help="strip silence with the bundled Silero VAD before each batch decode "
-        "(whisper; default off - costs accuracy on small models, needed by the "
-        "large ones alongside --no-batch-condition-on-previous-text)",
+        "(whisper; default per model: off for the small ones, where it costs "
+        "accuracy, on for the large ones alongside "
+        "--no-batch-condition-on-previous-text)",
     )
     parser.add_argument(
         "--stream-arm-s",
@@ -201,8 +223,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--sleep-idle-seconds",
         type=float,
-        default=0.0,
-        help="release the model after N idle seconds (0 = never)",
+        default=None,
+        help="release the model after N idle seconds (0 = never; default per family)",
     )
     parser.add_argument(
         "--idle-action",
@@ -224,7 +246,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--funasr-textnorm",
-        default="withitn",
+        default=None,
         choices=("woitn", "withitn"),
         help="SenseVoice decoder prompt: withitn (punctuation, casing and "
         "digits/dates, default), woitn (spoken form, unpunctuated)",
@@ -248,7 +270,7 @@ def build_adapter(args: argparse.Namespace) -> Adapter:
         from myna.testbed.fake import FakeAdapter
 
         return FakeAdapter(
-            streaming=args.streaming,
+            streaming=bool(args.streaming),
             keywords=True,
             transcript=getattr(args, "transcript", None),
         )
@@ -264,17 +286,16 @@ def build_adapter(args: argparse.Namespace) -> Adapter:
         return FasterWhisperAdapter(
             args.model or "tiny",
             device=args.device or "cpu",
-            compute_type=args.compute_type,
-            streaming=args.streaming,
+            compute_type=args.compute_type or "default",
+            streaming=bool(args.streaming),
             # getattr: programmatic callers (tests, embedding) may build the
             # namespace without the streaming flags.
             stream_cadence_s=getattr(args, "stream_cadence_s", None) or STREAM_CADENCE_S,
             stream_window_cap_s=getattr(args, "stream_window_cap_s", None) or STREAM_WINDOW_CAP_S,
             stream_beam_size=getattr(args, "stream_beam_size", None) or STREAM_BEAM_SIZE,
-            batch_condition_on_previous_text=getattr(
-                args, "batch_condition_on_previous_text", True
-            ),
-            batch_vad_filter=getattr(args, "batch_vad_filter", False),
+            batch_condition_on_previous_text=getattr(args, "batch_condition_on_previous_text", None)
+            is not False,
+            batch_vad_filter=bool(getattr(args, "batch_vad_filter", False)),
         )
 
     if args.adapter == "parakeet":
@@ -283,7 +304,7 @@ def build_adapter(args: argparse.Namespace) -> Adapter:
         return ParakeetAdapter(
             args.model,
             device=args.device or "cpu",
-            streaming=args.streaming,
+            streaming=bool(args.streaming),
             stream_arm_s=getattr(args, "stream_arm_s", None) or 15.0,
             stream_silence_cut_s=getattr(args, "stream_silence_cut_s", None) or 0.5,
             stream_force_cut_s=getattr(args, "stream_force_cut_s", None) or 60.0,
@@ -308,7 +329,7 @@ def build_adapter(args: argparse.Namespace) -> Adapter:
 
         return IndicConformerAdapter(
             args.model,
-            streaming=args.streaming,
+            streaming=bool(args.streaming),
             decoder=getattr(args, "indicconformer_decoder", "ctc"),
             stream_arm_s=getattr(args, "stream_arm_s", None) or 15.0,
             stream_silence_cut_s=getattr(args, "stream_silence_cut_s", None) or 0.5,
@@ -326,8 +347,8 @@ def build_adapter(args: argparse.Namespace) -> Adapter:
         return FunasrAdapter(
             args.model,
             language=args.funasr_language,
-            textnorm=args.funasr_textnorm,
-            streaming=args.streaming,
+            textnorm=args.funasr_textnorm or "withitn",
+            streaming=bool(args.streaming),
             stream_arm_s=getattr(args, "stream_arm_s", None) or 15.0,
             stream_silence_cut_s=getattr(args, "stream_silence_cut_s", None) or 0.5,
             stream_force_cut_s=getattr(args, "stream_force_cut_s", None) or 60.0,
@@ -348,6 +369,68 @@ def build_adapter(args: argparse.Namespace) -> Adapter:
         return AmdNpuWhisperAdapter(args.model, args.npu_runtime)
 
     raise ValueError(f"unknown adapter: {args.adapter!r}")
+
+
+def resolve_args(args: argparse.Namespace, environ: Mapping[str, str] | None = None) -> None:
+    """Fill every setting a flag left open: the config file, then the family's
+    profile, then ``--device auto``'s probes. Idempotent."""
+    from myna.server import config, hardware, profiles
+
+    environ = os.environ if environ is None else environ
+    path = args.config
+    if path is None and (found := config.default_path(environ, args.provider_id or args.adapter)):
+        path = found if found.is_file() else None
+    if path is not None:
+        try:
+            settings = config.load(path)
+        except (OSError, config.ConfigError) as exc:
+            raise SystemExit(f"invalid config: {exc}") from exc
+        for attr, value in settings.items():
+            if getattr(args, attr, None) is None:
+                setattr(args, attr, value)
+
+    profile = profiles.profile(args.adapter)
+    if args.device == "auto":
+        npu = None
+        if args.adapter == "whisper" and args.npu_model and args.npu_runtime:
+            npu = (Path(args.npu_model), Path(args.npu_runtime))
+        chosen = hardware.select(profile, npu=npu)
+        log.info("--device auto: %s", chosen)
+        if chosen == hardware.NPU:
+            args.adapter, args.model, args.device = "amd-npu", args.npu_model, "cpu"
+            profile = profiles.profile(args.adapter)
+        else:
+            args.device = chosen
+            args.also_cpu = args.also_cpu or (chosen == profiles.CUDA and profile.also_cpu_on_cuda)
+    args.device = args.device or "cpu"
+
+    if args.streaming is None:
+        args.streaming = profile.streaming
+    if args.sleep_idle_seconds is None:
+        args.sleep_idle_seconds = profile.idle_for(args.device)
+    for attr in (
+        "stream_arm_s",
+        "stream_silence_cut_s",
+        "stream_force_cut_s",
+        "stream_partial_cadence_s",
+        "stream_partial_tail_s",
+    ):
+        if getattr(args, attr) is None:
+            setattr(args, attr, getattr(profile, attr))
+    if args.adapter == "funasr" and args.funasr_textnorm is None:
+        args.funasr_textnorm = profile.textnorm
+    if args.adapter == "whisper":
+        policy = profiles.whisper_policy(args.model)
+        if args.compute_type in (None, "auto"):
+            args.compute_type = (
+                profiles.WHISPER_CUDA_COMPUTE_TYPE
+                if args.device == profiles.CUDA
+                else policy.cpu_compute_type
+            )
+        if args.batch_condition_on_previous_text is None:
+            args.batch_condition_on_previous_text = policy.batch_condition_on_previous_text
+        if args.batch_vad_filter is None:
+            args.batch_vad_filter = policy.batch_vad_filter
 
 
 def resolve_version(args: argparse.Namespace) -> str | None:
@@ -428,7 +511,7 @@ async def serve(args: argparse.Namespace) -> None:
     verifying = asyncio.ensure_future(verify()) if verify is not None else None
     try:
         monitors: list[asyncio.Future[None]] = []
-        if args.sleep_idle_seconds > 0:
+        if (args.sleep_idle_seconds or 0) > 0:
             monitors = pool.watch_idle(args.sleep_idle_seconds, args.idle_action, stop, log=log)
 
         # Under socket activation systemd owns the socket and hands it to us; we
@@ -504,6 +587,7 @@ def _validate_streaming_args(args: argparse.Namespace) -> None:
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     args = build_parser().parse_args(argv)
+    resolve_args(args)
     _validate_streaming_args(args)
     if args.restart_if_late_device is not None:
         from myna.server.late_device import appeared_late

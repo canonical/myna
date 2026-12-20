@@ -172,10 +172,9 @@ def batch_decode_options(
     nothing says so. Audio with no speech in it keeps the gate.
 
     ``condition_on_previous_text`` and ``vad_filter`` are the per-model batch
-    decode policy: the inference snaps ship it as MODEL_BATCH_* environment
-    in each models/*/model.yaml, and the engine scripts map it to the server
-    flags. The defaults are the small-model measured choice - dropping the
-    conditioning cost 0.20 pp WER on small for nothing, and VAD cost
+    decode policy: myna.server.profiles holds it per model; the server
+    applies it unless a flag says otherwise. The defaults are the small-model
+    measured choice - dropping the conditioning cost 0.20 pp WER on small for nothing, and VAD cost
     accuracy on base (T71).
 
     The large weights flip both. Measured 2026-10-01 (RTX 4080 Laptop, the

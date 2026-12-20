@@ -53,7 +53,10 @@ OVERRIDES: dict[str, list[dict[str, str]]] = {
             "sleep-idle-seconds": "0",
         },
     ],
-    "funasr-snap": [{}, {"textnorm": "woitn", "streaming": "false", "stream-force-cut-seconds": "30"}],
+    "funasr-snap": [
+        {},
+        {"textnorm": "woitn", "streaming": "false", "stream-force-cut-seconds": "30"},
+    ],
     "nemotron-snap": [{}, {"streaming": "false", "sleep-idle-seconds": "60"}],
     "indicconformer-snap": [{}, {"streaming": "false"}],
 }
@@ -79,8 +82,10 @@ def _hook_defaults(snap_dir: Path) -> dict[str, str]:
 
 def _engine_defaults(snap_dir: Path, engine: str) -> dict[str, str]:
     manifest = yaml.safe_load((snap_dir / "engines" / engine / "engine.yaml").read_text())
-    return {k: str(v).lower() if isinstance(v, bool) else str(v)
-            for k, v in (manifest.get("configurations") or {}).items()}
+    return {
+        k: str(v).lower() if isinstance(v, bool) else str(v)
+        for k, v in (manifest.get("configurations") or {}).items()
+    }
 
 
 def _model_env(snap_dir: Path, model: str, components: Path) -> dict[str, str]:
@@ -100,13 +105,21 @@ def _scenarios() -> list[tuple[str, str, str, str, int]]:
             models = [manifest["model"]["default"], *manifest["model"].get("options", [])]
             for model in dict.fromkeys(models):
                 for index in range(len(OVERRIDES[snap_dir])):
-                    out.append((snap_dir, engine_dir.name, model, f"{snap_dir}/{engine_dir.name}/{model}/{index}", index))
+                    out.append(
+                        (
+                            snap_dir,
+                            engine_dir.name,
+                            model,
+                            f"{snap_dir}/{engine_dir.name}/{model}/{index}",
+                            index,
+                        )
+                    )
     return out
 
 
 def _keys() -> list[str]:
     keys = []
-    for snap_dir, engine, model, key, _ in _scenarios():
+    for snap_dir, engine, _model, key, _ in _scenarios():
         keys.append(key)
         if (snap_dir, engine) == ("parakeet-snap", "nvidia-gpu"):
             keys.append(f"{key}/int8")
@@ -145,7 +158,9 @@ def run_launcher(
         (components / "model-parakeet-int8").mkdir()
     if engine == "amd-npu":
         env["AMD_NPU_RUNTIME"] = str(components / "amd-npu-runtime")
-    subprocess.run(["bash", str(root / "engines" / engine / "server")], env=env, check=True)
+    subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+        [str(root / "engines" / engine / "server")], env=env, check=True
+    )
     argv = (tmp_path / "argv").read_text().splitlines()[1:]
     return argv[2:] if argv[:2] == ["-m", "myna.server"] else argv
 
@@ -189,7 +204,9 @@ def effective(argv: list[str]) -> dict[str, Any]:
         "stream_partial_cadence_s": knob("stream_partial_cadence_s", cadence_default)
         if chunked
         else None,
-        "stream_partial_tail_s": knob("stream_partial_tail_s", 0.0) if adapter == "parakeet" else None,
+        "stream_partial_tail_s": knob("stream_partial_tail_s", 0.0)
+        if adapter == "parakeet"
+        else None,
         "funasr_textnorm": args.funasr_textnorm if adapter == "funasr" else None,
     }
 
@@ -202,7 +219,11 @@ def _all() -> dict[str, dict[str, Any]]:
         snap_dir, engine, model, index = key.split("/")[:4]
         with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as tmp:
             argv = run_launcher(
-                Path(tmp), snap_dir, engine, model, OVERRIDES[snap_dir][int(index)],
+                Path(tmp),
+                snap_dir,
+                engine,
+                model,
+                OVERRIDES[snap_dir][int(index)],
                 int8=key.endswith("/int8"),
             )
         results[key] = effective(argv)

@@ -9,6 +9,7 @@ so it is never refused on one: a guess is worse than letting it load.
 from __future__ import annotations
 
 from myna.server.lifecycle import MemoryCost
+from myna.server.profiles import model_id
 
 GB = 1024**3
 
@@ -19,15 +20,14 @@ def _cost(ram: float = 0.0, vram: float = 0.0) -> MemoryCost:
 
 def pair_cost(adapter: str, model: str, engine: str) -> MemoryCost | None:
     """``model`` is the adapter's own id (``whisper-base``, ``parakeet-fp32``);
-    a snap's is its component's name, ``whisper-model-base``."""
+    a component's name (``whisper-model-base``) names the same model."""
     if adapter == "whisper":
-        model = model.replace("whisper-model-", "whisper-", 1)
         return {
-            ("whisper-base", "cpu"): _cost(ram=0.45),
-            ("whisper-base", "gpu"): _cost(ram=0.73, vram=0.32),
-            ("whisper-large-v3", "gpu"): _cost(vram=5.3),
-            ("whisper-large-v3-turbo", "gpu"): _cost(vram=2.4),
-        }.get((model, engine))
+            ("base", "cpu"): _cost(ram=0.45),
+            ("base", "gpu"): _cost(ram=0.73, vram=0.32),
+            ("large-v3", "gpu"): _cost(vram=5.3),
+            ("large-v3-turbo", "gpu"): _cost(vram=2.4),
+        }.get((model_id(model), engine))
     if adapter == "parakeet":
         if engine == "gpu":
             return _cost(ram=1.15, vram=3.46)

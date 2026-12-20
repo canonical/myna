@@ -176,17 +176,15 @@ def test_whisper_decode_options_are_the_measured_ones():
 
 
 def test_whisper_batch_decode_policy_flags():
-    """The per-model batch decode policy arrives as flags; the engine scripts
-    map the active model.yaml's MODEL_BATCH_* environment onto them, so the
-    defaults must be the small-model policy and the overrides must reach the
-    adapter untouched."""
+    """The batch decode policy flags are tri-state: unset leaves the model's
+    profile to decide, and an explicit flag reaches the adapter untouched."""
     import argparse
 
     from myna.testbed.whisper import FasterWhisperAdapter
 
     args = parse()
-    assert args.batch_condition_on_previous_text is True
-    assert args.batch_vad_filter is False
+    assert args.batch_condition_on_previous_text is None
+    assert args.batch_vad_filter is None
 
     args = parse("--no-batch-condition-on-previous-text", "--batch-vad-filter")
     assert args.batch_condition_on_previous_text is False

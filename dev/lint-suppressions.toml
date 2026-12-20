@@ -676,6 +676,11 @@ lint = "S607"
 why = "Tools are deliberately resolved from the operator-controlled PATH, including snap CLI wrappers."
 
 [[python.approved]]
+path = "server/tests/test_snap_wrapper_parity.py"
+lint = "S603"
+why = "Runs the repository's own launcher scripts against fake tools; no remote command input."
+
+[[python.approved]]
 path = "server/tests/test_snapshot_changelog.py"
 lint = "S603"
 why = "Argument vectors invoke trusted local tools without a shell; no remote command input."

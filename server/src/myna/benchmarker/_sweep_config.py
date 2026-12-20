@@ -18,7 +18,8 @@ STREAMING = "streaming"
 MODES = (BATCH, STREAMING)
 # Values that defer the choice do not name a measurement. A config point
 # is a row in a comparison table, so it has to be an assignment: whisper's
-# ``compute-type: auto`` resolves to each model's own MODEL_COMPUTE_TYPE, which
+# ``compute-type: auto`` resolves to each model's own measured compute type
+# (myna.server.profiles), which
 # is int8 on tiny and float32 on base - so one "auto" row is two different
 # arithmetics under one name, and against an explicit int8 row it is a duplicate
 # on tiny and an unlabelled float32 on base. Both were measured that way before
