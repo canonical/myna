@@ -127,7 +127,14 @@ def _keys() -> list[str]:
 
 
 def run_launcher(
-    tmp_path: Path, snap_dir: str, engine: str, model: str, overrides: dict[str, str], *, int8: bool
+    tmp_path: Path,
+    snap_dir: str,
+    engine: str,
+    model: str,
+    overrides: dict[str, str],
+    *,
+    int8: bool,
+    seeded: bool = True,
 ) -> list[str]:
     root = REPO / snap_dir
     snap = tmp_path / "snap"
@@ -141,8 +148,10 @@ def run_launcher(
     (tmp_path / "bin" / "modelctl").write_text(FAKE_MODELCTL)
     (tmp_path / "bin" / "modelctl").chmod(0o755)
 
-    state = {"ws.unix-socket": "/run/test/myna.sock", **_hook_defaults(root)}
-    state.update(_engine_defaults(root, engine))
+    state = {"ws.unix-socket": "/run/test/myna.sock"}
+    if seeded:
+        state.update(_hook_defaults(root))
+        state.update(_engine_defaults(root, engine))
     state.update(overrides)
     (tmp_path / "state").write_text("".join(f"{k}={v}\n" for k, v in state.items()))
 
@@ -238,6 +247,20 @@ def test_launcher_effective_config_is_unchanged(key: str, tmp_path: Path) -> Non
     argv = run_launcher(
         tmp_path, snap_dir, engine, model, OVERRIDES[snap_dir][int(index)], int8=int8
     )
+    assert effective(argv) == golden[key], shlex.join(argv)
+
+
+@pytest.mark.parametrize("key", [k for k in _keys() if k.split("/")[3] == "0"])
+def test_profiles_alone_give_what_modelctl_defaults_give(key: str, tmp_path: Path) -> None:
+    """A launcher whose modelctl holds nothing but the socket runs the server
+    with the same configuration as one holding the hook's and engine's seeded
+    defaults, so the declared defaults cannot drift from the profiles."""
+    golden = json.loads(GOLDEN.read_text())
+    snap_dir, engine, model = key.split("/")[:3]
+    argv = run_launcher(
+        tmp_path, snap_dir, engine, model, {}, int8=key.endswith("/int8"), seeded=False
+    )
+
     assert effective(argv) == golden[key], shlex.join(argv)
 
 
