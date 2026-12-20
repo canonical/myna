@@ -16,7 +16,8 @@ import System from 'system';
 
 import {computePlacement, placementChanged} from '../place.js';
 import {initialState, planRestart} from '../respawn.js';
-import {HUD_DESKTOP_ID, resolveHudLaunch, SNAP_APP, SNAP_LAUNCHER} from '../resolve.js';
+import {resolveHudLaunch} from '../resolve.js';
+import {HUD_DESKTOP_ID, SNAP_APP, SNAP_LAUNCHER} from '../snapAdapter.js';
 import {LaunchGuard} from '../launchGuard.js';
 
 let failures = 0;

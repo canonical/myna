@@ -8,12 +8,12 @@
 import System from 'system';
 
 import {
-    HUD_DESKTOP_ID,
+    NATIVE_BINARY,
     OVERRIDE_ENV,
-    SNAP_APP,
-    SNAP_LAUNCHER,
+    parsePackaging,
     resolveHudLaunch,
 } from '../resolve.js';
+import {HUD_DESKTOP_ID, SNAP_APP, SNAP_LAUNCHER} from '../snapAdapter.js';
 
 let failures = 0;
 
@@ -128,6 +128,79 @@ function fakes({env = {}, executable = []} = {}) {
     }));
     deepEq('XH2 an empty override is ignored (unset semantics)',
         emptyOverride.argv, [SNAP_LAUNCHER, 'run', SNAP_APP]);
+}
+
+// --- The daemon's own packaging decides, never what is installed ---------
+
+const NATIVE = parsePackaging('{"kind":"native"}');
+const SNAP = parsePackaging('{"kind":"snap","portal_app_id":"snap.myna",' +
+    '"hud":["snap","run","myna.hud"],"captions":["snap","run","myna.captions"]}');
+const FLATPAK = parsePackaging('{"kind":"flatpak","portal_app_id":"org.x.Myna",' +
+    '"hud":["flatpak","run","--command=myna-hud","org.x.Myna"]}');
+
+{
+    deepEq('a native daemon publishes no launcher', NATIVE, {kind: 'native', hud: []});
+    const native = resolveHudLaunch({
+        ...fakes({executable: [NATIVE_BINARY]}), packaging: NATIVE,
+    });
+    deepEq('a native daemon gets myna-hud from the path', native.argv, ['myna-hud']);
+    eq('...reported as native', native.source, 'native');
+
+    // The stray system binary and the snap launcher never shadow each other.
+    const nativeBesideSnap = resolveHudLaunch({
+        ...fakes({executable: [SNAP_LAUNCHER, NATIVE_BINARY]}), packaging: NATIVE,
+    });
+    deepEq('a native daemon never gets snap run', nativeBesideSnap.argv, ['myna-hud']);
+    const nativeNoBinary = resolveHudLaunch({
+        ...fakes({executable: [SNAP_LAUNCHER]}), packaging: NATIVE,
+    });
+    eq('a native daemon with no myna-hud is missing, not snap',
+        nativeNoBinary.source, 'missing');
+
+    const snapBesideSystem = resolveHudLaunch({
+        ...fakes({executable: [SNAP_LAUNCHER, NATIVE_BINARY]}), packaging: SNAP,
+    });
+    deepEq('a snap daemon gets its snap app despite a system myna-hud',
+        snapBesideSystem.argv, ['snap', 'run', 'myna.hud']);
+    eq('a snap daemon without snap is missing, not the system binary',
+        resolveHudLaunch({...fakes({executable: [NATIVE_BINARY]}), packaging: SNAP}).source,
+        'missing');
+
+    const flatpak = resolveHudLaunch({
+        ...fakes({executable: ['flatpak']}), packaging: FLATPAK,
+    });
+    deepEq('a flatpak daemon gets flatpak run', flatpak.argv,
+        ['flatpak', 'run', '--command=myna-hud', 'org.x.Myna']);
+    eq('...reported as flatpak', flatpak.source, 'flatpak');
+
+    // The privileged launcher is a snap-to-snap route only.
+    eq('a confined Shell never uses snapd for a native daemon',
+        resolveHudLaunch({
+            ...fakes({executable: [NATIVE_BINARY]}), packaging: NATIVE, privileged: true,
+        }).source, 'native');
+    eq('...but does for a snap daemon',
+        resolveHudLaunch({
+            ...fakes({executable: [SNAP_LAUNCHER]}), packaging: SNAP, privileged: true,
+        }).source, 'privileged');
+
+    // An override still wins over every packaging.
+    deepEq('the override wins over a native daemon',
+        resolveHudLaunch({
+            ...fakes({env: {[OVERRIDE_ENV]: '/t/myna-hud'}, executable: ['/t/myna-hud']}),
+            packaging: NATIVE,
+        }).argv, ['/t/myna-hud']);
+}
+
+// --- A daemon that does not say is the released snap ---------------------
+
+{
+    for (const said of [null, '', 'not json', '{"kind":"nix"}', '[]', 'null'])
+        eq(`${JSON.stringify(said)} is no packaging`, parsePackaging(said), null);
+    deepEq('a released daemon (no property) runs snap run',
+        resolveHudLaunch({...fakes({executable: [SNAP_LAUNCHER]}), packaging: null}).argv,
+        [SNAP_LAUNCHER, 'run', SNAP_APP]);
+    deepEq('a malformed launcher list is dropped, not run',
+        parsePackaging('{"kind":"native","hud":[1]}').hud, []);
 }
 
 print(failures === 0 ? 'PASS resolve.test.js' : `FAIL resolve.test.js: ${failures} failure(s)`);

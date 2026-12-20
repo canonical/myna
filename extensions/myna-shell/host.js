@@ -5,7 +5,8 @@
 // supervises it — everything that needs Shell/mutter APIs. The *rules* it
 // obeys are the pure modules it composes:
 //
-//   resolve.js   — how to launch the renderer (snap run / override)
+//   resolve.js   — how to launch the renderer (override / the daemon's own
+//                  packaging)
 //   place.js     — where the overlay goes
 //   respawn.js   — what to do when it exits
 //
@@ -24,14 +25,14 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {computePlacement, placementChanged, pointerOverFrame, shrinkWorkAreaForDock} from './place.js';
 import {initialState, planRestart} from './respawn.js';
+import {parsePackaging, resolveHudLaunch} from './resolve.js';
 import {
     HUD_DESKTOP_ID,
     LAUNCHER_BUS_NAME,
     LAUNCHER_INTERFACE,
     LAUNCHER_METHOD,
     LAUNCHER_PATH,
-    resolveHudLaunch,
-} from './resolve.js';
+} from './snapAdapter.js';
 import {LaunchGuard} from './launchGuard.js';
 import {DictationAnnouncer} from './announcer.js';
 import {PillRegistration} from './registration.js';
@@ -184,6 +185,7 @@ export class OverlayHost {
         // The generation counter keeps a late async reply (ownership query,
         // launcher call) from acting on a later spawn.
         this._generation = 0;
+        this._resolving = false;
     }
 
     /** Begin hosting: follow the daemon's presence and run the renderer for
@@ -245,7 +247,8 @@ export class OverlayHost {
     }
 
     _onDaemonAppeared() {
-        if (this._subprocess || this._restartTimeoutId || this._privileged)
+        if (this._subprocess || this._restartTimeoutId || this._privileged ||
+            this._resolving)
             return;
         // A new daemon is a new incident history: the budget exists to stop a
         // crash loop, not to hold a grudge across restarts of the thing the
@@ -276,6 +279,7 @@ export class OverlayHost {
     _stopRenderer() {
         this._cancelPendingRestart();
         this._generation++;
+        this._resolving = false;
         this._launchGuard.cancel();
 
         // A privileged renderer is snapd's process, so the Shell cannot
@@ -350,11 +354,40 @@ export class OverlayHost {
 
     // ── Launch ──────────────────────────────────────────────────────────
 
+    /** Start the renderer the daemon that owns the name now asks for.
+     *
+     * The daemon's packaging is read from the daemon itself, never from the
+     * proxy's cache: that is reloaded after a name owner change, so right
+     * after one it can still hold the previous daemon's answer (or none). A
+     * daemon that has no `Packaging` property reads as the released snap. */
     _spawn() {
+        const generation = this._generation;
+        this._resolving = true;
+        this._proxy.proxy.get_connection().call(
+            this._proxy.proxy.get_name(), this._proxy.proxy.get_object_path(),
+            'org.freedesktop.DBus.Properties', 'Get',
+            new GLib.Variant('(ss)', [this._proxy.proxy.get_interface_name(), 'Packaging']),
+            null, Gio.DBusCallFlags.NO_AUTO_START, 2000, null,
+            (connection, res) => {
+                let text = null;
+                try {
+                    text = connection.call_finish(res).recursiveUnpack()[0];
+                } catch (_e) {
+                    // An older daemon has no such property.
+                }
+                if (generation !== this._generation || !this._proxy.present)
+                    return;
+                this._resolving = false;
+                this._launch(parsePackaging(text));
+            });
+    }
+
+    _launch(packaging) {
         const launch = resolveHudLaunch({
             getenv: GLib.getenv,
             isExecutable,
             privileged: this._canUsePrivilegedLauncher(),
+            packaging,
         });
 
         if (launch.source === 'privileged') {
@@ -365,7 +398,7 @@ export class OverlayHost {
         if (launch.argv === null) {
             this._log(
                 `renderer not found (${launch.source}); staying dormant — ` +
-                `set ${'MYNA_HUD_BINARY'} or install the myna snap`);
+                `set ${'MYNA_HUD_BINARY'} or install the matching myna package`);
             this._giveUp();
             return;
         }

@@ -66,12 +66,16 @@ Check which copy runs with the journal's `already installed in` line or
 `GetExtensionInfo`'s `path`, not `gnome-extensions info`, whose State reads
 INACTIVE for a session-mode extension that is running.
 
-The renderer must be reachable as `snap run myna.hud` (the packaged snap
-app), as snapd's privileged desktop entry for it (a confined Shell; the
-myna snap ships `snap/gui/hud.desktop` and snapd publishes it as
-`myna_hud.desktop`), or as `$MYNA_HUD_BINARY` (a locally built binary) for
-development. If none resolves, the extension logs once and stays dormant —
-it never crash-loops.
+The renderer is launched beside the daemon that owns the bus name, which
+publishes how it is packaged in its `Packaging` property: the command it
+names (`snap run myna.hud` for a snap daemon, `flatpak run --command=myna-hud
+ID` for a Flatpak one), snapd's privileged desktop entry for a snap daemon
+under a confined Shell (the myna snap ships `snap/gui/hud.desktop` and snapd
+publishes it as `myna_hud.desktop`), or `myna-hud` on the `PATH` for a native
+daemon. A daemon that publishes no `Packaging` is a release older than the
+property, which was always the snap. `$MYNA_HUD_BINARY` (a locally built
+binary) overrides all of them for development. If none resolves, the
+extension logs once and stays dormant — it never crash-loops.
 
 The privileged path is also why the renderer needs a desktop entry for a
 shell it is not started by: snapd starts it from outside the Shell's
@@ -175,8 +179,9 @@ switched off and on again.
   sets `St.Clipboard` and answers `ClipboardOwned(id, ok)`. Runs on Wayland
   and X11 alike; the text is never broadcast.
 - `place.js` — pure placement math (bottom-centre + shrink-above-dock).
-- `resolve.js` — pure launch resolution (`$MYNA_HUD_BINARY` →
-  `snap run myna.hud`).
+- `resolve.js` — pure launch resolution (`$MYNA_HUD_BINARY` → the
+  daemon's published packaging).
+- `snapAdapter.js` — everything the extension knows about the snap.
 - `respawn.js` — pure respawn policy (bounded backoff → dormancy).
 - `dockStrutsConsumer.js` — follows `Main.layoutManager.dashToDockStruts`
   (the dash-to-dock reserved-extent export) so the pill is never covered by
