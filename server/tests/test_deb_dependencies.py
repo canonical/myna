@@ -23,5 +23,5 @@ def _depends() -> set[str]:
 def test_transcribe_can_run_gst_discoverer() -> None:
     # Transcribe asks it for a file's length; Ubuntu ships it in plugins-base-apps,
     # not in gstreamer1.0-tools, and a desktop without it reads "cannot read this file".
-    assert "gst-discoverer-1.0" in (REPO / "client/myna-config/src/transcribe.rs").read_text()
+    assert "gst-discoverer-1.0" in (REPO / "client/myna-audio/src/media.rs").read_text()
     assert "gstreamer1.0-plugins-base-apps" in _depends()
