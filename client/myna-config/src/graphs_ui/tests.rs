@@ -747,6 +747,9 @@ fn with_nothing_connected_the_menu_checks_the_model_the_chip_shows() {
         *ui.models.borrow_mut() = vec!["myna-parakeet".to_owned()];
         assert_eq!(chip(&ui), "Parakeet");
         assert_eq!(checked(&ui), ["myna-parakeet"]);
+        *ui.models.borrow_mut() = vec!["myna-parakeet".to_owned(), "myna-whisper".to_owned()];
+        assert_eq!(chip(&ui), "No speech model");
+        assert_eq!(checked(&ui), ["Same as everyone (No speech model)"]);
     });
 }
 

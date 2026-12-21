@@ -28,7 +28,9 @@ pub(crate) use outputs::sink_menu;
 pub(crate) use sources::source_chip_with;
 pub(crate) use start::trigger_chip_with;
 
-/// The graph's own model snap, or else the one Myna is connected to.
+/// The graph's own model snap, or else the one Myna is connected to, or the
+/// only one served: with several and none chosen the daemon refuses to
+/// guess, so the chip names none.
 pub(crate) fn model_snap(ui: &ProcessingUi, graph: &Graph, models: &[String]) -> Option<String> {
     let switched = || {
         let hub = ui.model_hub()?;
@@ -40,7 +42,10 @@ pub(crate) fn model_snap(ui: &ProcessingUi, graph: &Graph, models: &[String]) ->
         .provider
         .clone()
         .or_else(switched)
-        .or_else(|| models.first().cloned())
+        .or_else(|| match models {
+            [only] => Some(only.clone()),
+            _ => None,
+        })
 }
 
 pub(crate) fn model_name(snap: Option<&str>) -> String {
