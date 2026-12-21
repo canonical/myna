@@ -1233,6 +1233,10 @@ async fn the_board_is_served_on_the_bus_as_captions_and_as_caption_status() {
         .expect("properties proxy");
     let interface = zbus::names::InterfaceName::try_from(crate::dbus::BUS_NAME).unwrap();
     let ids = |json: &str| -> Vec<String> {
+        // Empty until the daemon first publishes the board.
+        if json.is_empty() {
+            return Vec::new();
+        }
         let wire: serde_json::Value = serde_json::from_str(json).unwrap();
         wire["captions"]
             .as_array()
