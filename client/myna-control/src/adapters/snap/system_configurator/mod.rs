@@ -16,6 +16,7 @@ use crate::adapters::snap::apply_plan::PlanKind;
 use crate::adapters::snap::install::{
     INSTALL_CHANNEL, INSTALL_FLAG, MYNA_SNAP, abort_request, install_request, store_error,
 };
+use crate::adapters::snap::install_failure;
 use crate::adapters::snap::modelctl::apply_requests;
 use crate::adapters::snap::snapd_client::{INTERFACES, SnapdClient, UnixSocketSnapdClient};
 use crate::backend_apply::ApplyPreview;
@@ -24,6 +25,7 @@ use crate::domain::CommandResult;
 use crate::downloads::StoreSizes;
 use crate::onboarding::ComponentId;
 use crate::ports::{FailedStep, SystemConfiguratorError, SystemConfiguratorFailure};
+use crate::provider_install::ChangeFailure;
 use crate::runtime::{
     PackageRuntime, Prerequisite, PrerequisiteState, RuntimeCapabilities, RuntimeKind, SetUpPlan,
 };
@@ -115,6 +117,19 @@ impl PackageRuntime for SnapRuntime {
     ) -> Option<String> {
         let error = store_error(&Err(error.clone()))?;
         (!retrying || error.transient()).then(|| error.evidence(provider, retrying))
+    }
+
+    fn install_failure_note(&self, heading: &str, error: &SystemConfiguratorError) -> String {
+        install_failure::note(heading, &install_failure::cause_of(error))
+    }
+
+    fn followed_failure_note(&self, heading: &str, failure: &ChangeFailure) -> String {
+        let cause = match failure {
+            ChangeFailure::Cancelled => install_failure::Cause::Other,
+            ChangeFailure::Failed(report) => install_failure::classify(report),
+            ChangeFailure::Unreadable(_) => install_failure::Cause::Snapd,
+        };
+        install_failure::note(heading, &cause)
     }
 
     fn failed_set_up_step(&self, step: Option<&FailedStep>) -> ComponentId {

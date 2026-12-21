@@ -146,6 +146,22 @@ impl PackageRuntime for Snapd {
         snap().failure_evidence(error, provider, retrying)
     }
 
+    fn install_failure_note(&self, heading: &str, error: &SystemConfiguratorError) -> String {
+        snap().install_failure_note(heading, error)
+    }
+
+    fn followed_failure_note(
+        &self,
+        heading: &str,
+        failure: &myna_control::provider_install::ChangeFailure,
+    ) -> String {
+        snap().followed_failure_note(heading, failure)
+    }
+
+    fn activity_request(&self, id: &str) -> String {
+        snap().activity_request(id)
+    }
+
     fn failed_set_up_step(
         &self,
         step: Option<&myna_control::ports::FailedStep>,

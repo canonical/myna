@@ -9,7 +9,6 @@ use myna_platform::components::Purpose;
 
 use crate::ui;
 use myna_control::activity::{Activity, failed_install, pending_install};
-use myna_control::adapters::snap::install_failure;
 use myna_control::command::CancellationToken;
 use myna_control::downloads::DownloadSize;
 use myna_control::install_progress::{Progress, Tracker};
@@ -294,10 +293,8 @@ impl OnboardingUi {
     }
 
     pub(super) fn announce_failure(&self, heading: String, error: &SystemConfiguratorError) {
-        self.install_failure.replace(Some(install_failure::note(
-            &heading,
-            &install_failure::cause_of(error),
-        )));
+        self.install_failure
+            .replace(Some(self.runtime.install_failure_note(&heading, error)));
         self.toast_report(
             heading,
             crate::backend_ui::system_failure_summary(error),
@@ -307,13 +304,13 @@ impl OnboardingUi {
 
     /// A change followed from elsewhere ended without its component.
     fn note_failed_follow(&self, id: ComponentId, failure: &ChangeFailure) {
-        let cause = match failure {
-            ChangeFailure::Cancelled => return,
-            ChangeFailure::Failed(report) => install_failure::classify(report),
-            ChangeFailure::Unreadable(_) => install_failure::Cause::Snapd,
-        };
-        self.install_failure
-            .replace(Some(install_failure::note(&install_failed(id), &cause)));
+        if matches!(failure, ChangeFailure::Cancelled) {
+            return;
+        }
+        self.install_failure.replace(Some(
+            self.runtime
+                .followed_failure_note(&install_failed(id), failure),
+        ));
     }
 
     /// A toast whose Details open the report.

@@ -17,6 +17,7 @@ use crate::domain::CommandResult;
 use crate::downloads::StoreSizes;
 use crate::onboarding::ComponentId;
 use crate::ports::{FailedStep, SystemConfiguratorError, SystemConfiguratorFailure};
+use crate::provider_install::ChangeFailure;
 
 /// The packaging an adapter serves, as the daemon names its own.
 pub use myna_core::packaging::Kind as RuntimeKind;
@@ -142,6 +143,18 @@ pub trait PackageRuntime {
         _retrying: bool,
     ) -> Option<String> {
         None
+    }
+
+    /// The line that stays under the install button after a failed set-up:
+    /// what failed, then what to do about the cause in `error`.
+    fn install_failure_note(&self, heading: &str, _error: &SystemConfiguratorError) -> String {
+        generic_install_failure_note(heading)
+    }
+
+    /// The same line for an install followed from elsewhere that ended as
+    /// `failure`; the runtime reads its own words in the report.
+    fn followed_failure_note(&self, heading: &str, _failure: &ChangeFailure) -> String {
+        generic_install_failure_note(heading)
     }
 
     /// The onboarding component a failed set-up step belongs to.
@@ -284,6 +297,19 @@ pub trait PackageRuntime {
         let changes = self.activity_in_progress(cancellation).await.ok()?;
         apply_progress(&changes, backend_provider)
     }
+}
+
+/// A failure line for a runtime that knows no cause.
+pub fn generic_install_failure_note(heading: &str) -> String {
+    // TRANSLATORS: {failure} is what failed, such as "Installing the speech-to-text model failed", and {advice} what to do about it.
+    gettextrs::gettext("{failure}. {advice}")
+        .replace("{failure}", heading)
+        .replace(
+            "{advice}",
+            &gettextrs::gettext(
+                "Try again with the button above. If it fails again, the log has the details.",
+            ),
+        )
 }
 
 /// What one privileged set-up does, in order: meet the runtime's
