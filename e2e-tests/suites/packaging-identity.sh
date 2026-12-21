@@ -96,13 +96,17 @@ assert_dict "the HUD is back, confined" \
 echo "-- 6. myna.install-shortcut"
 KEYS=/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/myna/
 if [ "$DESKTOP" = gnome ]; then
-    assert_on "it binds <Super>t" "snap run myna.install-shortcut '<Super>t'"
+    # A sideloaded snap has no auto-connection; the store's declaration connects this one.
+    assert_on "the gsettings plug is connected" "sudo snap connect myna:gsettings"
+    # dconf-service exits when idle; the command must start it itself.
+    on 'pkill -u "$USER" -x dconf-service; true'
+    assert_dict "it binds <Super>t" "session_env; snap run myna.install-shortcut '<Super>t'"
     assert_on "the binding is Super+T" "dconf read ${KEYS}binding | grep -q '<Super>t'"
-    assert_on "it runs the snap's launcher" "dconf read ${KEYS}command | grep -q '/snap/bin/myna.toggle'"
+    assert_on "it runs the daemon's Toggle" "dconf read ${KEYS}command | grep -q 'Dictation.Toggle'"
 else
-    assert_on "it refuses" "! snap run myna.install-shortcut '<Super>t'"
-    [ "$RELEASED" = released ] || assert_on "and points at Myna Settings" \
-        "snap run myna.install-shortcut '<Super>t' 2>&1 | grep -q 'Myna Settings'"
+    assert_dict "it refuses" "session_env; ! snap run myna.install-shortcut '<Super>t'"
+    [ "$RELEASED" = released ] || assert_dict "and points at Myna Settings" \
+        "session_env; snap run myna.install-shortcut '<Super>t' 2>&1 | grep -q 'Myna Settings'"
 fi
 dict 'mic_stop' >/dev/null 2>&1
 suite_status

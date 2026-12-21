@@ -316,6 +316,7 @@ fn install_shortcut(accel: &str) -> ExitCode {
         return ExitCode::FAILURE;
     }
 
+    start_dconf_service();
     let current = Command::new("dconf")
         .args(["read", LIST])
         .output()
@@ -347,6 +348,21 @@ fn install_shortcut(accel: &str) -> ExitCode {
         eprintln!("failed to set the GNOME keybinding through dconf.");
         eprintln!("bind one by hand: Settings > Keyboard > Custom Shortcuts > `{command}`");
         ExitCode::FAILURE
+    }
+}
+
+/// Starts the session's dconf-service, which exits when idle. The snap's
+/// profile lets `dconf write` talk only to a service that is already running:
+/// the bus cannot name an unstarted one's label, so the first write is
+/// denied. Asking the bus to start it is allowed.
+fn start_dconf_service() {
+    if let Ok(bus) = zbus::blocking::Connection::session()
+        && let Ok(proxy) = zbus::blocking::fdo::DBusProxy::new(&bus)
+    {
+        drop(proxy.start_service_by_name(
+            zbus::names::WellKnownName::from_static_str_unchecked("ca.desrt.dconf"),
+            0,
+        ));
     }
 }
 
