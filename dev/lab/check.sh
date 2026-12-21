@@ -22,7 +22,8 @@
 #   --files L      more files to push beside it (comma-separated); the
 #                  probe runs with LD_LIBRARY_PATH=~/lab, so a library the
 #                  image lacks can go here
-#   --targets L    default "kde:resolute xubuntu:noble"
+#   --targets L    default "kde:resolute xubuntu:noble"; the binaries for a
+#                  noble target are built in a noble container on the lab host
 #   --snapshot S   default bare (no Myna at all); see e2e-tests/AGENTS.md
 #   --keep         leave the copies running (delete them yourself)
 #   --tree DIR     the checkout to try (default: the one around this script)
@@ -66,7 +67,7 @@ started=$EPOCHSECONDS
 phase() { echo "[lab $((EPOCHSECONDS - started))s] $*"; }
 
 phase "sync $NAME to $HOST"
-ssh "$HOST" "rm -rf $ROOT/run/$NAME/push && mkdir -p $SRC $ROOT/target $ROOT/tmp $ROOT/run/$NAME/push"
+ssh "$HOST" "rm -rf $ROOT/run/$NAME/push $ROOT/run/$NAME/push-noble && mkdir -p $SRC $ROOT/target $ROOT/tmp $ROOT/run/$NAME/push"
 (cd "$TOP" && git ls-files -co --exclude-standard -z \
     | rsync -a --from0 --files-from=- --delete-missing-args . "$HOST:$SRC/")
 probe_files=("$PROBE")
@@ -85,6 +86,13 @@ for b in $BINS; do pkgs+=" -p ${b%%:*} --bin ${b##*:}"; files+=" ${b##*:}"; done
 ssh "$HOST" "R=\$(realpath $ROOT) && cd $SRC/client && export PATH=\$HOME/.cargo/bin:\$PATH \
     TMPDIR=\$R/tmp CARGO_TARGET_DIR=\$R/target && cargo build -q $pkgs \
     && for b in $files; do cp \$R/target/debug/\$b \$R/run/$NAME/push/; done"
+
+# A noble VM's glibc is older than the host's: its binaries come from a noble container.
+case " $TARGETS " in
+    *:noble\ *)
+        phase "build $BINS for noble"
+        ssh "$HOST" "bash $SRC/dev/lab/noble-builder.sh $ROOT $NAME '$pkgs' '$files'" ;;
+esac
 
 phase "run on $TARGETS"
 rc=0

@@ -11,7 +11,7 @@ source "$ROOT/src/$NAME/e2e-tests/vm/lib.sh"
 t0=$EPOCHSECONDS
 # Boot COPY of the target's VM, run the probe in it, bring its out/ back.
 attempt() {
-    local desktop=$1 copy=$2 src=$3 out=$4 probe
+    local desktop=$1 copy=$2 src=$3 out=$4 release=$5 probe
     lxc delete --force "$copy" 2>/dev/null
     lxc copy "$src/$SNAP" "$copy" -c limits.cpu="$E2E_VM_CPUS" -c limits.memory="$E2E_VM_MEMORY" || return 1
     lxc start "$copy" || return 1
@@ -27,6 +27,12 @@ attempt() {
     for f in "$RUN"/push/*; do
         [ -f "$f" ] && lxc file push -q --uid 1000 --gid 1000 "$f" "$copy/home/ubuntu/lab/"
     done
+    # Binaries built for noble's glibc replace the host's for noble VMs.
+    if [ "$release" = noble ] && [ -d "$RUN/push-noble" ]; then
+        for f in "$RUN"/push-noble/*; do
+            [ -f "$f" ] && lxc file push -q --uid 1000 --gid 1000 "$f" "$copy/home/ubuntu/lab/"
+        done
+    fi
     on_vm "$copy" "cd ~/lab && chmod +x * 2>/dev/null; LAB_DESKTOP=$desktop LD_LIBRARY_PATH=\$HOME/lab timeout 300 bash ./$PROBE"
     probe=$?
     echo "probe exit $probe"
@@ -40,7 +46,7 @@ one() {
     export E2E_DESKTOP=$desktop
     local copy=myna-lab-$desktop-$release-$NAME out=$RUN/out/$desktop-$release
     rm -rf "$out"; mkdir -p "$out" "$RUN/logs"
-    attempt "$desktop" "$copy" "$(vm_name "$release")" "$out" > "$RUN/logs/$desktop-$release.log" 2>&1 || rc=$?
+    attempt "$desktop" "$copy" "$(vm_name "$release")" "$out" "$release" > "$RUN/logs/$desktop-$release.log" 2>&1 || rc=$?
     [ -n "$KEEP" ] || lxc delete --force "$copy" >/dev/null 2>&1
     return "$rc"
 }

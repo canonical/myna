@@ -86,6 +86,14 @@ the merge bar, run once at the end. A lab host is any machine with LXD and the
 e2e VMs provisioned (`e2e-tests/README.md`); `dev/lab/setup-host.sh` adds the
 nightly refresh of those VMs, so no run updates a VM itself.
 
+A binary built on the host links the host's glibc, newer than the noble
+VMs': `check.sh` builds what a noble target runs in a noble container
+(`lab-build-noble` on the lab host, `dev/lab/noble-builder.sh`; it
+shares the lab directory and Rust toolchain, installs its build packages the
+first time, and uses `target-noble/`), so every release's VM runs its own
+build. The container's packages cover the client workspace; a crate with
+another system library needs it added there.
+
 ## Script audit
 
 The audit cross-checked tracked consumers in `Makefile`, `.workshop/`,
