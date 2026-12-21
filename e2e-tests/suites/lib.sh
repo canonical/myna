@@ -173,19 +173,33 @@ export BTN RADIO SWITCH
 
 # A fresh GNOME login in the running VM, so gnome-shell scans the extension
 # directories again (the deb installed mid-session; the shell only scans at
-# start). The VM's GDM autologin fires once per boot, so restarting gdm3 is
-# the log out and in: the session, the shell and every client of it go, the
-# user manager (PipeWire, the myna daemon) stays. The VM images set
-# disable-user-extensions, which no real desktop has; it is cleared first.
+# start). The VM's GDM autologin fires once per boot, so stopping and
+# starting gdm3 is the log out and in: the session, the shell and every
+# client of it go, the user manager (PipeWire, the myna daemon) stays. The
+# VM images set disable-user-extensions, which no real desktop has; it is
+# cleared first.
 # The field app and anything else started from the old session must be
 # started again after it. Waits for the shell to answer and reports the
 # extension's state (1 = active).
 gnome_relogin() {
     on 'gsettings set org.gnome.shell disable-user-extensions false'
-    lxc exec "$VM" -- systemctl restart gdm3
-    local _
+    local _ old new
+    old=$(lxc exec "$VM" -- pgrep -u ubuntu -x gnome-shell 2>/dev/null)
+    # The old session closes seconds after gdm3 stops; an autologin started
+    # while it lingers never registers and gdm3 falls back to the greeter.
+    lxc exec "$VM" -- sh -s <<'EOF'
+systemctl stop gdm3
+for _ in $(seq 60); do
+    loginctl list-sessions --no-legend | awk '$3 == "ubuntu" {print $1}' |
+        while read -r s; do loginctl show-session "$s" -p Class --value; done |
+        grep -qx user || exit 0
+    sleep 1
+done
+EOF
+    lxc exec "$VM" -- systemctl start gdm3
     for _ in $(seq 60); do
-        lxc exec "$VM" -- pgrep -u ubuntu -x gnome-shell >/dev/null 2>&1 && break
+        new=$(lxc exec "$VM" -- pgrep -u ubuntu -x gnome-shell 2>/dev/null)
+        [ -n "$new" ] && [ "$new" != "$old" ] && break
         sleep 2
     done
     for _ in $(seq 60); do
