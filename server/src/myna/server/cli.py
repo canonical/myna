@@ -59,7 +59,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--model",
         default=None,
-        help="model id/path; default per adapter (whisper: tiny; "
+        help="model id/path; default per adapter, from the installed models "
+        "(whisper: model-tiny-ct2; "
         "funasr: ONNX model dir — default: staged cache snapshot; "
         "nemotron, indicconformer: exported model dir — default: $MODEL_DIR; "
         "amd-npu: required)",
@@ -283,8 +284,13 @@ def build_adapter(args: argparse.Namespace) -> Adapter:
             FasterWhisperAdapter,
         )
 
+        if args.model is None:
+            raise ValueError(
+                "no model installed: run `myna-models install model-tiny-ct2`, "
+                "or name one with --model"
+            )
         return FasterWhisperAdapter(
-            args.model or "tiny",
+            args.model,
             device=args.device or "cpu",
             compute_type=args.compute_type or "default",
             streaming=bool(args.streaming),

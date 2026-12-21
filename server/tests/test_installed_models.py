@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from myna.server.cli import build_parser, resolve_args
+from myna.server.cli import build_adapter, build_parser, resolve_args
 
 
 def resolved(*argv: str, environ: dict[str, str]):
@@ -108,3 +108,12 @@ def test_nothing_installed_leaves_the_model_open(tmp_path: Path, adapter: str) -
     )
 
     assert args.model is None
+
+
+def test_a_whisper_server_with_no_model_installed_does_not_fall_back_to_a_download(
+    tmp_path: Path,
+) -> None:
+    args = resolved(environ={"XDG_DATA_HOME": str(tmp_path / "empty"), "XDG_DATA_DIRS": ""})
+
+    with pytest.raises(ValueError, match="myna-models install model-tiny-ct2"):
+        build_adapter(args)
