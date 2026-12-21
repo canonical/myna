@@ -3,5 +3,6 @@
 //! (`myna_providers::text`).
 
 pub mod deliver;
-pub mod pipeline;
 pub mod providers;
+
+pub use myna_providers::pipeline;

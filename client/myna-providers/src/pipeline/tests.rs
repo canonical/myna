@@ -5,8 +5,8 @@ use std::time::{Duration, Instant};
 use myna_graphs::text::{self, Implementation, Tongue};
 
 use super::*;
+use crate::text::*;
 use myna_graphs::graphs::GraphStep;
-use myna_providers::text::*;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixListener;
 

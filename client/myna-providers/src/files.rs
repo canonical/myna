@@ -28,7 +28,7 @@ use tokio::sync::mpsc;
 
 use crate::activity::Tracker;
 use crate::controller::{Session, SessionFactory};
-use crate::process::pipeline::Processor;
+use crate::pipeline::Processor;
 
 /// One file to transcribe.
 #[derive(Debug)]
@@ -361,7 +361,7 @@ async fn label_speakers(
     let dir = files.backend_dir();
     let said = !text.trim().is_empty() && !pcm.is_empty();
     let sock = said
-        .then(|| myna_providers::diarization::discover_socket(dir.as_ref()))
+        .then(|| crate::diarization::discover_socket(dir.as_ref()))
         .flatten();
     if !said {
         // No speech: nobody to label, and "No speech found" says so.
@@ -377,7 +377,7 @@ async fn label_speakers(
         if let Some(activity) = activity {
             activity.begin(Kind::Step, &gettext("Identifying speakers"));
         }
-        match myna_providers::diarization::label(&sock, &pcm, words).await {
+        match crate::diarization::label(&sock, &pcm, words).await {
             Ok(Some(labelled)) => {
                 *text = labelled.text;
                 if labelled.transcript.speakers.len() >= 2 {

@@ -18,7 +18,7 @@ myna-settings = { path = "../myna-settings" }
 myna-graphs = { path = "../myna-graphs" }
 myna-platform = { path = "../myna-platform" }
 myna-providers = { path = "../myna-providers" }
-myna-desktop = { path = "../myna-desktop" }
+myna-platform-linux = { path = "../myna-platform-linux", features = ["inject"] }
 futures-util = { workspace = true }
 zbus = "5"
 serde = { workspace = true }

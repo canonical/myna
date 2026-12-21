@@ -7,9 +7,9 @@ use tokio::sync::mpsc;
 
 use myna_audio::{CaptureRole, CaptureSource, PipeWireBackend, Target};
 use myna_core::{AudioFormat, Commit, SessionConfig};
-use myna_desktop::controller::ChannelSink;
 use myna_graphs::graphs::{Graph, Kind, Source};
 use myna_orchestrator::{OrchestratorEvent, WsUnixIe115Backend, run_dictation};
+use myna_providers::controller::ChannelSink;
 use myna_settings::Settings;
 
 use super::live;

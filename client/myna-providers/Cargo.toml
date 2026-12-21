@@ -13,6 +13,9 @@ myna-settings = { path = "../myna-settings" }
 myna-platform = { path = "../myna-platform" }
 myna-audio = { path = "../myna-audio" }
 myna-orchestrator = { path = "../myna-orchestrator" }
+myna-platform-linux = { path = "../myna-platform-linux", features = ["inject"] }
+bytes = "1"
+serde = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 tokio-tungstenite = { workspace = true }
@@ -24,6 +27,8 @@ serde_json = { workspace = true }
 gettext-rs = { version = "0.7", features = ["gettext-system"] }
 
 [dev-dependencies]
+myna-platform-linux = { path = "../myna-platform-linux", features = ["test-support"] }
+myna-orchestrator = { path = "../myna-orchestrator", features = ["test-support"] }
 myna-platform = { path = "../myna-platform", features = ["conformance"] }
 tokio = { workspace = true, features = ["test-util"] }
 

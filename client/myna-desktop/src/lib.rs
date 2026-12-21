@@ -31,18 +31,14 @@ pub mod captions_audio;
 pub mod captions_file;
 pub mod captions_speech;
 pub mod captions_steps;
-pub mod controller;
 pub mod dbus;
-pub mod files;
 pub mod hold;
 pub mod indicator;
-pub mod live;
 pub mod platform;
 pub mod portal_mount;
 pub mod process;
 pub mod shortcut;
 pub mod sound;
-pub mod tape;
 
 pub use controller::{
     AutoStop, ChannelSink, Delivery, DesktopController, DesktopControllerBuilder, DictationState,
@@ -53,4 +49,5 @@ pub use indicator::{Indicator, IndicatorState, InputLevels};
 pub use inject::{FocusEvent, InjectError, Injector, Target};
 pub use live::Live;
 pub use myna_platform_linux::inject;
+pub use myna_providers::{controller, files, live, tape};
 pub use shortcut::{Trigger, TriggerEdge};

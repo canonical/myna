@@ -17,6 +17,8 @@
 //!    `XDG_SESSION_TYPE`.
 //! 5. `myna-core/src/` and `myna-graphs/src/` stay free of GLib/GIO and GUI
 //!    toolkits (`gio`, `glib`, `gtk4`, `gtk`, `libadwaita`, `adw`).
+//! 6. `myna-cli` and `myna-providers` never depend on the daemon or a GUI
+//!    process crate: the command line runs the core without the daemon.
 
 use std::path::{Path, PathBuf};
 
@@ -201,6 +203,54 @@ fn desktop_env_literals(source: &str) -> syn::Result<Vec<(usize, String)>> {
     let mut finder = DesktopEnvFinder::default();
     finder.visit_file(&syn::parse_file(source)?);
     Ok(finder.hits)
+}
+
+/// The crate names a manifest's dependency tables (any of them) declare.
+fn declared_dependencies(manifest: &str) -> Vec<String> {
+    let mut in_dependencies = false;
+    let mut names = Vec::new();
+    for line in manifest.lines().map(str::trim) {
+        if let Some(header) = line.strip_prefix('[') {
+            in_dependencies = header.trim_end_matches(']').ends_with("dependencies");
+        } else if in_dependencies && let Some((name, _)) = line.split_once('=') {
+            names.push(name.trim().split('.').next().unwrap_or_default().to_owned());
+        }
+    }
+    names
+}
+
+#[test]
+fn command_line_and_providers_do_not_link_the_daemon_or_gui_crates() {
+    let processes = [
+        "myna-desktop",
+        "myna-config",
+        "myna-hud",
+        "myna-captions",
+        "myna-cli",
+    ];
+    for krate in ["myna-cli", "myna-providers"] {
+        let manifest =
+            std::fs::read_to_string(client_dir().join(krate).join("Cargo.toml")).unwrap();
+        let linked: Vec<_> = declared_dependencies(&manifest)
+            .into_iter()
+            .filter(|name| name != krate && processes.contains(&name.as_str()))
+            .collect();
+        assert!(
+            linked.is_empty(),
+            "{krate} must run without the daemon, but depends on {linked:?}"
+        );
+    }
+}
+
+#[test]
+fn dependency_detector_reads_every_table_form() {
+    let manifest = "[package]\nname = \"x\"\n[dependencies]\nmyna-core = { path = \"..\" }\n\
+        myna-desktop.workspace = true\n[dev-dependencies]\nmyna-hud = \"1\"\n\
+        [target.'cfg(unix)'.dependencies]\nmyna-config = \"1\"\n[lints]\nworkspace = true\n";
+    assert_eq!(
+        declared_dependencies(manifest),
+        ["myna-core", "myna-desktop", "myna-hud", "myna-config"]
+    );
 }
 
 #[test]

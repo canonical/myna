@@ -9,23 +9,24 @@ use std::path::PathBuf;
 use async_trait::async_trait;
 use gettextrs::gettext;
 use myna_core::activity::Kind;
+use myna_core::packaging::Packaging;
 use myna_graphs::graphs::Graph;
 use myna_platform::clipboard::Clipboard;
 use myna_platform::speech::Speaker;
 use myna_settings::history::{self, Entry, Outcome as Ending};
 
-use super::deliver;
-use super::providers::{self, Catalog, Source};
+use crate::Progress;
 use crate::activity::{Cancel, Ending as Wait, Tracker};
+use crate::deliver;
 use crate::live::Live;
-use myna_providers::Progress;
+use crate::text::{Catalog, Source, scan};
 
 #[cfg(test)]
 mod tests;
 
-pub use myna_providers::text::{STEP_BUDGET, steps};
+pub use crate::text::{STEP_BUDGET, steps};
 
-use myna_providers::text::{
+use crate::text::{
     CATALOG_WAIT, LOOK_AGAIN_EVERY, WARM_WITHIN, for_speaking, missing, process, publish,
     step_label, warm,
 };
@@ -167,6 +168,9 @@ pub struct Pipeline {
     tape: Option<crate::tape::Tape>,
     /// The speech model's snap and engine that served this press.
     served: Option<Live<Option<(String, String)>>>,
+    /// How this process is packaged: a confined one writes outputs only
+    /// where its sandbox allows.
+    packaging: Packaging,
 }
 
 impl std::fmt::Debug for Pipeline {
@@ -194,7 +198,7 @@ impl Pipeline {
             history,
             record: Entry::default(),
             record_to: history::path(),
-            speaker: std::sync::Arc::new(myna_providers::voice::VoiceSpeech::new(None)),
+            speaker: std::sync::Arc::new(crate::voice::VoiceSpeech::new(None)),
             clipboard: None,
             notice: None,
             files: None,
@@ -209,9 +213,17 @@ impl Pipeline {
             unloaded: false,
             tape: None,
             served: None,
+            packaging: Packaging::default(),
         };
         pipeline.prepare();
         pipeline
+    }
+
+    /// The packaging this process runs in; native unless said.
+    #[must_use]
+    pub fn packaging(mut self, packaging: Packaging) -> Self {
+        self.packaging = packaging;
+        self
     }
 
     /// Read dictations aloud through `speaker`.
@@ -274,7 +286,7 @@ impl Pipeline {
         tokio::spawn(async move {
             loop {
                 requests.notified().await;
-                publish(&catalog, providers::scan(&sources()).await);
+                publish(&catalog, scan(&sources()).await);
             }
         });
     }
@@ -375,7 +387,7 @@ impl Pipeline {
         self.looked = Some(now);
         let (sources, catalog) = ((self.sources)(), std::sync::Arc::clone(&self.catalog));
         tokio::spawn(async move {
-            publish(&catalog, providers::scan(&sources).await);
+            publish(&catalog, scan(&sources).await);
         });
     }
 
@@ -424,7 +436,7 @@ impl Processor for Pipeline {
         let (sources, catalog) = ((self.sources)(), std::sync::Arc::clone(&self.catalog));
         let (graph, language) = self.started.clone();
         self.warming = Some(tokio::spawn(async move {
-            let found = providers::scan(&sources).await;
+            let found = scan(&sources).await;
             publish(&catalog, found.clone());
             let Some(graph) = graph else { return };
             warm(&graph, language.as_deref(), &found).await;
@@ -517,7 +529,10 @@ impl Processor for Pipeline {
     }
 
     fn unreachable(&self) -> Option<String> {
-        self.started.0.as_ref().and_then(deliver::unreachable)
+        self.started
+            .0
+            .as_ref()
+            .and_then(|graph| deliver::unreachable(graph, self.packaging.confined()))
     }
 
     /// One entry for the whole dictation, however many pieces it was typed
@@ -550,7 +565,7 @@ impl Pipeline {
         let Some(graph) = self.started.0.clone() else {
             return;
         };
-        let mut report = deliver::save(&graph, &entry.typed);
+        let mut report = deliver::save(&graph, &entry.typed, self.packaging.confined());
         self.delivering(deliver::copies(&graph, &entry.typed), &gettext("Clipboard"));
         let copied = match &self.clipboard {
             Some(clipboard) => deliver::copy(clipboard.as_ref(), &graph, &entry.typed).await,
@@ -579,7 +594,7 @@ impl Pipeline {
             if lost && !already_tried && !entry.typed.trim().is_empty() {
                 let mut own = graph.clone();
                 own.outputs = vec![crate::files::own(name)];
-                let saved = deliver::save(&own, &entry.typed);
+                let saved = deliver::save(&own, &entry.typed, self.packaging.confined());
                 report.delivered.extend(saved.delivered);
                 report.notice = match (report.notice, saved.notice) {
                     (Some(first), Some(then)) if first == then => Some(first),

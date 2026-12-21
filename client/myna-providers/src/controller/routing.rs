@@ -10,9 +10,9 @@ use myna_orchestrator::OrchestratorEvent;
 use crate::activity::Cancel;
 use crate::hold::DraftView;
 use crate::indicator::{Indicator, IndicatorState};
-use crate::inject::{FocusEvent, InjectError, Target};
-use crate::process::pipeline::Processor;
-use crate::shortcut::{Trigger, TriggerEdge};
+use crate::pipeline::Processor;
+use myna_orchestrator::{Trigger, TriggerEdge};
+use myna_platform_linux::inject::{FocusEvent, InjectError, Target};
 
 use myna_orchestrator::StopHandle;
 
@@ -504,7 +504,7 @@ impl CommitBuffer {
     pub(super) async fn flush_all(&mut self, target: &mut dyn Target, allowed: bool) -> Ending {
         let mut held = Held {
             on: false,
-            processor: &mut crate::process::pipeline::Unprocessed,
+            processor: &mut crate::pipeline::Unprocessed,
             draft: &mut crate::hold::NoDraftView,
             tail: String::new(),
             lost: String::new(),

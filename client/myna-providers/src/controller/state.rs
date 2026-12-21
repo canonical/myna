@@ -12,7 +12,7 @@ use myna_audio::AudioStats;
 use myna_orchestrator::{BackendError, OrchestratorEvent, SessionOutcome, StopHandle, TextSink};
 
 use crate::indicator::IndicatorState;
-use crate::inject::{FocusEvent, InjectError, Support, Target};
+use myna_platform_linux::inject::{FocusEvent, InjectError, Support, Target};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DictationState {

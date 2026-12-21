@@ -12,16 +12,23 @@ use serde_json::json;
 use tokio::sync::mpsc;
 
 use myna_audio::{CaptureSource, PipeWireBackend};
+use myna_core::provider_trust::ProviderTrust;
 use myna_core::{AudioFormat, SessionConfig};
-use myna_desktop::controller::{ChannelSink, SessionRun};
-use myna_desktop::inject::{FocusEvent, InjectError, Injector, Target, TextInputCapabilities};
-use myna_desktop::process::{pipeline::Pipeline, providers};
-use myna_desktop::{
-    AutoStop, DesktopController, Indicator, IndicatorState, Live, RunEnd, Session, TriggerEdge,
-};
 use myna_graphs::graphs::{Graph, Source};
 use myna_orchestrator::backend::share::BackendSocket;
-use myna_orchestrator::{OrchestratorEvent, Trigger, WsUnixIe115Backend, run_dictation};
+use myna_orchestrator::{
+    OrchestratorEvent, Trigger, TriggerEdge, WsUnixIe115Backend, run_dictation,
+};
+use myna_platform_linux::inject::{
+    FocusEvent, InjectError, Injector, Target, TextInputCapabilities,
+};
+use myna_providers::controller::{
+    AutoStop, ChannelSink, DesktopController, RunEnd, Session, SessionRun,
+};
+use myna_providers::indicator::{Indicator, IndicatorState};
+use myna_providers::live::Live;
+use myna_providers::pipeline::{Pipeline, Processor};
+use myna_providers::text;
 use myna_settings::Settings;
 
 use super::live;
@@ -200,7 +207,7 @@ impl Injector for Recording {
         self.inner.capabilities()
     }
 
-    fn activation(&self) -> myna_desktop::inject::Activation {
+    fn activation(&self) -> myna_platform_linux::inject::Activation {
         self.inner.activation()
     }
 }
@@ -253,11 +260,15 @@ fn pipeline(graph: Graph, language: Option<String>, backend: &BackendSocket) -> 
         tokio::sync::watch::channel(None).1,
         Live::new(language),
         Live::new(None),
-        move || dirs.as_ref().map(providers::sources).unwrap_or_default(),
+        move || {
+            dirs.as_ref()
+                .map(|dirs| text::sources(dirs, ProviderTrust::DIRECTORY))
+                .unwrap_or_default()
+        },
     )
     .speaker(speaker)
     .per_press(move || Some(graph.clone()));
-    myna_desktop::process::pipeline::Processor::prepare(&mut pipeline);
+    pipeline.prepare();
     pipeline
 }
 
@@ -335,7 +346,7 @@ pub(crate) async fn run(args: &mut Args) -> Outcome {
     let verdict = Shared::<Verdict>::default();
     let text = Shared::<String>::default();
     let inner: Box<dyn Injector> = if inject {
-        Box::new(myna_desktop::inject::for_process())
+        Box::new(myna_platform_linux::inject::for_process())
     } else {
         Box::new(StdoutInjector { echo: !args.json })
     };

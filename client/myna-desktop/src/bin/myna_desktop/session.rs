@@ -266,6 +266,7 @@ impl myna_desktop::captions::CaptionSessions for CaptionBackend {
             Live::new(None),
             move || dir.as_ref().map(providers::sources).unwrap_or_default(),
         )
+        .packaging(myna_desktop::adapters::current().clone())
         .per_press(move || Some(own.clone()));
         myna_desktop::process::pipeline::Processor::prepare(&mut pipeline);
         Box::new(pipeline)

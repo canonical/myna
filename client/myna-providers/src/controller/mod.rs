@@ -30,10 +30,10 @@ use myna_settings::history;
 
 use crate::hold::{DraftView, NoDraftView};
 use crate::indicator::{Indicator, IndicatorState, InputLevels};
-use crate::inject::{FocusEvent, InjectError, Injector, Target};
 use crate::live::Live;
-use crate::process::pipeline::{Processor, Unprocessed};
-use crate::shortcut::{Trigger, TriggerEdge};
+use crate::pipeline::{Processor, Unprocessed};
+use myna_orchestrator::{Trigger, TriggerEdge};
+use myna_platform_linux::inject::{FocusEvent, InjectError, Injector, Target};
 
 pub use state::{
     AudioDrops, AutoStop, ChannelSink, Delivery, DictationState, InputQuality, MIN_SNR_DB,

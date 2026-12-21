@@ -273,7 +273,7 @@ lint = "clippy::expect_used"
 why = "derived Serialize on SessionConfig cannot fail"
 
 [[rust.approved]]
-path = "client/myna-desktop/src/activity.rs"
+path = "client/myna-providers/src/activity.rs"
 lint = "clippy::expect_used"
 why = "derived Serialize on Activity cannot fail; derived Serialize on Announcement cannot fail"
 

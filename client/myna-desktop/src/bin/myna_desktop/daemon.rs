@@ -185,7 +185,9 @@ fn wire_pipelines(
     let served = Live::new(None);
     let pipeline_clipboard = Arc::clone(&clipboard);
     let pipeline_speaker = Arc::clone(&speaker);
+    let packaging = myna_desktop::adapters::current().clone();
     let pipeline = pipeline
+        .packaging(packaging.clone())
         .clipboard(pipeline_clipboard)
         .activity(Arc::clone(&activity))
         .tape(tape.clone())
@@ -206,6 +208,7 @@ fn wire_pipelines(
             move || dir.as_ref().map(providers::sources).unwrap_or_default()
         },
     )
+    .packaging(packaging)
     .clipboard(clipboard)
     .speaker(file_speaker)
     .files(Arc::clone(&files))
