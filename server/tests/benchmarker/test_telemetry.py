@@ -652,8 +652,8 @@ def test_a_sampler_that_fails_on_stop_is_reported():
     sampler = TelemetrySampler(os.getpid())
     fake_child(
         sampler,
-        "import signal, sys, time\n"
-        "signal.signal(signal.SIGTERM, lambda *_: sys.exit(4))\n"
+        "import os, signal, time\n"
+        "signal.signal(signal.SIGTERM, lambda *_: os._exit(4))\n"
         f"open({str(sampler.trace)!r}, 'a').write('{{\"t\": 0.0}}\\n')\n"
         "time.sleep(30)",
     )
@@ -670,8 +670,8 @@ def test_a_sampler_that_wrote_nothing_is_reported(tmp_path):
     sampler = TelemetrySampler(os.getpid())
     fake_child(
         sampler,
-        "import signal, sys, time\n"
-        "signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))\n"
+        "import os, signal, time\n"
+        "signal.signal(signal.SIGTERM, lambda *_: os._exit(0))\n"
         f"open({str(ready)!r}, 'w').close()\n"
         "time.sleep(30)",
     )
