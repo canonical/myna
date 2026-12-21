@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # snapshot: rig
-# desktops: gnome
-# shard: 1
+# shard: 2
 # requires: E2E_MYNA_DEB E2E_TEXT_SNAP E2E_TEXT_COMP
 # Every step, output and model Settings offers that no other suite picks,
-# picked on the installed snap and deb in a real GNOME session, on the real
+# picked on the installed snap and deb in a real desktop session, on the real
 # models, and what it does seen in the typed text, the clipboard or the
 # file (a person's "I picked it and nothing happened").
 #
@@ -16,6 +15,10 @@
 #      the clipboard and writes the file
 #   5. a file setup on Whisper with a step: the saved text has the step's
 #      effect; with the clipboard as its output, the clipboard has it
+#
+# Plasma has no clipboard owner (client/.kb/platform-layer.md), so there the
+# clipboard output is left out of 4 and the clipboard half of 5 is not run;
+# choices pins that Settings greys it.
 #
 # Choices that are not picked here, and where each is proved: the model per
 # dictation setup and the named microphone (choices), the shortcuts and the
@@ -167,10 +170,12 @@ assert_on "myna-text, translation and Whisper are connected" \
 assert_on "espeak-ng is installed" \
     'command -v espeak-ng || { sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq espeak-ng; }'
 assert_on "the dictation language is English" "snap run myna.config set language en"
-on "gsettings set org.gnome.shell enabled-extensions \"['myna-shell@canonical.com']\"" >/dev/null 2>&1
-gnome_relogin
-echo "extension state: $(extension_state)"
-if [ "$(extension_state)" = 1 ]; then echo "PASS: the extension is active"; else echo "FAIL: the extension is active"; FAILED=1; fi
+if [ "$DESKTOP" = gnome ]; then
+    on "gsettings set org.gnome.shell enabled-extensions \"['myna-shell@canonical.com']\"" >/dev/null 2>&1
+    gnome_relogin
+    echo "extension state: $(extension_state)"
+    if [ "$(extension_state)" = 1 ]; then echo "PASS: the extension is active"; else echo "FAIL: the extension is active"; FAILED=1; fi
+fi
 assert_on "the daemon is restarted on the new connections" \
     "systemctl --user restart snap.myna.myna.service && $LIB && wait_until 60 dictation_state_is idle"
 assert_soon "the daemon lists the text steps and the translation" \
@@ -180,6 +185,9 @@ assert_dict "the virtual microphone is made the default source" 'mic_make_defaul
 assert_dict "the virtual keyboard is up" 'keys_start'
 dict 'key escape'
 assert_dict "the field app is up" 'field_start'
+# Xfce's clipboard owner is the HUD, which the deb's autostart entry hosts at
+# the next login; the session predates the deb.
+[ "$DESKTOP" != xubuntu ] || assert_dict "the status indicator that owns the clipboard is up" 'hud_host_start'
 clip steps.wav 1.5 1.5 "${SAID[@]}"
 on "systemctl --user restart snap.myna.myna.service; true" >/dev/null 2>&1
 assert_soon "the daemon is idle" "$LIB && wait_until 60 dictation_state_is idle"
@@ -236,18 +244,26 @@ typed_lacks "German: none of the English sentences" 'I paid|We meet|Write to|Tha
 assert_on "German is not the Spanish text" '! cmp -s myna-shot/out/typed.txt myna-shot/out/typed-es.txt'
 echo "spanish: $cp_es"
 
-step 4 "three outputs at once: typed, on the clipboard, in a file"
+if [ "$DESKTOP" = kde ]; then
+    step 4 "outputs at once: typed and in a file (Plasma has no clipboard owner)"
+    CLIPBOARD_SINK=''
+else
+    step 4 "three outputs at once: typed, on the clipboard, in a file"
+    CLIPBOARD_SINK=',{"sink":{"kind":"clipboard"}}'
+fi
 # shellcheck disable=SC2016 # expands in the VM
 OUTFILE='$HOME/Documents/Myna/three.txt'
 GRANTED=$(printf '{"sink":{"kind":"file","path":"/home/ubuntu/Documents/Myna/three.txt","grant":"@GRANT@"}}')
 assert_on "the file is shared with the daemon and the setup names all three outputs" \
-    "$EDIT add \"\$(python3 myna-shot/grant-file.py $OUTFILE '$(setup three "$EMOJI" "$TYPE,{\"sink\":{\"kind\":\"clipboard\"}},$GRANTED")')\" set active-dictation-graph \"'three'\""
+    "$EDIT add \"\$(python3 myna-shot/grant-file.py $OUTFILE '$(setup three "$EMOJI" "$TYPE$CLIPBOARD_SINK,$GRANTED")')\" set active-dictation-graph \"'three'\""
 dictate three steps.wav
 evidence three
 typed_has "typed, with the step" '👍'
 typed_lacks "and not in words" 'thumbs up emoji'
-assert_dict "the field is cleared, then pasted into" 'field_clear && field_focus other && field_focus plain && key ctrl+v'
-assert_dict "the clipboard holds the dictation, with the step" "held() { field_get plain | grep -q '👍'; }; wait_until 20 held"
+if [ -n "$CLIPBOARD_SINK" ]; then
+    assert_dict "the field is cleared, then pasted into" 'field_clear && field_focus other && field_focus plain && key ctrl+v'
+    assert_dict "the clipboard holds the dictation, with the step" "held() { field_get plain | grep -q '👍'; }; wait_until 20 held"
+fi
 assert_wait "the file holds it, with the step" "grep -q '👍' $OUTFILE"
 
 step 5 "a file setup on Whisper with Numbers and Translate"
@@ -265,17 +281,19 @@ shot --polkit allow --monitor "choices-steps-file-$REL" \
 assert_on "the text file is Spanish, none of it English" \
     "grep -qiE '$ES_WORDS' $DOCS/amount.txt && ! grep -qiE '$EN_WORDS' $DOCS/amount.txt && cat $DOCS/amount.txt"
 on "cp $DOCS/amount.txt myna-shot/out/file-steps.txt" >/dev/null 2>&1
-FILE_CLIP='{"id":"file-clip","name":"To the clipboard","kind":"file","model":{"provider":"myna-whisper"},"steps":[{"task":"text.numbers","on":true},{"task":"text.translate","on":true,"params":{"to":"es"}}],"outputs":[{"sink":{"kind":"clipboard"}}]}'
-assert_on "the file setup with the clipboard alone is stored" "sed -i '/^graphs=/d' $STORE && $EDIT add '$FILE_CLIP'"
-shot --polkit allow --monitor "choices-steps-file-clip-$REL" \
-    waitfor:Diagnostics "tab:Transcribe" \
-    "sh:./myna-config /home/ubuntu/Documents/other.wav" \
-    "$(slowpoll "$FILE_RESULT | grep -q other")" \
-    "waitfor:Copied to the clipboard" shot:$S/06-copied.png \
-    || { echo "the file was not reported as copied" >&2; FAILED=1; }
-assert_dict "the field is cleared, then pasted into" 'field_clear && field_focus other && field_focus plain && key ctrl+v'
-assert_dict "the clipboard holds the Spanish text" "held() { field_get plain | grep -qiE '$ES_WORDS'; }; wait_until 20 held"
-assert_dict "and none of the English words" "! field_get plain | grep -qiE '$EN_WORDS'"
+if [ -n "$CLIPBOARD_SINK" ]; then
+    FILE_CLIP='{"id":"file-clip","name":"To the clipboard","kind":"file","model":{"provider":"myna-whisper"},"steps":[{"task":"text.numbers","on":true},{"task":"text.translate","on":true,"params":{"to":"es"}}],"outputs":[{"sink":{"kind":"clipboard"}}]}'
+    assert_on "the file setup with the clipboard alone is stored" "sed -i '/^graphs=/d' $STORE && $EDIT add '$FILE_CLIP'"
+    shot --polkit allow --monitor "choices-steps-file-clip-$REL" \
+        waitfor:Diagnostics "tab:Transcribe" \
+        "sh:./myna-config /home/ubuntu/Documents/other.wav" \
+        "$(slowpoll "$FILE_RESULT | grep -q other")" \
+        "waitfor:Copied to the clipboard" shot:$S/06-copied.png \
+        || { echo "the file was not reported as copied" >&2; FAILED=1; }
+    assert_dict "the field is cleared, then pasted into" 'field_clear && field_focus other && field_focus plain && key ctrl+v'
+    assert_dict "the clipboard holds the Spanish text" "held() { field_get plain | grep -qiE '$ES_WORDS'; }; wait_until 20 held"
+    assert_dict "and none of the English words" "! field_get plain | grep -qiE '$EN_WORDS'"
+fi
 evidence file
 
 suite_status
