@@ -144,11 +144,12 @@ impl PackageRuntime for NativeRuntime {
     }
 
     /// Everything is installed and connected already, so there is nothing to
-    /// install and no connection to switch: which model Myna uses is its own
-    /// setting. Settings are written when the files take it, and the daemon
-    /// restarts when a unit is named.
+    /// install: choosing a model is writing Myna's own setting, offered when
+    /// there is a store to write it to. Settings are written when the files
+    /// take it, and the daemon restarts when a unit is named.
     fn capabilities(&self) -> RuntimeCapabilities {
         RuntimeCapabilities {
+            can_switch_connections: self.default_model.is_some(),
             can_configure_backends: self.files.writable(),
             can_restart_daemon: self.unit.is_some(),
             ..RuntimeCapabilities::READ_ONLY
@@ -294,7 +295,7 @@ mod tests {
         assert_eq!(runtime.kind(), RuntimeKind::Native);
         let capabilities = runtime.capabilities();
         assert!(!capabilities.can_install_providers);
-        assert!(!capabilities.can_switch_connections);
+        assert!(!capabilities.can_switch_connections, "no store to write");
         assert!(!capabilities.can_restart_daemon);
         assert!(capabilities.can_configure_backends);
         assert_eq!(
@@ -414,6 +415,7 @@ mod tests {
             sink.borrow_mut().push(provider.to_owned());
             Ok(())
         }));
+        assert!(runtime.capabilities().can_switch_connections);
         block_on(runtime.switch_connection(&plan, CancellationToken::new())).unwrap();
         assert_eq!(*chosen.borrow(), ["myna-parakeet"]);
         assert_eq!(runner.calls(), []);

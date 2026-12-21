@@ -11,8 +11,9 @@
 #      socket would be, so that any call to it is counted
 #   2. Diagnostics renders: the report names the machine and the daemon and
 #      says nothing of snaps
-#   3. the model menu shows the model in use and offers no switch; Plugins
-#      has no Install, Remove or Connect
+#   3. the model menu offers "Change the Shared Model" and a switch writes
+#      the speech-model setting, which the daemon then follows; Plugins has no
+#      Install, Remove or Connect
 #   4. Model Settings shows the backend's file and an edit lands in it
 #   5. Settings never reached for snapd, pkexec or modelctl
 # shellcheck disable=SC2016 # the assertions expand in the VM
@@ -20,6 +21,7 @@ set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
 source "$(dirname "$0")/../../suites/lib.sh"
 
+REPO=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 S=shots/native-settings
 BACKENDS='$HOME/.config/myna/backends'
 FILE="$BACKENDS/myna-whisper.toml"
@@ -39,6 +41,7 @@ assert_on "precondition: no snapd on the machine" '! command -v snap && [ ! -e /
 assert_soon "the daemon runs as the installed unit" 'systemctl --user is-active myna-desktop.service'
 assert_soon "the daemon says it is a native install" "$BUS Packaging | grep -q native"
 lxc file push --uid 1000 --gid 1000 --mode 0755 "$E2E_NATIVE_CONFIG" "$VM/home/ubuntu/myna-shot/myna-config"
+
 TRAP=$(mktemp)
 cat > "$TRAP" <<'EOF'
 import os, socket, sys
@@ -62,6 +65,8 @@ assert_soon "something listens where snapd's socket would be" 'test -S /run/snap
 # A backend file with two of the keys Settings shows, as a person or a
 # package leaves it.
 on "mkdir -p $BACKENDS && printf '# mine\nsleep-idle-seconds = 300\nstreaming = true\n' > $FILE"
+# A second speech provider, so there is a model to switch to.
+assert_on "a second provider listens" 'systemctl --user start myna-server@fake.socket'
 assert_on "an on-demand scan publishes what the providers say" \
     'busctl --user call com.canonical.Myna.Dictation /com/canonical/Myna/Dictation com.canonical.Myna.Dictation ScanModelEngines'
 
@@ -73,24 +78,49 @@ assert_on "the report names Settings and the machine" \
     "grep -q '^Myna Settings ' myna-shot/out/$REPORT && grep -q '^Machine:' myna-shot/out/$REPORT"
 assert_on "the report says nothing of snaps or snapd" "! grep -qi snap myna-shot/out/$REPORT"
 
-step 3 "the model menu offers no switch, Plugins no install"
-nshot waitfor:"Add Setup" "click:As spoken@list item" waitfor:"Delete Setup" \
-    "click:speech model, choose another or open its settings" \
-    "waitfor:Model Settings" "disabled:Same as everyone" shot:$S/02-model-menu.png \
-    || { echo "FAIL: the model menu"; FAILED=1; }
+step 3 "the model menu offers a switch, and the daemon follows it"
+STORE='$HOME/.config/glib-2.0/settings/keyfile'
+lxc file push --uid 1000 --gid 1000 "$REPO/tests/spread/adapter-smoke/fixture.wav" "$VM/home/ubuntu/myna-shot/speech.wav"
+CHIP="click:speech model, choose another or open its settings"
 MENU=$(nshot waitfor:"Add Setup" "click:As spoken@list item" waitfor:"Delete Setup" \
-    "click:speech model, choose another or open its settings" waitfor:"Model Settings" dump 2>&1)
-if printf '%s' "$MENU" | grep -q "Change the Shared Model"; then
-    echo "FAIL: the model menu offers to change the shared model"; FAILED=1
-else
-    echo "PASS: the model menu offers no change of the shared model"
-fi
-if printf '%s' "$MENU" | grep -q "Same as everyone" && printf '%s' "$MENU" | grep -q "Whisper" \
+    "$CHIP" waitfor:"Model Settings" dump 2>&1)
+if printf '%s' "$MENU" | grep -q "Change the Shared Model" \
+    && printf '%s' "$MENU" | grep -q "Same as everyone" \
+    && printf '%s' "$MENU" | grep -q "'Whisper'" && printf '%s' "$MENU" | grep -q "'Fake'" \
     && ! printf '%s' "$MENU" | grep -qi "snap"; then
-    echo "PASS: the menu lists the model in use and names no snap"
+    echo "PASS: the menu lists both installed models, offers to change the shared one, names no snap"
 else
-    echo "FAIL: the menu lacks the model in use, or names a snap"; FAILED=1
+    echo "FAIL: the model menu lacks a model or the switch, or names a snap"; FAILED=1
 fi
+# What the daemon talks to when asked to transcribe: a provider runs only
+# once something connects to it, so stop both and see which one wakes.
+serves() { # provider
+    on "systemctl --user stop myna-server@whisper.service myna-server@fake.service
+        myna transcribe myna-shot/speech.wav >/dev/null 2>&1
+        systemctl --user is-active myna-server@$1.service"
+}
+for chosen in fake whisper; do
+    other=whisper; [ "$chosen" = whisper ] && other=fake
+    label=Whisper; [ "$chosen" = fake ] && label=Fake
+    # The click focuses the radio and, on X11, may not toggle it: space does.
+    # A press while the window's first discovery runs is dropped: ask again.
+    stored=''
+    for attempt in 1 2 3; do
+        nshot waitfor:"Add Setup" "click:As spoken@list item" waitfor:"Delete Setup" \
+            "$CHIP" waitfor:"Model Settings" "click:Change the Shared Model" \
+            "click:$label@radio button" key:space shot:$S/02-switched-$chosen.png >/dev/null 2>&1
+        if on "for _ in \$(seq 50); do grep -qx \"speech-model='myna-$chosen'\" $STORE && exit 0; sleep 0.2; done; exit 1" >/dev/null 2>&1; then
+            stored=1; echo "switched to $label on attempt $attempt"; break
+        fi
+    done
+    [ -n "$stored" ] || { echo "FAIL: switching the shared model to $label"; FAILED=1; }
+    assert_on "the shared model is stored as $chosen" "grep -qx \"speech-model='myna-$chosen'\" $STORE"
+    if serves "$chosen" >/dev/null 2>&1 && ! on "systemctl --user is-active myna-server@$other.service" >/dev/null 2>&1; then
+        echo "PASS: the daemon transcribes on $label and wakes no other provider"
+    else
+        echo "FAIL: the daemon did not use $label"; FAILED=1
+    fi
+done
 PLUGINS=$(nshot waitfor:"Add Setup" "click:Plugins@list item" waitfor:"Speech Models" dump 2>&1)
 if ! printf '%s' "$PLUGINS" | grep -q "In use"; then
     echo "FAIL: Plugins shows no model in use"; FAILED=1
