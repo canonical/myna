@@ -12,12 +12,14 @@
 //! a display server, microphone, or inference backend.
 
 mod routing;
+mod sleep;
 mod state;
 
 #[cfg(test)]
 mod tests;
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 use std::time::Duration;
 
 use futures_util::stream::{BoxStream, StreamExt};
@@ -34,6 +36,7 @@ use crate::live::Live;
 use crate::pipeline::{Processor, Unprocessed};
 use myna_orchestrator::{Trigger, TriggerEdge};
 use myna_platform_linux::inject::{FocusEvent, InjectError, Injector, Target};
+use sleep::{Skew, SleepWatch};
 
 pub use state::{
     AudioDrops, AutoStop, ChannelSink, Delivery, DictationState, InputQuality, MIN_SNR_DB,
@@ -43,7 +46,8 @@ pub use state::{
 
 use routing::{
     DriveState, Held, RouteFlags, Utterance, enter_finalizing, handle_auto_stop,
-    handle_focus_event, handle_trigger_edge, report_failure, retirement, route_event, wait_cancel,
+    handle_focus_event, handle_sleep, handle_trigger_edge, report_failure, retirement, route_event,
+    wait_cancel,
 };
 use state::{
     Detached, Ending, Headline, advance, closed_tap, dictates_into, ensure_finalizing,
@@ -71,6 +75,7 @@ pub struct DesktopController {
     state: DictationState,
     preedit: Live<bool>,
     auto_stop: Live<AutoStop>,
+    skew: Skew,
     /// Backend warnings already shown once this daemon run (deduped by
     /// `code`, falling back to `headline`).
     warned: BTreeSet<String>,
@@ -106,6 +111,7 @@ pub struct DesktopControllerBuilder<T = (), I = (), N = (), S = ()> {
     session: S,
     preedit: Live<bool>,
     auto_stop: Live<AutoStop>,
+    skew: Skew,
     processor: Option<Box<dyn Processor>>,
     draft: Option<Box<dyn DraftView>>,
     retire: Vec<watch::Receiver<bool>>,
@@ -120,6 +126,7 @@ impl Default for DesktopControllerBuilder {
             session: (),
             preedit: Live::default(),
             auto_stop: Live::default(),
+            skew: sleep::system_skew(),
             processor: None,
             draft: None,
             retire: Vec::new(),
@@ -147,6 +154,7 @@ impl<T, I, N, S> DesktopControllerBuilder<T, I, N, S> {
             session: self.session,
             preedit: self.preedit,
             auto_stop: self.auto_stop,
+            skew: self.skew,
             processor: self.processor,
             draft: self.draft,
             retire: self.retire,
@@ -165,6 +173,7 @@ impl<T, I, N, S> DesktopControllerBuilder<T, I, N, S> {
             session: self.session,
             preedit: self.preedit,
             auto_stop: self.auto_stop,
+            skew: self.skew,
             processor: self.processor,
             draft: self.draft,
             retire: self.retire,
@@ -183,6 +192,7 @@ impl<T, I, N, S> DesktopControllerBuilder<T, I, N, S> {
             session: self.session,
             preedit: self.preedit,
             auto_stop: self.auto_stop,
+            skew: self.skew,
             processor: self.processor,
             draft: self.draft,
             retire: self.retire,
@@ -201,6 +211,7 @@ impl<T, I, N, S> DesktopControllerBuilder<T, I, N, S> {
             session: Box::new(session),
             preedit: self.preedit,
             auto_stop: self.auto_stop,
+            skew: self.skew,
             processor: self.processor,
             draft: self.draft,
             retire: self.retire,
@@ -226,6 +237,14 @@ impl<T, I, N, S> DesktopControllerBuilder<T, I, N, S> {
     #[must_use]
     pub fn auto_stop(mut self, policy: impl Into<Live<AutoStop>>) -> Self {
         self.auto_stop = policy.into();
+        self
+    }
+
+    /// How the machine's sleep is told: a clock that runs on while it
+    /// sleeps, minus one that stops (see [`sleep`]). The system's by default.
+    #[must_use]
+    pub fn skew(mut self, skew: impl Fn() -> Duration + Send + Sync + 'static) -> Self {
+        self.skew = Arc::new(skew);
         self
     }
 
@@ -270,6 +289,7 @@ impl
             state: DictationState::Idle,
             preedit: self.preedit,
             auto_stop: self.auto_stop,
+            skew: self.skew,
             warned: BTreeSet::new(),
             processor: self.processor.unwrap_or_else(|| Box::new(Unprocessed)),
             draft: self.draft.unwrap_or_else(|| Box::new(NoDraftView)),
@@ -420,6 +440,7 @@ impl DesktopController {
         let state = &mut self.state;
         let preedit = self.preedit.clone();
         let auto_stop = self.auto_stop.clone();
+        let mut asleep = SleepWatch::new(Arc::clone(&self.skew));
         let warned = &self.warned;
         let mut held = Held {
             on: self.processor.holds(),
@@ -466,6 +487,9 @@ impl DesktopController {
                     } else if auto_stop_due(&stats.borrow(), auto_stop.get()) {
                         handle_auto_stop(&stop, state, indicator.as_mut(), trigger.as_mut(), &mut drive.trigger_open, &mut stats_open).await;
                     }
+                }
+                () = asleep.slept(), if drive.trigger_open && done.is_none() => {
+                    handle_sleep(&stop, state, indicator.as_mut(), trigger.as_mut(), &mut drive.trigger_open, &mut stats_open).await;
                 }
                 result = &mut run, if done.is_none() => done = Some(result),
                 ev = events_rx.recv(), if events_open => match ev {

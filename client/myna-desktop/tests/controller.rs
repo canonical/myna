@@ -890,6 +890,37 @@ async fn an_offset_microphone_still_ends_itself_after_the_silence_timeout() {
     assert_eq!(levels[0].speech_level, 0.0);
 }
 
+#[tokio::test]
+async fn a_machine_that_sleeps_under_a_dictation_ends_it() {
+    // A suspend under a live utterance leaves capture in an unknown state: the
+    // session is finalised as if stopped and the controller is ready for the next.
+    let sleeps = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let looks = Arc::clone(&sleeps);
+    let trigger = ProbeTrigger::new(Then::WaitForResync);
+    let mut controller = DesktopController::builder()
+        .trigger(trigger)
+        .injector(MockInjector::new())
+        .indicator(MockIndicator::new())
+        .session(observed_session(|| {
+            vec![
+                Step::Bytes(level(1638, 500)),
+                Step::Wait(Duration::from_secs(30)),
+            ]
+        }))
+        .skew(move || {
+            // The first looks see the machine awake; then it has slept 60 s.
+            let seen = looks.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Duration::from_secs(if seen < 2 { 0 } else { 60 })
+        })
+        .build();
+    tokio::time::timeout(Duration::from_secs(10), controller.run())
+        .await
+        .expect("the sleep must end the session");
+
+    assert_eq!(controller.state(), DictationState::Idle);
+    assert!(sleeps.load(std::sync::atomic::Ordering::SeqCst) >= 3);
+}
+
 /// `ms` of signal at a steady `amplitude`, alternating sign each sample: a
 /// constant would be an offset, which the voice tap's high-pass reads as
 /// silence.

@@ -506,6 +506,25 @@ pub(super) async fn handle_auto_stop(
     *stats_open = false;
 }
 
+/// The machine slept under a live utterance: what was captured before is
+/// finalised and typed, the microphone and the backend are let go, and the
+/// next press starts afresh.
+pub(super) async fn handle_sleep(
+    stop: &StopHandle,
+    state: &mut DictationState,
+    indicator: &mut dyn Indicator,
+    trigger: &mut dyn Trigger,
+    trigger_open: &mut bool,
+    stats_open: &mut bool,
+) {
+    myna_core::info_log!("ctrl", "the machine slept: graceful stop, finalizing");
+    stop.stop();
+    enter_finalizing(state, indicator).await;
+    trigger.resync().await;
+    *trigger_open = false;
+    *stats_open = false;
+}
+
 /// Every buffered byte, typed as heard: the streaming flush tests drive.
 #[cfg(test)]
 impl CommitBuffer {
