@@ -13,7 +13,9 @@ directory, what its staging and model scripts read, the lockfiles, the
 staging scripts and the workflow itself. What those scripts read: for the
 text snaps and piper, the workspace crates the daemon is built from
 (myna-text or myna-piper and the path dependencies it pulls in); for the
-speech backends, server/src, which the wheel packs. It reads git's blob
+speech backends, server/src, which the wheel packs. A test
+(server/tests/test_snap_packaging.py) fails when a recipe or its prepare.sh
+reads a repository file that is not listed. It reads git's blob
 ids, so it needs a checkout and never opens a file.
 """
 
@@ -63,17 +65,15 @@ def crate_closure(crate: str) -> list[str]:
     return sorted(seen)
 
 
-def main() -> int:
-    if len(sys.argv) != 2 or sys.argv[1] not in (*TEXT, DIARIZATION, PIPER, *MODEL_SCRIPTS):
-        print(__doc__, file=sys.stderr)
-        return 2
-    snap = sys.argv[1]
+def inputs(snap: str) -> list[str]:
+    """The repository paths <snap> is built from."""
     paths = [
         f"{snap}-snap",
         "LICENSE",
         "NOTICE",
         "dev/stage-licenses.sh",
         "dev/stage-version.sh",
+        "dev/version.sh",
         ".github/workflows/snaps.yml",
     ]
     if snap in TEXT:
@@ -88,7 +88,7 @@ def main() -> int:
             "dev/gen-translation-models.py",
         ]
         if snap == "text":
-            paths.append("server/uv.lock")
+            paths += ["dev/stage-onnxruntime.sh", "server/uv.lock"]
     elif snap == PIPER:
         paths += [
             *crate_closure("client/myna-piper"),
@@ -111,6 +111,16 @@ def main() -> int:
         ]
     else:
         paths += ["server/src", "server/pyproject.toml", "server/uv.lock", *MODEL_SCRIPTS[snap]]
+        if snap == "whisper":
+            paths.append("server/native/amd_npu_whisper")
+    return paths
+
+
+def main() -> int:
+    if len(sys.argv) != 2 or sys.argv[1] not in (*TEXT, DIARIZATION, PIPER, *MODEL_SCRIPTS):
+        print(__doc__, file=sys.stderr)
+        return 2
+    paths = inputs(sys.argv[1])
     listing = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
         ["git", "-C", str(ROOT), "ls-files", "-s", "--", *paths],  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
         check=True,

@@ -26,6 +26,7 @@ provider-share checks.
 from __future__ import annotations
 
 import ast
+import importlib.util
 import os
 import re
 import shutil
@@ -1893,6 +1894,50 @@ def test_a_reusable_snap_names_its_inputs(snap: str) -> None:
         text=True,
     )
     assert result.returncode == 0, result.stderr
+
+
+def _repo_paths_a_snap_runs(snap: str) -> set[str]:
+    """What its recipe and staging scripts read from the repository, the
+    scripts they call included."""
+    snap_dir = f"{snap}-snap"
+    sources = [f"{snap_dir}/snap/snapcraft.yaml", f"{snap_dir}/dev/prepare.sh"]
+    refs: set[str] = set()
+    seen: set[str] = set()
+    while sources:
+        source = sources.pop()
+        if source in seen or not (REPO_ROOT / source).is_file():
+            continue
+        seen.add(source)
+        text = (REPO_ROOT / source).read_text()
+        for pattern, prefix in (
+            (r"\$\{?repo_root\}?/([\w./-]+)", ""),
+            (r"\$\{?CRAFT_PROJECT_DIR\}?/([\w./-]+)", f"{snap_dir}/"),
+        ):
+            for match in re.findall(pattern, text):
+                path = prefix + match.rstrip("/.")
+                if "/" in path and not match.endswith("/") and (REPO_ROOT / path).exists():
+                    refs.add(path)
+                    if path.endswith((".sh", ".py")):
+                        sources.append(path)
+    return {r for r in refs if not r.startswith(".")}
+
+
+@pytest.mark.parametrize(
+    "snap", [e["snap"] for e in _publish_matrix()["include"] if e.get("reuse")]
+)
+def test_a_reusable_snap_digests_every_repository_file_its_recipe_runs(snap: str) -> None:
+    """snaps.yml reuses the store's revision while the digest holds: a script
+    outside it can change without a rebuild."""
+    spec = importlib.util.spec_from_file_location("snap_inputs", REPO_ROOT / "dev/snap-inputs.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    inputs = module.inputs(snap)
+    missed = sorted(
+        ref for ref in _repo_paths_a_snap_runs(snap)
+        if not any(ref == p or ref.startswith(p + "/") for p in inputs)
+    )
+    assert not missed, f"dev/snap-inputs.py leaves out {missed} for {snap}"
 
 
 @pytest.mark.parametrize("snap", SHIPPED_SNAPS)
