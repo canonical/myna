@@ -433,6 +433,8 @@ def test_a_lowercase_keyword_replacing_a_capitalised_run_is_capitalised():
         (" miner", "Myna"),
         (" Minor,", "Myna"),
         (" Minar.", "Myna"),
+        (" Minya", "Myna"),
+        (" Sonya", "Sonia"),
         (" donor", "Donna"),
         (" miner", "Mynah"),
     ],
@@ -441,7 +443,7 @@ def test_a_word_that_sounds_like_a_keyword_is_a_near_miss(heard, keyword):
     assert near_misses([heard], [keyword]) == [(0, 1, keyword)]
 
 
-@pytest.mark.parametrize("heard", [" mine", " miners", " minus", " manner"])
+@pytest.mark.parametrize("heard", [" mine", " miners", " minus", " manner", " minion", " mania"])
 def test_a_word_that_only_looks_close_is_not_a_sound_alike(heard):
     assert not sounds_like([heard], "Myna")
 

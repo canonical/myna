@@ -372,9 +372,9 @@ def _letters(text: str) -> str:
 
 def _sound(word: str) -> str:
     """A rough spelling of how non-rhotic English says ``word``: y as i, a
-    doubled letter once, and a closing -er, -or, -ar or -ah as -a."""
+    doubled letter once, and a closing -er, -or, -ar, -ah or -nia as -a."""
     sound = re.sub(r"(.)\1+", r"\1", _fold(_letters(word)).replace("y", "i"))
-    return re.sub(r"(?:er|or|ar|ah)$", "a", sound)
+    return re.sub(r"(?:er|or|ar|ah|(?<=n)ia)$", "a", sound)
 
 
 def _keyword_sound(keyword: str) -> str | None:
