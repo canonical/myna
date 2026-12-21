@@ -14,6 +14,7 @@ header = Path(sys.argv[2]).read_text()
 COMMON = {
     "Apache-2.0": "Apache-2.0",
     "GPL-3.0-only": "GPL-3",
+    "LGPL-2.1-or-later": "LGPL-2.1",
     "MPL-2.0": "MPL-2.0",
     "CC0-1.0": "CC0-1.0",
 }
