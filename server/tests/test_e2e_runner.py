@@ -130,6 +130,21 @@ def test_a_suite_with_its_input_runs(rig: Path) -> None:
     assert "SKIPPED" not in summary
 
 
+@pytest.mark.parametrize("given", ["E2E_BUILT", "E2E_STORE"])
+def test_a_suite_with_either_of_two_inputs_runs_with_one(rig: Path, given: str) -> None:
+    _suite(rig, "either", "# requires: E2E_BUILT|E2E_STORE")
+    rc, out, summary = _suites(rig, **{given: "1"})
+    assert rc == 0, out
+    assert "SKIPPED" not in summary
+
+
+def test_a_suite_with_neither_of_two_inputs_is_skipped(rig: Path) -> None:
+    _suite(rig, "either", "# requires: E2E_BUILT|E2E_STORE")
+    rc, out, summary = _suites(rig)
+    assert rc != 0, out
+    assert "either` SKIPPED, E2E_BUILT|E2E_STORE is not set" in summary
+
+
 def test_an_opt_in_suite_is_left_out_unless_named(rig: Path) -> None:
     _suite(rig, "soak", "# opt-in", "# requires: E2E_SOAK")
     rc, out, summary = _suites(rig)
@@ -660,7 +675,8 @@ def test_a_suite_declares_every_input_it_cannot_run_without(suite: Path) -> None
         used |= {"E2E_FUNASR_SNAP", "E2E_NEMOTRON_SNAP"}
     if "# diarization: sideload" in suite.read_text():
         used.add("E2E_DIARIZATION_SNAP")
-    assert used <= set(_header(suite, "requires"))
+    named = {alt for word in _header(suite, "requires") for alt in word.split("|")}
+    assert used <= named
 
 
 @pytest.mark.parametrize("suite", _real_suites(), ids=lambda p: p.stem)

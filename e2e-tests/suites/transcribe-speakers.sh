@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # snapshot: rig
 # shard: 3
-# requires: E2E_MYNA_DEB E2E_DIARIZATION_SNAP
+# requires: E2E_MYNA_DEB E2E_DIARIZATION_SNAP|E2E_DIARIZATION_CHANNEL
 # diarization: sideload
 # Speaker labels, on the real models: the tree's Parakeet for the words and
-# the diarization snap (sideloaded, E2E_DIARIZATION_SNAP and _COMP) for who
+# the diarization snap (sideloaded, E2E_DIARIZATION_SNAP and _COMP, or the
+# store's, E2E_DIARIZATION_CHANNEL) for who
 # said them, on a two-voice clip made with two espeak-ng voices.
 #
 #   1. a Files setup of the person's own, made on the Transcribe tab: typing

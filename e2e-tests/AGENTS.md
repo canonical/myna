@@ -379,7 +379,10 @@ setup editor's Name keeps focus and caret while typed in (`focused:` and
 `caretend:` steps of `shot-driver.py`), the saved text has `Speaker 1:` and
 `Speaker 2:` paragraphs, renaming a speaker in the result dialog rewrites the
 file and keeps the caret, and live captions carry two speakers in the
-daemon's `Captions` property.
+daemon's `Captions` property. With `E2E_DIARIZATION_CHANNEL=latest/edge/main`
+and no `E2E_DIARIZATION_SNAP` it installs the snap and its component from the
+store instead (a `# requires:` word `A|B` is met by either), which proves what
+a person gets from the store.
 
 The `choices-steps` suite (`# requires: E2E_MYNA_DEB E2E_TEXT_SNAP E2E_TEXT_COMP`,
 snapshot `rig`, GNOME) picks what no other suite does, on the real models and

@@ -49,7 +49,9 @@
 # E2E_DIARIZATION_SNAP=PATH (and E2E_DIARIZATION_COMP=PATH for its
 # model-nemotron-3-diarization-int8 component) installs myna-diarization,
 # for a suite headed `# diarization: sideload` (the images carry none). The
-# suite connects it.
+# suite connects it. E2E_DIARIZATION_CHANNEL=latest/edge/main installs them from
+# the store instead, to prove what a person gets; either variable satisfies
+# the suite (a `# requires:` word may be `A|B`).
 # E2E_PIPER_DIR=DIR holds a local pack of myna-piper (the .snap and its
 # .comp files) for the suites that read aloud, in place of the store's edge.
 # E2E_MYNA_DEB=PATH names the myna-config deb for the suites that `# requires:`
@@ -422,7 +424,9 @@ attempt() {
     preread "$RUN"
     note_backends "$RUN"
 
-    if [ -n "${E2E_DIARIZATION_SNAP:-}" ] && grep -qx '# diarization: sideload' "$FILE"; then
+    if [ -z "${E2E_DIARIZATION_SNAP:-}" ] && [ -n "${E2E_DIARIZATION_CHANNEL:-}" ] && grep -qx '# diarization: sideload' "$FILE"; then
+        lxc exec "$RUN" -- sh -c "snap install myna-diarization --channel=$E2E_DIARIZATION_CHANNEL && snap install myna-diarization+model-nemotron-3-diarization-int8 --channel=$E2E_DIARIZATION_CHANNEL"
+    elif [ -n "${E2E_DIARIZATION_SNAP:-}" ] && grep -qx '# diarization: sideload' "$FILE"; then
         lxc file push "$E2E_DIARIZATION_SNAP" "$RUN/root/myna-diarization.snap"
         comp=''
         if [ -n "${E2E_DIARIZATION_COMP:-}" ]; then
@@ -487,12 +491,18 @@ E2E_SUITE_TIMEOUT=${E2E_SUITE_TIMEOUT:-2400}
 rc=0 ran=0
 
 # Whether suite file $1 runs here: on this desktop, with what it requires.
+# Whether a `# requires:` word is met: one of its `|` alternatives is set.
+required_met() {
+    local alt
+    for alt in ${1//|/ }; do [ -z "${!alt:-}" ] || return 0; done
+    return 1
+}
 runs_here() {
     local need desktops required
     read -ra desktops <<< "$(sed -n 's/^# desktops: //p' "$1")"
     [ ${#desktops[@]} = 0 ] || [[ " ${desktops[*]} " == *" $E2E_DESKTOP "* ]] || return 1
     read -ra required <<< "$(sed -n 's/^# requires: //p' "$1")"
-    for need in "${required[@]}"; do [ -n "${!need:-}" ] || return 1; done
+    for need in "${required[@]}"; do required_met "$need" || return 1; done
 }
 # How many suites start from each snapshot with the builds set up.
 if [ -n "${E2E_MYNA_SNAP:-}${E2E_BACKEND_CHANNEL:-}${E2E_PARAKEET_SNAP:-}${E2E_WHISPER_SNAP:-}${E2E_FUNASR_SNAP:-}${E2E_NEMOTRON_SNAP:-}${E2E_INDICCONFORMER_SNAP:-}" ]; then
@@ -517,7 +527,7 @@ for SUITE in "${SUITES[@]}"; do
     NEEDS=''
     read -ra required <<< "$(sed -n 's/^# requires: //p' "$FILE")"
     for need in "${required[@]}"; do
-        [ -n "${!need:-}" ] || NEEDS="$NEEDS${NEEDS:+ }$need"
+        required_met "$need" || NEEDS="$NEEDS${NEEDS:+ }$need"
     done
     if [ -n "$NEEDS" ]; then
         if [ -z "$NAMED" ] && grep -qx '# opt-in' "$FILE"; then
