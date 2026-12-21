@@ -4,20 +4,30 @@
 # Myna Settings reads a set-up machine as set up whatever the desktop
 # language, though snap translates its own output there, and recommends the
 # model for the desktop's language: FunASR, not yet installed, for Chinese.
+# The tree's binary has no installed catalogs, so the Swedish one is built
+# here and handed over through MYNA_CONFIG_LOCALEDIR (shot.sh --lang); Chinese
+# has none there, which keeps the Chinese run's widget names English.
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
 source "$(dirname "$0")/lib.sh"
 
+REPO=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 L=sv_SE.UTF-8
 P=localized-$REL
 
 # Positive control: without translated snap output this suite proves nothing.
 assert_on "snap prints translated headers" \
     "LANG=$L snap list | head -1 | grep -qv '^Name'"
-if shot --lang "$L" waitfor:Diagnostics shot:"$P"-settings.png; then
-    echo "PASS: the settings window opened"
+catalogs=$(mktemp -d)
+trap 'rm -rf "$catalogs"' EXIT
+mkdir -p "$catalogs/locale/sv/LC_MESSAGES"
+msgfmt -o "$catalogs/locale/sv/LC_MESSAGES/myna-config.mo" "$REPO/client/myna-config/po/sv.po"
+lxc file push -r --uid 1000 --gid 1000 "$catalogs/locale" "$VM/home/ubuntu/myna-shot/"
+
+if shot --lang "$L" waitfor:Diagnostik gone:Diagnostics shot:"$P"-settings.png; then
+    echo "PASS: the settings window opened in Swedish"
 else
-    echo "FAIL: the settings window did not open"; FAILED=1
+    echo "FAIL: the settings window did not open in Swedish"; FAILED=1
 fi
 assert_on "onboarding found Myna and the model" \
     "grep 'onboarding assessment:' myna-shot/out/app.log | tail -1 | grep -q 'Client found, Model found'"

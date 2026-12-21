@@ -16,7 +16,10 @@
 #                   cancel-agent.py, like pressing Cancel
 #   --monitor NAME  log processes, snapd changes and the journal to
 #                   out/NAME-{monitor,journal}.log
-#   --lang LOCALE   run the app in LOCALE (LANG) instead of the session's
+#   --lang LOCALE   run the app in LOCALE (LANG) instead of the session's;
+#                   catalogs in ./locale/<lang>/LC_MESSAGES/myna-config.mo, if
+#                   the suite pushed some, are the app's (a tree build has
+#                   none installed)
 # Steps: see shot-driver.py.
 set -uo pipefail
 cd "$(dirname "$0")" || exit 2
@@ -88,7 +91,10 @@ if [ -n "$monitor" ]; then
 fi
 
 export MODE=$mode DISPLAY_MODE=$display
-[ -z "$lang" ] || export LANG=$lang
+if [ -n "$lang" ]; then
+    export LANG=$lang
+    [ ! -d locale ] || export MYNA_CONFIG_LOCALEDIR=$PWD/locale
+fi
 if [ "$display" = real ]; then runner=(bash -s --); else runner=(xvfb-run -a -s "-screen 0 1100x800x24" bash -s --); fi
 "${runner[@]}" "$@" <<'INNER'
 export GDK_BACKEND=x11 GSETTINGS_SCHEMA_DIR=$PWD/schemas
