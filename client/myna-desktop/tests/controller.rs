@@ -627,6 +627,81 @@ async fn a_live_preedit_switch_reaches_the_next_hypothesis() {
     assert_eq!(controller.state(), DictationState::Idle);
 }
 
+/// A session that sends `before`, then hears voice on a tapped microphone,
+/// then sends `after`, as hypotheses; the preedit drawn is what shows.
+async fn preedits_around_the_first_voice(before: &str, after: &str) -> Vec<String> {
+    let injector = MockInjector::new().with_preedit_support();
+    let inject_log = injector.log();
+    let (tap, stats) = tokio::sync::watch::channel(myna_audio::AudioStats::default());
+    let (before, after) = (before.to_owned(), after.to_owned());
+    let mut slot = Some(stats);
+    let session = move |tx: mpsc::Sender<OrchestratorEvent>| {
+        let stats = slot.take().expect("single-use session");
+        let (tap, before, after) = (tap.clone(), before.clone(), after.clone());
+        let run: SessionRun = Box::pin(async move {
+            drop(tx.send(OrchestratorEvent::Unstable(before)).await);
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            tap.send_modify(|s| s.last_voice = Some(Duration::from_millis(900)));
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            drop(tx.send(OrchestratorEvent::Unstable(after)).await);
+            drop(tx.send(OrchestratorEvent::Final("done".into())).await);
+            drop(tx.send(OrchestratorEvent::Done("done".into())).await);
+            Ok(SessionOutcome::Completed {
+                transcript: "done".into(),
+            })
+        });
+        Session {
+            run,
+            stop: StopHandle::default(),
+            stats: Some(stats),
+        }
+    };
+    let mut controller = build_preedit(
+        ScriptedTrigger::new([TriggerEdge::Press, TriggerEdge::Release]),
+        injector,
+        MockIndicator::new(),
+        session,
+    );
+    controller.run().await;
+    inject_log.lock().unwrap().preedits.clone()
+}
+
+/// A model hears "Mm." in the quiet room before the first word. Nobody has
+/// spoken, so no draft shows; one drawn after voice was heard does.
+#[tokio::test]
+async fn a_lone_interjection_before_any_voice_is_not_a_draft() {
+    assert_eq!(
+        preedits_around_the_first_voice("Mm.", "Mm.").await,
+        vec!["Mm."],
+        "only the one after the voice"
+    );
+}
+
+/// A quiet first words the voice tap misses is still drafted: two words, or
+/// a spaceless phrase, are not room noise.
+#[tokio::test]
+async fn words_before_any_voice_are_a_draft() {
+    assert_eq!(
+        preedits_around_the_first_voice("good morning", "good morning all").await,
+        vec!["good morning", "good morning all"]
+    );
+    assert_eq!(
+        preedits_around_the_first_voice(
+            "\u{4f60}\u{597d}\u{4e16}\u{754c}",
+            "\u{4f60}\u{597d}\u{4e16}\u{754c}\u{3002}"
+        )
+        .await,
+        vec![
+            "\u{4f60}\u{597d}\u{4e16}\u{754c}",
+            "\u{4f60}\u{597d}\u{4e16}\u{754c}\u{3002}"
+        ]
+    );
+    assert_eq!(
+        preedits_around_the_first_voice("\u{55ef}\u{3002}", "\u{4f60}\u{597d}").await,
+        vec!["\u{4f60}\u{597d}"]
+    );
+}
+
 /// D4: where the backend cannot recognise a secure field, the controller
 /// dictates anyway. A secure field it cannot see gets the text.
 #[tokio::test]

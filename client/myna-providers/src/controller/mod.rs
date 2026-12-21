@@ -407,6 +407,7 @@ impl DesktopController {
         mut events_rx: mpsc::Receiver<OrchestratorEvent>,
         supports_preedit: bool,
     ) -> DrivenUtterance {
+        let tapped = stats_open;
         let cancel = self.processor.cancel();
         let indicator = &mut self.indicator;
         let trigger = &mut self.trigger;
@@ -466,6 +467,7 @@ impl DesktopController {
                         let flags = RouteFlags {
                             ending: drive.ending,
                             preedit: preedit.get() && supports_preedit && held.processor.types(),
+                            unvoiced: tapped && stats.borrow().last_voice.is_none(),
                             warned,
                         };
                         drive.ending = route_event(ev, target, indicator.as_mut(), state, flags, &mut drive.utterance, &mut held).await;

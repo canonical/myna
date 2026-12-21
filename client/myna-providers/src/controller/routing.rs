@@ -113,6 +113,7 @@ pub(super) async fn route_event(
     let RouteFlags {
         mut ending,
         preedit,
+        unvoiced,
         warned,
     } = flags;
     // A non-Final event is a boundary: flush the buffered final burst as one
@@ -184,7 +185,16 @@ pub(super) async fn route_event(
         buffer.push(text);
         held.tail.clear();
     }
-    if let OrchestratorEvent::Unstable(text) = &event {
+    // A lone interjection ("Mm.", "\u{55ef}\u{3002}") a model hears in the room
+    // before any voice has been is not a draft.
+    let room_noise = |text: &str| {
+        unvoiced
+            && text.split_whitespace().count() < 2
+            && text.chars().filter(|c| c.is_alphanumeric()).count() <= 3
+    };
+    if let OrchestratorEvent::Unstable(text) = &event
+        && !room_noise(text)
+    {
         held.tail.clone_from(text);
         // Streaming preedit (R9, opt-in): show the volatile hypothesis in the
         // target's preedit region — replaced on each update, cleared by the
@@ -231,6 +241,8 @@ pub(super) struct Held<'a> {
 pub(super) struct RouteFlags<'a> {
     pub(super) ending: Ending,
     pub(super) preedit: bool,
+    /// The microphone is tapped and no voice has been heard in it yet.
+    pub(super) unvoiced: bool,
     pub(super) warned: &'a BTreeSet<String>,
 }
 
