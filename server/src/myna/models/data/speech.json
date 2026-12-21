@@ -1,0 +1,430 @@
+{
+  "schema": 1,
+  "artifacts": [
+    {
+      "id": "model-tiny-ct2",
+      "family": "speech",
+      "model": "whisper/tiny",
+      "kind": "download",
+      "snap": "whisper",
+      "arch": [
+        "amd64",
+        "arm64"
+      ],
+      "license": "MIT",
+      "attribution": "OpenAI Whisper tiny, CTranslate2 conversion by Systran",
+      "source": "https://huggingface.co/Systran/faster-whisper-tiny",
+      "stamp": "d90ca5fe260221311c53c58e660288d3deb8d356",
+      "base_url": "https://huggingface.co/Systran/faster-whisper-tiny/resolve/d90ca5fe260221311c53c58e660288d3deb8d356/",
+      "files": [
+        {
+          "name": ".gitattributes",
+          "sha256": "db7c0371f46f0840b8f25794c1e3321c9b5820a8cb6ba9694a46fc64b8fae5a6",
+          "size": 1477
+        },
+        {
+          "name": "README.md",
+          "sha256": "29fb8444a02c1f133ab7e538525aa478ff68845964f21cf42500842b0e4a7b20",
+          "size": 1991
+        },
+        {
+          "name": "config.json",
+          "sha256": "a73a28cdfe1c43ccc7202fa333d1f89c202477271407ae9a7f19afa52039cac8",
+          "size": 2249
+        },
+        {
+          "name": "model.bin",
+          "sha256": "dcb76c6586fc06cbdac6dd21f14cfd129cc4cdd9dce19bf4ffa62e59cbe6e6d1",
+          "size": 75538270
+        },
+        {
+          "name": "tokenizer.json",
+          "sha256": "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab",
+          "size": 2203239
+        },
+        {
+          "name": "vocabulary.txt",
+          "sha256": "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913",
+          "size": 459861
+        }
+      ]
+    },
+    {
+      "id": "model-base-ct2",
+      "family": "speech",
+      "model": "whisper/base",
+      "kind": "download",
+      "snap": "whisper",
+      "arch": [
+        "amd64",
+        "arm64"
+      ],
+      "license": "MIT",
+      "attribution": "OpenAI Whisper base, CTranslate2 conversion by Systran",
+      "source": "https://huggingface.co/Systran/faster-whisper-base",
+      "stamp": "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66",
+      "base_url": "https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/",
+      "files": [
+        {
+          "name": ".gitattributes",
+          "sha256": "db7c0371f46f0840b8f25794c1e3321c9b5820a8cb6ba9694a46fc64b8fae5a6",
+          "size": 1477
+        },
+        {
+          "name": "README.md",
+          "sha256": "b922acef3616e27b1d416260b63ba7114c732f0315012006781af2da69cd1ebf",
+          "size": 1991
+        },
+        {
+          "name": "config.json",
+          "sha256": "56a6d8110d311f19c8f0471e562832c7527f146b567275bfca59fcf7c184da9a",
+          "size": 2309
+        },
+        {
+          "name": "model.bin",
+          "sha256": "d01c3014881c9c6f3133c182f3d2887eb6ca1c789a7538c5c007196857a0a6a9",
+          "size": 145217532
+        },
+        {
+          "name": "tokenizer.json",
+          "sha256": "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab",
+          "size": 2203239
+        },
+        {
+          "name": "vocabulary.txt",
+          "sha256": "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913",
+          "size": 459861
+        }
+      ]
+    },
+    {
+      "id": "model-small-ct2",
+      "family": "speech",
+      "model": "whisper/small",
+      "kind": "download",
+      "snap": "whisper",
+      "arch": [
+        "amd64",
+        "arm64"
+      ],
+      "license": "MIT",
+      "attribution": "OpenAI Whisper small, CTranslate2 conversion by Systran",
+      "source": "https://huggingface.co/Systran/faster-whisper-small",
+      "stamp": "536b0662742c02347bc0e980a01041f333bce120",
+      "base_url": "https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/",
+      "files": [
+        {
+          "name": ".gitattributes",
+          "sha256": "db7c0371f46f0840b8f25794c1e3321c9b5820a8cb6ba9694a46fc64b8fae5a6",
+          "size": 1477
+        },
+        {
+          "name": "README.md",
+          "sha256": "329373481008c7c38654aff8ecdcf0163c211557cc7ba8e2ef6f2f84b4f75ec8",
+          "size": 1998
+        },
+        {
+          "name": "config.json",
+          "sha256": "b55496ac7940a7ae47d2c01eab40edfd8701feec1229d9cce3b40014383fb828",
+          "size": 2370
+        },
+        {
+          "name": "model.bin",
+          "sha256": "3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671",
+          "size": 483546902
+        },
+        {
+          "name": "tokenizer.json",
+          "sha256": "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab",
+          "size": 2203239
+        },
+        {
+          "name": "vocabulary.txt",
+          "sha256": "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913",
+          "size": 459861
+        }
+      ]
+    },
+    {
+      "id": "model-large-v3-ct2",
+      "family": "speech",
+      "model": "whisper/large-v3",
+      "kind": "download",
+      "snap": "whisper",
+      "arch": [
+        "amd64"
+      ],
+      "license": "MIT",
+      "attribution": "OpenAI Whisper large-v3, CTranslate2 conversion by Systran",
+      "source": "https://huggingface.co/Systran/faster-whisper-large-v3",
+      "stamp": "edaa852ec7e145841d8ffdb056a99866b5f0a478",
+      "base_url": "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/edaa852ec7e145841d8ffdb056a99866b5f0a478/",
+      "files": [
+        {
+          "name": ".gitattributes",
+          "sha256": "11ad7efa24975ee4b0c3c3a38ed18737f0658a5f75a0a96787b576a78a023361",
+          "size": 1519
+        },
+        {
+          "name": "README.md",
+          "sha256": "39e96252229f5a3d0141dc81afb65a36fd205461ac21e5b70f2cd1248ef0082c",
+          "size": 2052
+        },
+        {
+          "name": "config.json",
+          "sha256": "a9306624f5ec14270a014b647e5c316b6e03a662c369758d1b90697a7b0655b9",
+          "size": 2394
+        },
+        {
+          "name": "model.bin",
+          "sha256": "69f74147e3334731bc3a76048724833325d2ec74642fb52620eda87352e3d4f1",
+          "size": 3087284237
+        },
+        {
+          "name": "preprocessor_config.json",
+          "sha256": "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711",
+          "size": 340
+        },
+        {
+          "name": "tokenizer.json",
+          "sha256": "6d8cbd7cd0d8d5815e478dac67b85a26bbe77c1f5e0c6d76d1ce2abc0e5f21ca",
+          "size": 2480617
+        },
+        {
+          "name": "vocabulary.json",
+          "sha256": "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1",
+          "size": 1068114
+        }
+      ]
+    },
+    {
+      "id": "model-large-v3-turbo-ct2",
+      "family": "speech",
+      "model": "whisper/large-v3-turbo",
+      "kind": "download",
+      "snap": "whisper",
+      "arch": [
+        "amd64"
+      ],
+      "license": "MIT",
+      "attribution": "OpenAI Whisper large-v3-turbo, CTranslate2 conversion by dropbox-dash",
+      "source": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo",
+      "stamp": "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf",
+      "base_url": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/",
+      "files": [
+        {
+          "name": ".gitattributes",
+          "sha256": "11ad7efa24975ee4b0c3c3a38ed18737f0658a5f75a0a96787b576a78a023361",
+          "size": 1519
+        },
+        {
+          "name": "README.md",
+          "sha256": "b3068692728faed23580cce5cd569fc47ff76c690c032b2641ffd5554ea64d8f",
+          "size": 1445
+        },
+        {
+          "name": "config.json",
+          "sha256": "b0253ea6c0d3bea6b1e19e91a02acfd3b53f4467362efcb5a3e6b16c9b3a9b7e",
+          "size": 2263
+        },
+        {
+          "name": "model.bin",
+          "sha256": "e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da",
+          "size": 1617884929
+        },
+        {
+          "name": "preprocessor_config.json",
+          "sha256": "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711",
+          "size": 340
+        },
+        {
+          "name": "tokenizer.json",
+          "sha256": "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd",
+          "size": 2710337
+        },
+        {
+          "name": "vocabulary.json",
+          "sha256": "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1",
+          "size": 1068114
+        }
+      ]
+    },
+    {
+      "id": "model-large-v3-turbo-npu",
+      "family": "speech",
+      "model": "whisper/large-v3-turbo-npu",
+      "kind": "download",
+      "snap": "whisper",
+      "arch": [
+        "amd64"
+      ],
+      "license": "MIT",
+      "attribution": "OpenAI Whisper large-v3-turbo, Q4NX conversion by FastFlowLM",
+      "source": "https://huggingface.co/FastFlowLM/Whisper-V3-Turbo-NPU2",
+      "stamp": "594eecd2d80b20cbb04ef0099162335d1dd1899a",
+      "base_url": "https://huggingface.co/FastFlowLM/Whisper-V3-Turbo-NPU2/resolve/594eecd2d80b20cbb04ef0099162335d1dd1899a/",
+      "requires": {
+        "device": "amd-npu"
+      },
+      "files": [
+        {
+          "name": "config.json",
+          "sha256": "54481b3c31d2fc953ed383ec5670109bb4cbcaf1892e73ba568cbd23583688aa",
+          "size": 1283
+        },
+        {
+          "name": "model.q4nx",
+          "sha256": "8fb97604bf5762ee26efa696cfc9eb70724110358c7b4ca628a7973bf8a16291",
+          "size": 650175128
+        },
+        {
+          "name": "tokenizer.json",
+          "sha256": "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd",
+          "size": 2710337
+        },
+        {
+          "name": "tokenizer_config.json",
+          "sha256": "c5486679eb96d17356cc53c6c3533009cc151d0015075f2eef482dfe8484c863",
+          "size": 282897
+        }
+      ]
+    },
+    {
+      "id": "model-parakeet-int8",
+      "family": "speech",
+      "model": "parakeet-tdt-0.6b-v3/int8",
+      "kind": "download",
+      "snap": "parakeet",
+      "license": "CC-BY-4.0",
+      "attribution": "NVIDIA Parakeet TDT 0.6B v3, int8 export by Kieirra/murmure-model",
+      "source": "https://github.com/Kieirra/murmure-model",
+      "stamp": "murmure-model 1.2.0",
+      "archive": {
+        "url": "https://github.com/Kieirra/murmure-model/releases/download/1.2.0/parakeet-tdt-0.6b-v3-int8.zip",
+        "sha256": "2adb3e2e6feaace71119eed506cb18401ac41b8daef1b6411a9e0ca5f12cacfe",
+        "root": "parakeet-tdt-0.6b-v3-int8",
+        "size": 630717184
+      },
+      "files": [
+        {
+          "name": "decoder_joint-model.int8.onnx",
+          "sha256": "eea7483ee3d1a30375daedc8ed83e3960c91b098812127a0d99d1c8977667a70",
+          "size": 18202004
+        },
+        {
+          "name": "encoder-model.int8.onnx",
+          "sha256": "4b4343360d6af9363d0ba30457608af4bac38758edb4492be5ef5024c74fd90e",
+          "size": 793844658
+        },
+        {
+          "name": "nemo128.onnx",
+          "sha256": "a9fde1486ebfcc08f328d75ad4610c67835fea58c73ba57e3209a6f6cf019e9f",
+          "size": 139764
+        },
+        {
+          "name": "vocab.txt",
+          "sha256": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",
+          "size": 93939
+        }
+      ]
+    },
+    {
+      "id": "model-sensevoice-onnx",
+      "family": "speech",
+      "model": "sensevoice-small/int8",
+      "kind": "download",
+      "snap": "funasr",
+      "license": "Apache-2.0",
+      "attribution": "SenseVoice-Small ONNX export by botaruibo (FunAudioLLM SenseVoice)",
+      "source": "https://www.modelscope.cn/models/botaruibo/SenseVoiceSmall-onnx",
+      "stamp": "botaruibo/SenseVoiceSmall-onnx@v1.0",
+      "base_url": "https://www.modelscope.cn/api/v1/models/botaruibo/SenseVoiceSmall-onnx/repo?Revision=v1.0&FilePath={name}",
+      "files": [
+        {
+          "name": "am.mvn",
+          "sha256": "29b3c740a2c0cfc6b308126d31d7f265fa2be74f3bb095cd2f143ea970896ae5",
+          "size": 11203
+        },
+        {
+          "name": "chn_jpn_yue_eng_ko_spectok.bpe.model",
+          "sha256": "aa87f86064c3730d799ddf7af3c04659151102cba548bce325cf06ba4da4e6a8",
+          "size": 377341
+        },
+        {
+          "name": "config.yaml",
+          "sha256": "f71e239ba36705564b5bf2d2ffd07eece07b8e3f2bbf6d2c99d8df856339ac19",
+          "size": 1855
+        },
+        {
+          "name": "model_quant.onnx",
+          "sha256": "21dc965f689a78d1604717bf561e40d5a236087c85a95584567835750549e822",
+          "size": 241216270
+        }
+      ]
+    },
+    {
+      "id": "model-parakeet-fp32",
+      "family": "speech",
+      "model": "parakeet-tdt-0.6b-v3/fp32",
+      "kind": "export",
+      "snap": "parakeet",
+      "license": "CC-BY-4.0",
+      "attribution": "NVIDIA Parakeet TDT 0.6B v3, NeMo export",
+      "source": "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3",
+      "stamp": "nvidia/parakeet-tdt-0.6b-v3@541d1f99c6b0c3cd0b11a95167540bb8edefd82b recipe 2",
+      "inputs": {
+        "builder": "dev/parakeet/export_parakeet_onnx.py",
+        "checkpoint": "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3/resolve/541d1f99c6b0c3cd0b11a95167540bb8edefd82b/parakeet-tdt-0.6b-v3.nemo",
+        "sha256": "3cbdc85877e668ca7b82d0d56770eb1fac76691f55d6b97545e8d61ca588d10d"
+      }
+    },
+    {
+      "id": "model-nemotron-en",
+      "family": "speech",
+      "model": "nemotron-speech-streaming-en-0.6b",
+      "kind": "export",
+      "snap": "nemotron",
+      "license": "NVIDIA-Open-Model-License",
+      "attribution": "NVIDIA Nemotron Speech Streaming EN 0.6B, NeMo export",
+      "source": "https://huggingface.co/nvidia/nemotron-speech-streaming-en-0.6b",
+      "stamp": "nvidia/nemotron-speech-streaming-en-0.6b@7a9b763e6c5fb103da690219c049fac917aa50b1 rc 6 recipe 1",
+      "inputs": {
+        "builder": "dev/nemotron/export_nemotron_onnx.py",
+        "checkpoint": "https://huggingface.co/nvidia/nemotron-speech-streaming-en-0.6b/resolve/7a9b763e6c5fb103da690219c049fac917aa50b1/nemotron-speech-streaming-en-0.6b.nemo",
+        "sha256": "283638054c44f6794e74fe9af9048d78a6d9d6c058c12131856c7859a62ac9cd"
+      }
+    },
+    {
+      "id": "model-nemotron-3-5",
+      "family": "speech",
+      "model": "nemotron-3.5-asr-streaming-0.6b",
+      "kind": "export",
+      "snap": "nemotron",
+      "license": "OpenMDW-1.1",
+      "attribution": "NVIDIA Nemotron 3.5 ASR Streaming 0.6B, NeMo export",
+      "source": "https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b",
+      "stamp": "nvidia/nemotron-3.5-asr-streaming-0.6b@ea30d66debe3740a08b573244286791d423d6b3e rc 6 recipe 1",
+      "inputs": {
+        "builder": "dev/nemotron/export_nemotron_onnx.py",
+        "checkpoint": "https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b/resolve/ea30d66debe3740a08b573244286791d423d6b3e/nemotron-3.5-asr-streaming-0.6b.nemo",
+        "sha256": "210214ed94039bf6bfbb9a047c7fa289628db75b103e2bf6381fa78285436a74"
+      }
+    },
+    {
+      "id": "model-indicconformer-hi",
+      "family": "speech",
+      "model": "indicconformer/hi",
+      "kind": "export",
+      "snap": "indicconformer",
+      "license": "MIT",
+      "attribution": "AI4Bharat IndicConformer, NeMo export",
+      "source": "https://github.com/AI4Bharat/IndicConformerASR",
+      "stamp": "https://objectstore.e2enetworks.net/indicconformer/models/indicconformer_stt_hi_hybrid_rnnt_large.nemo sha256:7cad1308751a56aed1fda1f30c9078077b1906a2e04454f92128d327561d9008 hi recipe 2",
+      "inputs": {
+        "builder": "dev/indicconformer/export_indicconformer_onnx.py",
+        "checkpoint": "https://objectstore.e2enetworks.net/indicconformer/models/indicconformer_stt_hi_hybrid_rnnt_large.nemo",
+        "sha256": "7cad1308751a56aed1fda1f30c9078077b1906a2e04454f92128d327561d9008"
+      }
+    }
+  ]
+}

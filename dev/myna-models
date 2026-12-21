@@ -1,0 +1,3 @@
+#!/bin/sh
+# Run the tree's myna-models fetcher (standard library only, any python3 >= 3.12).
+exec env PYTHONPATH="$(dirname "$0")/../server/src${PYTHONPATH:+:$PYTHONPATH}" python3 -m myna.models "$@"

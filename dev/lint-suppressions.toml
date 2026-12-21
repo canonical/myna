@@ -751,9 +751,9 @@ lint = "S310"
 why = "Download URLs are fixed HTTPS model or snap-store endpoints."
 
 [[python.approved]]
-path = "dev/stage-models.py"
+path = "server/src/myna/models/fetch.py"
 lint = "S310"
-why = "Download URLs are fixed HTTPS model or snap-store endpoints."
+why = "Registry URLs are validated https model endpoints; tests use a local server."
 
 [[python.approved]]
 path = "server/src/myna/benchmarker/_summarize.py"

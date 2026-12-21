@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "artifacts": [
+    {
+      "id": "model-nemotron-3-diarization-int8",
+      "family": "diarization",
+      "model": "nemotron-3-diarization/int8",
+      "kind": "download",
+      "snap": "diarization",
+      "license": "NVIDIA-Open-Model-License OR OpenMDW-1.1",
+      "attribution": "NVIDIA Nemotron 3 Diarization, int8 ONNX export by jparedesDS",
+      "source": "https://huggingface.co/nvidia/nemotron-3-diarization",
+      "base_url": "https://huggingface.co/jparedesDS/nemotron-3-diarization-onnx/resolve/1ab002917be5e518f0d44124a0911dab77441778/",
+      "files": [
+        {
+          "name": "nemotron3_diar_v3_int8.onnx",
+          "sha256": "62936c5aa9d7175d707bffd75fe010bf9c79d86e9cb0abcfbca361b66b74873d",
+          "size": 107437992
+        }
+      ]
+    }
+  ]
+}

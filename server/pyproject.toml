@@ -65,6 +65,7 @@ parquet = [
 
 [project.scripts]
 myna-server = "myna.server.cli:main"
+myna-models = "myna.models.cli:main"
 
 [dependency-groups]
 dev = [
@@ -212,6 +213,8 @@ select = ["E", "W", "F", "I", "UP", "B", "C90", "S", "SIM", "RET", "PT", "RUF", 
 "../dev/test_install.py" = ["S101"]
 "../dev/transcribe.py" = ["T201"]
 "src/myna/benchmarker/_bench.py" = ["T201"]
+"src/myna/models/cli.py" = ["T201"]
+"src/myna/models/fetch.py" = ["T201"]
 "src/myna/benchmarker/_corpus.py" = ["T201"]
 "src/myna/benchmarker/_parquet.py" = ["T201"]
 "src/myna/benchmarker/_plan.py" = ["T201"]

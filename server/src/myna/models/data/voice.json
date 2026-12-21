@@ -1,0 +1,229 @@
+{
+  "schema": 1,
+  "artifacts": [
+    {
+      "id": "voice-en-us-ljspeech",
+      "family": "voice",
+      "model": "piper/en_US-ljspeech-medium",
+      "kind": "download",
+      "snap": "piper",
+      "license": "public domain (LJ Speech)",
+      "attribution": "Piper voice en_US-ljspeech-medium (rhasspy/piper-voices, MIT)",
+      "source": "https://huggingface.co/rhasspy/piper-voices/tree/b955d4c0b44d917ff51af8cd5710545f874ccc54/en/en_US/ljspeech/medium",
+      "base_url": "https://huggingface.co/rhasspy/piper-voices/resolve/b955d4c0b44d917ff51af8cd5710545f874ccc54/en/en_US/ljspeech/medium/",
+      "files": [
+        {
+          "name": "en_US-ljspeech-medium.onnx",
+          "sha256": "6f52a751e2349abe7a76735eb09dc1875298c77ea2342ffd2fef79ff81b87f22",
+          "size": 63531379
+        },
+        {
+          "name": "en_US-ljspeech-medium.onnx.json",
+          "sha256": "141d612cc0a95ed7efc1ca936b845c2364967f2e9217c5dbfcf69fc4d6c65860",
+          "size": 4972
+        },
+        {
+          "name": "MODEL_CARD",
+          "sha256": "fbee1529c89d36b3fe76d7e9f3f832dce17f44900a52d76a9bda735654766b4d",
+          "size": 517
+        }
+      ]
+    },
+    {
+      "id": "voice-en-us-norman",
+      "family": "voice",
+      "model": "piper/en_US-norman-medium",
+      "kind": "download",
+      "snap": "piper",
+      "license": "public domain (LibriVox)",
+      "attribution": "Piper voice en_US-norman-medium (rhasspy/piper-voices, MIT)",
+      "source": "https://huggingface.co/rhasspy/piper-voices/tree/b955d4c0b44d917ff51af8cd5710545f874ccc54/en/en_US/norman/medium",
+      "base_url": "https://huggingface.co/rhasspy/piper-voices/resolve/b955d4c0b44d917ff51af8cd5710545f874ccc54/en/en_US/norman/medium/",
+      "files": [
+        {
+          "name": "en_US-norman-medium.onnx",
+          "sha256": "b9739443232a80a59c7d18810dd856899bf16a7964725f5ab81ea49b1351cb71",
+          "size": 63531379
+        },
+        {
+          "name": "en_US-norman-medium.onnx.json",
+          "sha256": "6c2db7f558a4a8deb9fe822583c1c5105f6c4e834dd0f9de8ad17a888ee9fe1d",
+          "size": 4968
+        },
+        {
+          "name": "MODEL_CARD",
+          "sha256": "60eaf4d10009d1bd4a1aa555d337dae00f60421d72fee415b9139a021e7cb5d0",
+          "size": 528
+        }
+      ]
+    },
+    {
+      "id": "voice-es-es-davefx",
+      "family": "voice",
+      "model": "piper/es_ES-davefx-medium",
+      "kind": "download",
+      "snap": "piper",
+      "license": "CC0",
+      "attribution": "Piper voice es_ES-davefx-medium (rhasspy/piper-voices, MIT)",
+      "source": "https://huggingface.co/rhasspy/piper-voices/tree/b955d4c0b44d917ff51af8cd5710545f874ccc54/es/es_ES/davefx/medium",
+      "base_url": "https://huggingface.co/rhasspy/piper-voices/resolve/b955d4c0b44d917ff51af8cd5710545f874ccc54/es/es_ES/davefx/medium/",
+      "files": [
+        {
+          "name": "es_ES-davefx-medium.onnx",
+          "sha256": "d2c9224e122321aac3c33343957fff4d0f465226cb74c66b0f520ca3f8c0dd07",
+          "size": 63221984
+        },
+        {
+          "name": "es_ES-davefx-medium.onnx.json",
+          "sha256": "7d82d069eccca0f87963bd23c33166fe1ef6d24a6b231543931bfe692397f256",
+          "size": 6175
+        },
+        {
+          "name": "MODEL_CARD",
+          "sha256": "2d55d0d84100cde9d9ed88866c2625c89d333a45507d88aa8bae40f6de94c134",
+          "size": 418
+        }
+      ]
+    },
+    {
+      "id": "voice-de-de-thorsten",
+      "family": "voice",
+      "model": "piper/de_DE-thorsten-medium",
+      "kind": "download",
+      "snap": "piper",
+      "license": "CC0",
+      "attribution": "Piper voice de_DE-thorsten-medium (rhasspy/piper-voices, MIT)",
+      "source": "https://huggingface.co/rhasspy/piper-voices/tree/b955d4c0b44d917ff51af8cd5710545f874ccc54/de/de_DE/thorsten/medium",
+      "base_url": "https://huggingface.co/rhasspy/piper-voices/resolve/b955d4c0b44d917ff51af8cd5710545f874ccc54/de/de_DE/thorsten/medium/",
+      "files": [
+        {
+          "name": "de_DE-thorsten-medium.onnx",
+          "sha256": "fd270eb3d1ebf91d763f8a0f949b1b1bebdfefaea18c3aaf8577dd34536e064f",
+          "size": 63221984
+        },
+        {
+          "name": "de_DE-thorsten-medium.onnx.json",
+          "sha256": "e5bb7410dcbbcc0be6f4544f6bc66612b315ab5cb3099ec44bb46d860bc7cca9",
+          "size": 6455
+        },
+        {
+          "name": "MODEL_CARD",
+          "sha256": "c638118fb06eb07d59e60270097c250cf2de81a037320a8a6306fec652ad13b0",
+          "size": 427
+        }
+      ]
+    },
+    {
+      "id": "voice-fr-fr-siwis",
+      "family": "voice",
+      "model": "piper/fr_FR-siwis-medium",
+      "kind": "download",
+      "snap": "piper",
+      "license": "CC-BY-4.0",
+      "attribution": "Piper voice fr_FR-siwis-medium (rhasspy/piper-voices, MIT)",
+      "source": "https://huggingface.co/rhasspy/piper-voices/tree/b955d4c0b44d917ff51af8cd5710545f874ccc54/fr/fr_FR/siwis/medium",
+      "base_url": "https://huggingface.co/rhasspy/piper-voices/resolve/b955d4c0b44d917ff51af8cd5710545f874ccc54/fr/fr_FR/siwis/medium/",
+      "files": [
+        {
+          "name": "fr_FR-siwis-medium.onnx",
+          "sha256": "b1d946fd68d0347155fa59bce0a018924abbef3c1561181db45ca463d83963ef",
+          "size": 63221984
+        },
+        {
+          "name": "fr_FR-siwis-medium.onnx.json",
+          "sha256": "3b3efdbcdcae930c40d8255527170ec5c87bf05e510b67f53d75fd028df40f43",
+          "size": 6369
+        },
+        {
+          "name": "MODEL_CARD",
+          "sha256": "f75d76ec577b5e7a49a7462883d31ef65383022387818a9a0b75bdaf90b9010c",
+          "size": 502
+        }
+      ]
+    },
+    {
+      "id": "voice-it-it-paola",
+      "family": "voice",
+      "model": "piper/it_IT-paola-medium",
+      "kind": "download",
+      "snap": "piper",
+      "license": "CC0 and CC-BY-4.0",
+      "attribution": "Piper voice it_IT-paola-medium (rhasspy/piper-voices, MIT)",
+      "source": "https://huggingface.co/rhasspy/piper-voices/tree/b955d4c0b44d917ff51af8cd5710545f874ccc54/it/it_IT/paola/medium",
+      "base_url": "https://huggingface.co/rhasspy/piper-voices/resolve/b955d4c0b44d917ff51af8cd5710545f874ccc54/it/it_IT/paola/medium/",
+      "files": [
+        {
+          "name": "it_IT-paola-medium.onnx",
+          "sha256": "f9b8658aa8c01f8280aa88488f6e7643a639b6225a81514c40440a01f6364a20",
+          "size": 63221984
+        },
+        {
+          "name": "it_IT-paola-medium.onnx.json",
+          "sha256": "10e46e8534dd2d4051f1534ba6542f189f854454acea44a6d45ff464a83260fa",
+          "size": 6114
+        },
+        {
+          "name": "MODEL_CARD",
+          "sha256": "5213acedfdf04bacd511b8635697741a753aac40b769e64d9c52a58b56f78950",
+          "size": 452
+        }
+      ]
+    },
+    {
+      "id": "voice-pt-br-cadu",
+      "family": "voice",
+      "model": "piper/pt_BR-cadu-medium",
+      "kind": "download",
+      "snap": "piper",
+      "license": "CC0",
+      "attribution": "Piper voice pt_BR-cadu-medium (rhasspy/piper-voices, MIT)",
+      "source": "https://huggingface.co/rhasspy/piper-voices/tree/b955d4c0b44d917ff51af8cd5710545f874ccc54/pt/pt_BR/cadu/medium",
+      "base_url": "https://huggingface.co/rhasspy/piper-voices/resolve/b955d4c0b44d917ff51af8cd5710545f874ccc54/pt/pt_BR/cadu/medium/",
+      "files": [
+        {
+          "name": "pt_BR-cadu-medium.onnx",
+          "sha256": "d5a662e3f606d5a49dd29ba9ce90c304ae45dd9543f8b0c773bcb0de282499de",
+          "size": 63221984
+        },
+        {
+          "name": "pt_BR-cadu-medium.onnx.json",
+          "sha256": "28c27ae86debf5e304176c5be533bbb3a483e456f42272eeb7dbfede48dae741",
+          "size": 6256
+        },
+        {
+          "name": "MODEL_CARD",
+          "sha256": "ccd97b4369f50e6fba3a4fb730643ef2675f87b43c5d22298404c58f8204a375",
+          "size": 420
+        }
+      ]
+    },
+    {
+      "id": "voice-ru-ru-denis",
+      "family": "voice",
+      "model": "piper/ru_RU-denis-medium",
+      "kind": "download",
+      "snap": "piper",
+      "license": "CC0",
+      "attribution": "Piper voice ru_RU-denis-medium (rhasspy/piper-voices, MIT)",
+      "source": "https://huggingface.co/rhasspy/piper-voices/tree/b955d4c0b44d917ff51af8cd5710545f874ccc54/ru/ru_RU/denis/medium",
+      "base_url": "https://huggingface.co/rhasspy/piper-voices/resolve/b955d4c0b44d917ff51af8cd5710545f874ccc54/ru/ru_RU/denis/medium/",
+      "files": [
+        {
+          "name": "ru_RU-denis-medium.onnx",
+          "sha256": "879bc365cb14d1380e3f5ed6044162ccf54c99f6161871569b7f830aec3ce841",
+          "size": 63221984
+        },
+        {
+          "name": "ru_RU-denis-medium.onnx.json",
+          "sha256": "5891b94580ae739a8cdc5d17591db6800333f85164d13599aca893883d99b9eb",
+          "size": 6196
+        },
+        {
+          "name": "MODEL_CARD",
+          "sha256": "917110d5056810771fd3daea2644bbadf1341816b7631f2043b33be245903432",
+          "size": 418
+        }
+      ]
+    }
+  ]
+}
