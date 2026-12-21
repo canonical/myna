@@ -101,9 +101,12 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
         .valign(gtk::Align::Center)
         .build();
     add.add_css_class("flat");
-    add.update_property(&[gtk::accessible::Property::Label(&gettextrs::gettext(
-        "Add Step",
-    ))]);
+    add.set_widget_name("add-step");
+    // AdwButtonContent names its button after its label once the button is
+    // shown, so the name is given again then.
+    let step = gettextrs::gettext("Add Step");
+    name_button(&add, &step);
+    add.connect_map(move |button| name_button(button, &step));
     let adding = AddStep::new(ui, id);
     add.connect_clicked({
         let (ui, adding) = (Rc::downgrade(ui), Rc::downgrade(&adding));
@@ -680,6 +683,15 @@ fn fill_parts(ui: &Rc<ProcessingUi>, editor: &Editor, graph: &Graph) {
             }
         }
     }
+    if let Some(note) = graphs_view::hidden_outputs_note(graph) {
+        let row = adw::ActionRow::builder()
+            .title(note)
+            .title_lines(0)
+            .use_markup(false)
+            .build();
+        row.set_widget_name("hidden-outputs-note");
+        put(&editor.outputs, row.upcast());
+    }
     if graphs_view::saves_text_file(graph) {
         let row = adw::ActionRow::builder()
             .title(graphs_view::text_file_output())
@@ -872,10 +884,15 @@ pub(crate) mod tests {
             for (kind, names) in [
                 (
                     Kind::Dictation,
-                    &["setup-on", "trigger", "input", "model", "output-0"][..],
+                    &[
+                        "setup-on", "trigger", "input", "model", "output-0", "add-step",
+                    ][..],
                 ),
-                (Kind::Captions, &["setup-on", "input", "model"][..]),
-                (Kind::File, &["choose-file", "model"][..]),
+                (
+                    Kind::Captions,
+                    &["setup-on", "input", "model", "add-step"][..],
+                ),
+                (Kind::File, &["choose-file", "model", "add-step"][..]),
             ] {
                 let (_ui, page) = open_new(kind);
                 for name in names {
@@ -1493,6 +1510,44 @@ pub(crate) mod tests {
             assert_eq!(first.page.title(), "Mail");
             assert!(find_named(first.page.upcast_ref(), "step-0-on").is_some());
             win.destroy();
+        });
+    }
+
+    #[test]
+    fn the_step_button_is_announced_as_add_step() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page) = open_new(Kind::Dictation);
+            let win = gtk::Window::builder().child(&ui.nav()).build();
+            win.present();
+            settle();
+            let add = find_named(&page, "add-step").expect("the Add Step button");
+            assert!(gtk::test_accessible_has_property(
+                &add,
+                gtk::AccessibleProperty::Label
+            ));
+            assert!(!gtk::test_accessible_has_relation(
+                &add,
+                gtk::AccessibleRelation::LabelledBy
+            ));
+            win.destroy();
+        });
+    }
+
+    #[test]
+    fn a_captions_setup_storing_hidden_outputs_says_they_do_nothing() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, page) = open_new(Kind::Captions);
+            assert!(find_named(&page, "hidden-outputs-note").is_none());
+            let id = ui.editor().unwrap().id.clone();
+            graphs_ui::change(&ui, &id, |g| {
+                g.outputs.push(myna_graphs::graphs::Output {
+                    sink: Sink::Clipboard,
+                    steps: vec![],
+                });
+            });
+            settle();
+            let page = ui.editor().unwrap().page.clone();
+            assert!(find_named(page.upcast_ref(), "hidden-outputs-note").is_some());
         });
     }
 

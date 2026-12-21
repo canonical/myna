@@ -127,7 +127,7 @@ step 1 "a model picked on one dictation setup names it on that setup only"
 shot --polkit allow --monitor "choices-model-$REL" \
     waitfor:Diagnostics "tab:Dictation" "waitfor:Add Setup" "click:As spoken@list item" \
     "waitfor:Delete Setup" shot:$S/01-setup.png \
-    "click:speech model, choose another or open its settings" "waitfor:Same as everyone" shot:$S/02-menu-before.png \
+    "click:speech model, choose another or open its settings" "waitfor:Same as everyone (" shot:$S/02-menu-before.png \
     "popclick:Whisper@$RADIO" \
     "$(poll "$(connected "$WHISPER")")" wait:3 shot:$S/03-after-pick.png \
     || { echo "picking Whisper on one setup failed" >&2; FAILED=1; }

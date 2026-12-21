@@ -237,6 +237,14 @@ pub fn shows_output(graph: &Graph, sink: &Sink) -> bool {
     }
 }
 
+/// The sentence for a captions setup that still stores outputs it hides.
+pub fn hidden_outputs_note(graph: &Graph) -> Option<String> {
+    (graph.kind == Kind::Captions && graph.outputs.iter().any(|o| !shows_output(graph, &o.sink)))
+        .then(|| {
+            gettextrs::gettext("Captions do not type or copy yet, so those outputs do nothing")
+        })
+}
+
 /// Whether a file setup saves a text file named after the recording
 /// because none of its outputs takes the transcript.
 pub fn saves_text_file(graph: &Graph) -> bool {
@@ -444,6 +452,17 @@ mod tests {
         graph.kind = Kind::Dictation;
         assert!(!saves_text_file(&graph));
         assert!(shows_output(&graph, &Sink::Type));
+    }
+
+    #[test]
+    fn captions_with_stored_hidden_outputs_say_so() {
+        let mut graph = with_outputs(&[Sink::Captions]);
+        graph.kind = Kind::Captions;
+        assert_eq!(hidden_outputs_note(&graph), None);
+        graph.outputs = with_outputs(&[Sink::Captions, Sink::Clipboard]).outputs;
+        assert!(hidden_outputs_note(&graph).is_some());
+        graph.kind = Kind::Dictation;
+        assert_eq!(hidden_outputs_note(&graph), None);
     }
 
     #[test]

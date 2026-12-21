@@ -697,11 +697,11 @@ not counted.
   `What Myna Does to Your Words`; wait for `Add Setup` there. Captions and
   Transcribe title theirs `Setups`. Open a setup with
   `click:<setup>@list item`, then wait for `Delete Setup`: creation and
-  later edits use the same editor. Use its `Add`, `Add Output`,
+  later edits use the same editor. Use its `Add Step`, `Add Output`,
   `Change <output>` and Model controls, never card chips. The step button's
-  accessible name is `Add`, not `Add Step`: AdwButtonContent's LABELLED_BY
-  relation overrides Property::Label in GTK4 AT-SPI. Reset and Delete
-  Setup belong to the editor, not the list. The Dictation tab's
+  accessible name is `Add Step`: `name_button` resets AdwButtonContent's
+  LABELLED_BY relation, which would otherwise win and read `Add`. Reset
+  and Delete Setup belong to the editor, not the list. The Dictation tab's
   `Plugins@list item` opens plugin management directly.
 - Model controls are named `<model>, speech model, choose another or open
   its settings`, not `Model`. Their popover items take `popclick:` (their
