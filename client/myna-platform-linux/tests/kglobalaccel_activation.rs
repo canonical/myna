@@ -22,7 +22,7 @@ use myna_platform::activation::{Accelerator, Action, Activation, ActivationError
 use myna_platform_linux::activation::commands::TOGGLE_COMMAND;
 use myna_platform_linux::activation::kde::KglobalaccelActivation;
 
-const LEGACY: &str = "/snap/bin/myna.toggle";
+const LEGACY: &str = "/usr/bin/myna-desktop --toggle";
 const SUPER_J: i32 = 0x1000_0000 | 0x4a;
 const SUPER_K: i32 = 0x1000_0000 | 0x4b;
 const ALT_F4: i32 = 0x0800_0000 | 0x0100_0033;

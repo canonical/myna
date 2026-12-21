@@ -477,7 +477,7 @@ mod tests {
             component_for(crate::activation::commands::TOGGLE_COMMAND)
         );
         assert!(toggle.starts_with(PREFIX) && toggle.ends_with(".desktop"));
-        assert_ne!(toggle, component_for("/snap/bin/myna.toggle"));
+        assert_ne!(toggle, component_for("/usr/bin/myna-desktop --toggle"));
         assert_eq!(component_for(""), format!("{PREFIX}811c9dc5.desktop"));
     }
 }

@@ -64,8 +64,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--version",
         default=None,
-        help="the build to report in capabilities; default $MYNA_VERSION, "
-        "then the packaging's own (a snap's $SNAP_VERSION)",
+        help="the build to report in capabilities; default $MYNA_VERSION, then the packaging's own",
     )
     parser.add_argument(
         "--adapter",

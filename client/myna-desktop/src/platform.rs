@@ -89,10 +89,13 @@ mod tests {
             &[][..],
         ] {
             let message = platform(vars)
-                .install_shortcut_refusal("/snap/bin/myna.toggle")
+                .install_shortcut_refusal("/usr/bin/myna-desktop --toggle")
                 .unwrap_or_else(|| panic!("{vars:?}"));
             assert!(message.contains("Myna Settings"), "{message}");
-            assert!(message.contains("`/snap/bin/myna.toggle`"), "{message}");
+            assert!(
+                message.contains("`/usr/bin/myna-desktop --toggle`"),
+                "{message}"
+            );
         }
     }
 

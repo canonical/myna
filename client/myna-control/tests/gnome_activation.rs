@@ -192,8 +192,18 @@ fn install_binds_the_toggle_and_keeps_other_shortcuts() {
         .unwrap();
     let shortcut = GnomeActivation::open_with(&source, Some(&backend)).unwrap();
 
-    bind(&shortcut, "Dictation", "/snap/bin/myna.toggle", "<Super>j");
-    bind(&shortcut, "Dictation", "/snap/bin/myna.toggle", "<Super>j");
+    bind(
+        &shortcut,
+        "Dictation",
+        "/usr/bin/myna-desktop --toggle",
+        "<Super>j",
+    );
+    bind(
+        &shortcut,
+        "Dictation",
+        "/usr/bin/myna-desktop --toggle",
+        "<Super>j",
+    );
 
     assert_eq!(binding(&shortcut).as_deref(), Some("<Super>j"));
     let paths: Vec<String> = list(&source, &backend)
@@ -209,10 +219,10 @@ fn install_binds_the_toggle_and_keeps_other_shortcuts() {
         Some(&backend),
         Some(OURS),
     );
-    assert_eq!(entry.string("command"), "/snap/bin/myna.toggle");
+    assert_eq!(entry.string("command"), "/usr/bin/myna-desktop --toggle");
     assert_eq!(
         shortcut.command().unwrap().as_deref(),
-        Some("/snap/bin/myna.toggle")
+        Some("/usr/bin/myna-desktop --toggle")
     );
     assert_eq!(entry.string("name"), "Dictation");
 }
@@ -222,7 +232,12 @@ fn an_entry_left_out_of_the_list_is_not_a_binding() {
     let (_dir, source) = schemas("unlisted");
     let backend = gio::functions::memory_settings_backend_new();
     let shortcut = GnomeActivation::open_with(&source, Some(&backend)).unwrap();
-    bind(&shortcut, "Dictation", "/snap/bin/myna.toggle", "<Super>j");
+    bind(
+        &shortcut,
+        "Dictation",
+        "/usr/bin/myna-desktop --toggle",
+        "<Super>j",
+    );
     list(&source, &backend)
         .set_strv("custom-keybindings", [THEIRS])
         .unwrap();
@@ -284,7 +299,12 @@ fn another_custom_shortcut_is_a_conflict_but_ours_is_not() {
         .set_strv("custom-keybindings", [THEIRS])
         .unwrap();
     let shortcut = GnomeActivation::open_with(&source, Some(&backend)).unwrap();
-    bind(&shortcut, "Dictation", "/snap/bin/myna.toggle", "<Super>j");
+    bind(
+        &shortcut,
+        "Dictation",
+        "/usr/bin/myna-desktop --toggle",
+        "<Super>j",
+    );
 
     assert_eq!(
         conflict(&shortcut, "<Super>t").map(|conflict| conflict.action),
@@ -346,7 +366,12 @@ fn clearing_unlists_the_entry_and_keeps_other_shortcuts() {
         .set_strv("custom-keybindings", [THEIRS])
         .unwrap();
     let shortcut = GnomeActivation::open_with(&source, Some(&backend)).unwrap();
-    bind(&shortcut, "Dictation", "/snap/bin/myna.toggle", "<Super>j");
+    bind(
+        &shortcut,
+        "Dictation",
+        "/usr/bin/myna-desktop --toggle",
+        "<Super>j",
+    );
     shortcut.clear().unwrap();
     let paths: Vec<String> = list(&source, &backend)
         .strv("custom-keybindings")
@@ -416,7 +441,7 @@ mod conformance {
         }
 
         fn commands(&self) -> [&'static str; 2] {
-            ["/snap/bin/myna.toggle", "gdbus call"]
+            ["/usr/bin/myna-desktop --toggle", "gdbus call"]
         }
 
         fn setup_command(&self, id: &str) -> String {

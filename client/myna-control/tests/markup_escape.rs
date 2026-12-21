@@ -64,13 +64,13 @@ fn widget_level_hostile_subtitles_and_descriptions() {
         ),
         (
             // A backend-provided surface error surfaced into a description.
-            "modelctl exited 1: /var/snap/myna-x/data missing",
-            "modelctl exited 1: /var/snap/myna-x/data missing",
+            "backend exited 1: /srv/myna-x/data missing",
+            "backend exited 1: /srv/myna-x/data missing",
         ),
         (
             // An entrypoint value that includes ampersand-quoted attributes.
-            "cmd=/snap/bin/myna & args=--k=v",
-            "cmd=/snap/bin/myna &amp; args=--k=v",
+            "cmd=/usr/bin/myna & args=--k=v",
+            "cmd=/usr/bin/myna &amp; args=--k=v",
         ),
     ];
     for (raw, expected) in cases {

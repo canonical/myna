@@ -105,7 +105,7 @@ fn myna_is_found_by_its_command_not_its_key() {
         desktop.put("/commands/custom/<Super>t", "xfce4-terminal");
         assert_eq!(desktop.activation.binding().unwrap(), None);
         for ours in [
-            "/snap/bin/myna.toggle",
+            "/usr/bin/myna-desktop --toggle",
             "myna-desktop --toggle",
             TOGGLE_COMMAND,
         ] {
@@ -132,7 +132,10 @@ fn myna_is_found_by_its_command_not_its_key() {
 fn rebinding_drops_the_old_entry_and_its_startup_notification() {
     on_own_context(|| {
         let desktop = desktop(true);
-        desktop.put("/commands/custom/<Super>j", "/snap/bin/myna.toggle");
+        desktop.put(
+            "/commands/custom/<Super>j",
+            "/usr/bin/myna-desktop --toggle",
+        );
         desktop
             .other
             .set(
@@ -163,7 +166,10 @@ fn rebinding_drops_the_old_entry_and_its_startup_notification() {
 fn rebinding_the_same_key_updates_its_command_in_place() {
     on_own_context(|| {
         let desktop = desktop(true);
-        desktop.put("/commands/custom/<Super>j", "/snap/bin/myna.toggle");
+        desktop.put(
+            "/commands/custom/<Super>j",
+            "/usr/bin/myna-desktop --toggle",
+        );
         desktop
             .activation
             .bind(&key("<Super>j"), &action(TOGGLE_COMMAND))
@@ -309,7 +315,10 @@ fn the_watch_hears_this_channels_command_changes_only() {
             heard.borrow().is_empty(),
             "the window manager's keys are not Myna's"
         );
-        desktop.put("/commands/custom/<Super>j", "/snap/bin/myna.toggle");
+        desktop.put(
+            "/commands/custom/<Super>j",
+            "/usr/bin/myna-desktop --toggle",
+        );
         settle();
         assert_eq!(heard.borrow().len(), 1);
         desktop
@@ -319,7 +328,10 @@ fn the_watch_hears_this_channels_command_changes_only() {
         settle();
         assert_eq!(heard.borrow().len(), 2);
         drop(subscription);
-        desktop.put("/commands/custom/<Super>j", "/snap/bin/myna.toggle");
+        desktop.put(
+            "/commands/custom/<Super>j",
+            "/usr/bin/myna-desktop --toggle",
+        );
         settle();
         assert_eq!(heard.borrow().len(), 2);
     });
@@ -399,7 +411,7 @@ mod conformance {
         }
 
         fn commands(&self) -> [&'static str; 2] {
-            [TOGGLE_COMMAND, "/snap/bin/myna.toggle"]
+            [TOGGLE_COMMAND, "/usr/bin/myna-desktop --toggle"]
         }
 
         fn setup_command(&self, id: &str) -> String {

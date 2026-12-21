@@ -837,7 +837,7 @@ pub(super) mod tests {
                         writeln!(out, "{key}: {value}").unwrap();
                         out
                     });
-            snapshot.set_modelctl_config(
+            snapshot.set_backend_configuration(
                 myna_control::adapters::snap::modelctl::parse_modelctl_config(&configuration)
                     .expect("modelctl parse"),
             );

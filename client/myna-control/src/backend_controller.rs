@@ -624,14 +624,15 @@ mod tests {
 
     fn provider_get_verbose_true() -> BackendSnapshot {
         let mut snapshot = BackendSnapshot::empty(parakeet());
-        snapshot
-            .set_modelctl_config(parse_modelctl_config("verbose: true\n").expect("modelctl parse"));
+        snapshot.set_backend_configuration(
+            parse_modelctl_config("verbose: true\n").expect("modelctl parse"),
+        );
         snapshot
     }
 
     fn provider_get_verbose_false() -> BackendSnapshot {
         let mut snapshot = BackendSnapshot::empty(parakeet());
-        snapshot.set_modelctl_config(
+        snapshot.set_backend_configuration(
             parse_modelctl_config("verbose: false\n").expect("modelctl parse"),
         );
         snapshot
@@ -639,8 +640,9 @@ mod tests {
 
     fn partial_snapshot() -> BackendSnapshot {
         let mut snapshot = BackendSnapshot::empty(parakeet());
-        snapshot
-            .set_modelctl_config(parse_modelctl_config("verbose: true\n").expect("modelctl parse"));
+        snapshot.set_backend_configuration(
+            parse_modelctl_config("verbose: true\n").expect("modelctl parse"),
+        );
         snapshot.add_error(BackendSurfaceError::new(
             BackendSurface::Status,
             "modelctl status failed",
@@ -931,8 +933,9 @@ mod tests {
         controller.complete_discovery(request, Ok(discovery_connected_parakeet()));
 
         let mut snapshot = BackendSnapshot::empty(parakeet());
-        snapshot
-            .set_modelctl_config(parse_modelctl_config("verbose: true\n").expect("modelctl parse"));
+        snapshot.set_backend_configuration(
+            parse_modelctl_config("verbose: true\n").expect("modelctl parse"),
+        );
         let models = parse_model_options(
             r#"{"active-model":"parakeet-ctc-en","models":[{"name":"parakeet-ctc-en"},{"name":"parakeet-tdt-en"}]}"#,
         )

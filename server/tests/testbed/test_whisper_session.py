@@ -285,7 +285,7 @@ async def test_a_failed_decode_is_reported_as_an_error_not_a_crash():
 def test_a_local_model_directory_is_labelled_by_its_leaf():
     """Snap model components arrive as absolute paths; result records would be
     unreadable if the candidate carried the whole path."""
-    adapter = FasterWhisperAdapter("/snap/myna/current/models/faster-whisper-small/")
+    adapter = FasterWhisperAdapter("/models/faster-whisper-small/")
 
     assert adapter.candidate.model == "whisper-faster-whisper-small"
 

@@ -222,7 +222,7 @@ impl SnapBackendRepository {
             .await
         {
             Ok(output) => match parse_modelctl_config(output.stdout()) {
-                Ok(config) => snapshot.set_modelctl_config(config),
+                Ok(config) => snapshot.set_backend_configuration(config),
                 Err(error) => {
                     snapshot.add_error(parse_error(BackendSurface::ModelctlConfig, error));
                 }

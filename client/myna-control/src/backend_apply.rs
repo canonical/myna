@@ -610,7 +610,7 @@ mod tests {
 
     fn snapshot_with_configuration(config: &str) -> BackendSnapshot {
         let mut snapshot = BackendSnapshot::empty(backend());
-        snapshot.set_modelctl_config(parse_modelctl_config(config).unwrap());
+        snapshot.set_backend_configuration(parse_modelctl_config(config).unwrap());
         snapshot.set_status(crate::adapters::snap::modelctl::parse_status(STATUS).unwrap());
         snapshot.set_models(parse_model_options(MODELS).unwrap());
         snapshot.set_engines(parse_engine_options(ENGINES).unwrap());

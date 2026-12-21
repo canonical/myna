@@ -410,7 +410,7 @@ async def test_unload_forgets_the_model(adapter):
 
 
 def test_the_model_dir_defaults_to_the_environment(monkeypatch):
-    monkeypatch.setenv("MODEL_DIR", "/snap/x/model")
+    monkeypatch.setenv("MODEL_DIR", "/models/x/model")
     assert NemotronAdapter().candidate.model == "model"
     monkeypatch.delenv("MODEL_DIR")
     assert NemotronAdapter().candidate.model == "nemotron-en-rc6"

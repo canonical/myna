@@ -406,7 +406,7 @@ async def test_other_formats_are_refused_before_loading(adapter, fmt):
 
 
 def test_capabilities_name_the_model_dirs_language():
-    a = IndicConformerAdapter("/snap/x/indicconformer-large-hi")
+    a = IndicConformerAdapter("/models/x/indicconformer-large-hi")
     caps = a.capabilities()
     assert caps.languages == ("hi",)
     assert caps.models == ("indicconformer-large-hi",)
@@ -435,7 +435,7 @@ async def test_unload_forgets_the_model(adapter):
 
 
 def test_the_model_dir_defaults_to_the_environment(monkeypatch):
-    monkeypatch.setenv("MODEL_DIR", "/snap/x/indicconformer-large-hi")
+    monkeypatch.setenv("MODEL_DIR", "/models/x/indicconformer-large-hi")
     assert IndicConformerAdapter().candidate.model == "indicconformer-large-hi"
     monkeypatch.delenv("MODEL_DIR")
     assert IndicConformerAdapter().candidate.model == "indicconformer-large-hi"

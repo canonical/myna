@@ -193,7 +193,7 @@ impl BackendRepository for NativeBackendRepository {
                         configuration.values.entry(key).or_insert(value);
                     }
                 }
-                snapshot.set_modelctl_config(configuration);
+                snapshot.set_backend_configuration(configuration);
             }
             Err(message) => snapshot.add_error(BackendSurfaceError::new(
                 BackendSurface::ModelctlConfig,

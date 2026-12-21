@@ -539,7 +539,7 @@ impl BackendSnapshot {
         self.identity = identity;
     }
 
-    pub fn set_modelctl_config(&mut self, configuration: BackendConfiguration) {
+    pub fn set_backend_configuration(&mut self, configuration: BackendConfiguration) {
         self.configuration = configuration;
     }
 

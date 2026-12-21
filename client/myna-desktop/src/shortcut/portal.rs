@@ -49,9 +49,9 @@
 //! The marker is stored under the user's private config directory, never a
 //! shared or runtime one (which a reboot clears):
 //!
-//! * confined snap: `$SNAP_USER_COMMON/.config/myna-desktop/portal-shortcut`
-//! * unpackaged: `$XDG_CONFIG_HOME/myna-desktop/portal-shortcut` (else
-//!   `$XDG_STATE_HOME`, else `~/.config`)
+//! `$XDG_CONFIG_HOME/myna-desktop/portal-shortcut` (else `$XDG_STATE_HOME`,
+//! else `~/.config`); a packaging that keeps the config elsewhere, as the
+//! snap does, points `XDG_CONFIG_HOME` there.
 //!
 //! Its directory is created 0700 and the marker file 0600, written atomically
 //! (temp file + rename). The marker is written only on a response of 0 (or
@@ -153,10 +153,7 @@ pub fn shortcut_confirmed() -> bool {
 /// Path of the confirmed-binding marker, or `None` if the environment has no
 /// per-user config directory.
 ///
-/// Confined, snapd's `$SNAP_USER_COMMON` is the persistent per-user,
-/// per-snap directory that survives refreshes; its `.config` is also the
-/// app's `XDG_CONFIG_HOME`. Unpackaged, fall back to the XDG dirs and then
-/// `~/.config`. Nothing here uses `$XDG_RUNTIME_DIR` or `/tmp`: the marker
+/// The XDG config, state and home dirs, in that order. Nothing here uses `$XDG_RUNTIME_DIR` or `/tmp`: the marker
 /// has to survive a reboot (and is never shared between users).
 pub fn marker_path() -> Option<PathBuf> {
     fn absolute_env(name: &str) -> Option<PathBuf> {
@@ -166,9 +163,7 @@ pub fn marker_path() -> Option<PathBuf> {
             .filter(|path| path.is_absolute())
     }
 
-    let base = absolute_env("SNAP_USER_COMMON")
-        .map(|dir| dir.join(".config"))
-        .or_else(|| absolute_env("XDG_CONFIG_HOME"))
+    let base = absolute_env("XDG_CONFIG_HOME")
         .or_else(|| absolute_env("XDG_STATE_HOME"))
         .or_else(|| absolute_env("HOME").map(|home| home.join(".config")))?;
     Some(base.join(MARKER_DIR).join(MARKER_FILE))
