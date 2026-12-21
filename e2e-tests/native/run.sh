@@ -149,7 +149,7 @@ has_inputs() {
 }
 
 run_suite() {
-    local SUITE=$1 FILE=$HERE/suites/$1.sh art=$RUN_DIR/artifacts/$TAG-$1 src=0 started=$EPOCHSECONDS tool tools=() sampler
+    local line SUITE=$1 FILE=$HERE/suites/$1.sh art=$RUN_DIR/artifacts/$TAG-$1 src=0 started=$EPOCHSECONDS tool tools=() sampler
     rm -rf "$art"; mkdir -p "$art"
     boot_copy "$PREP/prepared" "$RUN"
     on_vm "$RUN" 'mkdir -p myna-shot/out && echo myna-desktop.service > myna-shot/unit'
@@ -164,6 +164,12 @@ run_suite() {
     fi
     kill "$sampler" 2>/dev/null || true
     lxc file pull -r "$RUN/home/ubuntu/myna-shot/out" "$art/" || true
+    # A press the suite had to repeat is no pass to hide: it stays in the log.
+    if [ -s "$art/out/press-retries.log" ]; then
+        while IFS= read -r line; do
+            echo "note: $SUITE: press retried: $line" | stamp_lines "$art/suite.log"
+        done < "$art/out/press-retries.log"
+    fi
     lxc exec "$RUN" -- journalctl -b --no-pager -o short-precise > "$art/journal.log" || true
     lxc delete --force "$RUN"
     "$REPO/dev/timed.sh" --record "native suite $SUITE $TAG" "$((EPOCHSECONDS - started))" "$src"

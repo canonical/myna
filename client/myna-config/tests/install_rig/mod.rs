@@ -516,6 +516,21 @@ impl Rig {
         self.look(shots, name, wait_ms)
     }
 
+    /// Like [`Self::look`], once the install has ended and the page offers
+    /// Install again, or `deadline` has passed (the look then shows why not).
+    pub(crate) fn look_when_offered(
+        &self,
+        shots: &mut usize,
+        name: &str,
+        deadline: Duration,
+    ) -> Shown {
+        let end = std::time::Instant::now() + deadline;
+        while !self.can_install() && std::time::Instant::now() < end {
+            settle(Duration::from_millis(20));
+        }
+        self.look(shots, name, 0)
+    }
+
     /// Wait `wait_ms` and read the page.
     pub(crate) fn look(&self, shots: &mut usize, name: &str, wait_ms: u64) -> Shown {
         settle(Duration::from_millis(wait_ms));

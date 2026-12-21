@@ -387,7 +387,7 @@ fn back_is_held_while_installing() {
     rig.cancel();
     rig.snapd.change.borrow_mut().clear();
     rig.snapd.end(Some(snap_failure(UNDONE)));
-    rig.look(&mut shots, "back: cancelled", 250);
+    rig.look_when_offered(&mut shots, "back: cancelled", Duration::from_secs(20));
     assert!(rig.can_go_back(), "Back still held after Cancel");
 
     rig.install();
@@ -395,7 +395,7 @@ fn back_is_held_while_installing() {
     assert!(!rig.can_go_back(), "Back offered during the second run");
     rig.snapd.change.borrow_mut().clear();
     rig.snapd.end(Some(snap_failure(DROPPED)));
-    rig.look(&mut shots, "back: failed", 250);
+    rig.look_when_offered(&mut shots, "back: failed", Duration::from_secs(20));
     assert!(rig.can_go_back(), "Back still held after a failure");
 
     rig.install();

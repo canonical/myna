@@ -22,7 +22,9 @@ catalogs=$(mktemp -d)
 trap 'rm -rf "$catalogs"' EXIT
 mkdir -p "$catalogs/locale/sv/LC_MESSAGES"
 msgfmt -o "$catalogs/locale/sv/LC_MESSAGES/myna-config.mo" "$REPO/client/myna-config/po/sv.po"
-lxc file push -r --uid 1000 --gid 1000 "$catalogs/locale" "$VM/home/ubuntu/myna-shot/"
+lxc file push -r "$catalogs/locale" "$VM/home/ubuntu/myna-shot/" \
+    && lxc exec "$VM" -- chown -R 1000:1000 /home/ubuntu/myna-shot/locale \
+    && lxc exec "$VM" -- chmod -R a+rX /home/ubuntu/myna-shot/locale || { echo "FAIL: the Swedish catalog was not pushed"; FAILED=1; }
 
 if shot --lang "$L" waitfor:Diagnostik gone:Diagnostics shot:"$P"-settings.png; then
     echo "PASS: the settings window opened in Swedish"

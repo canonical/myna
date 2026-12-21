@@ -518,6 +518,26 @@ except `onboard`, which copies `bare` (only the myna-config deb, then a
 `onboard` runs on chug through an ssh tunnel to its LXD socket (`LXD_SOCKET`),
 and builds the deb there too; see the script's header.
 
+## Synthesized clips
+
+`backends` plays Charles' recording (`tools/en-sentence.wav`); every other
+suite that dictates speech uses espeak-ng (`tools/speech-clip.py`: `en-us+m3`,
+125 wpm, 25 pitch), which the models heard right 6 to 20 times in 20 where his
+voice was right 20 of 20. What each plays, and whether the voice ever made
+one fail (git history and the plan's tasks; no run log names another):
+
+| Suite | Sentences | Failed for the voice |
+|---|---|---|
+| `past-dictations` | `the quick brown fox jumps over twenty three lazy dogs`; `deliver a quote personalized close quote class`; a stutter (`so so yeah, that looks good. i have like two two ...`); a 8-sentence reading (the morning train ...) | "quick round fox" for the first, 2026-12-15 (now matched on any of five words) |
+| `choices-steps` | 12 one-line sentences, one per step: an email, an emoji, "new line", numbers, a date, a decimal, a phone number, three fillers | none recorded |
+| `choices` | `The purple elephant ordered seventeen umbrellas.` (the clipboard-only file setup) | none recorded |
+| `transcribe-speakers` | two voices taking turns, made with two espeak-ng voices | none recorded; the voices are the test, not replaceable by one |
+
+The first two rows are worth recording when Charles has time: they assert on
+exact words (digits, an address, the emoji). Recording needs him
+(`~/myna-e2e-voice/record.sh`); only the one clip is cleared for the public
+repository, so ask again before adding more.
+
 ## Single setup editor handoff
 
 The setup-editor navigation migration modifies these 16 suites. The

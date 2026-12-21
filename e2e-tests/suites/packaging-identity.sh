@@ -17,6 +17,8 @@
 #      process blocks `snap refresh`
 #   4. with the daemon down, `myna.toggle` fails and says so
 #   5. the HUD returns with the daemon
+#   6. `myna.install-shortcut` binds the snap's launcher on GNOME and says
+#      what to do instead where it cannot
 # shellcheck disable=SC2016 # the commands expand in the VM
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
@@ -90,5 +92,17 @@ echo "-- 5. the HUD comes back with the daemon"
 assert_on "the daemon starts" 'systemctl --user start snap.myna.myna.service'
 assert_dict "the HUD is back, confined" \
     'wait_until 60 pgrep -u "$USER" -x myna-hud && grep -q "^snap.myna.hud " /proc/$(pgrep -u "$USER" -x myna-hud | head -n1)/attr/current'
+
+echo "-- 6. myna.install-shortcut"
+KEYS=/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/myna/
+if [ "$DESKTOP" = gnome ]; then
+    assert_on "it binds <Super>t" "snap run myna.install-shortcut '<Super>t'"
+    assert_on "the binding is Super+T" "dconf read ${KEYS}binding | grep -q '<Super>t'"
+    assert_on "it runs the snap's launcher" "dconf read ${KEYS}command | grep -q '/snap/bin/myna.toggle'"
+else
+    assert_on "it refuses" "! snap run myna.install-shortcut '<Super>t'"
+    [ "$RELEASED" = released ] || assert_on "and points at Myna Settings" \
+        "snap run myna.install-shortcut '<Super>t' 2>&1 | grep -q 'Myna Settings'"
+fi
 dict 'mic_stop' >/dev/null 2>&1
 suite_status
