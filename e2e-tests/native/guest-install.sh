@@ -4,11 +4,12 @@
 # Myna from the tree in /root/src with the binaries in /root/bin.
 #
 # What the installed programs run (the packages' Depends once they exist):
-#   gstreamer1.0-tools, -plugins-base, -plugins-good   myna transcribe decodes
-#       a file with gst-discoverer-1.0 and gst-launch-1.0
+#   gstreamer1.0-tools, -plugins-base, -plugins-base-apps, -plugins-good
+#       myna transcribe decodes a file with gst-discoverer-1.0 and gst-launch-1.0
 #   espeak-ng                                          myna-piper phonemizes
 #   libgtk4-layer-shell0                               myna-hud's layer surface
-# and the install itself needs gettext (msgfmt for the translations) and uv.
+# and the install itself needs gettext (msgfmt for the translations), libglib2.0-bin
+# (glib-compile-schemas) and uv.
 set -euo pipefail
 
 export DEBIAN_FRONTEND=noninteractive
@@ -20,8 +21,8 @@ fi
 systemctl stop snapd.socket snapd.service 2>/dev/null || true
 "${apt[@]}" purge -y snapd
 "${apt[@]}" update
-"${apt[@]}" install -y gettext gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good espeak-ng \
-    libgtk4-layer-shell0
+"${apt[@]}" install -y gettext libglib2.0-bin gstreamer1.0-tools gstreamer1.0-plugins-base \
+    gstreamer1.0-plugins-base-apps gstreamer1.0-plugins-good espeak-ng libgtk4-layer-shell0
 rm -f /etc/apt/apt.conf.d/99e2e-proxy
 
 ! command -v snap >/dev/null || { echo "snap is still on the machine" >&2; exit 1; }

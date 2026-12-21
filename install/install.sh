@@ -16,8 +16,10 @@
 # `fake` adds the scripted test double),
 # MYNA_VERSION (dev/version.sh's, for a tree with no git history),
 # SYSCONFDIR (/etc), PYTHON (python3), UV (uv), COMPILE_SCHEMAS (1; a packaging that merges
-# schemas compiles them itself). `install` records every path in
-# $PREFIX/share/myna/install-manifest; `uninstall` removes exactly those.
+# schemas compiles them itself), LDD (ldd), CHECK_RUNTIME (1 without DESTDIR, 0 with:
+# whether to warn about system packages the installed programs need and the machine
+# lacks). `install` records every path in $PREFIX/share/myna/install-manifest;
+# `uninstall` removes exactly those. The packages are listed in .kb/install.md.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -32,8 +34,12 @@ FAMILIES=${FAMILIES-whisper parakeet nemotron indicconformer funasr}
 PYTHON=${PYTHON:-python3}
 UV=${UV:-uv}
 COMPILE_SCHEMAS=${COMPILE_SCHEMAS:-1}
+LDD=${LDD:-ldd}
+CHECK_RUNTIME=${CHECK_RUNTIME:-$([ -n "$DESTDIR" ] && echo 0 || echo 1)}
 # XDG_CONFIG_DIRS searches /etc/xdg, not /usr/local/etc/xdg.
 SYSCONFDIR=${SYSCONFDIR:-/etc}
+
+binaries=(myna myna-desktop myna-hud myna-captions myna-config myna-text myna-piper myna-diarization)
 
 # Where `uninstall` finds what `install` wrote.
 manifest=$DATADIR/myna/install-manifest
@@ -60,9 +66,55 @@ subst() {
     echo "f $2" >>"$records"
 }
 
+# The install itself needs these, so a part that lacks its tool fails before
+# anything is written, naming the package.
+check_install_tools() {
+    local part missing=()
+    for part in "$@"; do
+        case $part in
+        schemas) [ "$COMPILE_SCHEMAS" != 1 ] || command -v glib-compile-schemas >/dev/null || missing+=("glib-compile-schemas (libglib2.0-bin)") ;;
+        desktop) command -v msgfmt >/dev/null || missing+=("msgfmt (gettext)") ;;
+        venvs) [ -z "$FAMILIES" ] || command -v "$UV" >/dev/null || missing+=("$UV (uv)") ;;
+        esac
+    done
+    [ ${#missing[@]} -eq 0 ] || { printf 'install: needs %s\n' "${missing[@]}" >&2; exit 1; }
+}
+
+# The installed programs run these; a machine that lacks one gets a warning
+# now rather than a failure in a session.
+soname_package() {
+    case $1 in
+    libgtk4-layer-shell.so.*) echo libgtk4-layer-shell0 ;;
+    *) echo "the package that provides $1" ;;
+    esac
+}
+
+check_runtime() {
+    local bin line lib
+    warn() { echo "install: warning: $*" >&2; }
+    command -v gst-launch-1.0 >/dev/null ||
+        warn "gstreamer1.0-tools is missing: myna transcribe cannot decode a file"
+    command -v gst-discoverer-1.0 >/dev/null ||
+        warn "gstreamer1.0-plugins-base-apps is missing: myna transcribe cannot decode a file"
+    if command -v gst-inspect-1.0 >/dev/null; then
+        gst-inspect-1.0 --exists decodebin ||
+            warn "gstreamer1.0-plugins-base is missing: myna transcribe cannot decode a file"
+        gst-inspect-1.0 --exists wavparse ||
+            warn "gstreamer1.0-plugins-good is missing: myna transcribe cannot decode a file"
+    fi
+    command -v espeak-ng >/dev/null || warn "espeak-ng is missing: myna-piper cannot speak"
+    for bin in "${binaries[@]/#/$BINDIR/}" "$LIBEXECDIR/myna-config/myna-hud-host"; do
+        while read -r line; do
+            lib=${line%% *}
+            warn "$bin needs $lib, which is not installed: install $(soname_package "$lib")"
+        done < <("$LDD" "$(dest "$bin")" 2>/dev/null | grep 'not found' || true)
+    done
+    return 0
+}
+
 install_binaries() {
     local bin
-    for bin in myna myna-desktop myna-hud myna-captions myna-config myna-text myna-piper myna-diarization; do
+    for bin in "${binaries[@]}"; do
         [ -x "$BIN_DIR/$bin" ] || { echo "install: $BIN_DIR/$bin is not built (make install-build)" >&2; exit 1; }
         put 755 "$BIN_DIR/$bin" "$BINDIR/$bin"
     done
@@ -176,6 +228,7 @@ install_venvs() {
 do_install() {
     local part parts=("$@")
     [ $# -gt 0 ] || parts=(binaries units schemas desktop extension onnxruntime text models venvs)
+    check_install_tools "${parts[@]}"
     for part in "${parts[@]}"; do
         case $part in
         binaries) install_binaries ;;
@@ -194,6 +247,7 @@ do_install() {
     echo "f $manifest" >>"$records"
     sort -u "$records" >"$(dest "$manifest")"
     echo "installed $(wc -l <"$(dest "$manifest")") entries under $DESTDIR$PREFIX"
+    [ "$CHECK_RUNTIME" != 1 ] || [[ " ${parts[*]} " != *" binaries "* ]] || check_runtime
 }
 
 do_uninstall() {

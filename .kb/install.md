@@ -31,11 +31,32 @@ Read the top-level `.kb/agents.md` file before continuing below.
 - The Rust providers adopt the socket through `myna_core::socket`, which clears `LISTEN_*`; they must call it before any thread starts (`myna-diarization` builds its runtime afterwards for this reason).
 - Units name no snap path and no `SNAP*`. `dev/test_install.py` pins that, that every command is an installed file, that each service serves the socket its unit listens on, and that systemd accepts the units.
 
+## System packages
+
+The one list a packaging reads: the Debian names of what a machine needs besides what `make install` puts down. `install/install.sh` warns, naming the package, when a run-time one is absent or an installed binary has a library that does not resolve, and fails before writing anything when an install-time tool is. `dev/test_install.py` pins this list against `e2e-tests/native/guest-install.sh` and the myna-config deb's Depends.
+
+Run time:
+
+- `gstreamer1.0-tools` - `gst-launch-1.0` and `gst-inspect-1.0`, which `myna transcribe` runs.
+- `gstreamer1.0-plugins-base-apps` - `gst-discoverer-1.0`, which `myna transcribe` runs. It is not in `-tools`.
+- `gstreamer1.0-plugins-base` - the decoders of that pipeline.
+- `gstreamer1.0-plugins-good` - the container and wav demuxers of that pipeline.
+- `espeak-ng` - `myna-piper` phonemizes through it.
+- `libgtk4-layer-shell0` - `myna-hud` links it (resolute and later; noble's archive lacks it).
+
+Install time:
+
+- `gettext` - `msgfmt` compiles the translations (the `desktop` part).
+- `libglib2.0-bin` - `glib-compile-schemas` (the `schemas` part, unless `COMPILE_SCHEMAS=0`).
+- `uv` - builds the Python environments (the `venvs` part).
+
+The myna-config deb carries Settings only, not these programs: its Depends names the gstreamer packages Settings itself runs and none of the others.
+
 ## Proof
 
 `install/live-check.sh` runs inside a user session against an install: sockets up, providers stopped, a connection starts each, the daemon takes its bus name, `daemon-reload` and a restart keep the socket file, an idle speech server exits and returns, and everything stops clean. Prove it on a throwaway clone of a provisioned e2e snapshot with snapd masked (`~/AGENTS.md` VM rules).
 
-The snapless lane (`e2e-tests/native/`, `.github/workflows/native.yml`, per merge candidate) is the end-to-end proof: a copy of the E2E images' `rig` snapshot with snapd purged, this install, `myna-models install` from a blob cache and the `myna` CLI, the daemon dictating through IBus and the HUD, on GNOME, Xubuntu and Kubuntu (`e2e-tests/AGENTS.md`, "The native lane"). What it had to add to a stock desktop image, which the packages must depend on: `gstreamer1.0-tools`, `gstreamer1.0-plugins-base` and `-plugins-good` (`myna transcribe`), `espeak-ng` (`myna-piper`), `libgtk4-layer-shell0` (`myna-hud`; not in noble's archive), and for the install itself `gettext` and `uv`.
+The snapless lane (`e2e-tests/native/`, `.github/workflows/native.yml`, per merge candidate) is the end-to-end proof: a copy of the E2E images' `rig` snapshot with snapd purged, this install, `myna-models install` from a blob cache and the `myna` CLI, the daemon dictating through IBus and the HUD, on GNOME, Xubuntu and Kubuntu (`e2e-tests/AGENTS.md`, "The native lane"). What it had to add to a stock desktop image is the list under "System packages", which the packages must depend on.
 
 ## Not covered
 

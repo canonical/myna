@@ -152,5 +152,130 @@ class InstallTest(unittest.TestCase):
         assert result.returncode == 0, result.stderr
 
 
+TOOLS = [
+    "bash",
+    "mktemp",
+    "rm",
+    "dirname",
+    "install",
+    "sort",
+    "wc",
+    "grep",
+    "mkdir",
+    "sed",
+]
+
+
+class MachineChecksTest(unittest.TestCase):
+    """What the install says when the machine lacks something the programs run."""
+
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp(prefix="myna-install-check-"))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        built = self.tmp / "built"
+        built.mkdir()
+        for name in BINARIES:
+            (built / name).write_text("#!/bin/sh\n")
+            (built / name).chmod(0o755)
+        self.bare = self.tmp / "bare"
+        self.bare.mkdir()
+        for tool in TOOLS:
+            (self.bare / tool).symlink_to(shutil.which(tool) or "")
+        self.ldd = self.tmp / "ldd"
+        self.ldd.write_text(
+            "#!/bin/sh\n"
+            'case "$1" in *myna-hud) echo "\tlibgtk4-layer-shell.so.0 => not found";; esac\n'
+        )
+        self.ldd.chmod(0o755)
+        self.env = {
+            "PATH": str(self.bare),
+            "PREFIX": "/usr/local",
+            "DESTDIR": str(self.tmp / "root"),
+            "BIN_DIR": str(built),
+            "COMPILE_SCHEMAS": "0",
+            "CHECK_RUNTIME": "1",
+            "LDD": str(self.ldd),
+        }
+
+    def install(self, *parts: str, **env: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+            [str(SCRIPT), "install", *parts],
+            capture_output=True,
+            text=True,
+            check=False,
+            env={**self.env, **env},
+        )
+
+    def test_a_library_that_does_not_resolve_names_its_package(self) -> None:
+        result = self.install("binaries")
+        assert result.returncode == 0, result.stderr
+        assert "myna-hud needs libgtk4-layer-shell.so.0" in result.stderr
+        assert "install libgtk4-layer-shell0" in result.stderr
+
+    def test_a_missing_runtime_program_names_its_package(self) -> None:
+        stderr = self.install("binaries").stderr
+        for package in (
+            "gstreamer1.0-tools",
+            "gstreamer1.0-plugins-base-apps",
+            "espeak-ng",
+        ):
+            assert f"{package} is missing" in stderr, stderr
+
+    def test_a_package_build_is_not_asked_about_the_machine(self) -> None:
+        result = self.install("binaries", CHECK_RUNTIME="0")
+        assert result.returncode == 0
+        assert "warning" not in result.stderr
+
+    def test_a_missing_install_tool_fails_before_anything_is_written(self) -> None:
+        result = self.install("desktop")
+        assert result.returncode == 1
+        assert "msgfmt (gettext)" in result.stderr
+        assert not (self.tmp / "root").exists()
+
+    def test_the_python_environments_need_uv(self) -> None:
+        result = self.install("venvs", FAMILIES="whisper", UV="uv-not-installed")
+        assert result.returncode == 1
+        assert "uv-not-installed (uv)" in result.stderr
+
+
+def listed(text: str) -> dict[str, set[str]]:
+    """The packages of .kb/install.md's "System packages", by "Run time" and "Install time"."""
+    section = text.split("## System packages\n", 1)[1].split("\n## ", 1)[0]
+    found: dict[str, set[str]] = {}
+    group = ""
+    for line in section.splitlines():
+        if line.rstrip(":") in ("Run time", "Install time"):
+            group = line.rstrip(":")
+            found[group] = set()
+        elif group and (match := re.match(r"- `([^`]+)` - ", line)):
+            found[group].add(match.group(1))
+    return found
+
+
+class PackageListTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.packages = listed((ROOT / ".kb/install.md").read_text())
+
+    def test_the_list_has_both_groups(self) -> None:
+        assert set(self.packages) == {"Run time", "Install time"}
+        assert all(self.packages.values())
+
+    def test_the_snapless_lane_installs_exactly_the_list(self) -> None:
+        script = (ROOT / "e2e-tests/native/guest-install.sh").read_text()
+        (install,) = re.findall(r'"\$\{apt\[@\]\}" install -y((?:[^\n]*\\\n)*[^\n]*)', script)
+        installed = set(install.replace("\\\n", " ").split())
+        wanted = self.packages["Run time"] | (self.packages["Install time"] - {"uv"})
+        assert installed == wanted
+
+    def test_the_deb_depends_on_no_gstreamer_package_the_list_lacks(self) -> None:
+        control = (ROOT / "myna-config-deb/debian/control").read_text()
+        depends = control.split("Depends:", 1)[1].split("Recommends:", 1)[0]
+        named = set(
+            re.findall(r"\b(?:gstreamer1\.0-[a-z-]+|espeak-ng|libgtk4-layer-shell0)\b", depends)
+        )
+        assert named
+        assert named <= self.packages["Run time"]
+
+
 if __name__ == "__main__":
     unittest.main()
