@@ -6,4 +6,10 @@ shot:1-setup-rows.png
 click:Past Dictations
 wait:2
 shot:2-past-dictations.png
-dump
+click:Seeded words here.
+wait:1
+shot:3-recording.png
+click:Play Recording
+wait:3
+shot:4-played.png
+sh:ps -eo comm,args | grep -iE 'totem|showtime|vlc|mpv|celluloid|haruna|elisa|vlc|parole|audacious|gst-play|xdg-open|gio open' | grep -v grep || echo no-player
