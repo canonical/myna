@@ -32,6 +32,10 @@ log = logging.getLogger("myna.server")
 
 LATE_DEVICE_TIMEOUT_S = 30.0
 
+# EX_CONFIG: the units' RestartPreventExitStatus, so a server that cannot start
+# until the user fixes something (a missing model) is not restarted in a loop.
+EXIT_CONFIG = 78
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="myna-server", description=__doc__)
@@ -494,7 +498,8 @@ async def serve(args: argparse.Namespace) -> None:
             f"missing dependency ({exc.name}) — install myna with the '{args.adapter}' extra"
         ) from exc
     except ValueError as exc:
-        raise SystemExit(f"invalid --adapter {args.adapter} configuration: {exc}") from exc
+        log.error("invalid --adapter %s configuration: %s", args.adapter, exc)
+        raise SystemExit(EXIT_CONFIG) from exc
 
     from myna.core import serve_unix, systemd_socket
 

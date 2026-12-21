@@ -11,4 +11,5 @@ Type=simple
 Environment=MYNA_MODELS=%h/.local/share/myna/models:@DATADIR@/myna/models
 ExecStart=@LIBDIR@/myna/%i/bin/python -m myna.server --adapter %i --socket %t/myna/providers/myna-%i/speech.sock --share-provider --provider-id myna-%i --idle-action exit
 Restart=on-failure
+RestartPreventExitStatus=78
 RestartSec=1s

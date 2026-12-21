@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from myna.server.cli import build_adapter, build_parser, resolve_args
+from myna.server.cli import EXIT_CONFIG, build_adapter, build_parser, main, resolve_args
 
 
 def resolved(*argv: str, environ: dict[str, str]):
@@ -117,3 +117,17 @@ def test_a_whisper_server_with_no_model_installed_does_not_fall_back_to_a_downlo
 
     with pytest.raises(ValueError, match="myna-models install model-tiny-ct2"):
         build_adapter(args)
+
+
+def test_a_server_with_no_model_exits_so_systemd_does_not_restart_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.delenv("MYNA_MODELS", raising=False)
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "empty"))
+    monkeypatch.setenv("XDG_DATA_DIRS", "")
+
+    with pytest.raises(SystemExit) as stopped:
+        main(["--socket", str(tmp_path / "s.sock"), "--adapter", "whisper"])
+
+    assert stopped.value.code == EXIT_CONFIG == 78
+    assert "myna-models install model-tiny-ct2" in caplog.text
