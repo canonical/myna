@@ -37,17 +37,19 @@ pub enum Host {
     /// compositor.
     ShellExtension,
     /// The status surface process, an X11 client that owns the selection.
+    /// On Plasma it is the HUD's Xwayland connection, which `KWin` bridges to
+    /// Wayland clients.
     StatusSurface,
 }
 
-/// Who owns the clipboard on `profile`, or `None` where nothing can
-/// (Plasma on Wayland: unproven through Xwayland, and an unfocused
-/// Wayland client may not set the selection).
+/// Who owns the clipboard on `profile`, or `None` where nothing can. An
+/// unfocused Wayland client may not set the selection, so Plasma's owner
+/// is the HUD's X11 connection instead.
 pub fn host(profile: Profile) -> Option<Host> {
     match profile {
         Profile::Gnome => Some(Host::ShellExtension),
-        Profile::Xfce => Some(Host::StatusSurface),
-        Profile::Kde | Profile::Generic => None,
+        Profile::Xfce | Profile::Kde => Some(Host::StatusSurface),
+        Profile::Generic => None,
     }
 }
 
@@ -59,7 +61,7 @@ mod tests {
     fn only_desktops_with_an_owner_have_a_host() {
         assert_eq!(host(Profile::Gnome), Some(Host::ShellExtension));
         assert_eq!(host(Profile::Xfce), Some(Host::StatusSurface));
-        assert_eq!(host(Profile::Kde), None);
+        assert_eq!(host(Profile::Kde), Some(Host::StatusSurface));
         assert_eq!(host(Profile::Generic), None);
     }
 }
