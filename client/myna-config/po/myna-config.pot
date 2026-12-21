@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-20 12:49+0000\n"
+"POT-Creation-Date: 2026-12-21 05:39+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -18,7 +18,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
-#: data/diagnostics-page.blp:5 data/diagnostics-page.blp:8 src/app/mod.rs:188
+#: data/diagnostics-page.blp:5 data/diagnostics-page.blp:8 src/app/mod.rs:185
 msgid "About and Diagnostics"
 msgstr ""
 
@@ -30,7 +30,7 @@ msgstr ""
 msgid "Set up"
 msgstr ""
 
-#: data/diagnostics-page.blp:32 src/diagnostics/render.rs:360
+#: data/diagnostics-page.blp:32 ../myna-control/src/diagnostics/render.rs:364
 msgid "Warnings"
 msgstr ""
 
@@ -47,13 +47,13 @@ msgstr ""
 msgid "No audio, transcript, or filesystem path is ever included."
 msgstr ""
 
-#: data/diagnostics-page.blp:49 src/backend_ui/diagnostics.rs:438
-#: src/backend_ui/diagnostics.rs:493
+#: data/diagnostics-page.blp:49 src/backend_ui/diagnostics.rs:452
+#: src/backend_ui/diagnostics.rs:507
 msgid "Refresh"
 msgstr ""
 
-#: data/diagnostics-page.blp:53 src/backend_ui/diagnostics.rs:261
-#: src/backend_ui/diagnostics.rs:263
+#: data/diagnostics-page.blp:53 src/backend_ui/diagnostics.rs:274
+#: src/backend_ui/diagnostics.rs:276
 msgid "Refresh diagnostics"
 msgstr ""
 
@@ -65,7 +65,7 @@ msgstr ""
 msgid "Copy"
 msgstr ""
 
-#: data/diagnostics-page.blp:64 src/backend_ui/diagnostics.rs:276
+#: data/diagnostics-page.blp:64 src/backend_ui/diagnostics.rs:289
 msgid "Copy diagnostics"
 msgstr ""
 
@@ -75,7 +75,7 @@ msgid ""
 "audio, transcripts, or filesystem paths."
 msgstr ""
 
-#: data/diagnostics-page.blp:94 src/backend_ui/diagnostics.rs:309
+#: data/diagnostics-page.blp:94 src/backend_ui/diagnostics.rs:322
 msgid "Diagnostic report"
 msgstr ""
 
@@ -91,7 +91,8 @@ msgstr ""
 msgid "In use"
 msgstr ""
 
-#: data/main-window.blp:9 src/app/mod.rs:84 src/diagnostics/render.rs:33
+#: data/main-window.blp:9 src/app/mod.rs:84
+#: ../myna-control/src/diagnostics/render.rs:34
 #: data/com.canonical.Myna.Config.metainfo.xml:8
 #: data/com.canonical.Myna.Config.desktop:3
 msgid "Myna Settings"
@@ -110,11 +111,11 @@ msgstr ""
 msgid "Dictation"
 msgstr ""
 
-#: data/main-window.blp:53 src/kind_tabs.rs:46 src/kind_tabs.rs:87
+#: data/main-window.blp:53 src/kind_tabs.rs:46 src/kind_tabs.rs:85
 msgid "Captions"
 msgstr ""
 
-#: data/main-window.blp:60 src/kind_tabs.rs:88
+#: data/main-window.blp:60 src/kind_tabs.rs:86
 msgid "Transcribe"
 msgstr ""
 
@@ -148,7 +149,7 @@ msgstr ""
 
 #: data/myna-page.blp:57 data/onboarding-components.blp:121
 #: data/onboarding-shortcut.blp:142 src/shortcut_ui.rs:519
-#: src/graphs_ui/start.rs:84 src/graphs_ui/start.rs:167 src/plugins_ui.rs:502
+#: src/graphs_ui/start.rs:84 src/graphs_ui/start.rs:167 src/plugins_ui.rs:517
 msgid "Cancel"
 msgstr ""
 
@@ -166,7 +167,7 @@ msgstr ""
 msgid "Install all components"
 msgstr ""
 
-#: data/onboarding-components.blp:55 src/ui/install_control.rs:173
+#: data/onboarding-components.blp:55 src/ui/install_control.rs:190
 msgid "Installing…"
 msgstr ""
 
@@ -216,11 +217,11 @@ msgstr ""
 msgid "Copy the full failure details to the clipboard"
 msgstr ""
 
-#: data/status-page.blp:8 src/app/mod.rs:178 src/app/settings_page.rs:31
+#: data/status-page.blp:8 src/app/mod.rs:175 src/app/settings_page.rs:31
 msgid "Loading Myna Settings"
 msgstr ""
 
-#: data/status-page.blp:9 src/app/mod.rs:179 src/app/settings_page.rs:32
+#: data/status-page.blp:9 src/app/mod.rs:176 src/app/settings_page.rs:32
 msgid "Reading the installed settings schema…"
 msgstr ""
 
@@ -228,29 +229,31 @@ msgstr ""
 msgid "translator-credits"
 msgstr ""
 
-#: src/app/mod.rs:173 src/graphs_ui/models.rs:447 src/processing_ui.rs:909
+#: src/app/mod.rs:170 src/graphs_ui/models.rs:449 src/processing_ui.rs:910
 msgid "Model Settings"
 msgstr ""
 
 #. TRANSLATORS: the name of a setting of a processing step.
-#: src/app/mod.rs:183 src/backend_apply.rs:391 src/diagnostics/render.rs:231
-#: src/presentation.rs:168 src/graph_editor_ui.rs:583 po/task-labels.rs:13
+#: src/app/mod.rs:180 ../myna-control/src/backend_apply.rs:370
+#: ../myna-control/src/diagnostics/render.rs:235
+#: ../myna-control/src/presentation.rs:168 src/graph_editor_ui.rs:583
+#: po/task-labels.rs:13
 msgid "Model"
 msgstr ""
 
-#: src/app/mod.rs:184
+#: src/app/mod.rs:181
 msgid "Model details appear once Myna finds your models."
 msgstr ""
 
-#: src/app/mod.rs:189
+#: src/app/mod.rs:186
 msgid "Diagnostics appear once Myna finds your models."
 msgstr ""
 
-#: src/app/mod.rs:526
+#: src/app/mod.rs:502
 msgid "Myna Settings Unavailable"
 msgstr ""
 
-#: src/app/mod.rs:527
+#: src/app/mod.rs:503
 msgid "Myna Settings could not start."
 msgstr ""
 
@@ -274,31 +277,31 @@ msgstr ""
 msgid "Preview sound style"
 msgstr ""
 
-#: src/active_backend.rs:343
+#: ../myna-control/src/active_backend.rs:313
 msgid "The change was cancelled."
 msgstr ""
 
-#: src/active_backend.rs:421
+#: ../myna-control/src/active_backend.rs:391
 msgid "No model is connected."
 msgstr ""
 
-#: src/active_backend.rs:427
+#: ../myna-control/src/active_backend.rs:397
 msgid "The model is not available to switch to."
 msgstr ""
 
-#: src/active_backend.rs:442
+#: ../myna-control/src/active_backend.rs:412
 msgid "The model changed while it was being switched on. Try again."
 msgstr ""
 
-#: src/backend_ui/mod.rs:408 src/backend_ui/apply.rs:138
+#: src/backend_ui/mod.rs:410 src/backend_ui/apply.rs:140
 msgid "Wait for the current change to finish."
 msgstr ""
 
-#: src/backend_ui/mod.rs:536
+#: src/backend_ui/mod.rs:538
 msgid "Could not read the installed models."
 msgstr ""
 
-#: src/backend_ui/apply.rs:153
+#: src/backend_ui/apply.rs:155
 msgid "Applying and restarting the model…"
 msgstr ""
 
@@ -312,183 +315,155 @@ msgstr ""
 msgid "Changing “{setting}” could not be confirmed"
 msgstr ""
 
-#: src/backend_ui/apply.rs:358
+#: src/backend_ui/apply.rs:361
 msgid "The model kept a different value than the one you chose."
 msgstr ""
 
-#: src/backend_ui/apply.rs:365
+#: src/backend_ui/apply.rs:368
 msgid "The setting was saved, but the model did not start again."
 msgstr ""
 
-#: src/backend_ui/apply.rs:372
+#: src/backend_ui/apply.rs:375
 msgid "The setting was changed, but it could not be read back."
 msgstr ""
 
-#: src/backend_ui/apply.rs:379
+#: src/backend_ui/apply.rs:382
 msgid "The setting was changed, but reading it back was interrupted."
 msgstr ""
 
-#: src/backend_ui/apply.rs:397 src/backend_ui/apply.rs:424
+#: src/backend_ui/apply.rs:400 src/backend_ui/apply.rs:429
 msgid "The system did not allow the change."
 msgstr ""
 
-#: src/backend_ui/apply.rs:404 src/backend_ui/apply.rs:427
+#: src/backend_ui/apply.rs:407 src/backend_ui/apply.rs:432
 msgid "The model rejected the value."
 msgstr ""
 
-#: src/backend_ui/apply.rs:411 src/backend_ui/apply.rs:430
-#: src/backend_ui/switch.rs:231
+#: src/backend_ui/apply.rs:414 src/backend_ui/apply.rs:435
+#: src/backend_ui/switch.rs:228
 msgid "The change could not be made."
 msgstr ""
 
-#: src/backend_ui/apply.rs:421
+#: src/backend_ui/apply.rs:426
 msgid "The change was interrupted after it started."
 msgstr ""
 
-#: src/backend_ui/apply.rs:463
-msgid "Executable:"
-msgstr ""
-
-#: src/backend_ui/apply.rs:467
-msgid "Arguments:"
-msgstr ""
-
-#: src/backend_ui/apply.rs:476 src/backend_ui/apply.rs:556
-#: src/backend_ui/switch.rs:317
-msgid "Exit status:"
-msgstr ""
-
-#: src/backend_ui/apply.rs:484 src/backend_ui/apply.rs:565
-#: src/backend_ui/switch.rs:326
-msgid "Standard error:"
-msgstr ""
-
-#: src/backend_ui/apply.rs:494
-msgid "Request:"
-msgstr ""
-
-#: src/backend_ui/apply.rs:500
-msgid "HTTP status:"
-msgstr ""
-
-#: src/backend_ui/apply.rs:507
-msgid "D-Bus call:"
-msgstr ""
-
-#: src/backend_ui/apply.rs:513
-msgid "Setting:"
-msgstr ""
-
-#: src/backend_ui/apply.rs:521
-msgid "Message:"
-msgstr ""
-
-#: src/backend_ui/apply.rs:539
+#: src/backend_ui/apply.rs:456
 msgid "Some operations completed before the apply failed.\n"
 msgstr ""
 
-#: src/backend_ui/apply.rs:543
+#: src/backend_ui/apply.rs:460
 msgid "No privileged operations completed.\n"
 msgstr ""
 
-#: src/backend_ui/apply.rs:545
+#: src/backend_ui/apply.rs:462
 msgid "Completed operations:\n"
 msgstr ""
 
-#: src/backend_ui/apply.rs:572
+#: src/backend_ui/apply.rs:473 src/backend_ui/switch.rs:314
+#: ../myna-control/src/failure.rs:40
+msgid "Exit status:"
+msgstr ""
+
+#: src/backend_ui/apply.rs:482 src/backend_ui/switch.rs:323
+#: ../myna-control/src/failure.rs:48
+msgid "Standard error:"
+msgstr ""
+
+#: src/backend_ui/apply.rs:489
 msgid "Failure:\n"
 msgstr ""
 
-#: src/backend_ui/apply.rs:576
+#: src/backend_ui/apply.rs:493
 msgid "Reconciliation read-back:\n"
 msgstr ""
 
-#: src/backend_ui/apply.rs:590
+#: src/backend_ui/apply.rs:509
 msgid "Model:"
 msgstr ""
 
-#: src/backend_ui/apply.rs:596
+#: src/backend_ui/apply.rs:515
 msgid "Services: none"
 msgstr ""
 
-#: src/backend_ui/apply.rs:598
+#: src/backend_ui/apply.rs:517
 msgid "Services:"
 msgstr ""
 
-#: src/backend_ui/apply.rs:609
+#: src/backend_ui/apply.rs:528
 msgid "Status: unavailable"
 msgstr ""
 
-#: src/backend_ui/apply.rs:616
+#: src/backend_ui/apply.rs:535
 msgid "Post-failure surface errors:"
 msgstr ""
 
 #. TRANSLATORS: {name} is the model part or snap being downloaded, such as "model-small"; {done} and {total} are sizes such as "210.0 MB".
-#: src/backend_ui/apply.rs:634
+#: src/backend_ui/apply.rs:553
 msgid "Downloading {name}: {done} of {total}"
 msgstr ""
 
-#: src/backend_ui/apply.rs:646
+#: src/backend_ui/apply.rs:565
 msgid "Persisted values could not be read."
 msgstr ""
 
-#: src/backend_ui/apply.rs:669
+#: src/backend_ui/apply.rs:588
 msgid "missing"
 msgstr ""
 
 #. TRANSLATORS: {key} is a setting's key, such as "streaming"; {requested} and {actual} are its values.
-#: src/backend_ui/apply.rs:671
+#: src/backend_ui/apply.rs:590
 msgid "{key}: asked for {requested}, read back {actual}"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:40 src/model_family.rs:268
+#: src/backend_ui/catalog.rs:39 ../myna-control/src/model_family.rs:268
 msgid "Recommended"
 msgstr ""
 
 #. TRANSLATORS: names a button listing a model's languages; {languages} is a summary such as "English, Deutsch +23".
-#: src/backend_ui/catalog.rs:116
+#: src/backend_ui/catalog.rs:115
 msgid "Languages: {languages}"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:139
+#: src/backend_ui/catalog.rs:138
 msgid "Your language"
 msgstr ""
 
 #. TRANSLATORS: a column heading of a table in a step's settings.
-#: src/backend_ui/catalog.rs:343 src/list_editor_ui.rs:160
-#: src/step_list_view.rs:195 src/plugins_ui.rs:257 src/plugins_ui.rs:353
-#: src/plugins_ui.rs:379 src/plugins_ui.rs:503 po/task-labels.rs:23
+#: src/backend_ui/catalog.rs:339 src/list_editor_ui.rs:160
+#: src/step_list_view.rs:195 src/plugins_ui.rs:257 src/plugins_ui.rs:365
+#: src/plugins_ui.rs:391 src/plugins_ui.rs:518 po/task-labels.rs:23
 msgid "Remove"
 msgstr ""
 
 #. TRANSLATORS: the Remove button's name to assistive technology; {model} is a model family, such as "Whisper".
-#: src/backend_ui/catalog.rs:352
+#: src/backend_ui/catalog.rs:348
 msgid "Remove {model}"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:556 src/graphs_ui/mod.rs:95
+#: src/backend_ui/catalog.rs:558 src/graphs_ui/mod.rs:95
 msgid ""
 "A model loads once, however many setups use it, and lets go of its memory "
 "after five minutes unused."
 msgstr ""
 
-#: src/backend_ui/catalog.rs:673 src/processing_ui.rs:516
+#: src/backend_ui/catalog.rs:675 src/processing_ui.rs:517
 msgid "Removing…"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:681 src/diarization_row.rs:128
-#: src/voice_row.rs:123 src/voice_row.rs:131 src/step_list_view.rs:336
-#: src/add_step_ui.rs:176 src/plugins_ui.rs:388 src/plugins_ui.rs:435
+#: src/backend_ui/catalog.rs:683 src/diarization_row.rs:132
+#: src/voice_row.rs:123 src/voice_row.rs:131 src/step_list_view.rs:339
+#: src/add_step_ui.rs:180 src/plugins_ui.rs:400 src/plugins_ui.rs:450
 msgid "Install"
 msgstr ""
 
 #. TRANSLATORS: the Install button's name to assistive technology; {model} is a model family, such as "Whisper".
-#: src/backend_ui/catalog.rs:683
+#: src/backend_ui/catalog.rs:685
 msgid "Install {model}"
 msgstr ""
 
 #. TRANSLATORS: {model} is a model family, such as "Whisper".
-#: src/backend_ui/catalog.rs:738
+#: src/backend_ui/catalog.rs:741
 msgid "Removing {model} failed"
 msgstr ""
 
@@ -507,98 +482,98 @@ msgid "Best for Chinese, Japanese and Korean"
 msgstr ""
 
 #. TRANSLATORS: what the speech model IndicConformer is good at.
-#: src/backend_ui/catalog.rs:1284 po/speech-labels.rs:11
+#: src/backend_ui/catalog.rs:1282 po/speech-labels.rs:11
 msgid "Best for Hindi"
 msgstr ""
 
 #. TRANSLATORS: what the speech model Nemotron is good at.
-#: src/backend_ui/catalog.rs:1288 po/speech-labels.rs:13
+#: src/backend_ui/catalog.rs:1285 po/speech-labels.rs:13
 msgid "Shows each word as you say it, in 35 languages"
 msgstr ""
 
 #. TRANSLATORS: what the speech model Parakeet is good at.
-#: src/backend_ui/catalog.rs:1296 po/speech-labels.rs:5
+#: src/backend_ui/catalog.rs:1297 po/speech-labels.rs:5
 msgid "Fastest and most accurate in its 25 languages"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:163
+#: src/backend_ui/diagnostics.rs:165
 msgid "Diagnostics copied. Paste them into the issue."
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:174 src/processing_ui.rs:1402
+#: src/backend_ui/diagnostics.rs:176 src/processing_ui.rs:1409
 msgid "Could not open the web browser"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:274
+#: src/backend_ui/diagnostics.rs:287
 msgid "Copy privacy-safe diagnostics"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:285
+#: src/backend_ui/diagnostics.rs:298
 msgid "Diagnostics copied to clipboard"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:314 src/diagnostics/mod.rs:303
+#: src/backend_ui/diagnostics.rs:327 ../myna-control/src/diagnostics/mod.rs:289
 msgid "Dictation is not installed"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:315 src/diagnostics/mod.rs:304
+#: src/backend_ui/diagnostics.rs:328 ../myna-control/src/diagnostics/mod.rs:290
 msgid "No model installed"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:316 src/diagnostics/mod.rs:306
+#: src/backend_ui/diagnostics.rs:329 ../myna-control/src/diagnostics/mod.rs:292
 msgid "No input method set up"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:338
+#: src/backend_ui/diagnostics.rs:351
 msgid "Active"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:339
+#: src/backend_ui/diagnostics.rs:352
 msgid "Inactive"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:340
+#: src/backend_ui/diagnostics.rs:353
 msgid "Failed"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:342
+#: src/backend_ui/diagnostics.rs:355
 msgid "Unknown"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:422
+#: src/backend_ui/diagnostics.rs:436
 msgid "Installed snaps"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:423
+#: src/backend_ui/diagnostics.rs:437
 msgid "Model connections"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:424
+#: src/backend_ui/diagnostics.rs:438
 msgid "Model control command"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:425
+#: src/backend_ui/diagnostics.rs:439
 msgid "Model settings"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:426
+#: src/backend_ui/diagnostics.rs:440
 msgid "Model status"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:427
+#: src/backend_ui/diagnostics.rs:441
 msgid "Available models"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:428
+#: src/backend_ui/diagnostics.rs:442
 msgid "Available engines"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:434 src/backend_ui/diagnostics.rs:497
+#: src/backend_ui/diagnostics.rs:448 src/backend_ui/diagnostics.rs:511
 msgid "Applying changes…"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:436 src/backend_ui/diagnostics.rs:489
-#: src/backend_ui/page.rs:435
+#: src/backend_ui/diagnostics.rs:450 src/backend_ui/diagnostics.rs:503
+#: src/backend_ui/page.rs:438
 msgid "Refreshing…"
 msgstr ""
 
@@ -620,7 +595,7 @@ msgid ""
 "setup's model menu."
 msgstr ""
 
-#: src/backend_ui/page.rs:241 src/step_view.rs:501
+#: src/backend_ui/page.rs:241 ../myna-control/src/step_view.rs:504
 msgid "Language"
 msgstr ""
 
@@ -652,252 +627,290 @@ msgstr ""
 msgid "Active engine"
 msgstr ""
 
-#: src/backend_ui/page.rs:328
+#: src/backend_ui/page.rs:329
+msgid "None selected."
+msgstr ""
+
+#: src/backend_ui/page.rs:331
 msgid "None selected. Choose one below."
 msgstr ""
 
-#: src/backend_ui/page.rs:345 src/diagnostics/render.rs:250
+#: src/backend_ui/page.rs:348 ../myna-control/src/diagnostics/render.rs:254
 msgid "Services"
 msgstr ""
 
-#: src/backend_ui/page.rs:347
+#: src/backend_ui/page.rs:350
 msgid "No service health reported"
 msgstr ""
 
-#: src/backend_ui/page.rs:368
+#: src/backend_ui/page.rs:371
 msgid "Loading"
 msgstr ""
 
-#: src/backend_ui/page.rs:369
+#: src/backend_ui/page.rs:372
 msgid "Reading this model's settings…"
 msgstr ""
 
-#: src/backend_ui/page.rs:378
+#: src/backend_ui/page.rs:381
 msgid "No configuration reported"
 msgstr ""
 
-#: src/backend_ui/page.rs:380
+#: src/backend_ui/page.rs:383
 msgid "The model answered but reported no settings to change."
 msgstr ""
 
-#: src/backend_ui/page.rs:390
+#: src/backend_ui/page.rs:393
 msgid "Some data is unavailable"
 msgstr ""
 
-#: src/backend_ui/page.rs:392
+#: src/backend_ui/page.rs:395
 msgid "Raw failure details are recorded on the Diagnostics page."
 msgstr ""
 
-#: src/backend_ui/page.rs:462
+#: src/backend_ui/page.rs:452
+msgid ""
+"How Myna is installed sets these. They are shown as the model reports them."
+msgstr ""
+
+#: src/backend_ui/page.rs:476
 msgid "General"
 msgstr ""
 
-#: src/backend_ui/page.rs:463
+#: src/backend_ui/page.rs:477
 msgid "Runtime"
 msgstr ""
 
-#: src/backend_ui/page.rs:464
+#: src/backend_ui/page.rs:478
 msgid "Advanced"
 msgstr ""
 
-#: src/backend_ui/page.rs:465
+#: src/backend_ui/page.rs:479
 msgid "Sensitive"
 msgstr ""
 
-#: src/backend_ui/page.rs:472
+#: src/backend_ui/page.rs:486
 msgid "Common settings for this model."
 msgstr ""
 
-#: src/backend_ui/page.rs:475
+#: src/backend_ui/page.rs:489
 msgid "Runtime and performance related settings."
 msgstr ""
 
-#: src/backend_ui/page.rs:478
+#: src/backend_ui/page.rs:492
 msgid "Advanced settings."
 msgstr ""
 
-#: src/backend_ui/page.rs:481
+#: src/backend_ui/page.rs:495
 msgid "Internal and sensitive values are shown for diagnostics only."
 msgstr ""
 
-#: src/backend_ui/page.rs:509
+#: src/backend_ui/page.rs:523
 msgid "Sensitive value (redacted)"
 msgstr ""
 
-#: src/backend_ui/switch.rs:49
+#: src/backend_ui/switch.rs:51
 msgid "This model is no longer installed."
 msgstr ""
 
-#: src/backend_ui/switch.rs:160
+#: src/backend_ui/switch.rs:157
 msgid "Changing to {model} failed"
 msgstr ""
 
-#: src/backend_ui/switch.rs:162
+#: src/backend_ui/switch.rs:159
 msgid "Changing to {model} could not be confirmed"
 msgstr ""
 
-#: src/backend_ui/switch.rs:229
+#: src/backend_ui/switch.rs:226
 msgid "Error:\n"
 msgstr ""
 
-#: src/backend_ui/switch.rs:238
+#: src/backend_ui/switch.rs:235
 msgid "snapd is still working on:\n"
 msgstr ""
 
-#: src/backend_ui/switch.rs:241
+#: src/backend_ui/switch.rs:238
 msgid ""
 "The system is still installing or updating this model or Myna. Try again "
 "once it is done."
 msgstr ""
 
-#: src/backend_ui/switch.rs:250
+#: src/backend_ui/switch.rs:247
 msgid "The change ran, but the connections do not match it."
 msgstr ""
 
-#: src/backend_ui/switch.rs:254
+#: src/backend_ui/switch.rs:251
 msgid "The connections changed before the change could start. Try again."
 msgstr ""
 
-#: src/backend_ui/switch.rs:258
+#: src/backend_ui/switch.rs:255
 msgid "Discovery error:\n"
 msgstr ""
 
-#: src/backend_ui/switch.rs:260
+#: src/backend_ui/switch.rs:257
 msgid "The change ran, but the connections could not be read back."
 msgstr ""
 
-#: src/backend_ui/switch.rs:280
+#: src/backend_ui/switch.rs:277
 msgid "Final connections:"
 msgstr ""
 
-#: src/backend_ui/switch.rs:288
+#: src/backend_ui/switch.rs:285
 msgid "Final connections could not be verified:"
 msgstr ""
 
-#: src/backend_ui/switch.rs:293
+#: src/backend_ui/switch.rs:290
 msgid "Final connections could not be verified.\n"
 msgstr ""
 
-#: src/backend_ui/switch.rs:302
+#: src/backend_ui/switch.rs:299
 msgid "No snapd operations completed.\n"
 msgstr ""
 
-#: src/backend_ui/switch.rs:306
+#: src/backend_ui/switch.rs:303
 msgid "Completed snapd operations:\n"
 msgstr ""
 
-#: src/backend_ui/switch.rs:336
+#: src/backend_ui/switch.rs:333
 msgid "no model connected"
 msgstr ""
 
-#: src/backend_ui/switch.rs:340 src/diagnostics/render.rs:293
+#: src/backend_ui/switch.rs:337 ../myna-control/src/diagnostics/render.rs:297
 msgid "connected"
 msgstr ""
 
-#: src/backend_ui/switch.rs:350
+#: src/backend_ui/switch.rs:347
 msgid "several models"
 msgstr ""
 
-#: src/backend_apply.rs:84
+#: ../myna-control/src/backend_apply.rs:98
 msgid "selector value must be text"
 msgstr ""
 
-#: src/backend_apply.rs:98
+#: ../myna-control/src/backend_apply.rs:116
 msgid "the model's settings command could not be found"
 msgstr ""
 
-#: src/backend_apply.rs:392
+#: ../myna-control/src/backend_apply.rs:371
 msgid "the model's restart command could not be built"
 msgstr ""
 
-#: src/backend_apply.rs:501
+#: ../myna-control/src/backend_apply.rs:443
+#: ../myna-control/src/adapters/snap/modelctl.rs:250
 msgid "value must be a finite number"
 msgstr ""
 
-#: src/backend_apply.rs:526
+#: ../myna-control/src/backend_apply.rs:473
 msgid "The model's restart could not be confirmed."
 msgstr ""
 
-#: src/backend_apply.rs:551
+#: ../myna-control/src/backend_apply.rs:498
 msgid "The model did not restart."
 msgstr ""
 
-#: src/backend_apply.rs:573
+#: ../myna-control/src/backend_apply.rs:520
 msgctxt "service state"
 msgid "active"
 msgstr ""
 
-#: src/backend_apply.rs:574
+#: ../myna-control/src/backend_apply.rs:521
 msgctxt "service state"
 msgid "inactive"
 msgstr ""
 
-#: src/backend_apply.rs:575
+#: ../myna-control/src/backend_apply.rs:522
 msgctxt "service state"
 msgid "failed"
 msgstr ""
 
-#: src/backend_apply.rs:576
+#: ../myna-control/src/backend_apply.rs:523
 msgctxt "service state"
 msgid "unknown"
 msgstr ""
 
-#: src/install_failure.rs:86
+#: ../myna-control/src/failure.rs:27
+msgid "Executable:"
+msgstr ""
+
+#: ../myna-control/src/failure.rs:31
+msgid "Arguments:"
+msgstr ""
+
+#: ../myna-control/src/failure.rs:58
+msgid "Request:"
+msgstr ""
+
+#: ../myna-control/src/failure.rs:64
+msgid "HTTP status:"
+msgstr ""
+
+#: ../myna-control/src/failure.rs:71
+msgid "D-Bus call:"
+msgstr ""
+
+#: ../myna-control/src/failure.rs:77
+msgid "Setting:"
+msgstr ""
+
+#: ../myna-control/src/failure.rs:85
+msgid "Message:"
+msgstr ""
+
+#: ../myna-control/src/adapters/snap/install_failure.rs:86
 msgid ""
 "There is not enough free disk space. Free some space, then try again with "
 "the button above."
 msgstr ""
 
-#: src/install_failure.rs:89
+#: ../myna-control/src/adapters/snap/install_failure.rs:89
 msgid ""
 "The snap service did not answer. Wait a moment, then try again with the "
 "button above."
 msgstr ""
 
-#: src/install_failure.rs:94
+#: ../myna-control/src/adapters/snap/install_failure.rs:94
 msgid ""
 "The snap store had a problem (HTTP {status}). Wait a few minutes, then try "
 "again with the button above."
 msgstr ""
 
-#: src/install_failure.rs:99
+#: ../myna-control/src/adapters/snap/install_failure.rs:99
 msgid ""
 "The snap store could not be reached. Check your internet connection, then "
 "try again with the button above."
 msgstr ""
 
-#: src/install_failure.rs:102
+#: ../myna-control/src/adapters/snap/install_failure.rs:102
 msgid "The system undid the install. Try again with the button above."
 msgstr ""
 
-#: src/install_failure.rs:105
+#: ../myna-control/src/adapters/snap/install_failure.rs:105
 msgid ""
 "Try again with the button above. If it fails again, the log has the details."
 msgstr ""
 
 #. TRANSLATORS: {failure} is what failed, such as "Installing the speech-to-text model failed", and {advice} what to do about it.
-#: src/install_failure.rs:115
+#: ../myna-control/src/adapters/snap/install_failure.rs:115
 msgid "{failure}. {advice}"
 msgstr ""
 
-#: src/onboarding_ui/assess.rs:51
+#: src/onboarding_ui/assess.rs:52
 msgid "Log out from your desktop's menu."
 msgstr ""
 
-#: src/onboarding_ui/assess.rs:58
+#: src/onboarding_ui/assess.rs:59
 msgid "Could not ask the desktop to log out."
 msgstr ""
 
-#: src/onboarding_ui/mod.rs:607 src/onboarding_ui/mod.rs:614
+#: src/onboarding_ui/mod.rs:610 src/onboarding_ui/mod.rs:617
 #: src/onboarding_ui/render.rs:203
 msgid "Could not set up Dictation"
 msgstr ""
 
-#: src/onboarding_ui/mod.rs:609
+#: src/onboarding_ui/mod.rs:612
 msgid "The system is busy installing software. Try again in a moment."
 msgstr ""
 
-#: src/onboarding_ui/install.rs:412
+#: src/onboarding_ui/install.rs:404
 msgid "Could not cancel the install"
 msgstr ""
 
@@ -917,7 +930,8 @@ msgstr ""
 msgid "Cancelling the install…"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:174 src/diagnostics/render.rs:323
+#: src/onboarding_ui/render.rs:174
+#: ../myna-control/src/diagnostics/render.rs:327
 msgid ""
 "Another input method is in use, and Dictation types through IBus or Fcitx 5. "
 "Choose one of them in the system settings."
@@ -1036,31 +1050,31 @@ msgstr ""
 msgid "Starting dictation"
 msgstr ""
 
-#: src/onboarding/mod.rs:455
+#: ../myna-control/src/onboarding/mod.rs:437
 msgid "Log out and back in to finish setting up"
 msgstr ""
 
-#: src/onboarding/mod.rs:456
+#: ../myna-control/src/onboarding/mod.rs:438
 msgid "Log out and back in to type your words into other apps"
 msgstr ""
 
-#: src/onboarding/mod.rs:457
+#: ../myna-control/src/onboarding/mod.rs:439
 msgid "Log out and back in to finish setting up captions"
 msgstr ""
 
-#: src/onboarding/mod.rs:466
+#: ../myna-control/src/onboarding/mod.rs:448
 msgid ""
 "Log out and back in to finish setting up: until then Myna cannot type your "
 "words into other apps, and captions and the dictation indicator do not show."
 msgstr ""
 
-#: src/onboarding/mod.rs:469
+#: ../myna-control/src/onboarding/mod.rs:451
 msgid ""
 "Log out and back in to finish setting up: until then Myna cannot type your "
 "words into other apps."
 msgstr ""
 
-#: src/onboarding/mod.rs:472
+#: ../myna-control/src/onboarding/mod.rs:454
 msgid ""
 "Log out and back in to finish setting up: until then captions and the "
 "dictation indicator do not show."
@@ -1104,7 +1118,7 @@ msgstr ""
 msgid "Replace"
 msgstr ""
 
-#: src/shortcut_ui.rs:580 src/graphs_ui/start.rs:184 src/processing_ui.rs:385
+#: src/shortcut_ui.rs:580 src/graphs_ui/start.rs:184 src/processing_ui.rs:386
 msgid "Could not set up the shortcut"
 msgstr ""
 
@@ -1130,7 +1144,7 @@ msgstr ""
 msgid "Not set up"
 msgstr ""
 
-#: src/shortcut_ui.rs:709 src/sound_preview.rs:66
+#: src/shortcut_ui.rs:709 ../myna-control/src/sound_preview.rs:66
 msgid "Myna is not running"
 msgstr ""
 
@@ -1153,479 +1167,491 @@ msgstr[1] ""
 msgid "Remove {word}"
 msgstr ""
 
-#: src/sound_preview.rs:67
+#: ../myna-control/src/sound_preview.rs:67
 msgid "Update Myna to preview sounds"
 msgstr ""
 
-#: src/sound_preview.rs:68
+#: ../myna-control/src/sound_preview.rs:68
 msgid "Finish dictating to preview sounds"
 msgstr ""
 
-#: src/sound_preview.rs:69
+#: ../myna-control/src/sound_preview.rs:69
 msgid "Could not preview sounds"
 msgstr ""
 
-#: src/diagnostics/mod.rs:245
+#: ../myna-control/src/diagnostics/mod.rs:231
 msgid "Paste the diagnostics report from your clipboard here."
 msgstr ""
 
-#: src/diagnostics/mod.rs:305
+#: ../myna-control/src/diagnostics/mod.rs:291
 msgid "No model connected"
 msgstr ""
 
-#: src/diagnostics/mod.rs:307
+#: ../myna-control/src/diagnostics/mod.rs:293
 msgid "Ready"
 msgstr ""
 
-#: src/diagnostics/mod.rs:308
+#: ../myna-control/src/diagnostics/mod.rs:294
 msgid "Installation status unavailable"
 msgstr ""
 
-#: src/diagnostics/mod.rs:315
+#: ../myna-control/src/diagnostics/mod.rs:301
 msgid "Connected"
 msgstr ""
 
-#: src/diagnostics/mod.rs:316 src/sources.rs:186
+#: ../myna-control/src/diagnostics/mod.rs:302
+#: ../myna-control/src/sources.rs:186
 msgid "Not connected"
 msgstr ""
 
-#: src/diagnostics/render.rs:39
+#: ../myna-control/src/diagnostics/render.rs:39
 msgid "Snap channel"
 msgstr ""
 
-#: src/diagnostics/render.rs:42
+#: ../myna-control/src/diagnostics/render.rs:41
 msgid "Onboarding"
 msgstr ""
 
-#: src/diagnostics/render.rs:49
+#: ../myna-control/src/diagnostics/render.rs:48
 msgid "System"
 msgstr ""
 
-#: src/diagnostics/render.rs:53
+#: ../myna-control/src/diagnostics/render.rs:52
 msgid "OS"
 msgstr ""
 
-#: src/diagnostics/render.rs:57
+#: ../myna-control/src/diagnostics/render.rs:56
 msgid "kernel"
 msgstr ""
 
-#: src/diagnostics/render.rs:65
+#: ../myna-control/src/diagnostics/render.rs:64
 msgid "Desktop"
 msgstr ""
 
-#: src/diagnostics/render.rs:69
+#: ../myna-control/src/diagnostics/render.rs:68
 msgid "Languages"
 msgstr ""
 
-#: src/diagnostics/render.rs:78
+#: ../myna-control/src/diagnostics/render.rs:77
 msgid "Machine"
 msgstr ""
 
-#: src/diagnostics/render.rs:82 src/diagnostics/render.rs:93
-#: src/engine_row.rs:28
+#: ../myna-control/src/diagnostics/render.rs:81
+#: ../myna-control/src/diagnostics/render.rs:92
+#: ../myna-control/src/engine_row.rs:28
 msgid "CPU"
 msgstr ""
 
-#: src/diagnostics/render.rs:83 src/diagnostics/render.rs:154
-#: src/diagnostics/render.rs:255 src/graph_editor_ui.rs:495
+#: ../myna-control/src/diagnostics/render.rs:82
+#: ../myna-control/src/diagnostics/render.rs:165
+#: ../myna-control/src/diagnostics/render.rs:259 src/graph_editor_ui.rs:495
 msgid "Memory"
 msgstr ""
 
-#: src/diagnostics/render.rs:85 src/diagnostics/render.rs:88
-#: src/engine_row.rs:29
+#: ../myna-control/src/diagnostics/render.rs:84
+#: ../myna-control/src/diagnostics/render.rs:87
+#: ../myna-control/src/engine_row.rs:29
 msgid "GPU"
 msgstr ""
 
-#: src/diagnostics/render.rs:85 src/diagnostics/render.rs:604
+#: ../myna-control/src/diagnostics/render.rs:84
+#: ../myna-control/src/diagnostics/render.rs:608
 msgid "none"
 msgstr ""
 
-#: src/diagnostics/render.rs:94
+#: ../myna-control/src/diagnostics/render.rs:93
 msgid "(no model answered show-machine)"
 msgstr ""
 
-#: src/diagnostics/render.rs:101
+#: ../myna-control/src/diagnostics/render.rs:100
 msgid "Performance"
 msgstr ""
 
-#: src/diagnostics/render.rs:108 src/diagnostics/render.rs:113
-#: src/diagnostics/render.rs:137
+#: ../myna-control/src/diagnostics/render.rs:107
+#: ../myna-control/src/diagnostics/render.rs:112
+#: ../myna-control/src/diagnostics/render.rs:136
 msgid "Clock"
 msgstr ""
 
-#: src/diagnostics/render.rs:109
+#: ../myna-control/src/diagnostics/render.rs:108
 msgid "(no cpufreq information)"
 msgstr ""
 
-#: src/diagnostics/render.rs:116
+#: ../myna-control/src/diagnostics/render.rs:115
 msgid "Profile"
 msgstr ""
 
-#: src/diagnostics/render.rs:119
+#: ../myna-control/src/diagnostics/render.rs:118
 msgid "Power"
 msgstr ""
 
-#: src/diagnostics/render.rs:124
+#: ../myna-control/src/diagnostics/render.rs:123
 msgid "Pressure"
 msgstr ""
 
 #. TRANSLATORS: {cpu}, {memory} and {io} are shares such as "0.03%"; cpu, memory and io are kernel resource names, keep them.
-#: src/diagnostics/render.rs:127
+#: ../myna-control/src/diagnostics/render.rs:126
 msgid "cpu {cpu}, memory {memory}, io {io} of the last 10 s stalled"
 msgstr ""
 
-#: src/diagnostics/render.rs:138
+#: ../myna-control/src/diagnostics/render.rs:137
 msgid "(not measured yet)"
 msgstr ""
 
-#: src/diagnostics/render.rs:145
+#: ../myna-control/src/diagnostics/render.rs:144
 msgid "Daemon"
 msgstr ""
 
-#: src/diagnostics/render.rs:153 src/diagnostics/render.rs:169
-#: src/diagnostics/render.rs:178
+#: ../myna-control/src/diagnostics/render.rs:155
 msgid "Version"
 msgstr ""
 
-#: src/diagnostics/render.rs:157
-msgid "Audio"
-msgstr ""
-
-#: src/diagnostics/render.rs:160
-msgid "Input"
-msgstr ""
-
-#: src/diagnostics/render.rs:164
-msgid "Last error"
-msgstr ""
-
-#: src/diagnostics/render.rs:172
-msgid "Process"
-msgstr ""
-
-#: src/diagnostics/render.rs:173 src/diagnostics/render.rs:299
-#: src/diagnostics/render.rs:539 src/graphs_ui/mod.rs:81
-msgid "not running"
-msgstr ""
-
-#: src/diagnostics/render.rs:179 src/diagnostics/render.rs:551
-#: src/diagnostics/render.rs:560
+#: ../myna-control/src/diagnostics/render.rs:157
+#: ../myna-control/src/diagnostics/render.rs:555
+#: ../myna-control/src/diagnostics/render.rs:564
 msgid "not installed"
 msgstr ""
 
-#: src/diagnostics/render.rs:185
+#: ../myna-control/src/diagnostics/render.rs:168
+msgid "Audio"
+msgstr ""
+
+#: ../myna-control/src/diagnostics/render.rs:171
+msgid "Input"
+msgstr ""
+
+#: ../myna-control/src/diagnostics/render.rs:175
+msgid "Last error"
+msgstr ""
+
+#: ../myna-control/src/diagnostics/render.rs:181
+msgid "Process"
+msgstr ""
+
+#: ../myna-control/src/diagnostics/render.rs:182
+#: ../myna-control/src/diagnostics/render.rs:303
+#: ../myna-control/src/diagnostics/render.rs:543 src/graphs_ui/mod.rs:78
+msgid "not running"
+msgstr ""
+
+#: ../myna-control/src/diagnostics/render.rs:189
 msgid "Shell extension"
 msgstr ""
 
-#: src/diagnostics/render.rs:200
+#: ../myna-control/src/diagnostics/render.rs:204
 msgid "Models"
 msgstr ""
 
-#: src/diagnostics/render.rs:204
+#: ../myna-control/src/diagnostics/render.rs:208
 msgid "(none discovered)"
 msgstr ""
 
-#: src/diagnostics/render.rs:217
+#: ../myna-control/src/diagnostics/render.rs:221
 msgid "Connected, used for dictation"
 msgstr ""
 
-#: src/diagnostics/render.rs:224 src/presentation.rs:175
+#: ../myna-control/src/diagnostics/render.rs:228
+#: ../myna-control/src/presentation.rs:175
 msgid "Engine"
 msgstr ""
 
-#: src/diagnostics/render.rs:228
+#: ../myna-control/src/diagnostics/render.rs:232
 msgid "none selected"
 msgstr ""
 
-#: src/diagnostics/render.rs:238
+#: ../myna-control/src/diagnostics/render.rs:242
 msgid "Running"
 msgstr ""
 
-#: src/diagnostics/render.rs:243
+#: ../myna-control/src/diagnostics/render.rs:247
 msgid "Features"
 msgstr ""
 
-#: src/diagnostics/render.rs:262
+#: ../myna-control/src/diagnostics/render.rs:266
 msgid "Providers"
 msgstr ""
 
-#: src/diagnostics/render.rs:271
+#: ../myna-control/src/diagnostics/render.rs:275
 msgid "(none installed)"
 msgstr ""
 
-#: src/diagnostics/render.rs:291 src/diarization_row.rs:94
-#: src/processing_ui.rs:706
+#: ../myna-control/src/diagnostics/render.rs:295 src/diarization_row.rs:94
+#: src/processing_ui.rs:707
 msgid "Speaker identification"
 msgstr ""
 
-#: src/diagnostics/render.rs:301
+#: ../myna-control/src/diagnostics/render.rs:305
 msgid "not connected"
 msgstr ""
 
-#: src/diagnostics/render.rs:314
+#: ../myna-control/src/diagnostics/render.rs:318
 msgid "Problems"
 msgstr ""
 
-#: src/diagnostics/render.rs:317
+#: ../myna-control/src/diagnostics/render.rs:321
 msgid "No model is connected. Choose one to use for dictation."
 msgstr ""
 
-#: src/diagnostics/render.rs:320
+#: ../myna-control/src/diagnostics/render.rs:324
 msgid ""
 "IBus is not installed, so Myna cannot type. Install the “ibus” package, then "
 "log out and back in."
 msgstr ""
 
-#: src/diagnostics/render.rs:330
+#: ../myna-control/src/diagnostics/render.rs:334
 msgid ""
 "The input method is not set up, so Myna cannot type. Set up Dictation to "
 "turn it on."
 msgstr ""
 
-#: src/diagnostics/render.rs:350 src/diagnostics/render.rs:364
+#: ../myna-control/src/diagnostics/render.rs:354
+#: ../myna-control/src/diagnostics/render.rs:368
 msgid "(none)"
 msgstr ""
 
-#: src/diagnostics/render.rs:390
+#: ../myna-control/src/diagnostics/render.rs:394
 msgid "did not answer"
 msgstr ""
 
-#: src/diagnostics/render.rs:394
+#: ../myna-control/src/diagnostics/render.rs:398
 msgid "yes"
 msgstr ""
 
-#: src/diagnostics/render.rs:396
+#: ../myna-control/src/diagnostics/render.rs:400
 msgid "no"
 msgstr ""
 
-#: src/diagnostics/render.rs:401
+#: ../myna-control/src/diagnostics/render.rs:405
 msgid "not reported"
 msgstr ""
 
-#: src/diagnostics/render.rs:405
+#: ../myna-control/src/diagnostics/render.rs:409
 msgid "word timings"
 msgstr ""
 
-#: src/diagnostics/render.rs:406
+#: ../myna-control/src/diagnostics/render.rs:410
 msgid "vocabulary"
 msgstr ""
 
-#: src/diagnostics/render.rs:417
+#: ../myna-control/src/diagnostics/render.rs:421
 msgid "not probed"
 msgstr ""
 
-#: src/diagnostics/render.rs:421 src/diagnostics/warnings.rs:339
+#: ../myna-control/src/diagnostics/render.rs:425
+#: ../myna-control/src/diagnostics/warnings.rs:352
 msgid "reached"
 msgstr ""
 
-#: src/diagnostics/render.rs:423 src/diagnostics/warnings.rs:263
-#: src/diagnostics/warnings.rs:341
+#: ../myna-control/src/diagnostics/render.rs:427
+#: ../myna-control/src/diagnostics/warnings.rs:276
+#: ../myna-control/src/diagnostics/warnings.rs:354
 msgid "of"
 msgstr ""
 
-#: src/diagnostics/render.rs:431
+#: ../myna-control/src/diagnostics/render.rs:435
 msgid "policy allows"
 msgstr ""
 
-#: src/diagnostics/render.rs:439
+#: ../myna-control/src/diagnostics/render.rs:443
 msgid "cores in this class"
 msgstr ""
 
-#: src/diagnostics/render.rs:446
+#: ../myna-control/src/diagnostics/render.rs:450
 msgid "mains"
 msgstr ""
 
-#: src/diagnostics/render.rs:448 src/diagnostics/render.rs:453
+#: ../myna-control/src/diagnostics/render.rs:452
+#: ../myna-control/src/diagnostics/render.rs:457
 msgid "battery"
 msgstr ""
 
-#: src/diagnostics/render.rs:499
+#: ../myna-control/src/diagnostics/render.rs:503
 msgid "chunks dropped this session"
 msgstr ""
 
-#: src/diagnostics/render.rs:507
+#: ../myna-control/src/diagnostics/render.rs:511
 msgid "no dictation yet"
 msgstr ""
 
-#: src/diagnostics/render.rs:510
+#: ../myna-control/src/diagnostics/render.rs:514
 msgid "speech"
 msgstr ""
 
-#: src/diagnostics/render.rs:511
+#: ../myna-control/src/diagnostics/render.rs:515
 msgid "no speech heard"
 msgstr ""
 
-#: src/diagnostics/render.rs:519
+#: ../myna-control/src/diagnostics/render.rs:523
 msgid "offset"
 msgstr ""
 
-#: src/diagnostics/render.rs:521
+#: ../myna-control/src/diagnostics/render.rs:525
 msgid "floor"
 msgstr ""
 
-#: src/diagnostics/render.rs:528
+#: ../myna-control/src/diagnostics/render.rs:532
 msgid "Input method"
 msgstr ""
 
-#: src/diagnostics/render.rs:529
+#: ../myna-control/src/diagnostics/render.rs:533
 msgid "Indicator host"
 msgstr ""
 
-#: src/diagnostics/render.rs:535
+#: ../myna-control/src/diagnostics/render.rs:539
 msgid "active"
 msgstr ""
 
-#: src/diagnostics/render.rs:537
+#: ../myna-control/src/diagnostics/render.rs:541
 msgid "set up, starts at the next login"
 msgstr ""
 
-#: src/diagnostics/render.rs:540
+#: ../myna-control/src/diagnostics/render.rs:544
 msgid "not set up"
 msgstr ""
 
-#: src/diagnostics/render.rs:541
+#: ../myna-control/src/diagnostics/render.rs:545
 msgid "turned off"
 msgstr ""
 
-#: src/diagnostics/render.rs:543
+#: ../myna-control/src/diagnostics/render.rs:547
 msgid "locked by the administrator"
 msgstr ""
 
-#: src/diagnostics/render.rs:545
+#: ../myna-control/src/diagnostics/render.rs:549
 msgid "hidden by another copy"
 msgstr ""
 
-#: src/diagnostics/render.rs:547
+#: ../myna-control/src/diagnostics/render.rs:551
 msgid "another input method is in use"
 msgstr ""
 
-#: src/diagnostics/render.rs:548
+#: ../myna-control/src/diagnostics/render.rs:552
 msgid "not supported on this desktop"
 msgstr ""
 
-#: src/diagnostics/render.rs:550
+#: ../myna-control/src/diagnostics/render.rs:554
 msgid "failed"
 msgstr ""
 
-#: src/diagnostics/render.rs:559
+#: ../myna-control/src/diagnostics/render.rs:563
 msgid "gnome-shell did not answer"
 msgstr ""
 
-#: src/diagnostics/render.rs:563
+#: ../myna-control/src/diagnostics/render.rs:567
 msgid "installed since login, starts at the next one"
 msgstr ""
 
-#: src/diagnostics/render.rs:566
+#: ../myna-control/src/diagnostics/render.rs:570
 msgid "installed since login, not enabled"
 msgstr ""
 
-#: src/diagnostics/render.rs:575
+#: ../myna-control/src/diagnostics/render.rs:579
 msgid "myna-config package"
 msgstr ""
 
-#: src/diagnostics/render.rs:576
+#: ../myna-control/src/diagnostics/render.rs:580
 msgid "Ubuntu package"
 msgstr ""
 
-#: src/diagnostics/render.rs:577
+#: ../myna-control/src/diagnostics/render.rs:581
 msgid "development override"
 msgstr ""
 
-#: src/diagnostics/render.rs:578
+#: ../myna-control/src/diagnostics/render.rs:582
 msgid "user copy"
 msgstr ""
 
-#: src/diagnostics/render.rs:579
+#: ../myna-control/src/diagnostics/render.rs:583
 msgid "other system copy"
 msgstr ""
 
 #. TRANSLATORS: {version} is the extension's version number.
-#: src/diagnostics/render.rs:584
+#: ../myna-control/src/diagnostics/render.rs:588
 msgid "version {version}"
 msgstr ""
 
-#: src/diagnostics/render.rs:590
+#: ../myna-control/src/diagnostics/render.rs:594
 msgid "replaced at the next login"
 msgstr ""
 
-#: src/diagnostics/warnings.rs:28
+#: ../myna-control/src/diagnostics/warnings.rs:28
 msgid "The microphone has a large DC offset"
 msgstr ""
 
-#: src/diagnostics/warnings.rs:32
+#: ../myna-control/src/diagnostics/warnings.rs:32
 msgid ""
 "It costs headroom and points to an audio driver fault. Try another input in "
 "the system sound settings."
 msgstr ""
 
-#: src/diagnostics/warnings.rs:40
+#: ../myna-control/src/diagnostics/warnings.rs:40
 msgid "Background noise was high in the last dictation"
 msgstr ""
 
-#: src/diagnostics/warnings.rs:43
+#: ../myna-control/src/diagnostics/warnings.rs:43
 msgid ""
 "Noise this close to the voice costs words. Move away from it or use a "
 "headset microphone."
 msgstr ""
 
 #. TRANSLATORS: {model} is a speech model's snap and build, such as "myna-parakeet 0.3.2 (rev 30)".
-#: src/diagnostics/warnings.rs:96
+#: ../myna-control/src/diagnostics/warnings.rs:100
 msgid "{model} gives no word timings"
 msgstr ""
 
-#: src/diagnostics/warnings.rs:99
+#: ../myna-control/src/diagnostics/warnings.rs:103
 msgid ""
 "Setups on it that label speakers leave them unlabelled. Choose another "
 "speech model for them."
 msgstr ""
 
 #. TRANSLATORS: {model} is a speech model's snap and build, such as "myna-parakeet 0.3.2 (rev 30)".
-#: src/diagnostics/warnings.rs:104
+#: ../myna-control/src/diagnostics/warnings.rs:108
 msgid "{model} does not say whether it gives word timings"
 msgstr ""
 
-#: src/diagnostics/warnings.rs:107
+#: ../myna-control/src/diagnostics/warnings.rs:111
 msgid ""
 "It is older than this Myna, and speaker labels may not work on it. Update it."
 msgstr ""
 
 #. TRANSLATORS: {model} is a speech model's snap and build, such as "myna-parakeet 0.3.2 (rev 30)".
-#: src/diagnostics/warnings.rs:117
+#: ../myna-control/src/diagnostics/warnings.rs:121
 msgid "{model} does not take the vocabulary"
 msgstr ""
 
-#: src/diagnostics/warnings.rs:120
+#: ../myna-control/src/diagnostics/warnings.rs:124
 msgid "Words in your vocabulary are not used when dictating with it."
 msgstr ""
 
-#: src/diagnostics/warnings.rs:140
+#: ../myna-control/src/diagnostics/warnings.rs:144
 msgid "Speaker identification is not running"
 msgstr ""
 
-#: src/diagnostics/warnings.rs:142
+#: ../myna-control/src/diagnostics/warnings.rs:146
 msgid ""
 "It is installed, but the daemon finds no provider, so setups that label "
 "speakers leave them unlabelled. Open a setup that labels speakers and press "
 "Restart on its Speaker identification row."
 msgstr ""
 
-#: src/diagnostics/warnings.rs:147
+#: ../myna-control/src/diagnostics/warnings.rs:151
 msgid "Speaker identification is not installed"
 msgstr ""
 
-#: src/diagnostics/warnings.rs:149
+#: ../myna-control/src/diagnostics/warnings.rs:153
 msgid ""
 "Setups that label speakers leave them unlabelled. Open a setup that labels "
 "speakers and press Install on its Speaker identification row."
 msgstr ""
 
-#: src/diagnostics/warnings.rs:177
+#: ../myna-control/src/diagnostics/warnings.rs:186
 msgid "{snaps} follows another channel than {channel}"
 msgid_plural "{snaps} follow another channel than {channel}"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/diagnostics/warnings.rs:185
+#: ../myna-control/src/diagnostics/warnings.rs:194
 msgid ""
 "It may be another build than this Myna Settings. Switch it to {channel}."
 msgid_plural ""
@@ -1634,340 +1660,341 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. TRANSLATORS: {component} is a snap and its build, such as "myna-diarization 0.1 (rev 3)".
-#: src/diagnostics/warnings.rs:206
+#: ../myna-control/src/diagnostics/warnings.rs:219
 msgid "{component} is installed but not connected"
 msgstr ""
 
-#: src/diagnostics/warnings.rs:224
+#: ../myna-control/src/diagnostics/warnings.rs:237
 msgid ""
 "Setups that use it cannot run. Choose it again in a setup's speech model to "
 "connect it."
 msgstr ""
 
-#: src/diagnostics/warnings.rs:235
+#: ../myna-control/src/diagnostics/warnings.rs:248
 msgid ""
 "Setups that label speakers leave them unlabelled until it is connected to "
 "Myna."
 msgstr ""
 
-#: src/diagnostics/warnings.rs:238
+#: ../myna-control/src/diagnostics/warnings.rs:251
 msgid "What it provides is not offered until it is connected to Myna."
 msgstr ""
 
-#: src/diagnostics/warnings.rs:259
+#: ../myna-control/src/diagnostics/warnings.rs:272
 msgid "The CPU clock is capped by system policy"
 msgstr ""
 
-#: src/diagnostics/warnings.rs:261
+#: ../myna-control/src/diagnostics/warnings.rs:274
 msgid "limited to"
 msgstr ""
 
-#: src/diagnostics/warnings.rs:267
+#: ../myna-control/src/diagnostics/warnings.rs:280
 msgid "Dictation will be slow. A power tool has capped the CPU clock."
 msgstr ""
 
-#: src/diagnostics/warnings.rs:277
+#: ../myna-control/src/diagnostics/warnings.rs:290
 msgid "The power profile is set to low-power"
 msgstr ""
 
-#: src/diagnostics/warnings.rs:281
+#: ../myna-control/src/diagnostics/warnings.rs:294
 msgid ""
 "Dictation will be slow. Switch to Balanced or Performance in the system "
 "power settings."
 msgstr ""
 
-#: src/diagnostics/warnings.rs:291
+#: ../myna-control/src/diagnostics/warnings.rs:304
 msgid "Firmware is holding the CPU at its lowest clock"
 msgstr ""
 
-#: src/diagnostics/warnings.rs:295
+#: ../myna-control/src/diagnostics/warnings.rs:308
 msgid ""
 "Dictation will be slow. Unplug the charger, wait a few seconds, and plug it "
 "back in. If that does not help, power off fully and start again."
 msgstr ""
 
-#: src/diagnostics/warnings.rs:304
+#: ../myna-control/src/diagnostics/warnings.rs:317
 msgid "The system is short of memory"
 msgstr ""
 
-#: src/diagnostics/warnings.rs:308
+#: ../myna-control/src/diagnostics/warnings.rs:321
 msgid ""
 "Dictation will stutter. Close applications until the machine stops swapping."
 msgstr ""
 
-#: src/diagnostics/warnings.rs:314
+#: ../myna-control/src/diagnostics/warnings.rs:327
 msgid "Disk activity is stalling the system"
 msgstr ""
 
-#: src/diagnostics/warnings.rs:318
+#: ../myna-control/src/diagnostics/warnings.rs:331
 msgid "Dictation will stutter. Wait for the transfer or indexing to finish."
 msgstr ""
 
-#: src/diagnostics/warnings.rs:324
+#: ../myna-control/src/diagnostics/warnings.rs:337
 msgid "Other programs are saturating the CPU"
 msgstr ""
 
-#: src/diagnostics/warnings.rs:328
+#: ../myna-control/src/diagnostics/warnings.rs:341
 msgid "Dictation will be slow. Pause the build or workload before dictating."
 msgstr ""
 
-#: src/diagnostics/warnings.rs:351
+#: ../myna-control/src/diagnostics/warnings.rs:364
 msgid "of the last 10 s stalled"
 msgstr ""
 
-#: src/myna_settings.rs:78
+#: ../myna-control/src/myna_settings.rs:78
 msgid "Type a word or phrase to add."
 msgstr ""
 
-#: src/myna_settings.rs:79
+#: ../myna-control/src/myna_settings.rs:79
 msgid "That word is already in the list."
 msgstr ""
 
-#: src/myna_settings.rs:81
+#: ../myna-control/src/myna_settings.rs:81
 msgid "A word or phrase can be at most {limit} characters long."
 msgstr ""
 
-#: src/myna_settings.rs:85
+#: ../myna-control/src/myna_settings.rs:85
 msgid "The list holds at most {limit} words. Remove one to add another."
 msgstr ""
 
-#: src/myna_settings.rs:201
+#: ../myna-control/src/myna_settings.rs:201
 msgid "As you speak"
 msgstr ""
 
-#: src/myna_settings.rs:202
+#: ../myna-control/src/myna_settings.rs:202
 msgid "When you stop"
 msgstr ""
 
-#: src/myna_settings.rs:203
+#: ../myna-control/src/myna_settings.rs:203
 msgid "Ribbon"
 msgstr ""
 
-#: src/myna_settings.rs:204
+#: ../myna-control/src/myna_settings.rs:204
 msgid "VU meter"
 msgstr ""
 
-#: src/myna_settings.rs:205
+#: ../myna-control/src/myna_settings.rs:205
 msgid "Default"
 msgstr ""
 
-#: src/myna_settings.rs:206
+#: ../myna-control/src/myna_settings.rs:206
 msgid "Bird"
 msgstr ""
 
-#: src/myna_settings.rs:207
+#: ../myna-control/src/myna_settings.rs:207
 msgid "Chime"
 msgstr ""
 
-#: src/myna_settings.rs:208 src/voice_row.rs:80
+#: ../myna-control/src/myna_settings.rs:208 src/voice_row.rs:80
 msgid "Voice"
 msgstr ""
 
-#: src/myna_settings.rs:209
+#: ../myna-control/src/myna_settings.rs:209
 msgid "Marimba"
 msgstr ""
 
-#: src/myna_settings.rs:210
+#: ../myna-control/src/myna_settings.rs:210
 msgid "Water"
 msgstr ""
 
-#: src/myna_settings.rs:211
+#: ../myna-control/src/myna_settings.rs:211
 msgid "Radio"
 msgstr ""
 
-#: src/myna_settings.rs:212
+#: ../myna-control/src/myna_settings.rs:212
 msgid "Strings"
 msgstr ""
 
 #. TRANSLATORS: separates language names in a list, as in "English, Deutsch".
-#: src/model_family.rs:205
+#: ../myna-control/src/model_family.rs:205
 msgctxt "language list"
 msgid ", "
 msgstr ""
 
 #. TRANSLATORS: {languages} is a short list of language names, {count} how many more there are.
-#: src/model_family.rs:215
+#: ../myna-control/src/model_family.rs:215
 msgid "{languages} +{count}"
 msgstr ""
 
-#: src/model_family.rs:225
+#: ../myna-control/src/model_family.rs:225
 msgid "{count} language"
 msgid_plural "{count} languages"
 msgstr[0] ""
 msgstr[1] ""
 
 #. TRANSLATORS: {language} is the user's language named in that language, such as "Deutsch" or "中文", inserted as-is in the nominative. If your grammar would inflect it, rephrase, e.g. "Najlepszy dla języka: {language}".
-#: src/model_family.rs:265
+#: ../myna-control/src/model_family.rs:265
 msgid "Best for {language}"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
-#: src/model_family.rs:282 src/graph_edit.rs:380
+#: ../myna-control/src/model_family.rs:282
+#: ../myna-control/src/graph_edit.rs:390
 msgid "Cannot run on {language}"
 msgstr ""
 
 #. TRANSLATORS: Shown under "Manage Speech Models" when a model not installed would transcribe the user's language better. {language} is that language named in itself, such as "Deutsch" or "中文", inserted as-is in the nominative. If your grammar would inflect it, rephrase, e.g. "Dostępny jest lepszy model dla języka: {language}".
-#: src/model_family.rs:292
+#: ../myna-control/src/model_family.rs:292
 msgid "A better model for {language} is available"
 msgstr ""
 
-#: src/model_family.rs:295
+#: ../myna-control/src/model_family.rs:295
 msgid "A recommended model is available"
 msgstr ""
 
 #. TRANSLATORS: Shown under "Manage Speech Models" while a model installs. {model} is a model family, such as "Whisper", and {percent} how much of its download has arrived, a number from 0 to 100.
-#: src/model_family.rs:305
+#: ../myna-control/src/model_family.rs:305
 msgid "Installing {model} {percent}%"
 msgstr ""
 
 #. TRANSLATORS: Shown under "Manage Speech Models" while a model installs. {model} is a model family, such as "Whisper".
-#: src/model_family.rs:308
+#: ../myna-control/src/model_family.rs:308
 msgid "Installing {model}…"
 msgstr ""
 
-#: src/presentation.rs:47
+#: ../myna-control/src/presentation.rs:47
 msgid "value is invalid"
 msgstr ""
 
-#: src/presentation.rs:48
+#: ../myna-control/src/presentation.rs:48
 msgid "value must be true or false"
 msgstr ""
 
-#: src/presentation.rs:49
+#: ../myna-control/src/presentation.rs:49
 msgid "value must be a number"
 msgstr ""
 
-#: src/presentation.rs:50
+#: ../myna-control/src/presentation.rs:50
 msgid "value must be text"
 msgstr ""
 
-#: src/presentation.rs:51
+#: ../myna-control/src/presentation.rs:51
 msgid "value must be a positive number"
 msgstr ""
 
-#: src/presentation.rs:52
+#: ../myna-control/src/presentation.rs:52
 msgid "value must be zero or a positive number"
 msgstr ""
 
-#: src/presentation.rs:53
+#: ../myna-control/src/presentation.rs:53
 msgid "value must be a non-negative whole number"
 msgstr ""
 
 #. TRANSLATORS: {choices} lists the allowed values, such as "cpu, cuda".
-#: src/presentation.rs:56
+#: ../myna-control/src/presentation.rs:56
 msgid "value must be one of {choices}"
 msgstr ""
 
-#: src/presentation.rs:59
+#: ../myna-control/src/presentation.rs:59
 msgid "this value cannot be edited"
 msgstr ""
 
-#: src/presentation.rs:169
+#: ../myna-control/src/presentation.rs:169
 msgid "Which version of this model to run."
 msgstr ""
 
-#: src/presentation.rs:176
+#: ../myna-control/src/presentation.rs:176
 msgid "The inference engine this model runs on."
 msgstr ""
 
-#: src/presentation.rs:182
+#: ../myna-control/src/presentation.rs:182
 msgid "Streaming output"
 msgstr ""
 
-#: src/presentation.rs:183
+#: ../myna-control/src/presentation.rs:183
 msgid "Emit partial transcription results while speech is being processed."
 msgstr ""
 
-#: src/presentation.rs:189
+#: ../myna-control/src/presentation.rs:189
 msgid "Unload when idle (seconds)"
 msgstr ""
 
-#: src/presentation.rs:191
+#: ../myna-control/src/presentation.rs:191
 msgid ""
 "Unload the inference service after this many idle seconds; zero disables the "
 "delay."
 msgstr ""
 
-#: src/presentation.rs:198
+#: ../myna-control/src/presentation.rs:198
 msgid "Verbose logging"
 msgstr ""
 
-#: src/presentation.rs:199
+#: ../myna-control/src/presentation.rs:199
 msgid "Write additional diagnostics to the system log."
 msgstr ""
 
-#: src/presentation.rs:205
+#: ../myna-control/src/presentation.rs:205
 msgid "Socket path"
 msgstr ""
 
-#: src/presentation.rs:206
+#: ../myna-control/src/presentation.rs:206
 msgid "Raw Unix socket path used by the transcription service."
 msgstr ""
 
-#: src/presentation.rs:212
+#: ../myna-control/src/presentation.rs:212
 msgid "Minimum speech before pause commit (seconds)"
 msgstr ""
 
-#: src/presentation.rs:213
+#: ../myna-control/src/presentation.rs:213
 msgid "Speech required before a pause can commit a transcript chunk."
 msgstr ""
 
-#: src/presentation.rs:218
+#: ../myna-control/src/presentation.rs:218
 msgid "Pause length for commit (seconds)"
 msgstr ""
 
-#: src/presentation.rs:219
+#: ../myna-control/src/presentation.rs:219
 msgid "Silence duration that commits the current transcript chunk."
 msgstr ""
 
-#: src/presentation.rs:224
+#: ../myna-control/src/presentation.rs:224
 msgid "Maximum uncommitted audio (seconds)"
 msgstr ""
 
-#: src/presentation.rs:226
+#: ../myna-control/src/presentation.rs:226
 msgid ""
 "Maximum speech window retained before a transcript chunk is forced to commit."
 msgstr ""
 
-#: src/presentation.rs:232
+#: ../myna-control/src/presentation.rs:232
 msgid "Partial result interval (seconds)"
 msgstr ""
 
-#: src/presentation.rs:233
+#: ../myna-control/src/presentation.rs:233
 msgid ""
 "Interval between unstable partial results; zero disables partial results."
 msgstr ""
 
-#: src/presentation.rs:238
+#: ../myna-control/src/presentation.rs:238
 msgid "Partial result audio window (seconds)"
 msgstr ""
 
-#: src/presentation.rs:240
+#: ../myna-control/src/presentation.rs:240
 msgid ""
 "Recent uncommitted audio used for partial results; zero uses the whole "
 "window."
 msgstr ""
 
-#: src/presentation.rs:246
+#: ../myna-control/src/presentation.rs:246
 msgid "Compute type"
 msgstr ""
 
-#: src/presentation.rs:248
+#: ../myna-control/src/presentation.rs:248
 msgid ""
 "Runtime numeric format override. Leave the model's own value unchanged "
 "unless required."
 msgstr ""
 
-#: src/presentation.rs:255
+#: ../myna-control/src/presentation.rs:255
 msgid "Attention context size"
 msgstr ""
 
-#: src/presentation.rs:256
+#: ../myna-control/src/presentation.rs:256
 msgid ""
 "Model-specific latency and accuracy context. Empty uses the engine default."
 msgstr ""
 
-#: src/presentation.rs:315
+#: ../myna-control/src/presentation.rs:315
 msgid "This model provides no description for this setting."
 msgstr ""
 
@@ -1976,98 +2003,98 @@ msgid "Details"
 msgstr ""
 
 #. TRANSLATORS: {percent} is how much of the download has arrived, a number from 0 to 100.
-#: src/ui/install_control.rs:170
+#: src/ui/install_control.rs:187
 msgid "Installing {percent}%"
 msgstr ""
 
-#: src/step_view.rs:498
+#: ../myna-control/src/step_view.rs:501
 msgid "Clean Up"
 msgstr ""
 
-#: src/step_view.rs:499
+#: ../myna-control/src/step_view.rs:502
 msgid "Formatting"
 msgstr ""
 
-#: src/step_view.rs:500
+#: ../myna-control/src/step_view.rs:503
 msgid "Spoken Commands"
 msgstr ""
 
-#: src/step_view.rs:502
+#: ../myna-control/src/step_view.rs:505
 msgid "Rewriting"
 msgstr ""
 
-#: src/step_view.rs:503
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:247
+#: ../myna-control/src/step_view.rs:506
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:248
 msgid "Vocabulary"
 msgstr ""
 
-#: src/step_view.rs:504
+#: ../myna-control/src/step_view.rs:507
 msgid "Other"
 msgstr ""
 
-#: src/graph_edit.rs:122
+#: ../myna-control/src/graph_edit.rs:122
 msgid "Caption {source}"
 msgstr ""
 
-#: src/graph_edit.rs:244 src/graph_edit.rs:362
+#: ../myna-control/src/graph_edit.rs:254 ../myna-control/src/graph_edit.rs:372
 msgid "the language heard"
 msgstr ""
 
-#: src/graph_edit.rs:308
+#: ../myna-control/src/graph_edit.rs:318
 msgid "Settings changed"
 msgstr ""
 
-#: src/graph_edit.rs:313
+#: ../myna-control/src/graph_edit.rs:323
 msgid "Can reach the internet"
 msgstr ""
 
 #. TRANSLATORS: beside a group of commands the step does not
 #. listen for; they stay listed so they can be found and edited.
-#: src/graph_edit.rs:367 src/captions_live.rs:135
+#: ../myna-control/src/graph_edit.rs:377 src/captions_live.rs:135
 #: src/step_options_ui/table.rs:123
 msgid "Off"
 msgstr ""
 
-#: src/graph_edit.rs:368
+#: ../myna-control/src/graph_edit.rs:378
 msgid "Needs a download"
 msgstr ""
 
-#: src/graph_edit.rs:369
+#: ../myna-control/src/graph_edit.rs:379
 msgid "No installed provider offers this step"
 msgstr ""
 
 #. TRANSLATORS: a step that converts only {language}, such as 中文.
-#: src/graph_edit.rs:372
+#: ../myna-control/src/graph_edit.rs:382
 msgid "Only for {language}"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
-#: src/graph_edit.rs:376
+#: ../myna-control/src/graph_edit.rs:386
 msgid "Reads {language}"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language the step's text is in.
-#: src/graph_edit.rs:378
+#: ../myna-control/src/graph_edit.rs:388
 msgid "Nothing to do: already {language}"
 msgstr ""
 
-#: src/file_grant.rs:33
+#: ../myna-control/src/file_grant.rs:34
 msgid "It is not a regular file."
 msgstr ""
 
-#: src/file_grant.rs:34
+#: ../myna-control/src/file_grant.rs:35
 msgid "It is not a folder."
 msgstr ""
 
-#: src/file_grant.rs:36
+#: ../myna-control/src/file_grant.rs:37
 msgid "The file could not be opened: {error}"
 msgstr ""
 
-#: src/file_grant.rs:39
+#: ../myna-control/src/file_grant.rs:40
 msgid "The desktop would not share it: {error}"
 msgstr ""
 
-#: src/file_grant.rs:42
+#: ../myna-control/src/file_grant.rs:43
 msgid ""
 "The desktop's file sharing is not working. Log out and back in, then try "
 "again."
@@ -2078,16 +2105,16 @@ msgstr ""
 msgid "{item}, in use"
 msgstr ""
 
-#: src/graphs_ui/mod.rs:52 src/graphs_ui/models.rs:252
+#: src/graphs_ui/mod.rs:49 src/graphs_ui/models.rs:254
 msgid "No speech model"
 msgstr ""
 
-#: src/graphs_ui/mod.rs:60 src/kind_tabs.rs:132
+#: src/graphs_ui/mod.rs:57 src/kind_tabs.rs:130
 msgid "Choose File…"
 msgstr ""
 
 #. TRANSLATORS: the Choose File button read aloud; {setup} is the setup's name.
-#: src/graphs_ui/mod.rs:66
+#: src/graphs_ui/mod.rs:63
 msgid "Choose File to transcribe with {setup}"
 msgstr ""
 
@@ -2111,33 +2138,33 @@ msgstr ""
 msgid "{model}, speech model, choose another or open its settings"
 msgstr ""
 
-#: src/graphs_ui/models.rs:219
+#: src/graphs_ui/models.rs:221
 msgid "Back"
 msgstr ""
 
-#: src/graphs_ui/models.rs:240
+#: src/graphs_ui/models.rs:242
 msgid "Used by every setup that does not choose its own model"
 msgstr ""
 
 #. TRANSLATORS: A model menu row; {model} is the speech model that every setup without its own uses.
-#: src/graphs_ui/models.rs:254
+#: src/graphs_ui/models.rs:256
 msgid "Same as everyone ({model})"
 msgstr ""
 
-#: src/graphs_ui/models.rs:347
+#: src/graphs_ui/models.rs:349
 msgid "Changing model…"
 msgstr ""
 
 #. TRANSLATORS: Under a speech model a captions setup cannot use: it writes only once the speaker pauses.
-#: src/graphs_ui/models.rs:349
+#: src/graphs_ui/models.rs:351
 msgid "Writes only after a pause"
 msgstr ""
 
-#: src/graphs_ui/models.rs:400
+#: src/graphs_ui/models.rs:402
 msgid "Manage Speech Models"
 msgstr ""
 
-#: src/graphs_ui/models.rs:416
+#: src/graphs_ui/models.rs:418
 msgid "Change the Shared Model"
 msgstr ""
 
@@ -2191,7 +2218,7 @@ msgstr ""
 
 #. TRANSLATORS: {file} is a file's name, not added as an output; {reason}
 #. is a sentence saying why.
-#: src/graphs_ui/outputs.rs:296
+#: src/graphs_ui/outputs.rs:298
 msgid "Not added: Myna cannot save to {file}. {reason}"
 msgstr ""
 
@@ -2270,11 +2297,11 @@ msgstr ""
 msgid "Cannot run"
 msgstr ""
 
-#: src/captions_live.rs:139 src/graphs_view.rs:280
+#: src/captions_live.rs:139 ../myna-control/src/graphs_view.rs:280
 msgid "Modified"
 msgstr ""
 
-#: src/captions_live.rs:163 src/processing_ui.rs:762
+#: src/captions_live.rs:163 src/processing_ui.rs:763
 msgid "Could not save the change"
 msgstr ""
 
@@ -2315,7 +2342,7 @@ msgstr ""
 
 #. TRANSLATORS: {folder} is a folder's name; {reason} is a
 #. sentence saying why.
-#: src/captions_audio_ui.rs:213
+#: src/captions_audio_ui.rs:214
 msgid "Myna cannot save to {folder}. {reason}"
 msgstr ""
 
@@ -2390,174 +2417,174 @@ msgstr ""
 
 #: src/kind_tabs.rs:54
 msgid ""
-"Turn a recording into text on this computer. Drop an audio "
-"or                  video file on this window, or in Files choose Open With, "
-"then                  Transcribe with Myna."
+"Turn a recording into text on this computer. Drop an audio or video file on "
+"this window, or in Files choose Open With, then Transcribe with Myna."
 msgstr ""
 
-#: src/kind_tabs.rs:65
+#: src/kind_tabs.rs:63
 msgid "Setups"
 msgstr ""
 
 #. TRANSLATORS: {setup} is a setup's name, such as "Meeting recordings".
-#: src/kind_tabs.rs:103
+#: src/kind_tabs.rs:101
 msgid "A file given on this tab runs through {setup}."
 msgstr ""
 
-#: src/kind_tabs.rs:105
+#: src/kind_tabs.rs:103
 msgid "There is no setup to run a file through."
 msgstr ""
 
-#: src/kind_tabs.rs:133
+#: src/kind_tabs.rs:131
 msgid "Audio or video"
 msgstr ""
 
-#: src/kind_tabs.rs:213
+#: src/kind_tabs.rs:211
 msgid "No setups yet"
 msgstr ""
 
-#: src/graphs_view.rs:35
+#: ../myna-control/src/graphs_view.rs:35
 msgid "As spoken"
 msgstr ""
 
-#: src/graphs_view.rs:36
+#: ../myna-control/src/graphs_view.rs:36
 msgid "Clean and tidy"
 msgstr ""
 
 #. TRANSLATORS: the name of a processing step.
-#: src/graphs_view.rs:37 po/task-labels.rs:87
+#: ../myna-control/src/graphs_view.rs:37 po/task-labels.rs:87
 msgid "Translate"
 msgstr ""
 
-#: src/graphs_view.rs:38
+#: ../myna-control/src/graphs_view.rs:38
 msgid "Interpreter"
 msgstr ""
 
-#: src/graphs_view.rs:39
+#: ../myna-control/src/graphs_view.rs:39
 msgid "Caption a video or call"
 msgstr ""
 
-#: src/graphs_view.rs:48
+#: ../myna-control/src/graphs_view.rs:48
 msgid "Experimental · English only"
 msgstr ""
 
-#: src/graphs_view.rs:58
+#: ../myna-control/src/graphs_view.rs:58
 msgid "Your words, unchanged"
 msgstr ""
 
-#: src/graphs_view.rs:59
+#: ../myna-control/src/graphs_view.rs:59
 msgid "Words on screen for one app, such as Firefox"
 msgstr ""
 
-#: src/graphs_view.rs:60
+#: ../myna-control/src/graphs_view.rs:60
 msgid "Drops “um”s and repeats, writes numbers as digits"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language typed, such as "Français".
-#: src/graphs_view.rs:69
+#: ../myna-control/src/graphs_view.rs:69
 msgid "Types your words in {language}"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language read aloud, such as "Français".
-#: src/graphs_view.rs:81
+#: ../myna-control/src/graphs_view.rs:81
 msgid "Types what you say, reads it aloud in {language}"
 msgstr ""
 
-#: src/graphs_view.rs:90 src/sources.rs:130 src/sources.rs:215
+#: ../myna-control/src/graphs_view.rs:90 ../myna-control/src/sources.rs:130
+#: ../myna-control/src/sources.rs:215
 msgid "Default microphone"
 msgstr ""
 
-#: src/graphs_view.rs:100
+#: ../myna-control/src/graphs_view.rs:100
 msgid "Type into the app"
 msgstr ""
 
-#: src/graphs_view.rs:101
+#: ../myna-control/src/graphs_view.rs:101
 msgid "Captions on screen"
 msgstr ""
 
-#: src/graphs_view.rs:102
+#: ../myna-control/src/graphs_view.rs:102
 msgid "Copy to the clipboard"
 msgstr ""
 
-#: src/graphs_view.rs:104
+#: ../myna-control/src/graphs_view.rs:104
 msgid "Read aloud"
 msgstr ""
 
-#: src/graphs_view.rs:110
+#: ../myna-control/src/graphs_view.rs:110
 msgid "Spoken out loud, so people nearby can hear it"
 msgstr ""
 
-#: src/graphs_view.rs:142
+#: ../myna-control/src/graphs_view.rs:142
 msgid "Not available on this desktop yet"
 msgstr ""
 
-#: src/graphs_view.rs:144
+#: ../myna-control/src/graphs_view.rs:144
 msgid "Needs the Myna extension turned on in GNOME Shell"
 msgstr ""
 
-#: src/graphs_view.rs:147
+#: ../myna-control/src/graphs_view.rs:147
 msgid "Needs Myna's status indicator, which is not running"
 msgstr ""
 
-#: src/graphs_view.rs:154
+#: ../myna-control/src/graphs_view.rs:154
 msgid "For Captions setups"
 msgstr ""
 
 #. TRANSLATORS: an output; {file} is a file's name, such as "notes.md".
-#: src/graphs_view.rs:175
+#: ../myna-control/src/graphs_view.rs:175
 msgid "Save to {file}"
 msgstr ""
 
-#: src/graphs_view.rs:187
+#: ../myna-control/src/graphs_view.rs:187
 msgid "Save to a file"
 msgstr ""
 
-#: src/graphs_view.rs:248
+#: ../myna-control/src/graphs_view.rs:248
 msgid "Save to a text file"
 msgstr ""
 
 #. TRANSLATORS: {folder} is a folder under the home folder, "Documents/Myna".
-#: src/graphs_view.rs:254
+#: ../myna-control/src/graphs_view.rs:254
 msgid "Named after the recording, saved in {folder}"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language dictated, such as "Deutsch".
-#: src/graphs_view.rs:304
+#: ../myna-control/src/graphs_view.rs:304
 msgid "No step runs in {language}; your words are typed unchanged"
 msgstr ""
 
 #. TRANSLATORS: a link after "Cannot run on <language>"; opens a web page to ask for support.
-#: src/graphs_view.rs:311
+#: ../myna-control/src/graphs_view.rs:311
 msgid "Ask for it"
 msgstr ""
 
 #. TRANSLATORS: {step} is a processing step, {language} a language. Opens a web page to ask for it.
-#: src/graphs_view.rs:317
+#: ../myna-control/src/graphs_view.rs:317
 msgid "Ask for {step} in {language} on the web"
 msgstr ""
 
 #. TRANSLATORS: {step} is a processing step, {language} a language. Names a link that asks a plugin for it.
-#: src/graphs_view.rs:325
+#: ../myna-control/src/graphs_view.rs:325
 msgid "Ask for {step} in {language}"
 msgstr ""
 
 #. TRANSLATORS: {size} is a size such as "5.4 GB".
-#: src/graphs_view.rs:374
+#: ../myna-control/src/graphs_view.rs:336
 msgid "{size} on disk"
 msgstr ""
 
 #. TRANSLATORS: {size} is a size such as "52 MB".
-#: src/graphs_view.rs:378
+#: ../myna-control/src/graphs_view.rs:340
 msgid "{size} in memory"
 msgstr ""
 
 #. TRANSLATORS: gigabytes of memory or disk in use.
-#: src/graphs_view.rs:396
+#: ../myna-control/src/graphs_view.rs:358
 msgid "{n} GB"
 msgstr ""
 
 #. TRANSLATORS: megabytes of memory or disk in use.
-#: src/graphs_view.rs:399
+#: ../myna-control/src/graphs_view.rs:361
 msgid "{n} MB"
 msgstr ""
 
@@ -2577,6 +2604,10 @@ msgstr ""
 msgid "Restart"
 msgstr ""
 
+#: src/ui/capabilities.rs:46
+msgid "Not installed"
+msgstr ""
+
 #: src/voice_row.rs:54
 msgid "Automatic"
 msgstr ""
@@ -2589,7 +2620,7 @@ msgstr ""
 msgid "Voices are installed, but Myna is not connected to them"
 msgstr ""
 
-#: src/voice_row.rs:127 src/plugins_ui.rs:345
+#: src/voice_row.rs:127 src/plugins_ui.rs:357
 msgid "Connect"
 msgstr ""
 
@@ -2601,169 +2632,169 @@ msgstr ""
 msgid "No voice reads this language yet"
 msgstr ""
 
-#: src/sources.rs:73
+#: ../myna-control/src/sources.rs:73
 msgid "Microphones"
 msgstr ""
 
-#: src/sources.rs:74
+#: ../myna-control/src/sources.rs:74
 msgid "Applications"
 msgstr ""
 
 #. TRANSLATORS: a source that is stored but not there now; {source} is its name.
-#: src/sources.rs:195
+#: ../myna-control/src/sources.rs:195
 msgid "Not connected ({source})"
 msgstr ""
 
-#: src/processing_ui.rs:170
+#: src/processing_ui.rs:171
 msgid "What Myna Does to Your Words"
 msgstr ""
 
-#: src/processing_ui.rs:172 src/processing_ui.rs:991
+#: src/processing_ui.rs:173 src/processing_ui.rs:992
 msgid "Configure how Myna behaves with your audio."
 msgstr ""
 
-#: src/processing_ui.rs:214 src/plugins_ui.rs:58
+#: src/processing_ui.rs:215 src/plugins_ui.rs:58
 msgid "Plugins"
 msgstr ""
 
-#: src/processing_ui.rs:216
+#: src/processing_ui.rs:217
 msgid "What steps can be added, and the memory models use"
 msgstr ""
 
-#: src/processing_ui.rs:477
+#: src/processing_ui.rs:478
 msgid "Waiting for the other change"
 msgstr ""
 
 #. TRANSLATORS: {addon} is a set of steps, such as "Translation".
-#: src/processing_ui.rs:642
+#: src/processing_ui.rs:641
 msgid "Could not install {addon}"
 msgstr ""
 
 #. TRANSLATORS: {addon} is a set of steps, such as "Translation".
-#: src/processing_ui.rs:668
+#: src/processing_ui.rs:667
 msgid "Could not restart {addon}"
 msgstr ""
 
 #. TRANSLATORS: {addon} is a set of steps, such as "Translation".
-#: src/processing_ui.rs:680
+#: src/processing_ui.rs:679
 msgid "Could not remove {addon}"
 msgstr ""
 
-#: src/processing_ui.rs:704 src/plugins_ui.rs:325
+#: src/processing_ui.rs:704 src/plugins_ui.rs:337
 msgid "Piper Voices"
 msgstr ""
 
-#: src/processing_ui.rs:747
+#: src/processing_ui.rs:748
 msgid ""
 "These setups come from a newer version of Myna. Update Myna Settings to edit "
 "them."
 msgstr ""
 
-#: src/processing_ui.rs:897
+#: src/processing_ui.rs:898
 msgid ""
 "Also used by {setups}. Its settings belong to the model and apply to every "
 "setup using it."
 msgstr ""
 
 #. TRANSLATORS: the title of a speech model's settings page; {model} is its name.
-#: src/processing_ui.rs:908
+#: src/processing_ui.rs:909
 msgid "{model} Settings"
 msgstr ""
 
-#: src/processing_ui.rs:933
+#: src/processing_ui.rs:934
 msgid "New caption setup"
 msgstr ""
 
-#: src/processing_ui.rs:934
+#: src/processing_ui.rs:935
 msgid "New setup"
 msgstr ""
 
 #. TRANSLATORS: the name of a copy of a setup; {setup} is its name.
-#: src/processing_ui.rs:960
+#: src/processing_ui.rs:961
 msgid "{setup} copy"
 msgstr ""
 
 #. TRANSLATORS: a graph's steps, then why it does not run yet.
-#: src/processing_ui.rs:1009 src/processing_ui.rs:1384
+#: src/processing_ui.rs:1010 src/processing_ui.rs:1391
 msgid "{steps} (needs a download)"
 msgstr ""
 
-#: src/processing_ui.rs:1081
+#: src/processing_ui.rs:1084
 msgid "In use."
 msgstr ""
 
 #. TRANSLATORS: appended to a setup's description for screen readers.
-#: src/processing_ui.rs:1089
+#: src/processing_ui.rs:1092
 msgid "Modified from the ready-made setup."
 msgstr ""
 
 #. TRANSLATORS: a setup's name for screen readers when it is the one on.
-#: src/processing_ui.rs:1098
+#: src/processing_ui.rs:1101
 msgid "{setup}, in use"
 msgstr ""
 
 #. TRANSLATORS: said by the screen reader when a setup is picked.
-#: src/processing_ui.rs:1123
+#: src/processing_ui.rs:1126
 msgid "{setup} in use"
 msgstr ""
 
-#: src/processing_ui.rs:1129
+#: src/processing_ui.rs:1133
 msgid "{setup} is experimental and works on English only"
 msgstr ""
 
 #. TRANSLATORS: names the language picker of a setup such as "Write it in another language".
-#: src/processing_ui.rs:1170
+#: src/processing_ui.rs:1174
 msgid "Language for {setup}"
 msgstr ""
 
 #. TRANSLATORS: a toast after deleting a setup; {setup} is its name.
-#: src/processing_ui.rs:1210
+#: src/processing_ui.rs:1215
 msgid "Deleted {setup}"
 msgstr ""
 
-#: src/processing_ui.rs:1213 src/step_options_ui/mod.rs:241
+#: src/processing_ui.rs:1218 src/step_options_ui/mod.rs:241
 msgid "Undo"
 msgstr ""
 
 #. TRANSLATORS: names a setup's radio button; {setup} is its name.
-#: src/processing_ui.rs:1257
+#: src/processing_ui.rs:1262
 msgid "Use {setup}"
 msgstr ""
 
-#: src/processing_ui.rs:1373
+#: src/processing_ui.rs:1380
 msgid "No steps"
 msgstr ""
 
 #. TRANSLATORS: a graph's steps, then why some do not run.
-#: src/processing_ui.rs:1388
+#: src/processing_ui.rs:1395
 msgid "{steps} (some steps cannot run)"
 msgstr ""
 
-#: src/engine_row.rs:63
+#: ../myna-control/src/engine_row.rs:63
 msgid "{model} on {engine}: about {video} of video memory and {ram} of memory."
 msgstr ""
 
 #. TRANSLATORS: {model} on {engine}: what it holds. {ram} is a size such as "0.5 GB".
-#: src/engine_row.rs:71
+#: ../myna-control/src/engine_row.rs:71
 msgid "{model} on {engine}: about {ram} of memory."
 msgstr ""
 
 #. TRANSLATORS: {model} on {engine}, whose memory nobody has measured.
-#: src/engine_row.rs:76
+#: ../myna-control/src/engine_row.rs:76
 msgid "{model} on {engine}."
 msgstr ""
 
-#: src/engine_row.rs:86
+#: ../myna-control/src/engine_row.rs:86
 msgid "Shared with {setups}."
 msgstr ""
 
 #. TRANSLATORS: {free} is what is left, such as "2.0 GB".
-#: src/engine_row.rs:96
+#: ../myna-control/src/engine_row.rs:96
 msgid "Not enough video memory: {free} free."
 msgstr ""
 
 #. TRANSLATORS: {free} is what is left, such as "1.0 GB".
-#: src/engine_row.rs:101
+#: ../myna-control/src/engine_row.rs:101
 msgid "Not enough memory: {free} free."
 msgstr ""
 
@@ -2885,12 +2916,12 @@ msgstr ""
 
 #. TRANSLATORS: {step} is a processing step such as "Translate", {setup}
 #. the setup it is listed under. A button's name for screen readers.
-#: src/step_list_view.rs:343
+#: src/step_list_view.rs:346
 msgid "Install {step} for {setup}"
 msgstr ""
 
 #. TRANSLATORS: {step} is a processing step, such as "Translate".
-#: src/step_list_view.rs:346 src/add_step_ui.rs:180
+#: src/step_list_view.rs:349 src/add_step_ui.rs:184
 msgid "Install {step}"
 msgstr ""
 
@@ -2922,11 +2953,11 @@ msgstr ""
 msgid "Start from scratch"
 msgstr ""
 
-#: src/plugins.rs:17
+#: ../myna-control/src/plugins.rs:17
 msgid "Speech Models"
 msgstr ""
 
-#: src/plugins.rs:18
+#: ../myna-control/src/plugins.rs:18
 msgid "Voices"
 msgstr ""
 
@@ -2969,48 +3000,48 @@ msgid "Steps: {steps}"
 msgstr ""
 
 #. TRANSLATORS: {name} is what is removed, such as "Translation".
-#: src/plugins_ui.rs:262 src/plugins_ui.rs:302 src/plugins_ui.rs:355
-#: src/plugins_ui.rs:384
+#: src/plugins_ui.rs:262 src/plugins_ui.rs:307 src/plugins_ui.rs:367
+#: src/plugins_ui.rs:396
 msgid "Remove {name}"
 msgstr ""
 
-#: src/plugins_ui.rs:287
+#: src/plugins_ui.rs:289
 msgid "Downloaded model"
 msgstr ""
 
-#: src/plugins_ui.rs:289
+#: src/plugins_ui.rs:291
 msgid "Needs a model to work"
 msgstr ""
 
-#: src/plugins_ui.rs:326
+#: src/plugins_ui.rs:338
 msgid "Reads text aloud for the setups that speak, offline."
 msgstr ""
 
-#: src/plugins_ui.rs:330
+#: src/plugins_ui.rs:342
 msgid "Myna is not connected to it."
 msgstr ""
 
 #. TRANSLATORS: {name} is a plugin, such as "Piper Voices".
-#: src/plugins_ui.rs:349
+#: src/plugins_ui.rs:361
 msgid "Connect {name}"
 msgstr ""
 
-#: src/plugins_ui.rs:369
+#: src/plugins_ui.rs:381
 msgid "Installed voice"
 msgstr ""
 
 #. TRANSLATORS: {name} is a plugin, such as "Translation".
-#: src/plugins_ui.rs:392 src/plugins_ui.rs:439
+#: src/plugins_ui.rs:404 src/plugins_ui.rs:454
 msgid "Install {name}"
 msgstr ""
 
 #. TRANSLATORS: {chains} is a list of setup names.
-#: src/plugins_ui.rs:488
+#: src/plugins_ui.rs:503
 msgid "Used by {chains}. Its steps will need a download again."
 msgstr ""
 
 #. TRANSLATORS: {name} is what is removed, such as "Translation".
-#: src/plugins_ui.rs:500
+#: src/plugins_ui.rs:515
 msgid "Remove {name}?"
 msgstr ""
 
@@ -3095,47 +3126,47 @@ msgid "Copy Heard"
 msgstr ""
 
 #. TRANSLATORS: {model} answered a processing step in {ms} milliseconds.
-#: src/past_dictations_ui/mod.rs:462
+#: src/past_dictations_ui/mod.rs:463
 msgid "{model}, {ms} ms"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:469
+#: src/past_dictations_ui/mod.rs:470
 msgid "not used for some of it"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:471
+#: src/past_dictations_ui/mod.rs:472
 msgid "not used"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:497
+#: src/past_dictations_ui/mod.rs:498
 msgid "Keep For"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:502
+#: src/past_dictations_ui/mod.rs:503
 msgid "How many"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:506
+#: src/past_dictations_ui/mod.rs:507
 msgid "Minutes"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:507
+#: src/past_dictations_ui/mod.rs:508
 msgid "Days"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:508
+#: src/past_dictations_ui/mod.rs:509
 msgid "Weeks"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:509
+#: src/past_dictations_ui/mod.rs:510
 msgid "Months"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:510
+#: src/past_dictations_ui/mod.rs:511
 msgid "Years"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:516
+#: src/past_dictations_ui/mod.rs:517
 msgid "Unit"
 msgstr ""
 
@@ -3364,11 +3395,11 @@ msgstr ""
 msgid "Types what you say in another language."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:41
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:42
 msgid "Processing graphs"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:42
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:43
 msgid ""
 "The single versioned JSON document listing every processing graph. Version 2 "
 "stores nodes and links: audio sources, speech models, processing steps and "
@@ -3378,80 +3409,80 @@ msgid ""
 "by older Myna Settings."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:53
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:54
 msgid "Keep a record of past dictations"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:54
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:55
 msgid ""
 "Record each dictation, as it was heard and as it was typed, readable only by "
 "you. A dictation is forgotten once older than processing-history-keep "
 "processing-history-keep-unit."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:63
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:64
 msgid "How long the record keeps a dictation"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:64
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:65
 msgid "A number of processing-history-keep-unit."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:77
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:78
 msgid "The unit of processing-history-keep"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:78
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:79
 msgid "A month counts as 30 days, a year as 365."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:84
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:85
 msgid "The dictation graph in use"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:85
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:86
 msgid ""
 "The id of the dictation graph dictated text goes through. Empty means As "
 "spoken while no graph has been saved, and none once one has."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:93
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:94
 msgid "Myna's speech model"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:94
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:95
 msgid ""
 "The snap of the speech model a graph naming none of its own runs on. Several "
 "models may be connected at once; empty means the only one connected."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:102
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:103
 msgid "The captions graphs switched on"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:103
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:104
 msgid ""
 "The ids of the captions graphs that run: each listens to its source and "
 "shows what it hears in a caption window. None runs until its id is listed "
 "here, and a microphone source never runs."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:111
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:112
 msgid "Font of the captions"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:112
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:113
 msgid ""
 "A Pango font description, such as \"Serif Italic 30\", for the live "
 "captions. A user value overrides the built-in look; reset the key to get it "
 "back. The desktop's text scaling applies on top."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:121
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:122
 msgid "Background opacity of the captions"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:122
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:123
 msgid ""
 "How opaque the box behind the captions is, in percent. The words themselves "
 "stay fully opaque. A user value overrides the built-in look, which differs "
@@ -3459,134 +3490,134 @@ msgid ""
 "back."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:131
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:132
 msgid "Fade the captions when the source pauses"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:132
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:133
 msgid ""
 "Whether the caption box fades out a few seconds after the video or call it "
 "follows pauses or closes, and comes back when sound flows again. When off, "
 "the last words stay until the source plays again or the box is closed."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:142
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:143
 msgid "How far captions scroll back"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:143
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:144
 msgid ""
 "How many characters of what each captions setup said before the words it "
 "shows are kept, to be scrolled back to. They are kept in memory only, until "
 "the setup is switched off. About 50000 is an hour of speech; 0 keeps none."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:152
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:153
 msgid "Background tint of the captions"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:153
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:154
 msgid ""
 "The colour of the box behind the captions and of its title, as #rrggbb. The "
 "words turn light or dark to stay readable on it. A user value overrides the "
 "built-in look; reset the key to get it back."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:162
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:163
 msgid "Save what the captions hear"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:163
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:164
 msgid ""
 "For debugging: save the audio every captions setup listens to as WAV files "
 "in captions-audio-folder. Nothing is deleted on its own."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:170
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:171
 msgid "The folder captions-save-audio saves to"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:171
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:172
 msgid ""
 "The folder as chosen, and the path the document portal shows it under to the "
 "confined daemon. Myna Settings writes both."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:178
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:179
 msgid "Allow line breaks in chat fields"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:179
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:180
 msgid ""
 "Keep line breaks inserted by commands such as “new paragraph” in chat-like "
 "fields. On by default; turn off if a line break sends the message. Terminals "
 "always replace line breaks with spaces."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:187
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:188
 msgid "Sounds on start, stop and error"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:188
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:189
 msgid ""
 "Play a short sound when dictation starts listening, when it stops, and when "
 "it fails."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:196
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:197
 msgid "Sound style"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:197
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:198
 msgid ""
 "Which sounds play: Chime is a struck bar, Bird whistled chirps, Voice the "
 "hums people make while listening, Marimba a rising fifth, Water falling "
 "drops, Radio a walkie-talkie and Strings a plucked koto."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:206
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:207
 msgid "When to transcribe"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:207
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:208
 msgid ""
 "As you speak shows partial text in the field while you talk; When you stop "
 "injects the whole transcript once the utterance ends."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:215
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:216
 msgid "Spoken language"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:216
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:217
 msgid ""
 "A BCP-47-ish code (en, fr, zh) for the language you dictate in. The model "
 "skips language detection and decodes in this language; a code that does not "
 "match what is spoken degrades the transcript. Empty lets the model decide."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:226
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:227
 msgid "Indicator style"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:227
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:228
 msgid ""
 "All three render the same calibrated audio envelope: Default is a level bar "
 "in the accent colour, Ribbon a flowing GPU wave, VU meter a segmented meter."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:237
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:238
 msgid "Stop after silence (seconds)"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:238
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:239
 msgid ""
 "With tap-to-start activation, end the dictation session on its own after "
 "this many seconds without speech. 0 keeps it running until the next tap. "
 "Hold-to-talk always ends with the key."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:248
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:249
 msgid ""
 "Names and terms you use that speech recognition might get wrong, such as a "
 "colleague's name, a product or a term from your field: \"Nguyen\", "
@@ -3625,19 +3656,19 @@ msgstr ""
 msgid "Turn an audio or video file into text"
 msgstr ""
 
-#: src/transcribe.rs:276
+#: ../myna-control/src/transcribe.rs:260
 msgid "Copied to the clipboard"
 msgstr ""
 
-#: src/transcribe.rs:277
+#: ../myna-control/src/transcribe.rs:261
 msgid "Copied to the clipboard and saved to {path}"
 msgstr ""
 
-#: src/transcribe.rs:278
+#: ../myna-control/src/transcribe.rs:262
 msgid "Saved to {path}"
 msgstr ""
 
-#: src/transcribe.rs:281
+#: ../myna-control/src/transcribe.rs:265
 msgid "Nothing was saved."
 msgstr ""
 
@@ -3693,139 +3724,142 @@ msgstr ""
 msgid "Not overwritten because {files} was edited since saving."
 msgstr ""
 
-#: src/transcribe_ui.rs:611 src/transcribe_ui.rs:763
+#: src/transcribe_ui.rs:598 src/transcribe_ui.rs:751
 msgid "Myna cannot read this file."
 msgstr ""
 
-#: src/transcribe_ui.rs:804
+#: src/transcribe_ui.rs:789
 msgid "Myna cannot decode audio here: GStreamer is missing."
 msgstr ""
 
-#: src/transcribe_ui.rs:860
+#: src/transcribe_ui.rs:845
 msgid "Sending audio {done} of {total}"
 msgstr ""
 
-#: src/transcribe_ui.rs:863
-msgid "Transcribing\\u{2026}"
+#: src/transcribe_ui.rs:848
+msgid "Transcribing…"
 msgstr ""
 
-#: src/transcribe_ui.rs:973
+#: src/transcribe_ui.rs:958
 msgid "Myna stopped before the text was saved."
 msgstr ""
 
-#: src/transcribe_ui.rs:1204
+#: src/transcribe_ui.rs:1172
 msgid "Allow Access to {folder}"
 msgstr ""
 
 #. TRANSLATORS: a chip standing for a line break a command types.
-#: src/step_options.rs:158
+#: ../myna-control/src/step_options.rs:158
 msgid "New line"
 msgstr ""
 
 #. TRANSLATORS: the name of a chip for a blank line between paragraphs.
-#: src/step_options.rs:160
+#: ../myna-control/src/step_options.rs:160
 msgid "New paragraph"
 msgstr ""
 
-#: src/step_options.rs:161
+#: ../myna-control/src/step_options.rs:161
 msgid "Tab"
 msgstr ""
 
 #. TRANSLATORS: a chip: what a command types has no space before it.
-#: src/step_options.rs:163
+#: ../myna-control/src/step_options.rs:163
 msgid "No space before"
 msgstr ""
 
 #. TRANSLATORS: a chip: what a command types has no space after it.
-#: src/step_options.rs:165
+#: ../myna-control/src/step_options.rs:165
 msgid "No space after"
 msgstr ""
 
 #. TRANSLATORS: a chip: the word after a command starts with a capital.
-#: src/step_options.rs:167
+#: ../myna-control/src/step_options.rs:167
 msgid "Aa"
 msgstr ""
 
-#: src/step_options.rs:167
+#: ../myna-control/src/step_options.rs:167
 msgid "Capitalise next word"
 msgstr ""
 
-#: src/step_options.rs:222 src/step_options_ui/renderer.rs:37
+#: ../myna-control/src/step_options.rs:222 src/step_options_ui/renderer.rs:37
 msgid "Changed"
 msgstr ""
 
-#: src/step_options.rs:223 src/step_options.rs:593
+#: ../myna-control/src/step_options.rs:223
+#: ../myna-control/src/step_options.rs:593
 msgid "Yours"
 msgstr ""
 
-#: src/step_options.rs:224
+#: ../myna-control/src/step_options.rs:224
 msgid "Deleted"
 msgstr ""
 
-#: src/step_options.rs:275
+#: ../myna-control/src/step_options.rs:275
 msgid "This is needed"
 msgstr ""
 
-#: src/step_options.rs:276
+#: ../myna-control/src/step_options.rs:276
 msgid "Choose one of the offered values"
 msgstr ""
 
-#: src/step_options.rs:277 src/step_options.rs:286
+#: ../myna-control/src/step_options.rs:277
+#: ../myna-control/src/step_options.rs:286
 msgid "Enter a number"
 msgstr ""
 
-#: src/step_options.rs:281
+#: ../myna-control/src/step_options.rs:281
 msgid "Between {min} and {max}"
 msgstr ""
 
-#: src/step_options.rs:284
+#: ../myna-control/src/step_options.rs:284
 msgid "At least {min}"
 msgstr ""
 
-#: src/step_options.rs:285
+#: ../myna-control/src/step_options.rs:285
 msgid "At most {max}"
 msgstr ""
 
-#: src/step_options.rs:289
+#: ../myna-control/src/step_options.rs:289
 msgid "Enter a web address"
 msgstr ""
 
 #. TRANSLATORS: {why} is what is wrong with a regular expression, in English.
-#: src/step_options.rs:292
+#: ../myna-control/src/step_options.rs:292
 msgid "Not a valid regular expression: {why}"
 msgstr ""
 
-#: src/step_options.rs:294 src/step_options.rs:297
+#: ../myna-control/src/step_options.rs:294
+#: ../myna-control/src/step_options.rs:297
 msgid "This is not accepted"
 msgstr ""
 
-#: src/step_options.rs:296
+#: ../myna-control/src/step_options.rs:296
 msgid "Already a row"
 msgstr ""
 
-#: src/step_options.rs:460
+#: ../myna-control/src/step_options.rs:460
 msgid "None installed"
 msgstr ""
 
-#: src/step_options.rs:651
+#: ../myna-control/src/step_options.rs:651
 msgid "Add Row"
 msgstr ""
 
 #. TRANSLATORS: announced after a setting is reset; {setting} is its name.
-#: src/step_options.rs:717
+#: ../myna-control/src/step_options.rs:717
 msgid "{setting} reset"
 msgstr ""
 
-#: src/step_options.rs:724
+#: ../myna-control/src/step_options.rs:724
 msgid "All settings reset"
 msgstr ""
 
 #. TRANSLATORS: announced after a row is deleted; {row} is what it said.
-#: src/step_options.rs:814
+#: ../myna-control/src/step_options.rs:814
 msgid "{row} deleted"
 msgstr ""
 
-#: src/step_options.rs:819
+#: ../myna-control/src/step_options.rs:819
 msgid "{row} reset"
 msgstr ""
 
@@ -3847,16 +3881,16 @@ msgid "Reset {setting}"
 msgstr ""
 
 #. TRANSLATORS: {on} of {all} choices are turned on.
-#: src/step_options_ui/renderer.rs:275
+#: src/step_options_ui/renderer.rs:276
 msgid "{on} of {all} on"
 msgstr ""
 
 #. TRANSLATORS: {setting} is a setting's name, such as "API key".
-#: src/step_options_ui/renderer.rs:405
+#: src/step_options_ui/renderer.rs:407
 msgid "{setting} (saved in your keyring)"
 msgstr ""
 
-#: src/step_options_ui/renderer.rs:430
+#: src/step_options_ui/renderer.rs:432
 msgid "Could not save to your keyring"
 msgstr ""
 

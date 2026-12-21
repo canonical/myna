@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-20 12:49+0000\n"
+"POT-Creation-Date: 2026-12-21 05:39+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -18,23 +18,24 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
-#: src/indicator/mod.rs:81
+#: ../myna-providers/src/indicator.rs:74
 msgid "Loading model…"
 msgstr ""
 
-#: src/indicator/mod.rs:82 src/activity.rs:343
+#: ../myna-providers/src/indicator.rs:75 ../myna-providers/src/activity.rs:298
 msgid "Listening"
 msgstr ""
 
-#: src/indicator/mod.rs:83 src/activity.rs:160 src/activity.rs:344
+#: ../myna-providers/src/indicator.rs:76 ../myna-providers/src/activity.rs:153
+#: ../myna-providers/src/activity.rs:299
 msgid "Transcribing"
 msgstr ""
 
-#: src/indicator/mod.rs:84
+#: ../myna-providers/src/indicator.rs:77
 msgid "Finishing"
 msgstr ""
 
-#: src/indicator/mod.rs:88
+#: ../myna-providers/src/indicator.rs:81
 #, c-format
 msgid "Error: %s"
 msgstr ""
@@ -67,217 +68,218 @@ msgstr ""
 msgid "⚠️ Dictation error"
 msgstr ""
 
-#: src/controller/mod.rs:588
+#: ../myna-providers/src/controller/mod.rs:588
 msgid "Text field closed"
 msgstr ""
 
-#: src/controller/mod.rs:596
+#: ../myna-providers/src/controller/mod.rs:596
 msgid "Dictation cancelled"
 msgstr ""
 
-#: src/controller/state.rs:158 src/controller/state.rs:442
+#: ../myna-providers/src/controller/state.rs:158
+#: ../myna-providers/src/controller/state.rs:442
 msgid "Focus lost"
 msgstr ""
 
-#: src/controller/state.rs:160
+#: ../myna-providers/src/controller/state.rs:160
 msgid "No speech detected"
 msgstr ""
 
-#: src/controller/state.rs:164
+#: ../myna-providers/src/controller/state.rs:164
 msgid "Background noise is high"
 msgstr ""
 
-#: src/controller/state.rs:440
+#: ../myna-providers/src/controller/state.rs:440
 msgid "Password field skipped"
 msgstr ""
 
-#: src/controller/state.rs:441
+#: ../myna-providers/src/controller/state.rs:441
 msgid "No text field focused"
 msgstr ""
 
-#: src/controller/state.rs:443
+#: ../myna-providers/src/controller/state.rs:443
 msgid "Typing unavailable"
 msgstr ""
 
-#: src/controller/state.rs:444
+#: ../myna-providers/src/controller/state.rs:444
 msgid "Typing failed"
 msgstr ""
 
-#: src/process/deliver.rs:138
+#: ../myna-providers/src/deliver.rs:144
 msgid "Not copied: Myna cannot reach the clipboard"
 msgstr ""
 
-#: src/process/deliver.rs:141
+#: ../myna-providers/src/deliver.rs:147
 msgid "Not copied: the desktop did not take the text"
 msgstr ""
 
-#: src/process/deliver.rs:184
+#: ../myna-providers/src/deliver.rs:190
 msgid ""
 "Not spoken: no voices are set up. Install or connect them in Myna Settings"
 msgstr ""
 
-#: src/process/deliver.rs:187
+#: ../myna-providers/src/deliver.rs:193
 msgid "Not spoken: no voice reads this language. Add one in Myna Settings"
 msgstr ""
 
-#: src/process/deliver.rs:190
+#: ../myna-providers/src/deliver.rs:196
 msgid "Not spoken: Myna cannot reach the speech service"
 msgstr ""
 
-#: src/process/deliver.rs:193
+#: ../myna-providers/src/deliver.rs:199
 msgid "Not spoken: the speech service did not take the text"
 msgstr ""
 
 #. TRANSLATORS: {file} is a file's name.
-#: src/process/deliver.rs:211
+#: ../myna-providers/src/deliver.rs:217
 msgid ""
 "Not saved: {file} was moved or deleted. Choose a file again in this setup"
 msgstr ""
 
 #. TRANSLATORS: {file} is a file's name.
-#: src/process/deliver.rs:214
+#: ../myna-providers/src/deliver.rs:220
 msgid ""
 "Not saved: Myna is not allowed to write to {file}. Choose it again in this "
 "setup"
 msgstr ""
 
-#: src/process/deliver.rs:217
+#: ../myna-providers/src/deliver.rs:223
 msgid "Not saved: Myna lost access to your files and is reconnecting"
 msgstr ""
 
-#: src/process/deliver.rs:222
+#: ../myna-providers/src/deliver.rs:228
 msgid "Not saved: there is no space left on the disk"
 msgstr ""
 
 #. TRANSLATORS: {file} is a file's name.
-#: src/process/deliver.rs:225
+#: ../myna-providers/src/deliver.rs:231
 msgid "Not saved: {file} could not be written"
 msgstr ""
 
-#: src/process/pipeline/mod.rs:505
+#: ../myna-providers/src/pipeline/mod.rs:499
 msgid ""
 "{step} needs {component} installed, so the words show as they were heard"
 msgstr ""
 
-#: src/process/pipeline/mod.rs:513
+#: ../myna-providers/src/pipeline/mod.rs:507
 msgid "A step cannot run here, so the words show as they were heard"
 msgstr ""
 
-#: src/process/pipeline/mod.rs:517
+#: ../myna-providers/src/pipeline/mod.rs:511
 msgid "A step is not answering, so the words show as they were heard"
 msgstr ""
 
-#: src/process/pipeline/mod.rs:572
+#: ../myna-providers/src/pipeline/mod.rs:569
 msgid "Clipboard"
 msgstr ""
 
-#: src/process/pipeline/mod.rs:583
+#: ../myna-providers/src/pipeline/mod.rs:580
 msgid "Read aloud"
 msgstr ""
 
-#: src/process/pipeline/mod.rs:630
+#: ../myna-providers/src/pipeline/mod.rs:627
 msgid "Cancelled"
 msgstr ""
 
-#: src/process/pipeline/mod.rs:632
+#: ../myna-providers/src/pipeline/mod.rs:629
 msgid "No speech found"
 msgstr ""
 
-#: src/activity.rs:137
+#: ../myna-providers/src/activity.rs:130
 msgid "{n} hour"
 msgid_plural "{n} hours"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/activity.rs:140
+#: ../myna-providers/src/activity.rs:133
 msgid "{n} minute"
 msgid_plural "{n} minutes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/activity.rs:143
+#: ../myna-providers/src/activity.rs:136
 msgid "{n} second"
 msgid_plural "{n} seconds"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/activity.rs:158
+#: ../myna-providers/src/activity.rs:151
 msgid "Running {name}"
 msgstr ""
 
-#: src/activity.rs:159
+#: ../myna-providers/src/activity.rs:152
 msgid "Delivering to {name}"
 msgstr ""
 
-#: src/activity.rs:167 src/activity.rs:185
+#: ../myna-providers/src/activity.rs:160 ../myna-providers/src/activity.rs:178
 msgid "Press Escape to skip it."
 msgstr ""
 
-#: src/activity.rs:170
+#: ../myna-providers/src/activity.rs:163
 msgid "Press Escape twice to cancel."
 msgstr ""
 
-#: src/activity.rs:184 src/activity.rs:199
+#: ../myna-providers/src/activity.rs:177 ../myna-providers/src/activity.rs:192
 msgid "Still running {name}"
 msgstr ""
 
-#: src/activity.rs:188 src/activity.rs:200
+#: ../myna-providers/src/activity.rs:181 ../myna-providers/src/activity.rs:193
 msgid "Still delivering to {name}"
 msgstr ""
 
-#: src/activity.rs:201
+#: ../myna-providers/src/activity.rs:194
 msgid "Still transcribing"
 msgstr ""
 
-#: src/activity.rs:209
+#: ../myna-providers/src/activity.rs:202
 msgid "{n} percent"
 msgstr ""
 
-#: src/activity.rs:217
+#: ../myna-providers/src/activity.rs:210
 msgid "{name} finished"
 msgstr ""
 
-#: src/activity.rs:218
+#: ../myna-providers/src/activity.rs:211
 msgid "{name} did not finish"
 msgstr ""
 
-#: src/activity.rs:219
+#: ../myna-providers/src/activity.rs:212
 msgid "{name} skipped"
 msgstr ""
 
-#: src/activity.rs:220
+#: ../myna-providers/src/activity.rs:213
 msgid "Delivered to {name}"
 msgstr ""
 
-#: src/activity.rs:221
+#: ../myna-providers/src/activity.rs:214
 msgid "Could not deliver to {name}"
 msgstr ""
 
-#: src/activity.rs:223
+#: ../myna-providers/src/activity.rs:216
 msgid "Transcribing finished"
 msgstr ""
 
-#: src/activity.rs:565
+#: ../myna-providers/src/activity.rs:520
 msgid "Esc to skip"
 msgstr ""
 
-#: src/files.rs:374
+#: ../myna-providers/src/files.rs:374
 msgid "Speakers were not labelled: the speech model gives no word timings"
 msgstr ""
 
-#: src/files.rs:378
+#: ../myna-providers/src/files.rs:378
 msgid "Identifying speakers"
 msgstr ""
 
-#: src/files.rs:393
+#: ../myna-providers/src/files.rs:391
 msgid "Speakers were not labelled: speaker identification failed"
 msgstr ""
 
-#: src/files.rs:403
+#: ../myna-providers/src/files.rs:401
 msgid "Speakers were not labelled: speaker identification is not installed"
 msgstr ""
 
-#: src/files.rs:412 src/captions/follow.rs:827
+#: ../myna-providers/src/files.rs:410 src/captions/follow.rs:827
 msgid "This setup needs {model}, which is not connected."
 msgstr ""
 
