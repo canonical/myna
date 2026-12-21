@@ -1046,6 +1046,21 @@ mod tests {
         );
     }
 
+    /// Turning captions off from their window unlists that setup and no
+    /// other, the same stored switch Settings shows.
+    #[test]
+    fn turning_one_captions_setup_off_leaves_the_others_on() {
+        let store = test_store();
+        store
+            .settings
+            .set_strv(myna_graphs::graphs::KEY_ENABLED_CAPTIONS, ["talk", "radio"])
+            .unwrap();
+        crate::graphs::turn_off_captions_in(&store.settings, "talk").unwrap();
+        assert_eq!(Settings::from_store(&store).enabled_captions, ["radio"]);
+        crate::graphs::turn_off_captions_in(&store.settings, "talk").unwrap();
+        assert_eq!(Settings::from_store(&store).enabled_captions, ["radio"]);
+    }
+
     /// The captions' look is what the user stored, part by part: a value
     /// equal to the schema default still counts, a reset puts the built-in
     /// look back, and a part that cannot be read is none.

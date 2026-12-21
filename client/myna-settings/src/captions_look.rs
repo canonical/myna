@@ -175,6 +175,11 @@ impl Look {
     /// The property's JSON: the set parts, and for the shell, which cannot
     /// compute them, the colours of the words.
     pub fn to_wire(&self) -> String {
+        serde_json::Value::Object(self.to_wire_map()).to_string()
+    }
+
+    /// [`to_wire`](Self::to_wire) as an object, for a carrier to add to.
+    pub fn to_wire_map(&self) -> serde_json::Map<String, serde_json::Value> {
         let mut wire = serde_json::Map::new();
         if let Some(font) = &self.font {
             wire.insert("font".into(), font.clone().into());
@@ -193,7 +198,7 @@ impl Look {
             wire.insert("tentative".into(), p.tentative.hex().into());
             wire.insert("shadow".into(), p.shadow.hex().into());
         }
-        serde_json::Value::Object(wire).to_string()
+        wire
     }
 
     /// The look a property carries; nothing set for anything unreadable.
@@ -227,6 +232,62 @@ impl Look {
     }
 }
 
+/// The words on the caption window's controls. The daemon says them in
+/// the user's language, as the window and the shell extension translate
+/// nothing themselves; these English ones stand in for a daemon too old to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Labels {
+    /// The button that switches the setup off for good, and its tooltip.
+    pub turn_off: String,
+    pub turn_off_tip: String,
+    /// The close button's tooltip: it only hides the box.
+    pub hide_tip: String,
+    /// Said in the box after Turn Off, before it goes.
+    pub off_notice: String,
+}
+
+impl Default for Labels {
+    fn default() -> Self {
+        Self {
+            turn_off: "Turn Off".into(),
+            turn_off_tip: "Turn these captions off, also in Myna Settings".into(),
+            hide_tip: "Hide until the next sound".into(),
+            off_notice: "Captions are off. Turn them on again in Myna Settings.".into(),
+        }
+    }
+}
+
+impl Labels {
+    /// The `labels` object of the `CaptionsLook` property.
+    pub fn to_wire(&self) -> serde_json::Value {
+        serde_json::json!({
+            "turn_off": self.turn_off,
+            "turn_off_tip": self.turn_off_tip,
+            "hide_tip": self.hide_tip,
+            "off_notice": self.off_notice,
+        })
+    }
+
+    /// The labels a property carries; the English ones for any it lacks.
+    pub fn from_wire(json: &str) -> Self {
+        let wire: serde_json::Value = serde_json::from_str(json).ok().unwrap_or_default();
+        let said = |key: &str, then: String| {
+            wire.get("labels")
+                .and_then(|l| l.get(key))
+                .and_then(serde_json::Value::as_str)
+                .filter(|t| !t.is_empty())
+                .map_or(then, str::to_owned)
+        };
+        let english = Self::default();
+        Self {
+            turn_off: said("turn_off", english.turn_off),
+            turn_off_tip: said("turn_off_tip", english.turn_off_tip),
+            hide_tip: said("hide_tip", english.hide_tip),
+            off_notice: said("off_notice", english.off_notice),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -236,6 +297,21 @@ mod tests {
             tint: Rgb::parse(hex),
             ..Look::default()
         }
+    }
+
+    #[test]
+    fn labels_travel_with_the_look_and_fall_back_to_english() {
+        let said = Labels {
+            turn_off: "Apagar".into(),
+            ..Labels::default()
+        };
+        let mut wire = Look::default().to_wire_map();
+        wire.insert("labels".into(), said.to_wire());
+        let wire = serde_json::Value::Object(wire).to_string();
+        assert_eq!(Labels::from_wire(&wire), said);
+        assert_eq!(Labels::from_wire("{}"), Labels::default());
+        assert_eq!(Labels::from_wire("nonsense"), Labels::default());
+        assert_eq!(Look::from_wire(&wire), Look::default());
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! GSettings/GIO helpers for reading, writing, and watching processing graphs.
 
 use gio::glib::{self, prelude::ObjectExt, value::ToValue};
-use gio::prelude::SettingsExt;
+use gio::prelude::{SettingsExt, SettingsExtManual};
 use myna_graphs::graph_store::{self, ReadOutcome, StoredGraph};
 use myna_graphs::graphs::{
     DEFAULT_PRESET, Graphs, KEY_ACTIVE_DICTATION_GRAPH, KEY_ENABLED_CAPTIONS, KEY_GRAPHS,
@@ -149,6 +149,25 @@ pub fn activate_in(settings: &gio::Settings, id: Option<&str>) -> Result<(), Str
     } else {
         write(&processing, settings).map_err(|e| e.to_string())?;
     }
+    gio::Settings::sync();
+    Ok(())
+}
+
+/// Unlist the captions setup `id` from the switched-on ones in `settings`,
+/// touching no other; the switch Settings shows. Already off is fine.
+pub fn turn_off_captions_in(settings: &gio::Settings, id: &str) -> Result<(), String> {
+    let now = settings.strv(KEY_ENABLED_CAPTIONS);
+    let next: Vec<&str> = now
+        .iter()
+        .map(glib::GStringPtr::as_str)
+        .filter(|s| *s != id)
+        .collect();
+    if next.len() == now.len() {
+        return Ok(());
+    }
+    settings
+        .set_strv(KEY_ENABLED_CAPTIONS, next.as_slice())
+        .map_err(|e| e.to_string())?;
     gio::Settings::sync();
     Ok(())
 }
