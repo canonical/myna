@@ -399,12 +399,23 @@ def refocus():
         STAND_IN = None
 
 
-def dump():
+def dump(out=None):
     root = app()
     for n, depth in walk(root):
         description = n.get_description() or ""
         suffix = f" ({description!r})" if description else ""
-        print("  " * depth + f"[{n.get_role_name()}] {name_of(n)!r}{suffix}")
+        print("  " * depth + f"[{n.get_role_name()}] {name_of(n)!r}{suffix}", file=out)
+
+
+def keep_tree(step, reason):
+    """What the app showed when a step gave up: the screenshot says what it
+    looked like, this says which page and which widgets."""
+    try:
+        with open(os.path.join(OUT_DIR, "failed-tree.txt"), "w", encoding="utf-8") as out:
+            print(f"step {step!r}: {reason}", file=out)
+            dump(out)
+    except Exception as err:
+        print(f"shot-driver: no tree kept: {err}", flush=True)
 
 
 def main(steps):
@@ -415,191 +426,196 @@ def main(steps):
             sys.exit("shot-driver: myna-config never appeared on the a11y bus")
         time.sleep(0.2)
     for step in steps:
-        verb, _, arg = step.partition(":")
-        print(f"shot-driver: {step}", flush=True)
-        if verb == "tab":
-            node = wait_for(arg, roles=("toggle button", "button", "page tab", "radio button"))
+        try:
+            run_step(step)
+        except SystemExit as stop:
+            if isinstance(stop.code, str):
+                keep_tree(step, stop.code)
+            raise
+
+
+def run_step(step):
+    verb, _, arg = step.partition(":")
+    print(f"shot-driver: {step}", flush=True)
+    if verb == "tab":
+        node = wait_for(arg, roles=("toggle button", "button", "page tab", "radio button"))
+        x_click(node) or do_action(node)
+    elif verb == "click":
+        node = wait_for(arg)
+        x_click(node) or do_action(node)
+    elif verb == "opens":
+        # opens:<button>=<item>: click the button until its popover shows
+        # the item (a popover that closed itself leaves the button
+        # active, so the first click can close it again).
+        button, _, item = arg.partition("=")
+        for _ in range(3):
+            node = wait_for(button)
             x_click(node) or do_action(node)
-        elif verb == "click":
-            node = wait_for(arg)
-            x_click(node) or do_action(node)
-        elif verb == "opens":
-            # opens:<button>=<item>: click the button until its popover shows
-            # the item (a popover that closed itself leaves the button
-            # active, so the first click can close it again).
-            button, _, item = arg.partition("=")
-            for _ in range(3):
-                node = wait_for(button)
-                x_click(node) or do_action(node)
-                deadline = time.monotonic() + 3
-                while time.monotonic() < deadline and find_spec(item) is None:
-                    time.sleep(0.2)
-                if find_spec(item) is not None:
-                    break
-            else:
-                sys.exit(f"shot-driver: {button!r} never showed {item!r}")
-        elif verb == "popclick":
-            # A popover's items report no usable position (their screen
-            # extents are zero, their window ones are the popover's own), so
-            # use the keyboard as a person would: Tab to a button and press
-            # Return; Down from a radio group's focused item moves to the
-            # next radio and selects it.
-            node = wait_for(arg)
-            # The name may be a label inside the item that takes the focus.
-            while node.get_parent() is not None and not node.get_state_set().contains(
-                Atspi.StateType.FOCUSABLE
-            ):
-                node = node.get_parent()
-            radio = node.get_role_name() in ("radio button", "check box")
-            for _ in range(12):
-                if node.get_state_set().contains(Atspi.StateType.FOCUSED):
-                    break
-                subprocess.run(["xdotool", "key", "Down" if radio else "Tab"], check=True)
-                time.sleep(0.3)
-                if radio:
-                    break
-            else:
-                sys.exit(f"shot-driver: Tab never reached {arg!r}")
-            if not radio:
-                subprocess.run(["xdotool", "key", "Return"], check=True)
-        elif verb == "scrollat":
-            # scrollat:<x>,<y>[#clicks]: wheel down at root coordinates
-            # (AT-SPI extents inside a popover are relative to the popover)
-            # (a negative count scrolls up)
-            at, _, clicks = arg.partition("#")
-            x, y = at.split(",")
-            count = int(clicks or "10")
-            pointer_do(
-                int(x),
-                int(y),
-                *(
-                    "click",
-                    "--repeat",
-                    str(abs(count)),
-                    "--delay",
-                    "30",
-                    "4" if count < 0 else "5",
-                ),
-            )
-        elif verb == "activate":
-            press(arg)
-        elif verb == "waitfor":
-            wait_for(arg)
-        elif verb == "gone":
-            deadline = time.monotonic() + 60
-            owner, _, arg = arg.rpartition("/")
-            name, _, role = arg.rpartition("@") if "@" in arg else (arg, "", "")
-            while find(name, (role,) if role else None) is not None:
-                if time.monotonic() > deadline:
-                    sys.exit(f"shot-driver: {arg!r} still showing after 60s")
+            deadline = time.monotonic() + 3
+            while time.monotonic() < deadline and find_spec(item) is None:
                 time.sleep(0.2)
-        elif verb == "enabled":
-            wait_until(f"{arg!r} enabled", lambda arg=arg: is_sensitive(arg))
-        elif verb == "disabled":
-            wait_for(arg)
-            wait_until(f"{arg!r} disabled", lambda arg=arg: not is_sensitive(arg))
-        elif verb == "unnamed":
-            bad = unnamed()
-            if bad:
-                sys.exit("shot-driver: interactive widgets without a name: " + "; ".join(bad))
-        elif verb == "checked":
-            wait_until(f"{arg!r} checked", lambda arg=arg: is_checked(arg))
-        elif verb == "states":
-            node = find_spec(arg)
-            held = (
-                [str(x) for x in Atspi.StateSet.get_states(node.get_state_set())] if node else None
-            )
-            print(f"shot-driver: states of {arg!r}: {held}", flush=True)
-        elif verb == "whofocus":
-            root = app()
-            held = [
-                f"[{n.get_role_name()}] {name_of(n)!r}"
-                for n, _ in walk(root)
-                if n.get_state_set().contains(Atspi.StateType.FOCUSED)
-            ]
-            print("shot-driver: focus is on", held or "nothing", flush=True)
-        elif verb == "focused":
-            wait_until(f"{arg!r} focused", lambda arg=arg: is_focused(arg))
-        elif verb == "caretend":
-            wait_until(f"{arg!r} caret at the end", lambda arg=arg: caret_at_end(arg))
-        elif verb == "waittext":
-            name, _, want = arg.partition("=")
-            wait_until(
-                f"{name!r} containing {want!r}",
-                lambda name=name, want=want: want in text_of(find_spec(name)),
-            )
-        elif verb == "notext":
-            name, _, unwanted = arg.partition("=")
-            if unwanted in text_of(find_spec(name)):
-                sys.exit(f"shot-driver: {name!r} contains {unwanted!r}")
-        elif verb == "savetext":
-            # A page rebuilt as discovery settles reads empty for a moment.
-            name, _, file = arg.partition("=")
-            read = []
-            wait_until(
-                f"{name!r} has text",
-                lambda name=name, read=read: (
-                    read.append(text_of(find_spec(name))) or read[-1] != ""
-                ),
-            )
-            with open(os.path.join(OUT_DIR, file), "w", encoding="utf-8") as out:
-                out.write(read[-1])
-        elif verb == "wait":
-            time.sleep(float(arg))
-        elif verb == "key":
-            subprocess.run(["xdotool", "key", arg], check=True)
-        elif verb == "type":
-            subprocess.run(["xdotool", "type", "--delay", "60", arg], check=True)
-        elif verb == "shot":
-            time.sleep(0.4)  # let the frame after the last event paint
-            path = os.path.join(OUT_DIR, arg)
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            subprocess.run(["import", "-window", "root", path], check=True)
-            print(f"shot-driver: wrote {path}", flush=True)
-        elif verb == "burst":
-            prefix, interval, limit, *stop = arg.split(":", 3)
-            start = time.monotonic()
-            n = 0
-            while True:
-                path = os.path.join(OUT_DIR, f"{prefix}-{n:03d}.png")
-                subprocess.run(["import", "-window", "root", path], check=True)
-                print(f"shot-driver: {time.strftime('%T')} wrote {path}", flush=True)
-                n += 1
-                if stop and find(stop[0]) is not None:
-                    time.sleep(0.4)
-                    subprocess.run(
-                        [
-                            "import",
-                            "-window",
-                            "root",
-                            os.path.join(OUT_DIR, f"{prefix}-{n:03d}.png"),
-                        ],
-                        check=True,
-                    )
-                    break
-                if time.monotonic() - start > float(limit):
-                    break
-                time.sleep(float(interval))
-        elif verb == "order":
-            tops = []
-            for name in arg.split("|"):
-                node = wait_for(name)
-                tops.append((node.get_extents(Atspi.CoordType.WINDOW).y, name))
-            if [t for t, _ in tops] != sorted({t for t, _ in tops}):
-                sys.exit(f"shot-driver: not in this order top to bottom: {tops}")
-        elif verb == "dump":
-            dump()
-        elif verb == "blur":
-            blur()
-        elif verb == "refocus":
-            refocus()
-        elif verb == "sh":
-            result = subprocess.run(arg, shell=True, capture_output=True, text=True)
-            print(result.stdout + result.stderr, end="", flush=True)
-            if result.returncode:
-                sys.exit(f"shot-driver: {arg!r} exited {result.returncode}")
+            if find_spec(item) is not None:
+                break
         else:
-            sys.exit(f"shot-driver: unknown step {step!r}")
+            sys.exit(f"shot-driver: {button!r} never showed {item!r}")
+    elif verb == "popclick":
+        # A popover's items report no usable position (their screen
+        # extents are zero, their window ones are the popover's own), so
+        # use the keyboard as a person would: Tab to a button and press
+        # Return; Down from a radio group's focused item moves to the
+        # next radio and selects it.
+        node = wait_for(arg)
+        # The name may be a label inside the item that takes the focus.
+        while node.get_parent() is not None and not node.get_state_set().contains(
+            Atspi.StateType.FOCUSABLE
+        ):
+            node = node.get_parent()
+        radio = node.get_role_name() in ("radio button", "check box")
+        for _ in range(12):
+            if node.get_state_set().contains(Atspi.StateType.FOCUSED):
+                break
+            subprocess.run(["xdotool", "key", "Down" if radio else "Tab"], check=True)
+            time.sleep(0.3)
+            if radio:
+                break
+        else:
+            sys.exit(f"shot-driver: Tab never reached {arg!r}")
+        if not radio:
+            subprocess.run(["xdotool", "key", "Return"], check=True)
+    elif verb == "scrollat":
+        # scrollat:<x>,<y>[#clicks]: wheel down at root coordinates
+        # (AT-SPI extents inside a popover are relative to the popover)
+        # (a negative count scrolls up)
+        at, _, clicks = arg.partition("#")
+        x, y = at.split(",")
+        count = int(clicks or "10")
+        pointer_do(
+            int(x),
+            int(y),
+            *(
+                "click",
+                "--repeat",
+                str(abs(count)),
+                "--delay",
+                "30",
+                "4" if count < 0 else "5",
+            ),
+        )
+    elif verb == "activate":
+        press(arg)
+    elif verb == "waitfor":
+        wait_for(arg)
+    elif verb == "gone":
+        deadline = time.monotonic() + 60
+        owner, _, arg = arg.rpartition("/")
+        name, _, role = arg.rpartition("@") if "@" in arg else (arg, "", "")
+        while find(name, (role,) if role else None) is not None:
+            if time.monotonic() > deadline:
+                sys.exit(f"shot-driver: {arg!r} still showing after 60s")
+            time.sleep(0.2)
+    elif verb == "enabled":
+        wait_until(f"{arg!r} enabled", lambda arg=arg: is_sensitive(arg))
+    elif verb == "disabled":
+        wait_for(arg)
+        wait_until(f"{arg!r} disabled", lambda arg=arg: not is_sensitive(arg))
+    elif verb == "unnamed":
+        bad = unnamed()
+        if bad:
+            sys.exit("shot-driver: interactive widgets without a name: " + "; ".join(bad))
+    elif verb == "checked":
+        wait_until(f"{arg!r} checked", lambda arg=arg: is_checked(arg))
+    elif verb == "states":
+        node = find_spec(arg)
+        held = [str(x) for x in Atspi.StateSet.get_states(node.get_state_set())] if node else None
+        print(f"shot-driver: states of {arg!r}: {held}", flush=True)
+    elif verb == "whofocus":
+        root = app()
+        held = [
+            f"[{n.get_role_name()}] {name_of(n)!r}"
+            for n, _ in walk(root)
+            if n.get_state_set().contains(Atspi.StateType.FOCUSED)
+        ]
+        print("shot-driver: focus is on", held or "nothing", flush=True)
+    elif verb == "focused":
+        wait_until(f"{arg!r} focused", lambda arg=arg: is_focused(arg))
+    elif verb == "caretend":
+        wait_until(f"{arg!r} caret at the end", lambda arg=arg: caret_at_end(arg))
+    elif verb == "waittext":
+        name, _, want = arg.partition("=")
+        wait_until(
+            f"{name!r} containing {want!r}",
+            lambda name=name, want=want: want in text_of(find_spec(name)),
+        )
+    elif verb == "notext":
+        name, _, unwanted = arg.partition("=")
+        if unwanted in text_of(find_spec(name)):
+            sys.exit(f"shot-driver: {name!r} contains {unwanted!r}")
+    elif verb == "savetext":
+        # A page rebuilt as discovery settles reads empty for a moment.
+        name, _, file = arg.partition("=")
+        read = []
+        wait_until(
+            f"{name!r} has text",
+            lambda name=name, read=read: read.append(text_of(find_spec(name))) or read[-1] != "",
+        )
+        with open(os.path.join(OUT_DIR, file), "w", encoding="utf-8") as out:
+            out.write(read[-1])
+    elif verb == "wait":
+        time.sleep(float(arg))
+    elif verb == "key":
+        subprocess.run(["xdotool", "key", arg], check=True)
+    elif verb == "type":
+        subprocess.run(["xdotool", "type", "--delay", "60", arg], check=True)
+    elif verb == "shot":
+        time.sleep(0.4)  # let the frame after the last event paint
+        path = os.path.join(OUT_DIR, arg)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        subprocess.run(["import", "-window", "root", path], check=True)
+        print(f"shot-driver: wrote {path}", flush=True)
+    elif verb == "burst":
+        prefix, interval, limit, *stop = arg.split(":", 3)
+        start = time.monotonic()
+        n = 0
+        while True:
+            path = os.path.join(OUT_DIR, f"{prefix}-{n:03d}.png")
+            subprocess.run(["import", "-window", "root", path], check=True)
+            print(f"shot-driver: {time.strftime('%T')} wrote {path}", flush=True)
+            n += 1
+            if stop and find(stop[0]) is not None:
+                time.sleep(0.4)
+                subprocess.run(
+                    [
+                        "import",
+                        "-window",
+                        "root",
+                        os.path.join(OUT_DIR, f"{prefix}-{n:03d}.png"),
+                    ],
+                    check=True,
+                )
+                break
+            if time.monotonic() - start > float(limit):
+                break
+            time.sleep(float(interval))
+    elif verb == "order":
+        tops = []
+        for name in arg.split("|"):
+            node = wait_for(name)
+            tops.append((node.get_extents(Atspi.CoordType.WINDOW).y, name))
+        if [t for t, _ in tops] != sorted({t for t, _ in tops}):
+            sys.exit(f"shot-driver: not in this order top to bottom: {tops}")
+    elif verb == "dump":
+        dump()
+    elif verb == "blur":
+        blur()
+    elif verb == "refocus":
+        refocus()
+    elif verb == "sh":
+        result = subprocess.run(arg, shell=True, capture_output=True, text=True)
+        print(result.stdout + result.stderr, end="", flush=True)
+        if result.returncode:
+            sys.exit(f"shot-driver: {arg!r} exited {result.returncode}")
+    else:
+        sys.exit(f"shot-driver: unknown step {step!r}")
 
 
 if __name__ == "__main__":

@@ -217,5 +217,32 @@ class Press(Patched):
         self.assertEqual(self.looked, 3)
 
 
+class FailedStep(Patched):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.patch("OUT_DIR", tmp.name)
+        self.tree = Path(tmp.name, "failed-tree.txt")
+        self.patch("app", lambda: Node("application", name="Settings"))
+        self.patch("walk", lambda root: [(root, 0), (Node("push button", name="Install"), 1)])
+
+    def test_a_step_that_gives_up_keeps_the_tree_it_saw(self):
+        def run_step(_):
+            sys.exit("shot-driver: no showing widget named 'Remove' after 30.0s")
+
+        self.patch("run_step", run_step)
+        with self.assertRaises(SystemExit) as stop:
+            driver.main(["waitfor:Remove"])
+        self.assertIn("'Remove'", stop.exception.code)
+        text = self.tree.read_text()
+        self.assertIn("step 'waitfor:Remove'", text)
+        self.assertIn("[push button] 'Install'", text)
+
+    def test_steps_that_pass_keep_nothing(self):
+        self.patch("run_step", lambda _: None)
+        driver.main(["waitfor:Remove"])
+        self.assertFalse(self.tree.exists())
+
+
 if __name__ == "__main__":
     unittest.main()
