@@ -30,6 +30,13 @@ def legacy_fields(environ: Mapping[str, str]) -> dict[str, str]:
     }
 
 
+def reads_user_config(environ: Mapping[str, str]) -> bool:
+    """Whether the daemon may look for a config file in the home its
+    environment names. A snap's takes its settings from modelctl, and
+    AppArmor denies even a stat of that home."""
+    return not environ.get("SNAP")
+
+
 def component(environ: Mapping[str, str], name: str) -> str | None:
     """Where snapd mounts the installed component ``name``."""
     root = environ.get("SNAP_COMPONENTS")

@@ -96,6 +96,19 @@ def test_default_config_path_is_named_by_the_adapter_without_a_provider_id(tmp_p
     assert args.streaming is False
 
 
+def test_a_snap_never_looks_in_the_home_it_inherits(tmp_path: Path):
+    # A snap's daemon takes its settings from modelctl; AppArmor denies even
+    # a stat of the home its environment names (it was the bench's runner's).
+    file = tmp_path / "myna" / "backends" / "parakeet.toml"
+    file.parent.mkdir(parents=True)
+    file.write_text("streaming = false\n")
+    environ = {"XDG_CONFIG_HOME": str(tmp_path), "SNAP": "/snap/myna-parakeet/x1"}
+
+    args = resolved("--adapter", "parakeet", environ=environ)
+
+    assert args.streaming is True
+
+
 def test_explicit_config_path(tmp_path: Path):
     file = tmp_path / "c.toml"
     file.write_text("sleep-idle-seconds = 9\n")

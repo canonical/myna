@@ -404,11 +404,15 @@ def build_adapter(args: argparse.Namespace) -> Adapter:
 def resolve_args(args: argparse.Namespace, environ: Mapping[str, str] | None = None) -> None:
     """Fill every setting a flag left open: the config file, then the family's
     profile, then ``--device auto``'s probes. Idempotent."""
-    from myna.server import config, hardware, installed_models, profiles
+    from myna.server import config, hardware, installed_models, profiles, snap_adapter
 
     environ = os.environ if environ is None else environ
     path = args.config
-    if path is None and (found := config.default_path(environ, args.provider_id or args.adapter)):
+    if (
+        path is None
+        and snap_adapter.reads_user_config(environ)
+        and (found := config.default_path(environ, args.provider_id or args.adapter))
+    ):
         path = found if found.is_file() else None
     if path is not None:
         try:
