@@ -820,6 +820,34 @@ async def test_a_session_nobody_watches_is_batch_on_a_streaming_server():
     assert texts[0] == texts[1]
 
 
+async def test_a_session_that_wants_its_text_early_is_cut_short():
+    """Captions: a speaker who never pauses, or music under the words, left
+    nothing to save or read aloud until the cut at 60 s."""
+    pcm = _positional_speech(40.0)
+
+    async def first_commit_at(commit):
+        adapter = FunasrAdapter(streaming=True, stream_partial_cadence_s=0)
+        adapter._load_model = _stub_load(adapter, _PositionalSenseVoice(pcm))
+        heard = 0
+        at: list[int] = []
+
+        async def audio():
+            nonlocal heard
+            for chunk in _chunked(pcm, 0.1):
+                heard += 1
+                yield chunk
+
+        async def emit(event):
+            if isinstance(event, TranscriptionFinal) and event.disposition == Disposition.COMMITTED:
+                at.append(heard)
+
+        await adapter.run_session(SessionConfig(commit=commit), audio(), emit)
+        return at[0]
+
+    assert await first_commit_at(None) > 300, "a dictation waits for its cut"
+    assert await first_commit_at("early") <= 55, "within 5 s"
+
+
 async def test_a_pause_inside_the_arm_point_commits_nothing_early():
     _, events = await _streamed_session(10.0, pauses=((2.0, 1.0),), arm=30.0)
 

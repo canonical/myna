@@ -44,6 +44,7 @@ from myna.core import (
     TranscriptionProgress,
 )
 from myna.core.language import LanguageReport
+from myna.core.session import COMMIT_EARLY
 from myna.testbed.adapter import Candidate, runtime_versions
 from myna.testbed.keyword_acoustic import LETTER, CtcKeywords, CtcToken, greedy
 from myna.testbed.keyword_bias import keyword_corrector
@@ -73,6 +74,16 @@ _WARMUP_SEED = 0
 _LOAD_HEARTBEAT_SECONDS = 2.0
 
 STREAM_OVERLAP_S = 1.0
+# The cuts of a session that asks to commit early (captions): any gap past 3 s
+# cuts, and 5 s at most where none is heard, as under music. Measured
+# 2026-12-21 on 12 FLEURS Mandarin clips joined into 146 s, the wait of a
+# commit's oldest word from the start of its region: median 3.8 and longest
+# 5.1 s, where the cuts of a dictation (15, 0.5 and 60 s) take 16.7 and 25.1 s.
+# Against the transcripts, 29.8% of the characters were missing at the early
+# cuts and 30.9% at the shipped ones: nothing was lost to the early cut.
+EARLY_ARM_S = 3.0
+EARLY_SILENCE_CUT_S = 0.2
+EARLY_FORCE_CUT_S = 5.0
 # SenseVoice writes a word ("I.", "Yeah.", a Hangul syllable) for silence, and a
 # streamed window is mostly silence at its edges: the lead before the first
 # word and the pause after the last. A frame is speech above this share of
@@ -333,6 +344,7 @@ class FunasrAdapter:
                     config.keywords,
                     language,
                     timestamp_granularity=config.timestamp_granularity,
+                    early=config.commit == COMMIT_EARLY,
                 )
                 return
             # Batch: nothing is shown until the audio ends, but the decode
@@ -469,6 +481,7 @@ class FunasrAdapter:
         language: str = "auto",
         *,
         timestamp_granularity: str | None = None,
+        early: bool = False,
     ) -> None:
         """Chunked commit, as Parakeet and IndicConformer do it: a pause past
         the arm point cuts the audio, each region is decoded once and committed
@@ -487,17 +500,24 @@ class FunasrAdapter:
             await emit(event)
 
         segments: list[Segment] = []
+        arm, silence, force = (
+            self._stream_arm_s,
+            self._stream_silence_cut_s,
+            self._stream_force_cut_s,
+        )
+        if early:
+            arm, silence, force = (
+                min(arm, EARLY_ARM_S),
+                min(silence, EARLY_SILENCE_CUT_S),
+                min(force, EARLY_FORCE_CUT_S),
+            )
         transcript = await run_streaming_loop(
             audio,
             observe,
             decode,
-            SilenceCut(
-                arm_seconds=self._stream_arm_s,
-                silence_cut_seconds=self._stream_silence_cut_s,
-                force_cut_seconds=self._stream_force_cut_s,
-            ),
+            SilenceCut(arm_seconds=arm, silence_cut_seconds=silence, force_cut_seconds=force),
             cadence_seconds=_PROGRESS_INTERVAL_S,
-            window_cap_seconds=self._stream_force_cut_s + 5.0,
+            window_cap_seconds=force + 5.0,
             overlap_seconds=STREAM_OVERLAP_S,
             partial_cadence_seconds=self._stream_partial_cadence_s or None,
             silence_cut_overlap=False,
