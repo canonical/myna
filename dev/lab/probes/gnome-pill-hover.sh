@@ -40,5 +40,8 @@ draft recording "" ""; sleep 4
 ./portal-shot.sh out/1-corner.png
 for y in 700 740 770; do echo "move 640 $y" > m; sleep 2; ./portal-shot.sh out/2-over-$y.png; done
 echo "move 0 0" > m; sleep 2; ./portal-shot.sh out/3-back-corner.png
+draft recording "Short words" " here"; sleep 2; ./portal-shot.sh out/4-draft-short.png
+long=$(printf 'the quick brown fox jumps over the lazy dog %.0s' $(seq 20))
+draft recording "$long" " the very end"; sleep 2; ./portal-shot.sh out/5-draft-long.png
 draft idle "" ""
 journalctl --user -b --no-pager -o cat | grep -i "myna" | tail -40
