@@ -7,6 +7,6 @@ After=myna-piper.socket
 Type=simple
 Environment=MYNA_MODELS=%h/.local/share/myna/models
 Environment=ORT_DYLIB_PATH=@LIBDIR@/myna/libonnxruntime.so
-ExecStart=@BINDIR@/myna-piper --socket %t/myna/providers/myna-piper/voice.sock --share-provider --provider-id myna-piper --voices ${MYNA_MODELS}
+ExecStart=@BINDIR@/myna-piper --socket %t/myna/providers/myna-piper/voice.sock --share-provider --provider-id myna-piper --voices ${MYNA_MODELS} --voices @DATADIR@/myna/models
 Restart=on-failure
 RestartSec=1s

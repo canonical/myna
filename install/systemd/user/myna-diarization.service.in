@@ -7,6 +7,6 @@ After=myna-diarization.socket
 Type=simple
 Environment=MYNA_MODELS=%h/.local/share/myna/models
 Environment=ORT_DYLIB_PATH=@LIBDIR@/myna/libonnxruntime.so
-ExecStart=@BINDIR@/myna-diarization --socket %t/myna/providers/myna-diarization/diarization.sock --share-provider --provider-id myna-diarization --model ${MYNA_MODELS}/model-nemotron-3-diarization-int8/nemotron3_diar_v3_int8.onnx --threads 2
+ExecStart=@BINDIR@/myna-diarization --socket %t/myna/providers/myna-diarization/diarization.sock --share-provider --provider-id myna-diarization --model ${MYNA_MODELS}/model-nemotron-3-diarization-int8/nemotron3_diar_v3_int8.onnx --model @DATADIR@/myna/models/model-nemotron-3-diarization-int8/nemotron3_diar_v3_int8.onnx --threads 2
 Restart=on-failure
 RestartSec=1s

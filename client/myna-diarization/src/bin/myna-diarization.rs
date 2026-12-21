@@ -1,11 +1,12 @@
-//! `myna-diarization --socket PATH --model ONNX [--threads N]
+//! `myna-diarization --socket PATH --model ONNX... [--threads N]
 //! [--share-provider] [--provider-id ID]`
 //!
 //! Serves speaker diarization on `PATH` until interrupted, waiting first for
-//! the model file to appear. `--share-provider` writes `provider.env` beside
+//! a model file to appear: the first `--model` that exists, so a per-user and
+//! a system install can both be named. `--share-provider` writes `provider.env` beside
 //! the socket, as a snap does on its `inference-provider` slot.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
@@ -13,24 +14,24 @@ use std::time::Duration;
 use myna_diarization::engine::DiarizerFactory;
 use myna_diarization::{server, share};
 
-const USAGE: &str = "usage: myna-diarization --socket <path> --model <onnx-path> \
+const USAGE: &str = "usage: myna-diarization --socket <path> --model <onnx-path>... \
                      [--threads <n>] [--share-provider] [--provider-id <id>]";
 
 struct Args {
     socket: PathBuf,
-    model: PathBuf,
+    models: Vec<PathBuf>,
     threads: usize,
     shared: bool,
     provider_id: Option<String>,
 }
 
 fn parse(mut args: impl Iterator<Item = String>) -> Option<Args> {
-    let (mut socket, mut model, mut shared) = (None, None, false);
+    let (mut socket, mut models, mut shared) = (None, Vec::new(), false);
     let (mut threads, mut provider_id) = (1, None);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--socket" => socket = Some(PathBuf::from(args.next()?)),
-            "--model" => model = Some(PathBuf::from(args.next()?)),
+            "--model" => models.push(PathBuf::from(args.next()?)),
             "--threads" => threads = args.next()?.parse().ok()?,
             "--share-provider" => shared = true,
             "--provider-id" => provider_id = Some(args.next()?),
@@ -39,7 +40,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Option<Args> {
     }
     Some(Args {
         socket: socket?,
-        model: model?,
+        models: (!models.is_empty()).then_some(models)?,
         threads,
         shared,
         provider_id,
@@ -64,22 +65,28 @@ fn main() -> ExitCode {
     }
 }
 
-/// The snap can be installed before its model component. Exiting would
+/// The model can be installed after the service starts (a unit is socket
+/// activated, and a snap's component arrives separately). Exiting would
 /// crash-loop into systemd's start limit, and nothing restarts the service
-/// when the component arrives, so wait for the file instead.
+/// when the model arrives, so wait for the first candidate to appear.
 #[expect(
     clippy::print_stderr,
     reason = "CLI entrypoint reports startup progress to stderr"
 )]
-async fn wait_for_model(model: &Path) {
-    if model.exists() {
-        return;
+async fn wait_for_model(models: &[PathBuf]) -> PathBuf {
+    if let Some(found) = models.iter().find(|m| m.exists()) {
+        return found.clone();
     }
-    eprintln!("myna-diarization: waiting for {}", model.display());
-    while !model.exists() {
+    if let Some(first) = models.first() {
+        eprintln!("myna-diarization: waiting for {}", first.display());
+    }
+    loop {
         tokio::time::sleep(Duration::from_millis(500)).await;
+        if let Some(found) = models.iter().find(|m| m.exists()) {
+            eprintln!("myna-diarization: model arrived");
+            return found.clone();
+        }
     }
-    eprintln!("myna-diarization: model arrived");
 }
 
 fn run(args: Args) -> Result<(), String> {
@@ -104,12 +111,9 @@ fn run(args: Args) -> Result<(), String> {
     reason = "CLI entrypoint reports startup progress to stderr"
 )]
 async fn serve(args: Args, bound: myna_core::socket::BoundSocket) -> Result<(), String> {
-    wait_for_model(&args.model).await;
+    let model = wait_for_model(&args.models).await;
     let factory: Arc<dyn DiarizerFactory> = Arc::new(
-        myna_diarization::engine::sortformer_impl::SortformerFactory::load(
-            &args.model,
-            args.threads,
-        )?,
+        myna_diarization::engine::sortformer_impl::SortformerFactory::load(&model, args.threads)?,
     );
     if args.shared {
         share::share(&args.socket, args.provider_id.as_deref())

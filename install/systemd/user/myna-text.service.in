@@ -7,6 +7,6 @@ After=myna-text.socket
 Type=simple
 Environment=MYNA_MODELS=%h/.local/share/myna/models
 Environment=ORT_DYLIB_PATH=@LIBDIR@/myna/libonnxruntime.so
-ExecStart=@BINDIR@/myna-text --socket %t/myna/providers/myna-text/text.sock --share-provider --provider-id myna-text --catalog @DATADIR@/myna/text/catalog --models @DATADIR@/myna/text/models --models ${MYNA_MODELS}
+ExecStart=@BINDIR@/myna-text --socket %t/myna/providers/myna-text/text.sock --share-provider --provider-id myna-text --catalog @DATADIR@/myna/text/catalog --models @DATADIR@/myna/text/models --models ${MYNA_MODELS} --models @DATADIR@/myna/models
 Restart=on-failure
 RestartSec=1s

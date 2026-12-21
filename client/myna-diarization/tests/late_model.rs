@@ -24,13 +24,18 @@ struct Server {
 
 impl Server {
     fn spawn(name: &str, model: &str) -> Self {
+        Self::spawn_with(name, &[model])
+    }
+
+    fn spawn_with(name: &str, models: &[&str]) -> Self {
         let dir = std::env::temp_dir().join(format!("myna-diar-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let mut child = Command::new(env!("CARGO_BIN_EXE_myna-diarization"))
-            .arg("--socket")
-            .arg(dir.join("diarization.sock"))
-            .arg("--model")
-            .arg(dir.join(model))
+        let mut command = Command::new(env!("CARGO_BIN_EXE_myna-diarization"));
+        command.arg("--socket").arg(dir.join("diarization.sock"));
+        for model in models {
+            command.arg("--model").arg(dir.join(model));
+        }
+        let mut child = command
             .stderr(Stdio::piped())
             .spawn()
             .expect("spawn myna-diarization");
@@ -128,4 +133,22 @@ fn loads_once_the_model_appears() {
     let log = server.reader.take().unwrap().join().unwrap();
     assert!(log.contains("model arrived"), "{log}");
     assert!(!status.success(), "an unreadable model is a load error");
+}
+
+#[test]
+fn loads_the_first_candidate_that_exists() {
+    let mut server = Server::spawn_with("first", &["user.onnx", "system.onnx"]);
+    server.wait_for_model_wait();
+    std::fs::write(server.dir.join("system.onnx"), b"not an onnx graph").unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while server.child.try_wait().unwrap().is_none() {
+        assert!(Instant::now() < deadline, "never tried the second model");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let log = server.reader.take().unwrap().join().unwrap();
+    assert!(
+        log.contains("waiting for") && log.contains("user.onnx"),
+        "{log}"
+    );
+    assert!(log.contains("model arrived"), "{log}");
 }
