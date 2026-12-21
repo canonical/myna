@@ -141,7 +141,11 @@ where
                     format!("expected {SAMPLE_RATE_HZ} Hz mono S16LE, got {sample_rate_hz} Hz");
                 return fail(ws, "unsupported_audio_format", message).await;
             }
-            match factory.open(mode) {
+            let opening = Arc::clone(factory);
+            let opened = tokio::task::spawn_blocking(move || opening.open(mode))
+                .await
+                .map_err(|e| e.to_string())?;
+            match opened {
                 Ok(s) => {
                     *session = Some(s);
                     let ready = ServerMessage::SessionReady {

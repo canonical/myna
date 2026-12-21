@@ -1,7 +1,8 @@
 //! Diarization engine abstraction and Nemotron 3 Sortformer implementation.
 //!
 //! Speaker state lives strictly in RAM for one session and is reset/dropped
-//! when the session ends or is aborted.
+//! when the session ends or is aborted. Every session owns its model, so
+//! sessions open at once cannot touch each other's state.
 
 use myna_core::diarization::{DiarizationMode, SpeakerTurn};
 
@@ -21,7 +22,7 @@ pub trait DiarizerFactory: Send + Sync {
 }
 
 pub mod sortformer_impl {
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
     use std::sync::{Arc, Mutex};
 
     use parakeet_rs::ExecutionConfig;
@@ -33,12 +34,19 @@ pub mod sortformer_impl {
         DiarizationMode, SAMPLE_RATE_HZ, SpeakerTurn, WINDOW_EDGE_MERGE_GAP_S, merge_adjacent_turns,
     };
 
+    const GONE: &str = "the session's model is gone";
+
     /// 80 ms frame at 16 kHz, matching Nemotron 3 Diarization's streaming step.
     const LIVE_STEP_SAMPLES: usize = 1280;
 
     pub struct SortformerFactory {
         model_name: String,
-        inner: Arc<Mutex<Sortformer>>,
+        onnx_path: PathBuf,
+        execution: ExecutionConfig,
+        /// A loaded model waiting for the next session, so the first
+        /// session after start or after a quiet spell opens at once. Only
+        /// one is kept: models loaded for extra sessions are dropped.
+        idle: Arc<Mutex<Option<Sortformer>>>,
     }
 
     impl std::fmt::Debug for SortformerFactory {
@@ -57,8 +65,7 @@ pub mod sortformer_impl {
             let cfg = ExecutionConfig::new()
                 .with_intra_threads(intra_threads)
                 .with_environment(env);
-            let model = Sortformer::with_config(onnx_path, Some(cfg), DiarizationConfig::default())
-                .map_err(|e| format!("failed to load {}: {e}", onnx_path.display()))?;
+            let model = load_model(onnx_path, &cfg)?;
             let model_name = onnx_path
                 .file_stem()
                 .and_then(|s| s.to_str())
@@ -66,9 +73,16 @@ pub mod sortformer_impl {
                 .to_owned();
             Ok(Self {
                 model_name,
-                inner: Arc::new(Mutex::new(model)),
+                onnx_path: onnx_path.to_owned(),
+                execution: cfg,
+                idle: Arc::new(Mutex::new(Some(model))),
             })
         }
+    }
+
+    fn load_model(onnx_path: &Path, cfg: &ExecutionConfig) -> Result<Sortformer, String> {
+        Sortformer::with_config(onnx_path, Some(cfg.clone()), DiarizationConfig::default())
+            .map_err(|e| format!("failed to load {}: {e}", onnx_path.display()))
     }
 
     impl DiarizerFactory for SortformerFactory {
@@ -77,23 +91,26 @@ pub mod sortformer_impl {
         }
 
         fn open(&self, mode: DiarizationMode) -> Result<Box<dyn DiarizerSession>, String> {
-            {
-                let mut guard = self
-                    .inner
-                    .lock()
-                    .map_err(|e| format!("diarizer lock poisoned: {e}"))?;
-                let profile = match mode {
-                    DiarizationMode::Offline => StreamingProfile::offline(),
-                    DiarizationMode::Live => StreamingProfile::low_latency(),
-                };
-                guard
-                    .set_profile(profile)
-                    .map_err(|e| format!("set_profile failed: {e}"))?;
-                guard.reset_state();
-            }
+            let idle = self
+                .idle
+                .lock()
+                .map_err(|e| format!("diarizer lock poisoned: {e}"))?
+                .take();
+            let mut model = match idle {
+                Some(model) => model,
+                None => load_model(&self.onnx_path, &self.execution)?,
+            };
+            let profile = match mode {
+                DiarizationMode::Offline => StreamingProfile::offline(),
+                DiarizationMode::Live => StreamingProfile::low_latency(),
+            };
+            model
+                .set_profile(profile)
+                .map_err(|e| format!("set_profile failed: {e}"))?;
             Ok(Box::new(SortformerSession {
                 mode,
-                inner: Arc::clone(&self.inner),
+                model: Some(model),
+                idle: Arc::clone(&self.idle),
                 pcm_buf: Vec::new(),
                 live_pending: Vec::new(),
                 accumulated: Vec::new(),
@@ -104,7 +121,8 @@ pub mod sortformer_impl {
 
     struct SortformerSession {
         mode: DiarizationMode,
-        inner: Arc<Mutex<Sortformer>>,
+        model: Option<Sortformer>,
+        idle: Arc<Mutex<Option<Sortformer>>>,
         pcm_buf: Vec<f32>,
         live_pending: Vec<f32>,
         accumulated: Vec<SpeakerTurn>,
@@ -116,8 +134,11 @@ pub mod sortformer_impl {
             self.pcm_buf.clear();
             self.live_pending.clear();
             self.accumulated.clear();
-            if let Ok(mut guard) = self.inner.lock() {
-                guard.reset_state();
+            if let Some(mut model) = self.model.take() {
+                model.reset_state();
+                if let Ok(mut idle) = self.idle.lock() {
+                    idle.get_or_insert(model);
+                }
             }
         }
     }
@@ -158,15 +179,12 @@ pub mod sortformer_impl {
                     if self.live_pending.len() < LIVE_STEP_SAMPLES {
                         return Ok(Vec::new());
                     }
-                    let mut guard = self
-                        .inner
-                        .lock()
-                        .map_err(|e| format!("diarizer lock poisoned: {e}"))?;
+                    let model = self.model.as_mut().ok_or(GONE)?;
                     let mut new_raw = Vec::new();
                     let full_chunks = self.live_pending.len() / LIVE_STEP_SAMPLES;
                     let consume = full_chunks * LIVE_STEP_SAMPLES;
                     for chunk in self.live_pending.chunks_exact(LIVE_STEP_SAMPLES) {
-                        let segs = guard
+                        let segs = model
                             .feed(chunk)
                             .map_err(|e| format!("sortformer feed failed: {e}"))?;
                         new_raw.extend(segs_to_turns(segs));
@@ -190,18 +208,15 @@ pub mod sortformer_impl {
                 return Ok(Vec::new());
             }
             self.finished = true;
-            let mut guard = self
-                .inner
-                .lock()
-                .map_err(|e| format!("diarizer lock poisoned: {e}"))?;
+            let model = self.model.as_mut().ok_or(GONE)?;
             let result = match self.mode {
                 DiarizationMode::Offline => {
                     let audio = std::mem::take(&mut self.pcm_buf);
                     if audio.is_empty() {
                         Ok(Vec::new())
                     } else {
-                        guard.reset_state();
-                        guard
+                        model.reset_state();
+                        model
                             .diarize(audio, SAMPLE_RATE_HZ, 1)
                             .map(|segs| {
                                 merge_adjacent_turns(segs_to_turns(segs), WINDOW_EDGE_MERGE_GAP_S)
@@ -212,12 +227,12 @@ pub mod sortformer_impl {
                 DiarizationMode::Live => {
                     if !self.live_pending.is_empty() {
                         let tail = std::mem::take(&mut self.live_pending);
-                        let segs = guard
+                        let segs = model
                             .feed(&tail)
                             .map_err(|e| format!("sortformer tail feed failed: {e}"))?;
                         self.accumulated.extend(segs_to_turns(segs));
                     }
-                    let flushed = guard
+                    let flushed = model
                         .flush()
                         .map_err(|e| format!("sortformer flush failed: {e}"))?;
                     self.accumulated.extend(segs_to_turns(flushed));
@@ -227,7 +242,7 @@ pub mod sortformer_impl {
                     ))
                 }
             };
-            guard.reset_state();
+            model.reset_state();
             result
         }
     }
