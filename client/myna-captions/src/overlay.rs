@@ -127,7 +127,7 @@ const LINGER: Duration = Duration::from_secs(1);
 const HOLD: Duration = Duration::from_secs(5);
 
 /// Height of the clear strip above the caption box that holds the handle.
-const HANDLE_STRIP: i32 = 28;
+const HANDLE_STRIP: i32 = 40;
 
 const PAD_H: f32 = 24.0;
 const PAD_V: f32 = 14.0;
@@ -569,7 +569,10 @@ window.myna-captions.revealed .chrome { opacity: 1; }
 window.myna-captions .handle { padding: 2px 8px; border-radius: 6px; font-size: smaller; opacity: .75;
   transition: opacity 200ms; }
 window.myna-captions.revealed .handle { opacity: 1; }
-window.myna-captions .turn-off { min-height: 0; padding: 0 8px; }
+window.myna-captions .turn-off { min-height: 30px; padding: 0 16px; border-radius: 15px;
+  font-size: 13pt; font-weight: bold; background: #f4f4f4; color: #111; background-image: none;
+  border: 1px solid alpha(black, .6); box-shadow: none; }
+window.myna-captions .turn-off:hover { background: white; }
 window.myna-captions .grip { min-width: 18px; min-height: 18px; margin: 4px;
   border-right: 3px solid alpha(white, .7); border-bottom: 3px solid alpha(white, .7);
   border-bottom-right-radius: 8px; }
@@ -746,6 +749,16 @@ fn control(window: &gtk::Window, name: &str) -> Option<gtk::Widget> {
     window
         .child()
         .and_then(|root| all_below(&root).find(|w| w.widget_name() == name))
+}
+
+/// Show or hide the buttons that act on the captions: while the box says
+/// they are off there is nothing left for them to do.
+pub(crate) fn set_controls(window: &gtk::Window, on: bool) {
+    for name in ["turn-off", "hide"] {
+        if let Some(button) = control(window, name) {
+            button.set_visible(on);
+        }
+    }
 }
 
 /// Say the controls' words in `labels`.

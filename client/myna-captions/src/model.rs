@@ -11,6 +11,11 @@ use serde::Deserialize;
 pub(crate) struct Caption {
     pub id: String,
     pub name: String,
+    /// The app or device followed, and the stream's own name.
+    #[serde(default)]
+    pub source: String,
+    #[serde(default)]
+    pub stream: String,
     pub status: String,
     #[serde(default)]
     pub message: String,
@@ -35,6 +40,22 @@ pub(crate) struct Caption {
     /// there are none.
     #[serde(default)]
     pub past: u64,
+}
+
+impl Caption {
+    /// What the box is called: the app and the stream, else the setup's name.
+    pub(crate) fn title(&self) -> String {
+        let named: Vec<&str> = [&self.source, &self.stream]
+            .into_iter()
+            .map(|p| p.trim())
+            .filter(|p| !p.is_empty())
+            .collect();
+        if named.is_empty() {
+            self.name.clone()
+        } else {
+            named.join(" \u{b7} ")
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -194,7 +215,7 @@ impl Presence {
 fn describe(chosen: &Caption, names: &HashMap<u32, String>) -> View {
     if chosen.text.is_empty() {
         return View {
-            title: chosen.name.clone(),
+            title: chosen.title(),
             text: chosen.message.clone(),
             stable: 0,
             speakers: Vec::new(),
@@ -202,7 +223,7 @@ fn describe(chosen: &Caption, names: &HashMap<u32, String>) -> View {
     }
     if chosen.turns.is_empty() {
         return View {
-            title: chosen.name.clone(),
+            title: chosen.title(),
             text: chosen.text.clone(),
             stable: chosen.stable,
             speakers: Vec::new(),
@@ -250,7 +271,7 @@ fn describe(chosen: &Caption, names: &HashMap<u32, String>) -> View {
         rendered.push_str(tail);
     }
     View {
-        title: chosen.name.clone(),
+        title: chosen.title(),
         text: rendered,
         stable,
         speakers,
@@ -276,6 +297,8 @@ mod tests {
         Caption {
             id: id.into(),
             name: id.to_uppercase(),
+            source: String::new(),
+            stream: String::new(),
             status: "listening".into(),
             message: message.into(),
             text: text.into(),
@@ -450,5 +473,15 @@ mod tests {
             renamed.text,
             "Speaker 1: Hello there.\nAlice: Hi back. Unsettled"
         );
+    }
+
+    #[test]
+    fn a_box_is_titled_by_its_app_and_stream_else_by_its_setup() {
+        let json = r#"{"captions":[
+            {"id":"a","name":"Caption a call","status":"listening","source":"Firefox","stream":"playback"},
+            {"id":"b","name":"Caption a call","status":"listening"}]}"#;
+        let all = parse(json);
+        assert_eq!(all[0].title(), "Firefox \u{b7} playback");
+        assert_eq!(all[1].title(), "Caption a call");
     }
 }

@@ -313,12 +313,15 @@ fn say_farewell(
     window: &gtk::Window,
 ) -> bool {
     let Some(until) = farewell.get() else {
+        overlay::set_controls(window, true);
         return false;
     };
     if std::time::Instant::now() >= until {
         farewell.set(None);
+        overlay::set_controls(window, true);
         return false;
     }
+    overlay::set_controls(window, false);
     caption.set_text(labels.off_notice.clone(), labels.off_notice.len());
     present(window);
     true
@@ -867,6 +870,14 @@ mod tests {
             until("the box says it is off", || {
                 caption.reads() == ["Subtitulos apagados."] && window.is_visible()
             });
+            let hide = all(window.upcast_ref())
+                .into_iter()
+                .find(|w| w.widget_name() == "hide")
+                .expect("the close button");
+            assert!(
+                !button.is_visible() && !hide.is_visible(),
+                "nothing left to press while it says so"
+            );
             until("the box goes", || !window.is_visible());
             window.destroy();
         });
