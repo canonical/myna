@@ -45,6 +45,7 @@ const COMMANDS: &[Command] = &[
         dictate
     ),
     command!("captions", "print live captions of what is heard", captions),
+    command!("speak", "read text aloud, or write it to a WAV", speak),
     command!(
         "models",
         "list the providers discovered on this machine",

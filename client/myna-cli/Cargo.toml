@@ -16,6 +16,7 @@ myna-audio = { path = "../myna-audio" }
 myna-orchestrator = { path = "../myna-orchestrator" }
 myna-settings = { path = "../myna-settings" }
 myna-graphs = { path = "../myna-graphs" }
+myna-platform = { path = "../myna-platform" }
 myna-providers = { path = "../myna-providers" }
 myna-desktop = { path = "../myna-desktop" }
 futures-util = { workspace = true }

@@ -9,6 +9,7 @@ pub(crate) mod live;
 pub(crate) mod models;
 pub(crate) mod process;
 pub(crate) mod setup;
+pub(crate) mod speak;
 pub(crate) mod status;
 pub(crate) mod testbed;
 pub(crate) mod toggle;

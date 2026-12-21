@@ -1552,6 +1552,7 @@ dependencies = [
  "myna-desktop",
  "myna-graphs",
  "myna-orchestrator",
+ "myna-platform",
  "myna-providers",
  "myna-settings",
  "rubato",
