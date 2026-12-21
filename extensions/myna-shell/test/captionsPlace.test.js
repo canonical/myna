@@ -10,7 +10,7 @@ import {
     boxHeight, clampWidth, layoutFromRect, linesForHeight, linesForMessage, linesThatFit,
     titleOf, markupOf, markupOfPast, markupOfWithSpeakers, nearRect, parseCaptions, parseLayouts, parsePast, placeBox, scrolledTo,
     plainWithSpeakers, resizedBox, serializeLayouts, shareStrip, speakerLabel, speakersInTurns, splitStable,
-    stackDefault, trackPresence, fadeDue, withFarewell, FAREWELL_MS,
+    stackDefault, trackPresence, fadeDue, withFarewell, FAREWELL_MS, controlsShown,
 } from '../captionsPlace.js';
 
 let failures = 0;
@@ -324,5 +324,12 @@ eq('titled as it was before the daemon dropped it',
 eq('and when the farewell is over the setup is forgotten',
     [withFarewell(talk.slice(1), off, 5000, 'Off.').map(c => c.id), off.size], [['other'], 0]);
 eq('the farewell lasts a few seconds', FAREWELL_MS >= 3000 && FAREWELL_MS <= 8000, true);
+
+eq('Turn Off is always drawn, the X with the pointer near',
+    [controlsShown({farewell: false, revealed: false, chips: 0}), controlsShown({farewell: false, revealed: true, chips: 2})],
+    [{turnOff: true, close: false, chipBar: false}, {turnOff: true, close: true, chipBar: true}]);
+eq('while the box says the captions are off neither is drawn, pointer near or not',
+    [controlsShown({farewell: true, revealed: true, chips: 0}), controlsShown({farewell: true, revealed: false, chips: 0})],
+    [{turnOff: false, close: false, chipBar: false}, {turnOff: false, close: false, chipBar: false}]);
 
 System.exit(failures ? 1 : 0);

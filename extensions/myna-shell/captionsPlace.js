@@ -318,6 +318,15 @@ export function withFarewell(captions, off, now, notice, seen = new Map()) {
     return [...listed, ...missing];
 }
 
+/**
+ * Which of a box's controls are drawn: Turn Off always, the close button
+ * with the pointer near, the speaker chips when there are speakers; none
+ * of the first two while the box says its captions are off.
+ */
+export function controlsShown({farewell, revealed, chips}) {
+    return {turnOff: !farewell, close: revealed && !farewell, chipBar: chips > 0};
+}
+
 /** When the earliest box that is waiting to fade is due to, in ms from `now`; null if none. */
 export function fadeDue(presences, now, fade = true) {
     const due = [];

@@ -21,7 +21,7 @@ import {
     parsePast, scrolledTo,
     placeBox, plainWithSpeakers, resizedBox, shareStrip, speakerLabel,
     speakersInTurns, linesForMessage, linesThatFit, stackDefault, titleOf, trackPresence, fadeDue,
-    withFarewell, FAREWELL_MS,
+    withFarewell, FAREWELL_MS, controlsShown,
 } from './captionsPlace.js';
 import {loadLayouts, saveLayouts} from './captionsStore.js';
 import {ENGLISH, parseLabels, parseLook, stylesOf} from './captionsLook.js';
@@ -375,9 +375,11 @@ class CaptionBox {
         for (const part of parts)
             part.remove_all_transitions();
         if (on) {
+            const shown = controlsShown({farewell: this._farewell, revealed: this._revealed,
+                chips: this.chipBar.get_n_children()});
             for (const part of parts) {
                 part.opacity = 255;
-                part.visible = part !== this.chipBar || this.chipBar.get_n_children() > 0;
+                part.visible = part === this.chipBar ? shown.chipBar : part !== this.turnOff || shown.turnOff;
             }
             return;
         }
@@ -655,7 +657,7 @@ class CaptionBox {
         if (on === this._revealed)
             return;
         this._revealed = on;
-        this.close.visible = on && !this._farewell;
+        this.close.visible = controlsShown({farewell: this._farewell, revealed: on, chips: 0}).close;
         this.corner.visible = on;
         this.pane.visible = on;
         this.grab.opacity = on ? 255 : DIM;
