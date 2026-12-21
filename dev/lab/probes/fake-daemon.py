@@ -23,7 +23,9 @@ XML = f"""<node><interface name="{NAME}">
 <property name="DraftTail" type="s" access="read"/>
 <method name="RegisterClient"><arg type="u" direction="out"/></method>
 <method name="UnregisterClient"><arg type="u" direction="out"/></method>
-<method name="Draft"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/></method>
+<method name="Draft">
+<arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/>
+</method>
 <method name="Say"><arg type="u" direction="in"/><arg type="s" direction="in"/></method>
 </interface></node>"""
 TITLE = "A talk with seven speakers"
@@ -58,7 +60,16 @@ def captions(speakers: int, title: str) -> str:
 
 
 PROPS = dict.fromkeys(
-    ["State", "StatusMessage", "Activity", "Announcement", "CaptionsLook", "DraftText", "DraftTail"], ""
+    [
+        "State",
+        "StatusMessage",
+        "Activity",
+        "Announcement",
+        "CaptionsLook",
+        "DraftText",
+        "DraftTail",
+    ],
+    "",
 ) | {"State": "idle", "HudStyle": "bar", "Captions": captions(7, TITLE)}
 
 
@@ -75,7 +86,8 @@ def call(
     if method == "Draft":
         state, text, tail = params.unpack()
         PROPS.update(State=state, StatusMessage="Listening", DraftText=text, DraftTail=tail)
-        changed = {k: GLib.Variant("s", PROPS[k]) for k in ("State", "StatusMessage", "DraftText", "DraftTail")}
+        names = ("State", "StatusMessage", "DraftText", "DraftTail")
+        changed = {k: GLib.Variant("s", PROPS[k]) for k in names}
         conn.emit_signal(
             None,
             path,
