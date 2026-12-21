@@ -401,6 +401,93 @@ pub(crate) mod audit {
         false
     }
 
+    /// Every pair of shown siblings of a box or grid under `root` that lie
+    /// on each other: a suffix over its title.
+    pub(crate) fn overlapping_siblings(root: &gtk::Widget) -> Vec<String> {
+        let mut widgets = vec![root.clone()];
+        descendants(root, &mut widgets);
+        let mut found = Vec::new();
+        for parent in widgets.iter().filter(|w| {
+            w.is_mapped() && (w.is::<gtk::Box>() || w.is::<gtk::Grid>() || w.is::<gtk::CenterBox>())
+        }) {
+            let mut shown = Vec::new();
+            let mut child = parent.first_child();
+            while let Some(c) = child {
+                if c.is_mapped() && c.width() > 0 && c.height() > 0 {
+                    shown.push(c.clone());
+                }
+                child = c.next_sibling();
+            }
+            for (i, a) in shown.iter().enumerate() {
+                for b in &shown[i + 1..] {
+                    let (Some(x), Some(y)) = (a.compute_bounds(parent), b.compute_bounds(parent))
+                    else {
+                        continue;
+                    };
+                    let wide = x.x() + x.width() - 2.0 > y.x() && y.x() + y.width() - 2.0 > x.x();
+                    let high = x.y() + x.height() - 2.0 > y.y() && y.y() + y.height() - 2.0 > x.y();
+                    if wide && high {
+                        found.push(format!(
+                            "{} {:?} lies on {} {:?} in {}",
+                            a.type_().name(),
+                            a.widget_name(),
+                            b.type_().name(),
+                            b.widget_name(),
+                            parent.type_().name(),
+                        ));
+                    }
+                }
+            }
+        }
+        found
+    }
+
+    /// Every shown widget under `root` given less height than its content
+    /// needs at its width: a row that cuts what it holds.
+    pub(crate) fn short_widgets(root: &gtk::Widget) -> Vec<String> {
+        let mut widgets = vec![root.clone()];
+        descendants(root, &mut widgets);
+        widgets
+            .iter()
+            .filter(|w| w.is_mapped() && w.height() > 0 && !w.is::<gtk::ScrolledWindow>())
+            // A title bar shows one line of a title, and a bare test window's
+            // own controls are not the page's.
+            .filter(|w| {
+                [
+                    gtk::WindowHandle::static_type(),
+                    gtk::WindowControls::static_type(),
+                    gtk::HeaderBar::static_type(),
+                    adw::HeaderBar::static_type(),
+                    adw::WindowTitle::static_type(),
+                ]
+                .iter()
+                .all(|kind| w.ancestor(*kind).is_none())
+            })
+            .filter(|w| {
+                // A scroller or a viewport is meant to be shorter than what it holds.
+                w.ancestor(gtk::ScrolledWindow::static_type()).is_none()
+                    || w.is::<gtk::ScrolledWindow>()
+            })
+            .filter_map(|w| {
+                let (min, _, _, _) = w.measure(gtk::Orientation::Vertical, w.width());
+                (min > w.height() + 1).then(|| {
+                    let text = w
+                        .downcast_ref::<gtk::Label>()
+                        .map(|l| l.text().chars().take(40).collect::<String>())
+                        .unwrap_or_default();
+                    format!(
+                        "{} {:?} {text:?} is {} px high and needs {min}, in {}",
+                        w.type_().name(),
+                        w.widget_name(),
+                        w.height(),
+                        w.parent()
+                            .map_or_else(String::new, |p| p.type_().name().to_owned()),
+                    )
+                })
+            })
+            .collect()
+    }
+
     /// Every shown control under `root` laid out smaller than a pixel in
     /// either direction: present for a reader, gone for the eye.
     pub(crate) fn collapsed_controls(root: &gtk::Widget) -> Vec<String> {

@@ -630,3 +630,24 @@ fn the_name_audit_finds_an_icon_button_with_no_name() {
         assert_eq!(found.len(), 1, "{found:#?}");
     });
 }
+
+/// The overlap and height walks must see what they are for.
+#[test]
+fn the_layout_audits_find_a_suffix_on_its_title_and_a_row_cut_short() {
+    on_gtk_thread(|| {
+        let grid = gtk::Grid::new();
+        grid.attach(&gtk::Label::new(Some("Title of the row")), 0, 0, 1, 1);
+        grid.attach(&gtk::Button::with_label("Suffix"), 0, 0, 1, 1);
+        let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        page.append(&grid);
+        let window = gtk::Window::builder().child(&page).build();
+        window.present();
+        crate::processing_ui::tests::settle_layout(&window);
+        let overlap = ui::narrow::audit::overlapping_siblings(page.upcast_ref());
+        let short = ui::narrow::audit::short_widgets(page.upcast_ref());
+        window.destroy();
+        assert_eq!(overlap.len(), 1, "{overlap:#?}");
+        // The button shares the title's cell and gets the title's height.
+        assert!(short.iter().any(|s| s.contains("GtkButton")), "{short:#?}");
+    });
+}

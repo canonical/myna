@@ -1710,6 +1710,8 @@ pub(crate) mod tests {
             let found = crate::ui::narrow::audit::unnamed_controls(measured)
                 .into_iter()
                 .chain(crate::ui::narrow::audit::collapsed_controls(measured))
+                .chain(crate::ui::narrow::audit::overlapping_siblings(measured))
+                .chain(crate::ui::narrow::audit::short_widgets(measured))
                 .map(|what| format!("{name}: {what}"))
                 .collect();
             self.window.set_child(gtk::Widget::NONE);
