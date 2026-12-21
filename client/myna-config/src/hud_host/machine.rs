@@ -625,4 +625,17 @@ mod tests {
         let mut idle = Machine::new();
         assert_eq!(idle.step(Event::Shutdown), <[Action; 0]>::default());
     }
+
+    #[test]
+    fn a_display_that_comes_back_gets_its_hud_again() {
+        let mut m = running();
+        // The compositor died, and the HUD with it, before the host knew.
+        crash(&mut m, 1);
+        let gone = m.step(Event::Shutdown);
+        assert!(gone.contains(&Action::Unregister), "{gone:?}");
+        assert!(gone.contains(&Action::CancelRestart), "{gone:?}");
+        assert_eq!(m.step(Event::RestartDue), <[Action; 0]>::default());
+        // The daemon never went away: it is asked for again at once.
+        assert_eq!(m.step(Event::NameOwned), [Action::Register, Action::Spawn]);
+    }
 }

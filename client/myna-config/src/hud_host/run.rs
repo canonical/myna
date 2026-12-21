@@ -29,6 +29,8 @@ struct Supervisor {
     kill: Option<glib::SourceId>,
     started: std::time::Instant,
     quitting: bool,
+    /// The daemon owns its bus name, as of the last time that changed.
+    daemon_up: bool,
     main_loop: glib::MainLoop,
     /// Every supervisor of this host, this one too: the loop ends when all
     /// of them have.
@@ -262,6 +264,7 @@ pub fn run() -> i32 {
             kill: None,
             started: std::time::Instant::now(),
             quitting: false,
+            daemon_up: false,
             main_loop: main_loop.clone(),
             all: Rc::clone(&all),
         }));
@@ -282,12 +285,14 @@ pub fn run() -> i32 {
             for shared in owned.iter() {
                 if !shared.borrow().quitting {
                     shared.borrow_mut().conn = Some(conn.clone());
+                    shared.borrow_mut().daemon_up = true;
                     feed(shared, Event::NameOwned);
                 }
             }
         },
         move |_, _| {
             for shared in lost.iter() {
+                shared.borrow_mut().daemon_up = false;
                 feed(shared, Event::NameLost);
             }
         },
@@ -300,7 +305,8 @@ pub fn run() -> i32 {
             ControlFlow::Break
         });
     }
-    watch_display(&supervisors, Display::connect(kind, &env));
+    let env = Rc::new(env);
+    watch_display(&supervisors, Display::connect(kind, &env), kind, &env);
     main_loop.run();
     0
 }
@@ -361,14 +367,27 @@ impl Display {
     }
 }
 
-/// End with the session's display. A logout leaves the lingering user
-/// manager and its bus running, so the bus name never says the session is over
-/// and the host would outlive it; the display going away does.
-fn watch_display(supervisors: &Rc<[Shared]>, display: Option<Display>) {
+/// How long the host waits for a display that went away to come back, and
+/// how often it looks.
+const DISPLAY_RETURN_LIMIT: Duration = Duration::from_secs(30);
+const DISPLAY_RETURN_POLL: Duration = Duration::from_secs(1);
+
+/// Follow the session's display. When it goes the HUD and the captions
+/// window go with it; a compositor that crashed is started again within
+/// seconds and gets them back, while a logout leaves the lingering user
+/// manager and its bus running, so the bus name never says the session is
+/// over and the host would outlive it: it leaves once the display has not
+/// returned within [`DISPLAY_RETURN_LIMIT`].
+fn watch_display(
+    supervisors: &Rc<[Shared]>,
+    display: Option<Display>,
+    kind: SessionKind,
+    env: &Rc<SessionEnv>,
+) {
     let Some(display) = display else {
         return;
     };
-    let supervisors = Rc::clone(supervisors);
+    let (supervisors, env) = (Rc::clone(supervisors), Rc::clone(env));
     glib::source::unix_fd_add_local(
         display.fd(),
         glib::IOCondition::IN | glib::IOCondition::HUP | glib::IOCondition::ERR,
@@ -376,11 +395,41 @@ fn watch_display(supervisors: &Rc<[Shared]>, display: Option<Display>) {
             if condition.intersects(glib::IOCondition::HUP | glib::IOCondition::ERR)
                 || display.closed()
             {
-                log("the display is gone; the session has ended");
-                end(&supervisors);
+                log("the display is gone; waiting for it to return");
+                for shared in supervisors.iter() {
+                    feed(shared, Event::Shutdown);
+                }
+                await_display(&supervisors, kind, &env, DISPLAY_RETURN_LIMIT);
                 return ControlFlow::Break;
             }
             ControlFlow::Continue
         },
     );
+}
+
+/// Look for the display every [`DISPLAY_RETURN_POLL`]: back, the daemon's
+/// clients are asked for again; not within `left`, the session has ended.
+fn await_display(
+    supervisors: &Rc<[Shared]>,
+    kind: SessionKind,
+    env: &Rc<SessionEnv>,
+    left: Duration,
+) {
+    let (supervisors, env) = (Rc::clone(supervisors), Rc::clone(env));
+    glib::timeout_add_local_once(DISPLAY_RETURN_POLL, move || {
+        if let Some(display) = Display::connect(kind, &env) {
+            log("the display is back");
+            watch_display(&supervisors, Some(display), kind, &env);
+            for shared in supervisors.iter() {
+                if shared.borrow().daemon_up && !shared.borrow().quitting {
+                    feed(shared, Event::NameOwned);
+                }
+            }
+        } else if let Some(left) = left.checked_sub(DISPLAY_RETURN_POLL) {
+            await_display(&supervisors, kind, &env, left);
+        } else {
+            log("the display did not return; the session has ended");
+            end(&supervisors);
+        }
+    });
 }
