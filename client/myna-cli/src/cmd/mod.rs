@@ -1,8 +1,11 @@
 //! One module per subcommand.
 
+pub(crate) mod captions;
 pub(crate) mod config;
 pub(crate) mod daemon;
 pub(crate) mod devices;
+pub(crate) mod dictate;
+pub(crate) mod live;
 pub(crate) mod models;
 pub(crate) mod process;
 pub(crate) mod setup;

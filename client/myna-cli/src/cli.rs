@@ -82,11 +82,13 @@ pub(crate) struct Command {
 #[derive(Debug)]
 pub(crate) struct Args {
     rest: Vec<String>,
+    /// `--json` was given: streaming commands print envelope lines, not text.
+    pub(crate) json: bool,
 }
 
 impl Args {
     pub(crate) fn new(rest: Vec<String>) -> Self {
-        Self { rest }
+        Self { rest, json: false }
     }
 
     pub(crate) fn flag(&mut self, name: &str) -> bool {

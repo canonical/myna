@@ -40,6 +40,12 @@ const COMMANDS: &[Command] = &[
     ),
     command!("devices", "list the audio inputs", devices),
     command!(
+        "dictate",
+        "dictate from the microphone to stdout or the focused field",
+        dictate
+    ),
+    command!("captions", "print live captions of what is heard", captions),
+    command!(
         "models",
         "list the providers discovered on this machine",
         models
@@ -116,6 +122,7 @@ async fn run(command: &Command, rest: Vec<String>) -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let json = args.flag("--json");
+    args.json = json;
     let outcome: Outcome = (command.run)(&mut args).await;
     match outcome {
         Ok(report) => {

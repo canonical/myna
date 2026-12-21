@@ -1549,6 +1549,7 @@ dependencies = [
  "gio",
  "myna-audio",
  "myna-core",
+ "myna-desktop",
  "myna-graphs",
  "myna-orchestrator",
  "myna-providers",
