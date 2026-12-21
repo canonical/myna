@@ -277,7 +277,13 @@ fn snap_toggle_is_the_cli_toggle() {
     let toggle = yaml.split_once("\n  toggle:\n").unwrap().1;
     assert_eq!(
         toggle.lines().next().unwrap().trim(),
-        "command: bin/myna toggle"
+        "command: bin/myna-toggle"
+    );
+    let wrapper =
+        std::fs::read_to_string(repository_root().join("myna-snap/scripts/myna-toggle")).unwrap();
+    assert_eq!(
+        wrapper.lines().last(),
+        Some(r#"exec "$SNAP/bin/myna" toggle "$@""#)
     );
 }
 

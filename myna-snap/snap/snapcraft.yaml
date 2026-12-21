@@ -146,7 +146,7 @@ apps:
   # `/snap/bin/myna.toggle` only where that portal is unavailable, or run
   # `myna.install-shortcut`.
   toggle:
-    command: bin/myna toggle
+    command: bin/myna-toggle
     environment: *settings-env
     plugs:
       - desktop
@@ -494,4 +494,5 @@ parts:
       "myna-daemon": bin/myna-daemon
       "myna-config": bin/myna-config
       "myna-status": bin/myna-status
+      "myna-toggle": bin/myna-toggle
       "myna-testbed-wrapper": bin/myna-testbed-wrapper

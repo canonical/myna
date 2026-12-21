@@ -134,12 +134,12 @@ execute: |
 
     # The end a user presses: `myna.toggle` (`myna toggle`) is a separate
     # confined app that calls the daemon's Toggle over the session bus, which
-    # the `desktop` plug lets it reach. snapd scopes XDG_RUNTIME_DIR for it,
-    # so the bus address comes from the environment, as a desktop session
-    # hands it to a shortcut's command.
+    # the `desktop` plug lets it reach. snapd scopes XDG_RUNTIME_DIR for it
+    # and the lingering user has no DBUS_SESSION_BUS_ADDRESS, as a bare user
+    # unit or cron would not: the app finds the bus itself
+    # (myna-snap/scripts/myna-toggle).
     for poke in 1 2; do
-        if sudo -u "$USER_NAME" env "XDG_RUNTIME_DIR=/run/user/$USER_UID" \
-            "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$USER_UID/bus" \
+        if sudo -u "$USER_NAME" env -u DBUS_SESSION_BUS_ADDRESS "XDG_RUNTIME_DIR=/run/user/$USER_UID" \
             /snap/bin/myna.toggle > "toggle-$poke.out" 2>&1; then rc=0; else rc=$?; fi
         cat "toggle-$poke.out"
         if [ "$rc" -ne 0 ] || grep -q "cannot reach the myna daemon" "toggle-$poke.out"; then

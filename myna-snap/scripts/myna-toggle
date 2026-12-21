@@ -1,0 +1,9 @@
+#!/bin/sh
+# `myna.toggle`: `myna toggle`. snapd scopes XDG_RUNTIME_DIR to
+# /run/user/UID/snap.myna, so with no DBUS_SESSION_BUS_ADDRESS the session bus
+# is looked for where it is not (a bare user unit, cron, a headless login). A
+# desktop session exports the address and keeps it.
+set -eu
+: "${DBUS_SESSION_BUS_ADDRESS:=unix:path=/run/user/$SNAP_UID/bus}"
+export DBUS_SESSION_BUS_ADDRESS
+exec "$SNAP/bin/myna" toggle "$@"

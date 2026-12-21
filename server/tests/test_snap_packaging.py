@@ -1988,6 +1988,34 @@ def test_the_myna_snap_digest_covers_what_it_builds_and_not_its_tests() -> None:
     assert not any(f.startswith("server/") for f in files)
 
 
+@pytest.mark.parametrize(
+    ("given", "bus"),
+    [
+        (None, "unix:path=/run/user/1234/bus"),
+        ("unix:path=/elsewhere/bus", "unix:path=/elsewhere/bus"),
+    ],
+)
+def test_the_toggle_app_finds_the_session_bus_snapd_scoped_away(
+    tmp_path: Path, given: str | None, bus: str
+) -> None:
+    """XDG_RUNTIME_DIR is /run/user/UID/snap.myna there, so zbus' default is wrong."""
+    (tmp_path / "bin").mkdir()
+    fake = tmp_path / "bin/myna"
+    fake.write_text('#!/bin/sh\necho "$DBUS_SESSION_BUS_ADDRESS $*"\n')
+    fake.chmod(0o755)
+    env = {"PATH": "/usr/bin:/bin", "SNAP": str(tmp_path), "SNAP_UID": "1234"}
+    if given:
+        env["DBUS_SESSION_BUS_ADDRESS"] = given
+    wrapper = REPO_ROOT / "myna-snap/scripts/myna-toggle"
+    out = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+        [str(wrapper), "--extra"], capture_output=True, text=True, env=env, check=True
+    ).stdout
+    assert out.strip() == f"{bus} toggle --extra"
+    recipe = (REPO_ROOT / "myna-snap/snap/snapcraft.yaml").read_text()
+    assert "command: bin/myna-toggle" in recipe
+    assert '"myna-toggle": bin/myna-toggle' in recipe
+
+
 @pytest.mark.parametrize("snap", SHIPPED_SNAPS)
 def test_rust_snaps_build_the_locked_dependencies(snap: str) -> None:
     recipe = (REPO_ROOT / f"{snap}-snap/snap/snapcraft.yaml").read_text()
