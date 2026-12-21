@@ -120,16 +120,30 @@ execute: |
     denials=$(daemon_log "$before" | grep -c "cannot bind control socket" || true)
     test "$denials" -eq 0
 
-    # The end a user actually presses. `myna.toggle` (`myna toggle`, over D-Bus) is a *separate* confined
-    # app that connects to the same path; snapd scopes XDG_RUNTIME_DIR for it,
-    # so the host passes the unscoped one. Poked twice: the listener has to
-    # survive the first connection to deliver a second edge (press, release).
+    # The socket takes a poke from outside the sandbox, twice: the listener
+    # has to survive the first connection to deliver a second edge (press,
+    # release). `myna.toggle` no longer uses it.
+    for poke in 1 2; do
+        python3 - "$SOCK" <<'PY'
+    import socket, sys
+    s = socket.socket(socket.AF_UNIX)
+    s.connect(sys.argv[1])
+    s.sendall(b"toggle")
+    PY
+    done
+
+    # The end a user presses: `myna.toggle` (`myna toggle`) is a separate
+    # confined app that calls the daemon's Toggle over the session bus, which
+    # the `desktop` plug lets it reach. snapd scopes XDG_RUNTIME_DIR for it,
+    # so the bus address comes from the environment, as a desktop session
+    # hands it to a shortcut's command.
     for poke in 1 2; do
         if sudo -u "$USER_NAME" env "XDG_RUNTIME_DIR=/run/user/$USER_UID" \
+            "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$USER_UID/bus" \
             /snap/bin/myna.toggle > "toggle-$poke.out" 2>&1; then rc=0; else rc=$?; fi
         cat "toggle-$poke.out"
         if [ "$rc" -ne 0 ] || grep -q "cannot reach the myna daemon" "toggle-$poke.out"; then
-            echo "FAIL: poke $poke did not reach the daemon (rc=$rc)"
+            echo "FAIL: myna.toggle $poke did not reach the daemon (rc=$rc)"
             daemon_log "$before" | tail -40
             exit 1
         fi
