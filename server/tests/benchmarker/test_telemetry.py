@@ -70,6 +70,7 @@ if query.endswith("reasons.active") and interval is None:
 if query == "temperature.gpu.tlimit":
     sys.exit(2 if os.environ.get("FAKE_NO_MARGIN") else 0)
 margin = "temperature.gpu.tlimit" in query
+time.sleep(float(os.environ.get("FAKE_FIRST_LINE_AFTER", "0")))
 n = 0
 while True:
     if args[0].startswith("--query-gpu"):
@@ -598,11 +599,23 @@ def test_cpu_throttling_is_a_counter_that_moved():
 # ─── TelemetrySampler (the real child process) ───────────────────────────────
 
 
-def test_the_sampler_process_traces_two_gpus_niced(tmp_path, fake_nvidia):
+@pytest.mark.parametrize("first_line_after", ["0", "0.5"])
+def test_the_sampler_process_traces_two_gpus_niced(
+    tmp_path, fake_nvidia, monkeypatch, first_line_after
+):
+    # A loaded machine starts nvidia-smi after the first ticks; the test
+    # waits for what it asserts, not for a count of samples.
+    monkeypatch.setenv("FAKE_FIRST_LINE_AFTER", first_line_after)
     sampler = TelemetrySampler(os.getpid(), interval=0.05, root=fake_sysfs(tmp_path))
     sampler.start()
+
+    def traced() -> bool:
+        samples = _telemetry.read_trace(sampler.trace)
+        last = samples[-1] if samples else {}
+        return len(samples) >= 3 and len(last["gpus"]) == 2 and last["vram_mb"] is not None
+
     deadline = time.monotonic() + 15
-    while time.monotonic() < deadline and len(_telemetry.read_trace(sampler.trace)) < 3:
+    while time.monotonic() < deadline and not traced():
         time.sleep(0.05)
     nice = os.getpriority(os.PRIO_PROCESS, sampler.pid)
     samples = sampler.stop()
