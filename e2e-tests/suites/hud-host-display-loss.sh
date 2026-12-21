@@ -12,6 +12,7 @@
 #   2. KWin is killed: it is a new process, the host is the same one, and it
 #      says the display went and came back
 #   3. a HUD is running again, a new one, registered afresh
+# shellcheck disable=SC2016 # the commands expand in the VM
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
 source "$(dirname "$0")/lib.sh"
