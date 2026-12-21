@@ -102,6 +102,13 @@ pub(crate) struct Snapd {
     pub(crate) abort_refused: Rc<RefCell<Option<SystemConfiguratorError>>>,
 }
 
+/// What the snap runtime says of a failure, for a rig that stands in for it.
+fn snap() -> myna_control::adapters::snap::system_configurator::SnapRuntime {
+    myna_control::adapters::snap::system_configurator::SnapRuntime::new(std::sync::Arc::new(
+        myna_control::command::FakeCommandRunner::default(),
+    ))
+}
+
 impl Snapd {
     /// The running set-up ends, well or with `error`.
     pub(crate) fn end(&self, error: Option<SystemConfiguratorError>) {
@@ -128,6 +135,22 @@ impl PackageRuntime for Snapd {
 
     fn capabilities(&self) -> myna_control::runtime::RuntimeCapabilities {
         myna_control::runtime::RuntimeCapabilities::ALL
+    }
+
+    fn failure_evidence(
+        &self,
+        error: &SystemConfiguratorError,
+        provider: &str,
+        retrying: bool,
+    ) -> Option<String> {
+        snap().failure_evidence(error, provider, retrying)
+    }
+
+    fn failed_set_up_step(
+        &self,
+        step: Option<&myna_control::ports::FailedStep>,
+    ) -> myna_control::onboarding::ComponentId {
+        snap().failed_set_up_step(step)
     }
 
     async fn switch_connection(
