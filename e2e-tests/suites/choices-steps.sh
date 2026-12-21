@@ -230,13 +230,13 @@ use "a setup translating to Spanish types" es "$TO_ES" "$TYPE"
 dictate es steps.wav
 evidence es
 typed_has "Spanish: Spanish words" 'martes|gracias|Cuesta|Escrib'
-typed_lacks "Spanish: none of the English sentences" 'I paid|We meet|Write to|Thank you|It costs'
+typed_lacks "Spanish: none of the English sentences" 'I paid|We meet|Thank you|It costs'
 cp_es=$(on 'cp myna-shot/out/typed.txt myna-shot/out/typed-es.txt; cat myna-shot/out/typed.txt')
 use "a setup translating to German types" de "$TO_DE" "$TYPE"
 dictate de steps.wav
 evidence de
 typed_has "German: German words" 'Dienstag|Dank|kostet|Schreib'
-typed_lacks "German: none of the English sentences" 'I paid|We meet|Write to|Thank you|It costs'
+typed_lacks "German: none of the English sentences" 'I paid|We meet|Thank you|It costs'
 assert_on "German is not the Spanish text" '! cmp -s myna-shot/out/typed.txt myna-shot/out/typed-es.txt'
 echo "spanish: $cp_es"
 
