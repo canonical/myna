@@ -53,6 +53,7 @@ from myna.core import (
     TranscriptionFinal,
     TranscriptionProgress,
 )
+from myna.core.language import LanguageReport
 from myna.server import npu_probe
 from myna.testbed.adapter import Candidate, runtime_versions
 from myna.testbed.amd_npu.decode import Decoder, Tokenizer, Window
@@ -264,8 +265,9 @@ class AmdNpuWhisperAdapter:
         self,
         config: SessionConfig,
         audio: AsyncIterator[PcmChunk],
-        emit: EventSink,
+        sink: EventSink,
     ) -> None:
+        emit = LanguageReport(sink)
         fmt = config.audio_format
         if fmt.channels != 1 or fmt.sample_width_bytes != 2 or fmt.sample_rate_hz != WHISPER_RATE:
             await emit(
@@ -310,7 +312,7 @@ class AmdNpuWhisperAdapter:
         model: _Model,
         config: SessionConfig,
         audio: AsyncIterator[PcmChunk],
-        emit: EventSink,
+        emit: LanguageReport,
     ) -> list[TranscriptionFinal]:
         """Decode each region once, prompted with the text committed so far,
         and collect one committed final per region for the end. The decoder
@@ -325,7 +327,7 @@ class AmdNpuWhisperAdapter:
         context = tokenizer.encode(" " + prompt) if prompt else []
         granularity = config.timestamp_granularity
         corrector = keyword_corrector(config.keywords)
-        region: list[tuple[Window, list[Word], str]] = []
+        region: list[tuple[Window, list[Word], str, str]] = []
         finals: list[TranscriptionFinal] = []
 
         def decode(samples: NDArray[np.float32], offset: float) -> Hypothesis:
@@ -350,17 +352,19 @@ class AmdNpuWhisperAdapter:
                 return Hypothesis(words=[])
             end = offset + len(samples) / WHISPER_RATE
             words = [Word(piece, offset, end) for piece in _UNALIGNED_WORD.findall(text)]
-            region.append((window, words, text))
+            heard = tokenizer.language_code(window.language)
+            emit.hear(heard)
+            region.append((window, words, text, heard))
             return Hypothesis(words=words)
 
         async def on_commit(_text: str, committed: list[Word]) -> None:
             """``committed`` is the last region's words less those its overlap
             repeated."""
-            ((window, words, heard),) = region
+            ((window, words, said, spoken),) = region
             region.clear()
-            if len(committed) == len(words) and heard == tokenizer.decode(window.tokens):
+            if len(committed) == len(words) and said == tokenizer.decode(window.tokens):
                 tokens = list(window.tokens)
-                text = heard.rstrip()
+                text = said.rstrip()
             else:
                 text = "".join(w.text for w in committed).rstrip()
                 tokens = tokenizer.encode(text)
@@ -369,7 +373,7 @@ class AmdNpuWhisperAdapter:
             context.extend(tokens)
             span = Segment(words[0].start, words[0].end, text, window.avg_logprob)
             segments = (span,) if granularity is not None else ()
-            finals.append(TranscriptionFinal(text=text, segments=segments))
+            finals.append(TranscriptionFinal(text=text, segments=segments, language=spoken))
 
         await run_deferred_batch(audio, emit, decode, on_commit, bounds=ONE_WINDOW)
         return finals

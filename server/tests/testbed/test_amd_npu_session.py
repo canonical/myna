@@ -191,6 +191,37 @@ async def test_the_detected_language_carries_to_the_next_region():
     assert sum(seq == [d.SOT] for seq in h.engine.fed) == 1, "detected once"
 
 
+async def test_committed_text_and_the_terminal_say_the_language_heard():
+    h = Harness(language=DE)
+    events = await h.run()
+
+    (final,) = [e for e in events if isinstance(e, TranscriptionFinal)]
+    assert final.language == "de"
+    assert [e.language for e in events if isinstance(e, TranscriptionDone)] == ["de"]
+
+
+async def test_a_forced_language_is_reported_too():
+    events = await Harness().run(language="en")
+
+    assert [e.language for e in events if isinstance(e, TranscriptionFinal)] == ["en"]
+
+
+async def test_every_region_of_a_session_reports_the_language_detected_first():
+    h = Harness(scripts=(" Eins.", " Zwei."), language=DE)
+    pcm = _pcm(_speech(21), np.zeros(RATE, np.float32), _speech(3))
+
+    events = await h.run(pcm)
+
+    assert [e.language for e in events if isinstance(e, TranscriptionFinal)] == ["de", "de"]
+
+
+async def test_silence_reports_no_language():
+    h = Harness(speech_filter=_audible)
+    events = await h.run(_pcm(np.zeros(3 * RATE, np.float32)), language="en")
+
+    assert [e.language for e in events if isinstance(e, TranscriptionDone)] == [None]
+
+
 async def test_regions_fit_one_window_and_carry_the_committed_text():
     h = Harness(scripts=(" One two.", " Three."))
     pcm = _pcm(_speech(21), np.zeros(RATE, np.float32), _speech(3))
