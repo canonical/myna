@@ -323,7 +323,7 @@ pub fn refusal(error: &str) -> &'static str {
     } else if error.contains("ServiceUnknown") || error.contains("NameHasNoOwner") {
         "Myna is not running. Start dictation once, then try again."
     } else if error.contains("UnknownMethod") || error.contains("NotSupported") {
-        "This version of Myna cannot transcribe files yet. Update the Myna snap."
+        "This version of Myna cannot transcribe files yet. Update Myna."
     } else {
         "Myna could not start the transcription."
     }
@@ -400,7 +400,7 @@ mod tests {
         assert_eq!(result_for(json, "b.txt"), None);
         assert_eq!(result_for("", "a.txt"), None);
         assert!(refusal("GDBus.Error:...Failed: busy: dictation is recording").contains("busy"));
-        assert!(refusal("...UnknownMethod...").contains("snap"));
+        assert!(refusal("...UnknownMethod...").contains("Update Myna"));
     }
 
     fn result(ok: bool, message: &str, saved: Option<&[&str]>, copied: bool) -> FileResult {
