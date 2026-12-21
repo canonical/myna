@@ -5,7 +5,7 @@
       "repo": "canonical/pc-amd64-gadget-desktop",
       "asset": "pc-desktop.snap",
       "as": "pc-desktop.snap",
-      "sha256": "47e67fe094b5dd84a0829bd1b32ba4d0b32cc82e72e6b5fb96e9ff173e71228d"
+      "sha256": "65351a4477918016bd76e812345b8f2930bd43194611712daf6a00be8bc09de0"
     },
     {
       "repo": "canonical/ubuntu-core-desktop-snapd",
