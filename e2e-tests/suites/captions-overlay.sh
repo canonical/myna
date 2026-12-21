@@ -20,6 +20,9 @@
 #   4. the font changes under running captions: each size photographed in
 #      the real session as it changes and once settled, for a person to look
 #      at, neither with a second copy of the words
+#   5. Turn Off in the box, pressed by its accessible name: the setup's
+#      stored switch goes off and no other, the box says so and goes, a new
+#      sound shows no box, and a restarted daemon shows none either
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
 source "$(dirname "$0")/lib.sh"
@@ -140,5 +143,29 @@ for font in "Ubuntu Sans Medium 32" "Ubuntu Sans Medium 20" "Ubuntu Sans Medium 
     burst "font-${font##* }-settled" 1
 done
 evidence final
+
+step 5 "Turn Off in the box switches the setup off for good"
+assert_on "a second setup is on, to stay on" \
+    "$EDIT add '${CAPTIONS_GRAPH//cap-es/cap-other}' set enabled-caption-graphs \"['cap-es','cap-other']\""
+assert_soon "the caption shows words" "$(caption_is text '.')"
+session_shot turn-off-before >/dev/null 2>&1
+assert_on "Turn Off is pressed by its name" "python3 -I myna-shot/atspi-press.py 'Turn Off'"
+session_shot turn-off-farewell >/dev/null 2>&1
+assert_soon "the stored switch is off for that setup and not the other" \
+    "grep '^enabled-caption-graphs=' $STORE | grep -q cap-other && ! grep '^enabled-caption-graphs=' $STORE | grep -q cap-es"
+assert_soon "the daemon no longer lists it" "! $(captions_json) | jq -e '.captions[] | select(.id == \"cap-es\")'"
+sleep 8
+session_shot turn-off-gone >/dev/null 2>&1
+on 'systemctl --user stop corker; sleep 3; systemd-run --user --quiet --unit=corker python3 myna-shot/cork-player.py Firefox myna_test_sink myna-shot/speech.wav' >/dev/null 2>&1
+sleep 12
+assert_on "another sound brings no caption for it" "! $(captions_json) | jq -e '.captions[] | select(.id == \"cap-es\")'"
+session_shot turn-off-another-sound >/dev/null 2>&1
+on 'systemctl --user restart snap.myna.myna.service' >/dev/null 2>&1
+assert_soon "the daemon is back" "$LIB && wait_until 30 dictation_state_is idle"
+sleep 12
+assert_on "a restarted daemon lists no caption for it, and the switch stays off" \
+    "! $(captions_json) | jq -e '.captions[] | select(.id == \"cap-es\")' && ! grep '^enabled-caption-graphs=' $STORE | grep -q cap-es"
+session_shot turn-off-restarted >/dev/null 2>&1
+evidence turned-off
 on 'systemctl --user stop corker; true' >/dev/null 2>&1
 suite_status

@@ -40,6 +40,31 @@ export function parseLook(json) {
     };
 }
 
+/** What the controls of the box say, in the user's language: the daemon says them. */
+export const ENGLISH = {
+    turnOff: 'Turn Off',
+    turnOffTip: 'Turn these captions off, also in Myna Settings',
+    hideTip: 'Hide until the next sound',
+    offNotice: 'Captions are off. Turn them on again in Myna Settings.',
+};
+
+/** The labels the property carries; English for any it lacks, as from an older daemon. */
+export function parseLabels(json) {
+    let wire;
+    try {
+        wire = JSON.parse(json || '{}')?.labels;
+    } catch {
+        wire = null;
+    }
+    const said = (key, then) => typeof wire?.[key] === 'string' && wire[key] !== '' ? wire[key] : then;
+    return {
+        turnOff: said('turn_off', ENGLISH.turnOff),
+        turnOffTip: said('turn_off_tip', ENGLISH.turnOffTip),
+        hideTip: said('hide_tip', ENGLISH.hideTip),
+        offNotice: said('off_notice', ENGLISH.offNotice),
+    };
+}
+
 const quote = family => `"${family.trim().replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
 const sizeOf = number => `${Number(number.toFixed(2))}`;
@@ -87,6 +112,8 @@ export function stylesOf(look) {
         pill: `background-color: ${chrome}; border-radius: 14px; padding: 3px 10px; ` +
             `spacing: 6px; color: ${ink}; font-size: 10pt`,
         close: `background-color: ${chrome}; border-radius: 14px; color: ${ink}; padding: 0`,
+        turnOff: `background-color: ${chrome}; border-radius: 14px; padding: 3px 10px; color: ${ink}; ` +
+            'font-size: 10pt; font-weight: bold',
         bar: `background-color: ${rgba(rgb(ink), 0.7)}; border-radius: 2px`,
         guess: look.tentative ?? '#a9a9a9',
     };

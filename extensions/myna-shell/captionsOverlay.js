@@ -21,9 +21,10 @@ import {
     parsePast, scrolledTo,
     placeBox, plainWithSpeakers, resizedBox, shareStrip, speakerLabel,
     speakersInTurns, linesForMessage, linesThatFit, stackDefault, titleOf, trackPresence, fadeDue,
+    withFarewell, FAREWELL_MS,
 } from './captionsPlace.js';
 import {loadLayouts, saveLayouts} from './captionsStore.js';
-import {parseLook, stylesOf} from './captionsLook.js';
+import {ENGLISH, parseLabels, parseLook, stylesOf} from './captionsLook.js';
 import {FALLBACK_BOTTOM} from './draftPlace.js';
 import {holdUnredirect} from './mutterCompat.js';
 
@@ -133,11 +134,19 @@ class CaptionBox {
             layout_manager: new Clutter.BoxLayout({orientation: Clutter.Orientation.VERTICAL, spacing: CHIP_GAP})});
         this._speakers = [];
         this._speakersWidth = 0;
+        // Always drawn and always clickable, beside the pill and not in it (a
+        // press on the pill starts a drag): a box that shows one word and goes
+        // leaves no time to hunt for a control.
+        this.turnOff = new St.Button({style: styles.turnOff, visible: false, reactive: true, can_focus: true,
+            track_hover: true, label: ENGLISH.turnOff, accessible_name: ENGLISH.turnOff});
+        this.turnOff.connectObject('clicked', () => this._overlay.turnOff(this), this);
+        this.turnOff.connectObject('notify::has-key-focus', () => this._overlay.relayout(), this);
         this._folded = false;
         this.close = new St.Button({style: styles.close, reactive: true, visible: false,
             can_focus: false, width: CLOSE, height: CLOSE,
             child: new St.Icon({icon_name: 'window-close-symbolic', icon_size: 16})});
         this.close.connectObject('clicked', () => this._overlay.close(this), this);
+        this.close.accessible_name = ENGLISH.hideTip;
         this.corner = new St.Widget({layout_manager: new Clutter.FixedLayout(), reactive: true,
             visible: false, width: CORNER, height: CORNER, can_focus: false});
         this._bars = [];
@@ -208,6 +217,8 @@ class CaptionBox {
         this.grab = null;
         this.title.destroy();
         this.title = null;
+        this.turnOff.destroy();
+        this.turnOff = null;
         this.pill.destroy();
         this.pill = null;
         this.close.destroy();
@@ -219,8 +230,21 @@ class CaptionBox {
     }
 
     /** What takes the pointer, from the bottom up. */
+    /** Say the controls' words in `labels`. */
+    setLabels(labels) {
+        this.turnOff.label = labels.turnOff;
+        this.turnOff.accessible_name = labels.turnOff;
+        this.turnOff.accessible_description = labels.turnOffTip;
+        this.close.accessible_name = labels.hideTip;
+    }
+
+    /** The pointer is near, or Turn Off has the keyboard: the box stays. */
+    get held() {
+        return this._revealed || this.turnOff?.has_key_focus();
+    }
+
     _handles() {
-        return [this.pane, this.pill, this.chipBar, this.close, this.corner, this.latest, this.drawer];
+        return [this.pane, this.pill, this.turnOff, this.chipBar, this.close, this.corner, this.latest, this.drawer];
     }
 
     // Shells before 48 take input only where chrome says so; later ones pick
@@ -338,7 +362,7 @@ class CaptionBox {
     show(on, fade = false) {
         // The chips are chrome of their own beside the pill, not its children:
         // they go with the box, or they stay on the screen after it.
-        const parts = [this.actor, this.pill, this.chipBar];
+        const parts = [this.actor, this.pill, this.chipBar, this.turnOff];
         for (const part of parts)
             part.remove_all_transitions();
         if (on) {
@@ -378,6 +402,7 @@ class CaptionBox {
         this.note.style = styles.note;
         this.pill.style = styles.pill;
         this.close.style = styles.close;
+        this.turnOff.style = styles.turnOff;
         for (const bar of this._bars)
             bar.style = styles.bar;
         if (this.caption && this.body)
@@ -434,7 +459,8 @@ class CaptionBox {
     _shareStrip(width) {
         const natural = actor => Math.ceil(actor.get_preferred_width(-1)[1]);
         // The way back to the newest words is at its end.
-        const room = width - STRIP_START - natural(this.latest) - STRIP_START - CHIP_GAP;
+        const room = width - STRIP_START - natural(this.latest) - STRIP_START - CHIP_GAP -
+            natural(this.turnOff) - CHIP_GAP;
         this.pill.set_width(-1);
         const title = natural(this.pill);
         // Measured side by side only when they change: an open drawer or
@@ -599,7 +625,8 @@ class CaptionBox {
         this.rect = {x, y, width: this.actor.width, height: this.actor.height};
         this.actor.set_position(x, y);
         this.pill.set_position(x + 10, y - this.strip);
-        this.chipBar.set_position(x + STRIP_START + CHIP_GAP + this.pill.width, y - this.strip);
+        this.turnOff.set_position(x + STRIP_START + CHIP_GAP + this.pill.width, y - this.strip);
+        this.chipBar.set_position(this.turnOff.x + this.turnOff.width + CHIP_GAP, y - this.strip);
         this._placeDrawer();
         this.close.set_position(x + this.rect.width - CLOSE - 6, y + 6);
         this.corner.set_position(x + this.rect.width - CORNER - 4, y + this.rect.height - CORNER - 4);
@@ -629,6 +656,12 @@ class CaptionBox {
             GLib.source_remove(this._pollId);
             this._pollId = 0;
         }
+        // A box held open for the pointer may be due to go now.
+        if (!on)
+            GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+                this._overlay?.relayout();
+                return GLib.SOURCE_REMOVE;
+            });
     }
 
     _poll() {
@@ -700,6 +733,10 @@ export class CaptionsOverlay {
         this._captions = [];
         this._timer = 0;
         this._closed = new Set();
+        // The setups just turned off from their box: id -> when its farewell ends.
+        this._off = new Map();
+        this._seen = new Map();
+        this._labels = parseLabels('');
         this._composited = false;
         this._probe = null;
         this._lookJson = '';
@@ -793,6 +830,9 @@ export class CaptionsOverlay {
         this._lookJson = json;
         const look = parseLook(json);
         this._fade = look.fade;
+        this._labels = parseLabels(json);
+        for (const box of this._boxes.values())
+            box.setLabels(this._labels);
         this._styles = stylesOf(look);
         this._probe.style = this._styles.body;
         for (const box of this._boxes.values())
@@ -804,14 +844,15 @@ export class CaptionsOverlay {
             return;
         this._followLook();
         // A setup without Captions on screen (only Read aloud, say) gets no box.
-        const captions = parseCaptions(this._property('Captions') ?? '').filter(c => c.overlay);
+        const now = GLib.get_monotonic_time() / 1000;
+        const listed = parseCaptions(this._property('Captions') ?? '').filter(c => c.overlay);
+        const captions = withFarewell(listed, this._off, now, this._labels.offNotice, this._seen);
         this._captions = captions;
         // A closed box stays closed only while its setup is on.
         for (const id of this._closed) {
             if (!captions.some(c => c.id === id))
                 this._closed.delete(id);
         }
-        const now = GLib.get_monotonic_time() / 1000;
         this._presence = trackPresence(this._presence, captions, now);
 
         const ids = new Set(captions.map(c => c.id));
@@ -822,8 +863,11 @@ export class CaptionsOverlay {
             }
         }
         for (const c of captions) {
-            if (!this._boxes.has(c.id))
-                this._boxes.set(c.id, new CaptionBox(c.id, this, this._styles));
+            if (!this._boxes.has(c.id)) {
+                const box = new CaptionBox(c.id, this, this._styles);
+                box.setLabels(this._labels);
+                this._boxes.set(c.id, box);
+            }
         }
         this.relayout();
         this._armTimer(now);
@@ -834,13 +878,14 @@ export class CaptionsOverlay {
         if (this._timer)
             GLib.source_remove(this._timer);
         this._timer = 0;
-        const due = fadeDue(this._presence, now, this._fade);
-        if (due === null)
+        const farewell = [...this._off.values()].map(until => until - now).filter(ms => ms > 0);
+        const due = [fadeDue(this._presence, now, this._fade), ...farewell]
+            .filter(ms => ms !== null).reduce((a, b) => Math.min(a, b), Infinity);
+        if (due === Infinity)
             return;
         this._timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, Math.ceil(due) + 20, () => {
             this._timer = 0;
-            this.relayout();
-            this._armTimer(GLib.get_monotonic_time() / 1000);
+            this._reflect();
             return GLib.SOURCE_REMOVE;
         });
     }
@@ -886,7 +931,9 @@ export class CaptionsOverlay {
                 placed.push(box);
                 continue;
             }
-            const body = bodyOf(c, this._presence.get(c.id), now, this._fade);
+            // Held open, the box keeps what it said while the user reaches for Turn Off.
+            const body = bodyOf(c, this._presence.get(c.id), now, this._fade) ??
+                (box.held && box.actor.visible ? box.body : null);
             if (!body)
                 continue;
             // Nothing hidden has its style yet: it would be measured wrong.
@@ -968,6 +1015,29 @@ export class CaptionsOverlay {
             width: clampWidth(grown.width / monitor.width),
             lines: grown.lines,
         };
+    }
+
+    /**
+     * Turn Off on `box`: switch its setup off, the switch Settings shows, which
+     * the daemon alone can write, and say so in the box before it goes.
+     */
+    turnOff(box) {
+        const id = box.id;
+        this._seen.set(id, this._captions.find(c => c.id === id) ?? {});
+        this._off.set(id, GLib.get_monotonic_time() / 1000 + FAREWELL_MS);
+        this._proxy.proxy?.call('TurnOffCaptions', new GLib.Variant('(s)', [id]),
+            Gio.DBusCallFlags.NO_AUTO_START, 2000, this._cancellable, (proxy, res) => {
+                try {
+                    proxy.call_finish(res);
+                } catch (e) {
+                    if (e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
+                        return;
+                    console.error(`myna-shell: cannot turn the captions off: ${e.message}`);
+                    this._off.delete(id);
+                    this._reflect();
+                }
+            });
+        this._reflect();
     }
 
     /** The close button of `box`: it goes, its captions carry on, and it comes back with its setup. */

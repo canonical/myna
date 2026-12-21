@@ -296,6 +296,28 @@ export function bodyOf(caption, presence, now, fade = true) {
     return body();
 }
 
+/** How long a box says its captions are off before it goes. */
+export const FAREWELL_MS = 5000;
+
+/**
+ * `captions` with, for each setup in `off` (id -> when its farewell ends)
+ * that is still being said, a box saying `notice` and nothing else, whether
+ * the daemon still lists the setup or not, titled as it last was (`seen`: id
+ * -> caption). The farewells that are over are dropped from `off`.
+ */
+export function withFarewell(captions, off, now, notice, seen = new Map()) {
+    for (const [id, until] of off) {
+        if (now >= until)
+            off.delete(id);
+    }
+    const said = id => ({id, name: seen.get(id)?.name ?? id, source: seen.get(id)?.source ?? '',
+        stream: seen.get(id)?.stream ?? '', status: 'listening', message: notice,
+        text: '', stable: 0, notice: '', playing: true, overlay: true});
+    const listed = captions.map(c => off.has(c.id) ? {...said(c.id), name: c.name, source: c.source, stream: c.stream} : c);
+    const missing = [...off.keys()].filter(id => !captions.some(c => c.id === id)).map(said);
+    return [...listed, ...missing];
+}
+
 /** When the earliest box that is waiting to fade is due to, in ms from `now`; null if none. */
 export function fadeDue(presences, now, fade = true) {
     const due = [];

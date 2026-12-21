@@ -6,7 +6,7 @@
 
 import System from 'system';
 
-import {fontStyle, parseLook, stylesOf} from '../captionsLook.js';
+import {ENGLISH, fontStyle, parseLabels, parseLook, stylesOf} from '../captionsLook.js';
 
 let failures = 0;
 
@@ -32,6 +32,8 @@ const TODAY = {
         'padding: 3px 10px; spacing: 6px; color: #ffffff; font-size: 10pt',
     close: 'background-color: rgba(30, 30, 30, 0.92); border-radius: 14px; ' +
         'color: #ffffff; padding: 0',
+    turnOff: 'background-color: rgba(30, 30, 30, 0.92); border-radius: 14px; padding: 3px 10px; ' +
+        'color: #ffffff; font-size: 10pt; font-weight: bold',
     bar: 'background-color: rgba(255, 255, 255, 0.7); border-radius: 2px',
     guess: '#a9a9a9',
 };

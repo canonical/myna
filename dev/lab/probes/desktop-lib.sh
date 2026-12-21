@@ -60,7 +60,9 @@ fake_daemon() {
 # A real pointer: `m "move X Y" down up`.
 pointer() {
     local sw sh
-    read -r sw sh < <(DISPLAY=${DISPLAY:-:0} xdotool getdisplaygeometry) || { echo "no screen size"; return 1; }
+    # LAB_SCREEN="W H" says it where there is no X display to ask (GNOME).
+    if [ -n "${LAB_SCREEN:-}" ]; then read -r sw sh <<< "$LAB_SCREEN"
+    else read -r sw sh < <(DISPLAY=${DISPLAY:-:0} xdotool getdisplaygeometry) || { echo "no screen size"; return 1; }; fi
     rm -f m; mkfifo m
     # The log is the user's on purpose: the probe reads it.
     # shellcheck disable=SC2024

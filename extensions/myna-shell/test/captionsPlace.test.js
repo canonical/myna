@@ -10,7 +10,7 @@ import {
     boxHeight, clampWidth, layoutFromRect, linesForHeight, linesForMessage, linesThatFit,
     titleOf, markupOf, markupOfPast, markupOfWithSpeakers, nearRect, parseCaptions, parseLayouts, parsePast, placeBox, scrolledTo,
     plainWithSpeakers, resizedBox, serializeLayouts, shareStrip, speakerLabel, speakersInTurns, splitStable,
-    stackDefault, trackPresence, fadeDue,
+    stackDefault, trackPresence, fadeDue, withFarewell, FAREWELL_MS,
 } from '../captionsPlace.js';
 
 let failures = 0;
@@ -308,5 +308,21 @@ eq('scrolling stops at the newest and the oldest words',
     [0, 25, 60, 0]);
 eq('a caption says where its past ends, and one from before that has none',
     parseCaptions('{"captions":[{"id":"a","past":7},{"id":"b"}]}').map(c => c.past ?? 0), [7, 0]);
+
+const talk = parseCaptions('{"captions":[{"id":"talk","name":"Talk","source":"Firefox","text":"Um.","playing":true},{"id":"other","text":"Hi"}]}');
+const off = new Map([['talk', 5000]]);
+const said = withFarewell(talk, off, 1000, 'Captions are off.');
+eq('a setup turned off says so in its own box and nothing else',
+    said.map(c => [c.id, c.text, c.message, c.source]),
+    [['talk', '', 'Captions are off.', 'Firefox'], ['other', 'Hi', '', '']]);
+eq('the notice is a message box', bodyOf(said[0], undefined, 1000), {kind: 'message', text: 'Captions are off.'});
+eq('it is said even when the daemon no longer lists the setup',
+    withFarewell(talk.slice(1), off, 1000, 'Off.').map(c => [c.id, c.message]), [['other', ''], ['talk', 'Off.']]);
+eq('titled as it was before the daemon dropped it',
+    withFarewell([], new Map([['talk', 5000]]), 1000, 'Off.', new Map([['talk', talk[0]]])).map(c => [c.name, c.source]),
+    [['Talk', 'Firefox']]);
+eq('and when the farewell is over the setup is forgotten',
+    [withFarewell(talk.slice(1), off, 5000, 'Off.').map(c => c.id), off.size], [['other'], 0]);
+eq('the farewell lasts a few seconds', FAREWELL_MS >= 3000 && FAREWELL_MS <= 8000, true);
 
 System.exit(failures ? 1 : 0);
