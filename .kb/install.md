@@ -35,6 +35,8 @@ Read the top-level `.kb/agents.md` file before continuing below.
 
 `install/live-check.sh` runs inside a user session against an install: sockets up, providers stopped, a connection starts each, the daemon takes its bus name, `daemon-reload` and a restart keep the socket file, an idle speech server exits and returns, and everything stops clean. Prove it on a throwaway clone of a provisioned e2e snapshot with snapd masked (`~/AGENTS.md` VM rules).
 
+The snapless lane (`e2e-tests/native/`, `.github/workflows/native.yml`, per merge candidate) is the end-to-end proof: a copy of the E2E images' `rig` snapshot with snapd purged, this install, `myna-models install` from a blob cache and the `myna` CLI, the daemon dictating through IBus and the HUD, on GNOME, Xubuntu and Kubuntu (`e2e-tests/AGENTS.md`, "The native lane"). What it had to add to a stock desktop image, which the packages must depend on: `gstreamer1.0-tools`, `gstreamer1.0-plugins-base` and `-plugins-good` (`myna transcribe`), `espeak-ng` (`myna-piper`), `libgtk4-layer-shell0` (`myna-hud`; not in noble's archive), and for the install itself `gettext` and `uv`.
+
 ## Not covered
 
 A user unit directory outside systemd's search path (a `PREFIX` other than `/usr` or `/usr/local`) needs `systemctl --user link`. GPU libraries and the NPU runtime are not installed. Settings still reasons about the snap install (`dev-core.md` audit 35, 32): switching backends from Settings on a native install belongs to the `PackageRuntime` port (`.kb/packaging-agnostic-core.md`).
