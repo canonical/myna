@@ -24,7 +24,7 @@ use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
 
 /// The window's size before anyone resized it.
-pub(crate) const DEFAULT_SIZE: (i32, i32) = (720, 150);
+pub(crate) const DEFAULT_SIZE: (i32, i32) = (720, 162);
 /// How far above the bottom of the screen the window starts.
 const DEFAULT_BOTTOM_GAP: i32 = 160;
 

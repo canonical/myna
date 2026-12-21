@@ -566,9 +566,9 @@ const CSS: &str = "
 window.myna-captions { background: none; }
 window.myna-captions .chrome { opacity: 0; transition: opacity 200ms; }
 window.myna-captions.revealed .chrome { opacity: 1; }
-window.myna-captions .handle { padding: 2px 8px; border-radius: 6px; font-size: smaller; opacity: .75;
-  transition: opacity 200ms; }
-window.myna-captions.revealed .handle { opacity: 1; }
+window.myna-captions .handle { padding: 2px 8px; border-radius: 6px; font-size: smaller; }
+window.myna-captions .handle > *:not(.turn-off) { opacity: .75; transition: opacity 200ms; }
+window.myna-captions.revealed .handle > * { opacity: 1; }
 window.myna-captions .turn-off { min-height: 30px; padding: 0 16px; border-radius: 15px;
   font-size: 13pt; font-weight: bold; background: #f4f4f4; color: #111; background-image: none;
   border: 1px solid alpha(black, .6); box-shadow: none; }
