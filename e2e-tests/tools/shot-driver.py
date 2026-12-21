@@ -109,6 +109,13 @@ def name_of(node):
         return ""
 
 
+def role_of(node):
+    try:
+        return node.get_role_name()
+    except Exception:
+        return None
+
+
 def find(name, roles=None):
     """The widget with that name; a name ending in `#last` or `#N` picks the
     last or Nth (from 1) match, for what a page repeats per setup."""
@@ -119,12 +126,6 @@ def find(name, roles=None):
     nodes = [n for n, _ in walk(root) if showing(n)]
     if roles:
         # A node can vanish mid-walk when the app rebuilds that part.
-        def role_of(n):
-            try:
-                return n.get_role_name()
-            except Exception:
-                return None
-
         nodes = [n for n in nodes if role_of(n) in roles]
     found = [n for n in nodes if name_of(n) == name] or [
         n for n in nodes if name.lower() in name_of(n).lower()
@@ -324,6 +325,42 @@ def x_click(node):
     return True
 
 
+TOGGLES = ("radio button", "check box")
+
+
+def checked_now(node):
+    """CHECKED, or None when the widget no longer answers (a popover that
+    closed on the choice)."""
+    try:
+        return node.get_state_set().contains(Atspi.StateType.CHECKED)
+    except Exception:
+        return None
+
+
+def click_toggle(node):
+    """A click, and the key when a click that focused a toggle did not toggle
+    it. On X11 a popover is a window of its own whose widgets' extents sit
+    about 13 px off the drawn ones, so the click can land on the edge of a
+    radio's row: GTK focuses the row and toggles nothing. Space on the focused
+    widget is what a person would press next."""
+    before = checked_now(node)
+    x_click(node) or do_action(node)
+    deadline = time.monotonic() + 0.6
+    while time.monotonic() < deadline:
+        if checked_now(node) != before:
+            return
+        time.sleep(0.1)
+    try:
+        focused = node.get_state_set().contains(Atspi.StateType.FOCUSED)
+    except Exception:
+        return
+    if not focused:
+        return
+    with open(os.path.join(OUT_DIR, "press-retries.log"), "a", encoding="utf-8") as log:
+        log.write(f"click:{name_of(node)} focused the {node.get_role_name()}, did not toggle it\n")
+    subprocess.run(["xdotool", "key", "space"], check=True)
+
+
 def pointer_do(x, y, *command):
     """xdotool COMMAND with the pointer moved to x, y. `mousemove --sync` waits
     for the pointer to leave where it is, so when it is already there it gives
@@ -442,7 +479,10 @@ def run_step(step):
         x_click(node) or do_action(node)
     elif verb == "click":
         node = wait_for(arg)
-        x_click(node) or do_action(node)
+        if role_of(node) in TOGGLES:
+            click_toggle(node)
+        else:
+            x_click(node) or do_action(node)
     elif verb == "opens":
         # opens:<button>=<item>: click the button until its popover shows
         # the item (a popover that closed itself leaves the button

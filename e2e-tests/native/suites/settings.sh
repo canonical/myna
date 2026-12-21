@@ -116,13 +116,12 @@ serves() { # provider
 for chosen in fake whisper; do
     other=whisper; [ "$chosen" = whisper ] && other=fake
     label=Whisper; [ "$chosen" = fake ] && label=Fake
-    # The click focuses the radio and, on X11, may not toggle it: space does.
     # A press while the window's first discovery runs is dropped: ask again.
     stored=''
     for attempt in 1 2 3; do
         nshot waitfor:"Add Setup" "click:As spoken@list item" waitfor:"Delete Setup" \
             "$CHIP" waitfor:"Model Settings" "click:Change the Shared Model" \
-            "click:$label@radio button" key:space shot:$S/02-switched-$chosen.png >/dev/null 2>&1
+            "click:$label@radio button" shot:$S/02-switched-$chosen.png >/dev/null 2>&1
         if on "for _ in \$(seq 50); do grep -qx \"speech-model='myna-$chosen'\" $STORE && exit 0; sleep 0.2; done; exit 1" >/dev/null 2>&1; then
             stored=1; echo "switched to $label on attempt $attempt"; break
         fi

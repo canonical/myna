@@ -625,8 +625,9 @@ install autostarts, then Whisper tiny. `settings` pushes the tree's
 myna-config (`E2E_NATIVE_CONFIG`, which `native.yml` sets to the built
 binary) and checks Settings picks the native runtime from the daemon and
 never calls snapd, that a switch in the model menu writes `speech-model` and
-the daemon then wakes that provider alone (the radio is chosen with a click and
-Space: on X11 the pointer click only focuses a radio in a popover), and that
+the daemon then wakes that provider alone (the driver's `click` presses Space
+itself when a click only focused a radio: on X11 a popover's extents sit about
+13 px off the drawn widgets), and that
 Model Settings lists the
 server's defaults for keys the backend file does not hold. A prepared machine
 (`E2E_NATIVE_PREP`) carries the server it was installed with: delete it after

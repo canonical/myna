@@ -5,6 +5,7 @@ The driver talks AT-SPI at import time; a stand-in `gi` lets the pointer helper
 run against a fake xdotool that logs its calls."""
 
 import importlib.util
+import itertools
 import os
 import stat
 import subprocess
@@ -242,6 +243,81 @@ class FailedStep(Patched):
         self.patch("run_step", lambda _: None)
         driver.main(["waitfor:Remove"])
         self.assertFalse(self.tree.exists())
+
+
+class Toggle:
+    """A radio: `click` is what the pointer does to it, `focus` whether it
+    holds the focus afterwards."""
+
+    def __init__(self, checked=False, focus=True):
+        self.checked, self.focus = checked, focus
+
+    def get_state_set(self):
+        return self
+
+    def contains(self, state):
+        if getattr(self, "gone", False):
+            raise RuntimeError("object gone")
+        return self.checked if state == "CHECKED" else self.focus
+
+    def get_name(self):
+        return "Whisper"
+
+    def get_role_name(self):
+        return "radio button"
+
+
+class ClickToggle(Patched):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.patch("OUT_DIR", tmp.name)
+        self.log = Path(tmp.name, "press-retries.log")
+        self.patch(
+            "Atspi",
+            types.SimpleNamespace(StateType=types.SimpleNamespace(CHECKED="CHECKED", FOCUSED="F")),
+        )
+        clock = itertools.count(step=0.2)
+        self.patch(
+            "time", types.SimpleNamespace(sleep=lambda _: None, monotonic=lambda: next(clock))
+        )
+        self.keys = []
+        self.patch(
+            "subprocess",
+            types.SimpleNamespace(run=lambda argv, **_: self.keys.append(argv[-1])),
+        )
+
+    def click(self, node, effect):
+        def x_click(n):
+            effect(n)
+            return True
+
+        self.patch("x_click", x_click)
+        driver.click_toggle(node)
+
+    def test_a_click_that_toggles_gets_no_key(self):
+        def toggles(n):
+            n.checked = True
+
+        self.click(Toggle(), toggles)
+        self.assertEqual(self.keys, [])
+        self.assertFalse(self.log.exists())
+
+    def test_a_click_that_only_focused_the_radio_gets_space(self):
+        self.click(Toggle(focus=True), lambda n: None)
+        self.assertEqual(self.keys, ["space"])
+        self.assertIn("did not toggle it", self.log.read_text())
+
+    def test_a_click_that_missed_altogether_gets_no_key(self):
+        self.click(Toggle(focus=False), lambda n: None)
+        self.assertEqual(self.keys, [])
+
+    def test_a_popover_closed_by_the_choice_gets_no_key(self):
+        def closes(n):
+            n.gone = True
+
+        self.click(Toggle(), closes)
+        self.assertEqual(self.keys, [])
 
 
 if __name__ == "__main__":
