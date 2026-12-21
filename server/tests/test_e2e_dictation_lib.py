@@ -79,3 +79,48 @@ def test_a_dictation_still_loading_at_the_deadline_is_never_pressed_again(
 ) -> None:
     rc, toggles, hooks, _ = run(tmp_path, "loading")
     assert (rc, toggles, hooks) == (1, 0, 0)
+
+
+CHOOSER = r"""
+export HOME=$1 XDG_CURRENT_DESKTOP=$3
+mkdir -p "$HOME/myna-shot/out"
+. "$2"
+session_env() { :; }
+sleep() { :; }
+key() { echo "$1" >> "$HOME/keys"; }
+chooser_open_type "$4"
+chooser_open_confirm
+"""
+
+
+def keys(tmp_path: Path, desktop: str, path: str = "/a.wav") -> list[str]:
+    subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+        ["bash", "-c", CHOOSER, "driver", str(tmp_path), str(LIB), desktop, path],  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
+        check=True,
+        timeout=60,
+    )
+    return (tmp_path / "keys").read_text().split()
+
+
+@pytest.mark.parametrize("desktop", ["GNOME", "KDE", "ubuntu:GNOME"])
+def test_an_open_chooser_gets_a_second_enter_where_the_first_only_selects(
+    tmp_path: Path, desktop: str
+) -> None:
+    assert keys(tmp_path, desktop) == [
+        "ctrl+l",
+        "slash",
+        "a",
+        "dot",
+        "w",
+        "a",
+        "v",
+        "enter",
+        "enter",
+    ]
+
+
+def test_xfces_open_chooser_gets_one_enter(tmp_path: Path) -> None:
+    pressed = keys(tmp_path, "XFCE")
+    assert pressed[0] == "ctrl+l"
+    assert pressed[-1] == "enter"
+    assert pressed.count("enter") == 1

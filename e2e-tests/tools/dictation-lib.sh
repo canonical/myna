@@ -149,6 +149,22 @@ chooser_save() {
     key ctrl+a && keys_type "$2"
 }
 
+# In the desktop's file chooser for opening: type the path of the file FILE in
+# the location bar. chooser_open_confirm then accepts it, so a suite can look
+# at the typed path between the two.
+chooser_open_type() { key ctrl+l && keys_type "$1"; }
+
+# GNOME's and Plasma's open chooser may only select on the first Enter, so they
+# get a second. Xfce's (GTK 3) opens the file on the first, and a second would
+# press a button of the page it returns to.
+chooser_open_confirm() {
+    session_env
+    key enter || return 1
+    [[ ${XDG_CURRENT_DESKTOP:-} = *XFCE* ]] && return
+    sleep 1
+    key enter
+}
+
 # Bind CHORD (e.g. "<Super>j") to the daemon's Toggle in the desktop's own
 # shortcut store, the way a user's custom shortcut is.
 bind_toggle_key() {

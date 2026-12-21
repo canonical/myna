@@ -155,8 +155,8 @@ if [ "$DESKTOP" = gnome ] && typed_path_broken "$NAUTILUS"; then
 elif [ "$DESKTOP" = gnome ]; then
     shot waitfor:Diagnostics "tab:Transcribe" "click:Choose File" wait:4 \
         "sh:mkdir -p out/shots/$SUITE_NAME && \$HOME/myna-shot/portal-shot.sh out/shots/$SUITE_NAME/05-chooser.png" \
-        "sh:bash -c '$INLIB; key ctrl+l; keys_type /home/ubuntu/Music/talk.wav'" wait:1 \
-        "sh:bash -c '$INLIB; key enter; sleep 1; key enter'" \
+        "sh:bash -c '$INLIB; chooser_open_type /home/ubuntu/Music/talk.wav'" wait:1 \
+        "sh:bash -c '$INLIB; chooser_open_confirm'" \
         "$(slowpoll "test -s $DOCS/talk.txt")" \
         "waitfor:Saved to ~/Documents/Myna/talk.txt" shot:$S/06-chosen.png \
         || { echo "Choose File did not transcribe the chosen file" >&2; FAILED=1; }

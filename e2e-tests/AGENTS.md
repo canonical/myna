@@ -309,7 +309,7 @@ app source is `tools/cork-player.py`, a libpulse client named Firefox that
 SIGUSR1/SIGUSR2 cork and uncork as a browser does; stopping a player process
 only starves its stream and is not a pause. The clip is read aloud text, so
 assertions match some of its words, not a sentence. File outputs are picked in the desktop's own file chooser (a portal dialog on
-the real session, driven by the virtual keyboard's `chooser_save`) and granted
+the real session, driven by the virtual keyboard through `tools/dictation-lib.sh`, which a suite sources in the VM as `$INLIB`: `chooser_save DIR NAME` to save, `chooser_open_type FILE` then `chooser_open_confirm` to open; Xfce's GTK 3 chooser takes the whole path where GNOME's wants the location bar, and its open needs one Enter where the others need two) and granted
 to the daemon through the document portal, so no plug is connected for them. Settings pages are driven by the
 names the page gives its widgets; `shot-driver.py`'s `order:a|b|c` asserts
 the setup page's parts lie top to bottom (1. Input, 2. Speech model,
