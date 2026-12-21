@@ -33,8 +33,9 @@ fn answer(reply: &glib::Variant) -> Option<String> {
     boxed.as_variant()?.str().map(str::to_owned)
 }
 
-/// Ask the daemon on `conn`; the call waits at most two seconds.
-pub fn read_on(conn: &gio::DBusConnection) -> Packaging {
+/// What the daemon on `conn` says it is, if it answers: absent, or too old
+/// to have the property, it is `None`. The call waits at most two seconds.
+pub fn said_on(conn: &gio::DBusConnection) -> Option<String> {
     let reply = conn.call_sync(
         Some(DAEMON_BUS_NAME),
         DAEMON_OBJECT_PATH,
@@ -46,7 +47,12 @@ pub fn read_on(conn: &gio::DBusConnection) -> Packaging {
         2000,
         None::<&gio::Cancellable>,
     );
-    from_property(reply.ok().and_then(|r| answer(&r)).as_deref())
+    reply.ok().and_then(|r| answer(&r))
+}
+
+/// Ask the daemon on `conn`; the call waits at most two seconds.
+pub fn read_on(conn: &gio::DBusConnection) -> Packaging {
+    from_property(said_on(conn).as_deref())
 }
 
 /// Ask the daemon on the session bus, without starting it.

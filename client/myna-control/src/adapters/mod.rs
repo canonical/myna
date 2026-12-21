@@ -39,8 +39,9 @@ pub fn choose(kind: RuntimeKind) {
 
 /// Which runtime operates this machine's Myna: the one `--runtime` chose,
 /// else `MYNA_RUNTIME`, else the packaging the running daemon advertises. A
-/// daemon that says nothing or is not running reads as the snap, as
-/// `daemon_packaging` has it. Asked once; every adapter then agrees.
+/// daemon that says nothing or is not running reads as the snap where snapd
+/// is on the machine, as `daemon_packaging` has it, and as native where it
+/// is not. Asked once; every adapter then agrees.
 pub fn selected() -> RuntimeKind {
     *CHOSEN.get_or_init(|| {
         let named = std::env::var(RUNTIME_VAR)
@@ -51,10 +52,20 @@ pub fn selected() -> RuntimeKind {
 }
 
 fn advertised() -> RuntimeKind {
-    gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>)
-        .map_or(RuntimeKind::Snap, |bus| {
-            crate::daemon_packaging::read_on(&bus).kind
-        })
+    let said = gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>)
+        .ok()
+        .and_then(|bus| crate::daemon_packaging::said_on(&bus));
+    kind_of(said.as_deref(), snap::daemon::snapd_present())
+}
+
+/// The runtime for what the daemon said about itself and whether the
+/// machine has snapd to fall back on.
+fn kind_of(said: Option<&str>, snapd: bool) -> RuntimeKind {
+    match said.and_then(myna_core::packaging::Packaging::from_wire) {
+        Some(packaging) => packaging.kind,
+        None if snapd => RuntimeKind::Snap,
+        None => RuntimeKind::Native,
+    }
 }
 
 fn is_native() -> bool {
@@ -125,4 +136,32 @@ pub fn provider_memory(provider: &str) -> Option<u64> {
 /// Bytes the files of `provider` take on disk, where it can be told.
 pub fn provider_disk(provider: &str) -> Option<u64> {
     snap::usage::disk_in_use(provider)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_daemon_that_says_nothing_is_the_snap_only_where_snapd_is() {
+        assert_eq!(kind_of(None, true), RuntimeKind::Snap);
+        assert_eq!(kind_of(None, false), RuntimeKind::Native);
+        assert_eq!(
+            kind_of(Some("{\"kind\":\"nix\"}"), false),
+            RuntimeKind::Native
+        );
+    }
+
+    #[test]
+    fn what_the_daemon_says_wins_over_what_is_installed() {
+        assert_eq!(
+            kind_of(Some(r#"{"kind":"native"}"#), true),
+            RuntimeKind::Native
+        );
+        let snap = myna_core::packaging::Packaging {
+            kind: RuntimeKind::Snap,
+            ..Default::default()
+        };
+        assert_eq!(kind_of(Some(&snap.to_wire()), false), RuntimeKind::Snap);
+    }
 }

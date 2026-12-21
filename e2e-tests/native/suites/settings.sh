@@ -9,6 +9,7 @@
 #
 #   1. no snapd, a native daemon, and a stand-in listening where snapd's
 #      socket would be, so that any call to it is counted
+#      (1b) with no daemon on the bus Settings is native all the same
 #   2. Diagnostics renders: the report names the machine and the daemon and
 #      says nothing of snaps
 #   3. the model menu offers "Change the Shared Model" and a switch writes
@@ -42,6 +43,18 @@ assert_soon "the daemon runs as the installed unit" 'systemctl --user is-active 
 assert_soon "the daemon says it is a native install" "$BUS Packaging | grep -q native"
 lxc file push --uid 1000 --gid 1000 --mode 0755 "$E2E_NATIVE_CONFIG" "$VM/home/ubuntu/myna-shot/myna-config"
 
+step 1b "no daemon on the bus: Settings still reads the machine as native"
+# Before the stand-in below: a socket where snapd's would be is snapd.
+on 'systemctl --user stop myna-desktop.service'
+assert_on "the daemon is down" '! systemctl --user is-active --quiet myna-desktop.service'
+nshot waitfor:"Add Setup" tab:Diagnostics "waittext:Diagnostic report=Machine" \
+    shot:$S/00-no-daemon.png "savetext:Diagnostic report=native-down-report.txt" \
+    || { echo "FAIL: Settings with no daemon"; FAILED=1; }
+assert_on "the report names the machine and says nothing of snaps" \
+    "grep -q '^Machine:' myna-shot/out/native-down-report.txt && ! grep -qi snap myna-shot/out/native-down-report.txt"
+assert_on "Settings did not look for snapd" '! grep -qiE "snapd|modelctl" myna-shot/out/app.log'
+on 'systemctl --user start myna-desktop.service'
+assert_soon "the daemon is back" "$BUS Packaging | grep -q native"
 TRAP=$(mktemp)
 cat > "$TRAP" <<'EOF'
 import os, socket, sys
