@@ -1,0 +1,10 @@
+# The setup editor's step button is named Add Step, and opens the steps page.
+waitfor:Diagnostics
+waitfor:Add Setup
+click:Add Setup
+popclick:Start from scratch@button
+waitfor:Delete Setup
+shot:1-editor.png
+click:Add Step
+waitfor:Install Numbers as digits
+shot:2-add-step.png

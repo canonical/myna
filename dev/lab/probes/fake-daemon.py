@@ -19,8 +19,11 @@ XML = f"""<node><interface name="{NAME}">
 <property name="CaptionsLook" type="s" access="read"/>
 <property name="Activity" type="s" access="read"/>
 <property name="Announcement" type="s" access="read"/>
+<property name="DraftText" type="s" access="read"/>
+<property name="DraftTail" type="s" access="read"/>
 <method name="RegisterClient"><arg type="u" direction="out"/></method>
 <method name="UnregisterClient"><arg type="u" direction="out"/></method>
+<method name="Draft"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/></method>
 <method name="Say"><arg type="u" direction="in"/><arg type="s" direction="in"/></method>
 </interface></node>"""
 TITLE = "A talk with seven speakers"
@@ -55,7 +58,7 @@ def captions(speakers: int, title: str) -> str:
 
 
 PROPS = dict.fromkeys(
-    ["State", "StatusMessage", "Activity", "Announcement", "CaptionsLook"], ""
+    ["State", "StatusMessage", "Activity", "Announcement", "CaptionsLook", "DraftText", "DraftTail"], ""
 ) | {"State": "idle", "HudStyle": "bar", "Captions": captions(7, TITLE)}
 
 
@@ -69,6 +72,19 @@ def call(
     invocation: Gio.DBusMethodInvocation,
 ) -> None:
     """Say changes the captions; the client registrations just answer."""
+    if method == "Draft":
+        state, text, tail = params.unpack()
+        PROPS.update(State=state, StatusMessage="Listening", DraftText=text, DraftTail=tail)
+        changed = {k: GLib.Variant("s", PROPS[k]) for k in ("State", "StatusMessage", "DraftText", "DraftTail")}
+        conn.emit_signal(
+            None,
+            path,
+            "org.freedesktop.DBus.Properties",
+            "PropertiesChanged",
+            GLib.Variant("(sa{sv}as)", (iface, changed, [])),
+        )
+        invocation.return_value(None)
+        return
     if method != "Say":
         invocation.return_value(GLib.Variant("(u)", (1,)))
         return
