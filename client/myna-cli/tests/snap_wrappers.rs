@@ -66,6 +66,8 @@ impl TestSnap {
         command
             .args(arguments)
             .env_clear()
+            // cargo llvm-cov collects the child's profile only through this.
+            .envs(std::env::vars_os().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
             .env("SNAP_DATA", self.0.join("data"))
             .env("SNAP", &self.0)
             .env("PATH", "/nonexistent");

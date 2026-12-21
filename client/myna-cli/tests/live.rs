@@ -58,6 +58,8 @@ impl Machine {
         command
             .args(args)
             .env_clear()
+            // cargo llvm-cov collects the child's profile only through this.
+            .envs(std::env::vars_os().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
             .env("HOME", self.dir.path())
             .env("XDG_CONFIG_HOME", self.dir.path().join("config"))
             .env("XDG_RUNTIME_DIR", self.dir.path().join("run"))

@@ -192,6 +192,8 @@ impl Machine {
             .arg("--provider-dir")
             .arg(self.providers())
             .env_clear()
+            // cargo llvm-cov collects the child's profile only through this.
+            .envs(std::env::vars_os().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
             .env("PATH", std::env::var_os("PATH").unwrap())
             .env("HOME", self.dir.path())
             .env("XDG_CONFIG_HOME", self.dir.path().join("config"))
