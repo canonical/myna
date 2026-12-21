@@ -30,6 +30,7 @@ jobs:
           - { desktop: gnome, release: resolute }
           - { desktop: gnome, release: stonking }
           - { desktop: xubuntu, release: noble }
+          - { desktop: xubuntu, release: resolute }
           - { desktop: kde, release: resolute }
           - { desktop: kde, release: stonking }
     name: image (${{ matrix.desktop }}, ${{ matrix.release }})

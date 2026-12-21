@@ -1,0 +1,157 @@
+# The snapless lane: Myna installed with `make install` into the provisioned
+# desktop VMs (the E2E images, `rig` snapshot) after snapd is purged from them,
+# its models fetched by `myna-models`, and the suites in e2e-tests/native/
+# driven against it: the `myna` command line, and dictation through the
+# installed daemon, IBus and a text field on GNOME, Xubuntu and Kubuntu.
+# See e2e-tests/AGENTS.md ("The native lane").
+#
+# It runs once per merge candidate, called by ready.yml, on every desktop:
+# none is dropped to save time (noble waits on native-install-noble). The jobs run
+# beside E2E, and a run takes the image pull, 2 minutes to install and a few
+# minutes of suites.
+name: Native
+
+concurrency:
+  # Named: in a called workflow github.workflow is the caller's.
+  group: Native-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref }}
+  cancel-in-progress: true
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  MYNA_VERSION_STRICT: "1"
+
+jobs:
+  # What `make install` installs, built once on the glibc floor (the `myna`
+  # workshop is ubuntu@24.04, as the snaps are) and shared by every VM.
+  binaries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      # Full history: dev/version.sh counts commits from the tag.
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: canonical/setup-lxd@v1
+        with:
+          channel: 6/stable
+      - uses: ./.github/actions/apt-cache
+        with:
+          workshop: myna
+      # TODO(security): pin to a commit SHA - @v1 tracks the latest v1.*.
+      - uses: canonical/launch-workshop@v1
+        with:
+          workshop: myna
+          cache: rust:cargo-registry
+      - if: always()
+        run: workshop tasks || true
+      # A checkout's .git does not resolve inside the workshop.
+      - run: dev/version.sh > client/.version
+      - run: dev/timed.sh workshop exec myna -- bash -c 'cd /project && make install-build'
+      - run: |
+          mkdir native-binaries
+          cd client/target/release
+          cp myna myna-desktop myna-hud myna-captions myna-config myna-text myna-piper myna-diarization myna-hud-host "$GITHUB_WORKSPACE/native-binaries/"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-binaries
+          path: native-binaries/
+          compression-level: 0
+          retention-days: 3
+
+  # The models the lane's VMs get, fetched once (every VM downloading them
+  # at once would meet the host's rate limit) and kept across runs by the
+  # registry's content: a blob is named by its sha256, which the fetcher
+  # checks. The VMs download nothing.
+  models:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            e2e-tests
+            server/src/myna/models
+            dev
+      - uses: actions/cache@v6
+        with:
+          path: native-models
+          key: native-models-${{ hashFiles('server/src/myna/models/data/*.json', 'e2e-tests/native/models') }}
+      - run: |
+          mkdir -p native-models
+          dev/timed.sh e2e-tests/native/fetch-models.sh native-models
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-models
+          path: native-models/
+          compression-level: 0
+          retention-days: 3
+
+  native:
+    needs: [binaries, models]
+    strategy:
+      fail-fast: false
+      matrix:
+        # Every desktop, on the releases the binaries run on: they are built
+        # on the `myna` workshop's 26.04, and noble's archive has no
+        # gtk4-layer-shell for the HUD (task native-install-noble).
+        include:
+          - { desktop: gnome, release: resolute }
+          - { desktop: gnome, release: stonking }
+          - { desktop: xubuntu, release: resolute }
+          - { desktop: kde, release: resolute }
+          - { desktop: kde, release: stonking }
+    name: native (${{ matrix.desktop }}, ${{ matrix.release }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SET: ${{ matrix.desktop }}-${{ matrix.release }}
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: native-binaries
+          path: native-binaries
+      - uses: actions/download-artifact@v8
+        with:
+          name: native-models
+          path: native-models
+      - run: chmod +x native-binaries/*
+      - uses: astral-sh/setup-uv@v6
+      - uses: canonical/setup-lxd@v1
+        with:
+          channel: 6/stable
+      # setup-lxd's pool is `dir`, where each copy of a VM is a full 20 GB
+      # disk copy; btrfs makes it copy-on-write.
+      - run: lxc storage create e2e btrfs size=60GiB
+      # The VM up to the dictation rig, provisioned by the E2E images
+      # workflow; a miss provisions here.
+      - name: The provisioned VM
+        env:
+          E2E_POOL: e2e
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          dev/timed.sh e2e-tests/vm/image.sh pull --release ${{ matrix.release }} --desktop ${{ matrix.desktop }} \
+            || dev/timed.sh e2e-tests/vm/provision.sh --release ${{ matrix.release }} --desktop ${{ matrix.desktop }}
+      - name: The native suites
+        env:
+          E2E_POOL: e2e
+        run: |
+          dev/timed.sh e2e-tests/native/run.sh --release ${{ matrix.release }} --desktop ${{ matrix.desktop }} \
+            --bin "$PWD/native-binaries" --models "$PWD/native-models" --uv "$(command -v uv)"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-${{ env.SET }}
+          retention-days: 14
+          path: e2e-tests/.run/artifacts/

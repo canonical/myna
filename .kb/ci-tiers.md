@@ -13,7 +13,7 @@ Nothing reaches main without the full matrix green on the exact commits, and the
 | Push to a branch | nothing |
 | Draft pull request | CI |
 | Pull request update | CI, E2E on GNOME resolute, amd64 builds of the snaps that differ from main's |
-| `ready` label on a pull request | the full E2E matrix, Spread, the deb on every series and architecture |
+| `ready` label on a pull request | the full E2E matrix, the snapless native lane, Spread, the deb on every series and architecture |
 | Push to `auto/land-*` | all of that, CI, and every snap on both architectures |
 | Push to main | CI unless it passed on the commit, the snaps and the edge deb, published |
 
