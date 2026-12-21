@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Myna screenshots</title>
+<!-- The viewer gallery.py fills in: DATA is
+     {title, commit, run, sets: [name], suites: {suite: [paragraph]},
+     shots: [[suite, checkpoint, {set index: [image, artifact]}, about]]}. -->
+<style>
+:root { color-scheme: dark; --bg: #161616; --panel: #202020; --fg: #eee; --dim: #999; --line: #3a3a3a; --hot: #e95420; }
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; display: grid; grid-template: auto minmax(0, 1fr) auto / 250px minmax(0, 1fr) 310px; background: var(--bg); color: var(--fg); font: 13px/1.4 system-ui, sans-serif; overflow: hidden; }
+body.bare { grid-template-columns: 250px minmax(0, 1fr) 0; }
+body.bare aside { display: none; }
+header { grid-column: 2 / 4; display: flex; gap: 6px; align-items: center; padding: 8px 12px; flex-wrap: wrap; }
+header b { font-size: 15px; margin-right: auto; }
+button { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 3px 9px; cursor: pointer; }
+button.on { background: var(--hot); border-color: var(--hot); color: #fff; }
+button.base { box-shadow: 0 0 0 2px #6cf; }
+button:disabled { opacity: .35; cursor: default; }
+kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; background: #0006; }
+nav { grid-row: 1 / 4; grid-column: 1; background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+nav input { margin: 8px; padding: 5px 8px; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 5px; }
+#list { overflow-y: auto; flex: 1; padding-bottom: 12px; }
+#list h2 { font-size: 12px; margin: 10px 10px 2px; color: var(--dim); }
+#list a { display: block; padding: 2px 10px 2px 18px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#list a:hover { background: #ffffff14; }
+#list a.on { background: var(--hot); color: #fff; }
+#list a.failed { color: #ff8a75; font-weight: 600; }
+main { min-width: 0; min-height: 0; padding: 0 12px; display: grid; gap: 10px; }
+figure { margin: 0; min-width: 0; min-height: 0; display: grid; grid-template-rows: 1fr auto; position: relative; cursor: pointer; }
+figure img { position: absolute; inset: 0 0 20px; width: 100%; height: calc(100% - 20px); object-fit: contain; }
+.grid figure img { object-position: bottom; }
+#sets { display: flex; flex-wrap: wrap; gap: 6px; }
+figure img.over { mix-blend-mode: difference; }
+figcaption { grid-row: 2; height: 20px; text-align: center; color: var(--dim); }
+.grid figure.on figcaption { color: var(--hot); font-weight: 600; }
+aside { overflow-y: auto; border-left: 1px solid var(--line); padding: 4px 14px 14px; font-size: 13px; }
+aside h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--dim); margin: 14px 0 3px; }
+aside p { margin: 0 0 8px; }
+aside .step { font-size: 15px; font-weight: 600; }
+aside ul, aside ol { margin: 0; padding-left: 18px; }
+aside code { font-size: 12px; overflow-wrap: anywhere; user-select: all; }
+#said { position: fixed; bottom: 44px; left: 50%; transform: translateX(-50%); background: var(--hot); color: #fff; padding: 6px 14px; border-radius: 6px; max-width: 90vw; opacity: 0; transition: opacity .2s; pointer-events: none; }
+#said.on { opacity: 1; }
+footer { grid-column: 2 / 4; display: flex; flex-wrap: wrap; padding: 6px 12px 8px; color: var(--dim); }
+footer span { margin-right: 14px; white-space: nowrap; }
+</style>
+<nav><input id="find" placeholder="Filter  /" aria-label="Filter screenshots"><div id="list"></div></nav>
+<header><b id="name"></b><span id="sets"></span></header>
+<main id="view"></main>
+<aside id="about" aria-label="What this shows"></aside>
+<div id="said" role="status"></div>
+<footer>
+<span><kbd>↑</kbd> <kbd>↓</kbd> screenshot</span><span><kbd>←</kbd> <kbd>→</kbd> or <kbd>1</kbd>-<kbd>9</kbd> release</span><span><kbd>space</kbd> all side by side</span><span><kbd>d</kbd> difference from <span id="from"></span></span><span><kbd>b</kbd> compare from this one</span><span><kbd>[</kbd> <kbd>]</kbd> suite</span><span><kbd>/</kbd> filter</span><span><kbd>Ctrl</kbd>+<kbd>C</kbd> copy path</span><span><kbd>i</kbd> explanation</span><span id="run"></span>
+</footer>
+<script type="application/json" id="data">@DATA@</script>
+<script>
+"use strict";
+const { title, commit, run, sets, suites, shots } = JSON.parse(document.getElementById("data").textContent);
+const $ = (id) => document.getElementById(id);
+const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+// `want` is the release asked for: kept while passing a screenshot it lacks.
+// `base` is the one pinned to compare from; -1 is the same desktop's oldest.
+let at = 0, want = 0, base = -1, mode = "one", seen = shots.map((_, i) => i);
+
+document.title = title;
+$("run").textContent = `${title}${commit ? ", " + commit.slice(0, 9) : ""}`;
+
+const has = (i) => Object.keys(shots[at][2]).map(Number).sort((a, b) => a - b).includes(i);
+const here = () => Object.keys(shots[at][2]).map(Number).sort((a, b) => a - b);
+const shown = () => has(want) ? want : here()[0];
+const desktop = (i) => sets[i].split(" ")[0];
+const from = () => has(base) ? base : here().find((i) => desktop(i) === desktop(shown()));
+
+const links = shots.map(([, shot], i) => make("a", { textContent: shot, className: shot.endsWith("failed") ? "failed" : "", onclick: () => go(i) }));
+function fill() {
+    const words = $("find").value.toLowerCase().split(/\s+/).filter(Boolean);
+    seen = shots.flatMap(([suite, shot], i) => words.every((w) => `${suite} ${shot}`.toLowerCase().includes(w)) ? [i] : []);
+    const rows = [];
+    seen.forEach((i, n) => {
+        if (!n || shots[i][0] !== shots[seen[n - 1]][0]) rows.push(make("h2", { textContent: shots[i][0] }));
+        rows.push(links[i]);
+    });
+    $("list").replaceChildren(...rows);
+    if (seen.length && !seen.includes(at)) at = seen[0];
+    draw();
+}
+
+function figure(set, over) {
+    const images = [set, over].filter((s) => s !== undefined).map((s, n) => make("img", { src: shots[at][2][s][0], alt: sets[s], className: n ? "over" : "" }));
+    const f = make("figure", { onclick: () => { want = set; mode = mode === "all" ? "one" : "all"; draw(); } }, ...images,
+        make("figcaption", { textContent: over === undefined ? sets[set] : `${sets[set]} against ${sets[over]}: black is the same` }));
+    if (set === shown()) f.classList.add("on");
+    return f;
+}
+
+// As many columns as leave the screenshots largest.
+function columns(n) {
+    const { clientWidth: w, clientHeight: h } = $("view");
+    let best = 1, size = 0;
+    for (let c = 1; c <= n; c++) {
+        const s = Math.min(w / c, (h / Math.ceil(n / c) - 30) * 1.45);
+        if (s > size) [best, size] = [c, s];
+    }
+    return best;
+}
+
+// What the suite's code says this screenshot shows.
+function about() {
+    const [suite, shot, , note] = shots[at], out = [];
+    const add = (name, ...body) => out.push(make("h3", { textContent: name }), ...body);
+    const p = (textContent, className = "") => make("p", { textContent, className });
+    const list = (tag, items) => make(tag, {}, ...items.map((textContent) => make("li", { textContent })));
+    if (note.step) add("This step", p(note.step, "step"), ...(note.detail ? [p(note.detail)] : []));
+    if (note.comment) add("Note in the code", p(note.comment));
+    if (note.how) add("Just before the screenshot", list("ol", note.how));
+    if (note.checks) add(note.step ? "The step checks that" : "Checked after it", list("ul", note.checks));
+    if (suites[suite]?.length) add(`The ${suite} suite`, ...suites[suite].map((t) => p(t)));
+    add("Path", make("p", {}, make("code", { textContent: path(shown()) })));
+    if (note.line) add("Code", make("p", {}, make("code", { textContent: code(suite, note) })));
+    $("about").replaceChildren(...out);
+    $("about").scrollTop = 0;
+}
+const code = (suite, note) => `e2e-tests/suites/${suite}.sh${note.line ? `:${note.line}` : ""}`;
+const path = (set) => `${shots[at][2][set][1]}/${shots[at][0]}/${shots[at][1]}.png`;
+// Enough to find the picture and the code that took it.
+function reference() {
+    const set = shown(), both = mode === "diff" && set !== from() ? [from(), set] : [set];
+    return `${both.map(path).join(" vs ")} (${run ? `run ${run}, ` : ""}${code(shots[at][0], shots[at][3])})`;
+}
+let quiet;
+addEventListener("copy", (e) => {
+    if (String(getSelection()) || (e.target === $("find") && $("find").selectionStart !== $("find").selectionEnd)) return;
+    e.preventDefault();
+    e.clipboardData.setData("text/plain", reference());
+    $("said").textContent = `Copied ${reference()}`;
+    $("said").classList.add("on");
+    clearTimeout(quiet);
+    quiet = setTimeout(() => $("said").classList.remove("on"), 2500);
+});
+
+let drawing = 0;
+async function draw() {
+    const turn = ++drawing, [suite, shot] = shots[at], set = shown();
+    const list = mode === "all" ? here().map((s) => figure(s)) : [mode === "diff" && set !== from() ? figure(set, from()) : figure(set)];
+    // Swap once decoded, so nothing blinks between two releases.
+    await Promise.all(list.flatMap((f) => [...f.querySelectorAll("img")]).map((i) => i.decode().catch(() => {})));
+    if (turn !== drawing) return;
+    const view = $("view"), c = columns(list.length);
+    view.className = mode === "all" ? "grid" : "";
+    view.style.gridTemplate = `repeat(${Math.ceil(list.length / c)}, minmax(0, 1fr)) / repeat(${c}, minmax(0, 1fr))`;
+    view.replaceChildren(...list);
+    $("name").textContent = `${suite} / ${shot}  (${seen.length ? `${seen.indexOf(at) + 1} of ${seen.length}` : "nothing matches the filter"})`;
+    $("from").textContent = sets[from()];
+    $("sets").replaceChildren(...sets.map((name, i) => make("button", { textContent: `${i + 1} ${name}`, disabled: !has(i), className: `${i === set ? "on" : ""} ${i === from() ? "base" : ""}`, onclick: () => { want = i; draw(); } })));
+    about();
+    links.forEach((a, i) => a.classList.toggle("on", i === at));
+    links[at].scrollIntoView({ block: "nearest" });
+    try { history.replaceState(null, "", `#${encodeURIComponent(suite)}/${encodeURIComponent(shot)}/${set}/${mode}`); } catch { /* a sandboxed page has no history */ }
+}
+function go(i) { at = i; draw(); }
+function step(by) { const n = seen.indexOf(at) + by; if (seen[n] !== undefined) go(seen[n]); }
+function release(by) { const l = here(); want = l[(l.indexOf(shown()) + by + l.length) % l.length]; draw(); }
+function suite(by) {
+    const names = [...new Set(seen.map((i) => shots[i][0]))], name = names[names.indexOf(shots[at][0]) + by];
+    if (name) go(seen.find((i) => shots[i][0] === name));
+}
+function toggle(m) { mode = mode === m ? "one" : m; draw(); }
+
+const keys = {
+    ArrowDown: () => step(1), j: () => step(1), ArrowUp: () => step(-1), k: () => step(-1),
+    ArrowRight: () => release(1), l: () => release(1), ArrowLeft: () => release(-1), h: () => release(-1),
+    " ": () => toggle("all"), Enter: () => toggle("all"), d: () => toggle("diff"), Escape: () => { mode = "one"; draw(); },
+    b: () => { base = shown(); draw(); }, "]": () => suite(1), "[": () => suite(-1),
+    i: () => { document.body.classList.toggle("bare"); draw(); },
+    Home: () => seen.length && go(seen[0]), End: () => seen.length && go(seen.at(-1)), "/": () => $("find").focus(),
+};
+addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.target === $("find")) {
+        if (e.key === "Escape") { $("find").value = ""; fill(); }
+        if (["Escape", "Enter", "ArrowDown"].includes(e.key)) { $("find").blur(); e.preventDefault(); }
+        return;
+    }
+    const digit = /^[1-9]$/.test(e.key) && has(e.key - 1);
+    if (!digit && !keys[e.key]) return;
+    e.preventDefault();
+    if (digit) { want = e.key - 1; draw(); } else keys[e.key]();
+});
+$("find").addEventListener("input", fill);
+addEventListener("resize", draw);
+
+const [s, n, w, m] = location.hash.slice(1).split("/").map(decodeURIComponent);
+const linked = shots.findIndex(([a, b]) => a === s && b === n);
+if (linked >= 0) { at = linked; want = Number(w) || 0; mode = ["all", "diff"].includes(m) ? m : "one"; }
+fill();
+</script>
+</html>

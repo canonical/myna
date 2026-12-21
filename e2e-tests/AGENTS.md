@@ -103,6 +103,23 @@ and Plasma. `run-suite.sh` moves them to `.run/artifacts/screenshots/<suite>/`; 
 workflow uploads them as `screenshots-<desktop>-<release>-<shard>` (30 days), beside
 the whole `.run/artifacts/` upload.
 
+The `gallery` job of every E2E run puts all of them on one page and links it
+from the run's summary: `screenshots.html` is uploaded unzipped, so GitHub
+opens it in the browser. `tools/gallery.py` builds it on the viewer
+`tools/gallery.html`: arrow keys flick through the screenshots and the
+releases, space puts them side by side, d shows the difference. Beside each
+it says what the test does, read from the suite by `tools/suite_notes.py`:
+the opening comment and its numbered items, the `step` titles, the driver
+steps before the shot and the assertions' descriptions. So write those for a
+person who sees only the picture.
+
+Ctrl+C there copies a reference to paste to an agent, such as
+`screenshots-xubuntu-noble-3/setups/04-not-connected.png (run ID,
+e2e-tests/suites/setups.sh:192)`: the first folder is the artifact, so
+`gh run download ID -n screenshots-xubuntu-noble-3 -D DIR` leaves the file at
+`DIR/setups/04-not-connected.png`. A step that fails leaves `00-failed`
+among its suite's checkpoints. Look there before downloading an artifact.
+
 The nightly `contact-sheet` job runs `tools/contact-sheet.py` on the Xubuntu
 noble and the Kubuntu resolute sets, each against the last approved one: one self-contained HTML page, each
 checkpoint current beside baseline, with NEW, MISSING, changed and same

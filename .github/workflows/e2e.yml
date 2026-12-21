@@ -711,6 +711,41 @@ jobs:
   # beside the last approved run's. "Approved" is the newest green scheduled or
   # dispatched run on main that kept its screenshots; re-baselining is
   # dispatching E2E on main. Nothing is asserted here: the page is for a human.
+  # Every screenshot of the run on one page, which GitHub opens in the browser
+  # because it is uploaded unzipped: the link is in the run's summary.
+  gallery:
+    if: ${{ !cancelled() && needs.e2e.result != 'skipped' }}
+    needs: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - run: python3 -I e2e-tests/tools/test_gallery.py
+      - run: python3 -I e2e-tests/tools/test_suite_notes.py
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: screenshots-*
+          path: shots
+      - run: sudo apt-get update -q && sudo apt-get install -y -q webp
+      - name: Build the page
+        run: |
+          python3 -I e2e-tests/tools/gallery.py --shots shots --out screenshots.html \
+            --title "Myna screenshots: run $GITHUB_RUN_ID" --run "$GITHUB_RUN_ID" --commit "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v7
+        id: page
+        with:
+          # An unzipped upload takes its file's name; said here so it stays unique.
+          name: screenshots.html
+          path: screenshots.html
+          archive: false
+          overwrite: true
+          retention-days: 30
+      - env:
+          PAGE: ${{ steps.page.outputs.artifact-url }}
+        run: echo "### [All screenshots, desktops side by side]($PAGE)" >> "$GITHUB_STEP_SUMMARY"
+
   contact-sheet:
     if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && !inputs.upgrade_channel }}
     needs: e2e

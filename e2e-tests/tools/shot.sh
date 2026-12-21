@@ -111,7 +111,12 @@ xdotool windowmove "$wid" 0 0 windowsize "$wid" 1100 800
 sleep 1
 OUT_DIR=$PWD/out APP_PID=$pid python3 shot-driver.py "$@"
 rc=$?
-[ $rc = 0 ] || import -window root out/failed.png
+if [ $rc != 0 ]; then
+    # What the failing step left on screen, among its suite's checkpoints.
+    suite=$(printf '%s\n' "$@" | sed -n 's|^shot:shots/\([^/]*\)/.*|\1|p' | head -1)
+    mkdir -p "out/${suite:+shots/$suite}"
+    import -window root "out/${suite:+shots/$suite/00-}failed.png"
+fi
 kill $pid $comp ${agent:-} 2>/dev/null; wait $pid 2>/dev/null
 exit $rc
 INNER
