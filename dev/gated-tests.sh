@@ -319,8 +319,9 @@ export GSETTINGS_BACKEND=keyfile
 # ActiveChain) finds the keys it writes. GLib reads the schema directory
 # once per process, so it is set for the whole run.
 mkdir -p "$SCRATCH/schemas"
-cp "$(dirname "$0")/../client/data/glib-2.0/schemas/"*.gschema.xml "$SCRATCH/schemas/"
-glib-compile-schemas "$SCRATCH/schemas"
+cp "$(dirname "$0")/../client/data/glib-2.0/schemas/"*.gschema.xml "$SCRATCH/schemas/" ||
+    fail "no schema under $(dirname "$0")/../client/data (run the script from the tree, not a copy)"
+glib-compile-schemas "$SCRATCH/schemas" || fail "the tree's schema does not compile"
 export GSETTINGS_SCHEMA_DIR="$SCRATCH/schemas"
 mkdir -p "$XDG_RUNTIME_DIR" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
 chmod 700 "$XDG_RUNTIME_DIR"
