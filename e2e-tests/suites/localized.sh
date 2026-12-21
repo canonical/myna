@@ -20,7 +20,7 @@ else
     echo "FAIL: the settings window did not open"; FAILED=1
 fi
 assert_on "onboarding found Myna and the model" \
-    "grep 'onboarding assessment:' myna-shot/out/app.log | tail -1 | grep -q 'Myna found, Model found'"
+    "grep 'onboarding assessment:' myna-shot/out/app.log | tail -1 | grep -q 'Client found, Model found'"
 
 # FunASR's pill shows only on the Plugins page; the installed list's goes to Whisper.
 if tree=$(shot --lang zh_CN.UTF-8 \
