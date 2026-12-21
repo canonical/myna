@@ -32,6 +32,8 @@ struct Group {
     clear: gtk::Button,
     rows: RefCell<Vec<gtk::Widget>>,
     shown: Cell<usize>,
+    /// How many times Clear was pressed: only the last one's toast may destroy.
+    cleared: Cell<u32>,
     path: Option<std::path::PathBuf>,
     /// Kept so the record stays followed while the group lives.
     monitor: Option<gio::FileMonitor>,
@@ -116,6 +118,7 @@ fn fill(ui: &Rc<ProcessingUi>, page: &adw::PreferencesPage) {
         clear: clear.clone(),
         rows: RefCell::default(),
         shown: Cell::new(FIRST),
+        cleared: Cell::new(0),
         path,
         monitor,
     });
@@ -131,19 +134,49 @@ fn fill(ui: &Rc<ProcessingUi>, page: &adw::PreferencesPage) {
     clear.connect_clicked({
         let (this, ui) = (Rc::downgrade(&this), Rc::downgrade(ui));
         move |_| {
-            if let Some(Some(Err(e))) = this
-                .upgrade()
-                .map(|t| t.path.as_deref().map(history::clear))
-            {
+            let Some(group) = this.upgrade() else { return };
+            let Some(path) = group.path.clone() else {
+                return;
+            };
+            if let Err(e) = history::hold_back(&path) {
                 glib::g_warning!(crate::LOG_DOMAIN, "record not cleared: {e}");
             }
+            group.cleared.set(group.cleared.get() + 1);
+            let serial = group.cleared.get();
             refresh(&this, &ui);
+            let Some(ui_rc) = ui.upgrade() else { return };
+            let toast = crate::ui::undo_toast(&gettextrs::gettext("Cleared Past Dictations"));
+            toast.connect_button_clicked({
+                let (path, this, ui) = (path.clone(), Weak::clone(&this), Weak::clone(&ui));
+                move |_| {
+                    if let Err(e) = history::put_back(&path) {
+                        glib::g_warning!(crate::LOG_DOMAIN, "record not restored: {e}");
+                    }
+                    refresh(&this, &ui);
+                }
+            });
+            // Whatever ends the toast, an undone clear has nothing left to destroy.
+            let on_dismiss = Weak::clone(&this);
+            toast.connect_dismissed(move |_| {
+                let latest = on_dismiss
+                    .upgrade()
+                    .is_none_or(|g| g.cleared.get() == serial);
+                if !latest {
+                    return;
+                }
+                if let Err(e) = history::discard_held(&path) {
+                    glib::g_warning!(crate::LOG_DOMAIN, "cleared record not removed: {e}");
+                }
+            });
+            ui_rc.overlay.add_toast(toast);
         }
     });
     show(&this, ui);
     // The group, and with it the monitor, lives as long as its widget.
     group.connect_destroy(move |_| {
-        let _ = &this;
+        if let Some(path) = this.path.as_deref() {
+            drop(history::discard_held(path));
+        }
     });
 }
 

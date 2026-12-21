@@ -374,6 +374,88 @@ pub fn clear(path: &Path) -> std::io::Result<()> {
     }
 }
 
+/// Where [`hold_back`] puts the record: beside it.
+fn held_record(path: &Path) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".cleared");
+    path.with_file_name(name)
+}
+
+fn held_audio(path: &Path) -> PathBuf {
+    path.with_file_name("history-audio.cleared")
+}
+
+/// Take the record and its recordings out of the record at `path` without
+/// destroying them, so that [`put_back`] can return them. A record held back
+/// earlier is destroyed.
+pub fn hold_back(path: &Path) -> std::io::Result<()> {
+    discard_held(path)?;
+    match std::fs::rename(audio_dir(path), held_audio(path)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    match std::fs::rename(path, held_record(path)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
+/// Whether [`hold_back`] holds something.
+pub fn is_held(path: &Path) -> bool {
+    held_record(path).exists() || held_audio(path).exists()
+}
+
+/// Return what [`hold_back`] took, in front of anything recorded since.
+pub fn put_back(path: &Path) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+    let held = held_record(path);
+    if let Ok(old) = std::fs::read(&held) {
+        let new = match std::fs::read(path) {
+            Ok(new) => new,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            Err(e) => return Err(e),
+        };
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(path)?;
+        file.write_all(&old)?;
+        file.write_all(&new)?;
+        std::fs::remove_file(&held)?;
+    }
+    let held = held_audio(path);
+    if let Ok(files) = std::fs::read_dir(&held) {
+        let dir = audio_dir(path);
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(&dir)?;
+        for file in files.flatten() {
+            let to = dir.join(file.file_name());
+            if !to.exists() {
+                std::fs::rename(file.path(), to)?;
+            }
+        }
+        std::fs::remove_dir_all(&held)?;
+    }
+    Ok(())
+}
+
+/// Destroy what [`hold_back`] holds.
+pub fn discard_held(path: &Path) -> std::io::Result<()> {
+    match std::fs::remove_dir_all(held_audio(path)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    match std::fs::remove_file(held_record(path)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -667,5 +749,53 @@ mod tests {
             "{json}"
         );
         assert_eq!(serde_json::from_str::<Step>(&json).unwrap(), *step);
+    }
+
+    #[test]
+    fn a_cleared_record_comes_back_in_front_of_what_was_recorded_since() {
+        let dir = std::env::temp_dir().join(format!("myna-history-held-{}", std::process::id()));
+        drop(std::fs::remove_dir_all(&dir));
+        let path = dir.join("history.jsonl");
+        let entry = |heard: &str| Entry {
+            heard: heard.into(),
+            typed: heard.into(),
+            ..Entry::default()
+        };
+        append(&path, &entry("first"), DEFAULT_KEEP_SECS).unwrap();
+        let format = myna_core::audio::AudioFormat::default();
+        let name = save_audio(&path, 1, &format, &[0; 4]).unwrap();
+
+        hold_back(&path).unwrap();
+        assert_eq!(read(&path).len(), 0);
+        assert!(!audio_dir(&path).join(&name).exists());
+        assert!(is_held(&path));
+        append(&path, &entry("second"), DEFAULT_KEEP_SECS).unwrap();
+
+        put_back(&path).unwrap();
+        let heard: Vec<String> = read(&path).into_iter().map(|e| e.heard).collect();
+        // The record lists the newest first.
+        assert_eq!(heard, ["second", "first"]);
+        assert!(audio_dir(&path).join(&name).exists());
+        assert!(!is_held(&path));
+        assert_eq!(
+            std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_cleared_record_is_destroyed_when_discarded() {
+        let dir = std::env::temp_dir().join(format!("myna-history-gone-{}", std::process::id()));
+        drop(std::fs::remove_dir_all(&dir));
+        let path = dir.join("history.jsonl");
+        append(&path, &Entry::default(), DEFAULT_KEEP_SECS).unwrap();
+        let format = myna_core::audio::AudioFormat::default();
+        save_audio(&path, 1, &format, &[0; 4]).unwrap();
+        hold_back(&path).unwrap();
+        discard_held(&path).unwrap();
+        assert!(!is_held(&path));
+        assert!(std::fs::read_dir(&dir).unwrap().next().is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
