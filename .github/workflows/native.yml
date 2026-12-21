@@ -5,7 +5,7 @@
 # installed daemon, IBus and a text field on GNOME, Xubuntu and Kubuntu.
 # See e2e-tests/AGENTS.md ("The native lane").
 #
-# It runs once per merge candidate, called by ready.yml, on every desktop:
+# It runs once per merge candidate, called by ready.yml, and nightly on main, on every desktop:
 # none is dropped to save time (noble waits on native-install-noble). The jobs run
 # beside E2E, and a run takes the image pull, 2 minutes to install and a few
 # minutes of suites.
@@ -17,6 +17,8 @@ concurrency:
   cancel-in-progress: true
 
 on:
+  schedule:
+    - cron: "41 2 * * *" # nightly 02:41 UTC, after the images (01:17), before E2E (03:17)
   workflow_dispatch:
   workflow_call:
 

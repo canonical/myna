@@ -16,6 +16,7 @@ Nothing reaches main without the full matrix green on the exact commits, and the
 | `ready` label on a pull request | the full E2E matrix, the snapless native lane, Spread, the deb on every series and architecture |
 | Push to `auto/land-*` | all of that, CI, and every snap on both architectures |
 | Push to main | CI unless it passed on the commit, the snaps and the edge deb, published |
+| Nightly on main (UTC) | 01:17 E2E images, 02:23 Testflinger, 02:41 native lane, 03:17 E2E, 04:41 Spread, 05:47 the deb matrix (no upload) |
 
 # Important
 

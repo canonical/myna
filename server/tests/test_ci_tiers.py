@@ -74,6 +74,23 @@ def test_the_workflows_of_one_run_upload_under_different_names() -> None:
     assert [name for name, count in names.items() if count > 1] == []
 
 
+def test_everything_the_matrix_runs_also_runs_nightly_at_its_own_hour() -> None:
+    hours: Counter[str] = Counter()
+    for name in _called():
+        on = _workflow(name)[True]
+        assert "schedule" in on, f"{name} has no nightly"
+        (entry,) = on["schedule"]
+        _minute, hour, *days = entry["cron"].split()
+        assert days == ["*", "*", "*"], f"{name} is not nightly"
+        hours[hour] += 1
+    assert [hour for hour, count in hours.items() if count > 1] == []
+
+
+def test_the_nightly_deb_does_not_upload_to_the_edge_ppa() -> None:
+    edge = _workflow("deb.yml")["jobs"]["edge"]["if"]
+    assert "github.event_name != 'schedule'" in edge
+
+
 def test_a_push_runs_only_on_main_and_landing_branches() -> None:
     for path in WORKFLOWS.glob("*.yml"):
         on = _workflow(path.name)[True]  # YAML 1.1 reads the key `on` as a boolean

@@ -10,7 +10,8 @@
 # source build inside the job is the gate. It skips with a notice until the
 # EDGE_PPA_GPG_KEY secret exists.
 #
-# The sbuild matrix runs once per merge candidate (ready.yml calls it) and on a
+# The sbuild matrix runs once per merge candidate (ready.yml calls it), nightly
+# (a series' archive moves without a push; nothing is uploaded) and on a
 # push to main that changes what the deb packs: the `changes` job's pattern is
 # myna-config-deb/build-source.sh's input list and must be kept in step with it.
 name: Deb
@@ -21,6 +22,8 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 on:
+  schedule:
+    - cron: "47 5 * * *" # nightly 05:47 UTC, after Spread (04:41)
   workflow_dispatch:
   workflow_call:
   push:
@@ -117,7 +120,7 @@ jobs:
     name: edge PPA upload
     needs: [changes, build]
     if: >-
-      always() && github.ref == 'refs/heads/main' && needs.changes.result == 'success'
+      always() && github.ref == 'refs/heads/main' && github.event_name != 'schedule' && needs.changes.result == 'success'
       && (needs.build.result == 'success' || needs.build.result == 'skipped')
     runs-on: ubuntu-latest
     env:
