@@ -26,6 +26,10 @@ pub struct Declared<'a> {
     pub takes_spoken_language: bool,
     /// What its snap installs with.
     pub streaming: Streaming,
+    /// It writes a mark at each edge of a spoken command, which the
+    /// spoken-commands engine needs to fire; one that does not never fires it.
+    #[serde(default = "yes")]
+    pub marks_spoken_commands: bool,
     /// The one to use for a language no model was measured on.
     #[serde(default)]
     pub fallback: bool,
@@ -40,6 +44,10 @@ pub struct Declared<'a> {
     pub component_for_language: BTreeMap<&'a str, &'a str>,
     #[serde(borrow)]
     pub engines: Vec<Engine<'a>>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// How a model shows words while they are being said.

@@ -119,6 +119,8 @@ pub struct Hearing {
     first: Tongue,
     rest: Vec<Tongue>,
     heard: bool,
+    /// The speech model marks the edges of a spoken command.
+    marks_commands: bool,
 }
 
 impl Hearing {
@@ -145,6 +147,7 @@ impl Hearing {
             heard: !rest.is_empty(),
             first,
             rest,
+            marks_commands: true,
         }
     }
 
@@ -160,6 +163,12 @@ impl Hearing {
     pub fn is_heard(&self) -> bool {
         self.heard
     }
+
+    /// Whether the speech model marks the edges of a spoken command, as
+    /// the steps of the `commands` category need.
+    pub fn marks_commands(&self) -> bool {
+        self.marks_commands
+    }
 }
 
 impl From<&Tongue> for Hearing {
@@ -168,6 +177,7 @@ impl From<&Tongue> for Hearing {
             first: tongue.clone(),
             rest: Vec::new(),
             heard: false,
+            marks_commands: true,
         }
     }
 }
@@ -189,6 +199,21 @@ pub fn hearing(
     setting: Option<&str>,
     world: &World,
 ) -> Hearing {
+    let family = provider.and_then(myna_core::language::ModelFamily::from_id);
+    let marks_commands = family.is_none_or(|family| family.marks_spoken_commands);
+    Hearing {
+        marks_commands,
+        ..heard_by(kind, family, own, setting, world)
+    }
+}
+
+fn heard_by(
+    kind: myna_graphs::graphs::Kind,
+    family: Option<myna_core::language::ModelFamily>,
+    own: Option<&str>,
+    setting: Option<&str>,
+    world: &World,
+) -> Hearing {
     let fixed =
         |language: Option<&str>| Hearing::from(&myna_settings::language::dictated(language));
     if kind != myna_graphs::graphs::Kind::Captions {
@@ -197,7 +222,7 @@ pub fn hearing(
     if own.is_some() {
         return fixed(own);
     }
-    let Some(family) = provider.and_then(myna_core::language::ModelFamily::from_id) else {
+    let Some(family) = family else {
         return fixed(setting);
     };
     let languages = family.languages();
@@ -390,7 +415,8 @@ fn placed(
     (useful(&line.state) && kept).then_some(line)
 }
 
-/// Every task, in the providers' order. A step that would change `graph`'s
+/// Every task, in the providers' order, but the spoken commands a speech
+/// model that marks none would never fire. A step that would change `graph`'s
 /// text somewhere in it comes placed as late as it can go and with the
 /// target to start from: one already installed, else the desktop's
 /// `language`, else a common one.
@@ -449,7 +475,12 @@ pub fn offers(
             add: place.ok_or(blocked),
         }
     };
-    world.tasks().iter().map(offer).collect()
+    world
+        .tasks()
+        .iter()
+        .filter(|task| dictated.marks_commands() || !task.needs_marked_commands)
+        .map(offer)
+        .collect()
 }
 
 /// The targets that would make step `index` of `graph` change its text
@@ -817,6 +848,65 @@ mod tests {
         let offers = offers(&steps, &Tongue::parse("en"), &world, "en");
         let at = offers[1].add.as_ref().unwrap().at;
         assert_eq!(at, 0);
+    }
+
+    fn commands_world() -> World {
+        World::new(&[Served {
+            provider: "s".into(),
+            models: vec![
+                model("text.cleanup", "edit", "en", &[], None),
+                model("text.punctuation", "format", "en", &[], None),
+                model("text.emoji", "format", "en", &[], None),
+            ],
+            tasks: vec![
+                task("text.cleanup", "Tidy"),
+                Task {
+                    category: "commands".into(),
+                    needs_marked_commands: true,
+                    ..task("text.punctuation", "Punctuation")
+                },
+                Task {
+                    category: "commands".into(),
+                    ..task("text.emoji", "Emoji")
+                },
+            ],
+        }])
+    }
+
+    fn offered_on(provider: &str, steps: Vec<GraphStep>) -> Vec<String> {
+        let world = commands_world();
+        let kind = myna_graphs::graphs::Kind::Dictation;
+        let heard = hearing(kind, Some(provider), None, Some("en"), &world);
+        offers(&graph(steps), heard, &world, "en")
+            .into_iter()
+            .map(|offer| offer.task.task)
+            .collect()
+    }
+
+    #[test]
+    fn spoken_punctuation_is_not_offered_to_a_model_that_never_marks_commands() {
+        assert_eq!(
+            offered_on("myna-parakeet", vec![]),
+            ["text.cleanup", "text.punctuation", "text.emoji"]
+        );
+        assert_eq!(
+            offered_on("myna-nemotron", vec![]),
+            ["text.cleanup", "text.emoji"]
+        );
+        assert_eq!(
+            offered_on("myna-nemotron", vec![]),
+            offered_on("nemotron", vec![])
+        );
+    }
+
+    #[test]
+    fn a_setup_that_has_the_step_keeps_it_on_a_model_that_never_marks_commands() {
+        let steps = vec![GraphStep::new("text.punctuation")];
+        let world = commands_world();
+        let kind = myna_graphs::graphs::Kind::Dictation;
+        let heard = hearing(kind, Some("myna-nemotron"), None, Some("en"), &world);
+        let shown = lines(&graph(steps), &heard, &world);
+        assert_eq!(shown[0].state, State::Ready);
     }
 
     #[test]

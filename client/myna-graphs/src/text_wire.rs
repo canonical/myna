@@ -75,6 +75,10 @@ pub struct Task {
     pub category: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub example: Option<Example>,
+    /// The step fires only on the marks a speech model writes at the edges
+    /// of a spoken command, so a model that writes none is not offered it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub needs_marked_commands: bool,
     /// What the user may tune on this step, declared in data: Settings draws
     /// one page from it and names no step.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

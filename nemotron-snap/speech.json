@@ -5,6 +5,7 @@
   "languages": ["en", "es", "de", "fr", "it", "ar", "ja", "ko", "pt", "ru", "hi", "zh", "vi", "he", "nl", "cs", "da", "pl", "no", "sv", "th", "tr", "bg", "el", "et", "fi", "hr", "hu", "lt", "lv", "ro", "sk", "uk", "mt", "sl"],
   "takes_spoken_language": true,
   "shows_each_word": true,
+  "marks_spoken_commands": false,
   "model_for_language": {
     "en": "nemotron-en",
     "*": "nemotron-3-5"

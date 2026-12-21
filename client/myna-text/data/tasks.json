@@ -101,6 +101,7 @@
     "label": "Spoken punctuation",
     "description": "Types the new lines, quotes and brackets you say.",
     "category": "commands",
+    "needs_marked_commands": true,
     "example": {
       "before": "Dear Sam, new line, thanks.",
       "after": "Dear Sam\nThanks."
