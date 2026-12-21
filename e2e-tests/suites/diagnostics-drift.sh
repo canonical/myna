@@ -42,9 +42,9 @@ assert_on "the setup and the vocabulary are stored" \
 assert_on "an on-demand scan publishes model capabilities" \
     "busctl --user call com.canonical.Myna.Dictation /com/canonical/Myna/Dictation com.canonical.Myna.Dictation ScanModelEngines"
 assert_soon "the daemon publishes what Parakeet says it does" \
-    "$FEATURES | jq -e '.speech[] | select(.snap == \"myna-parakeet\" and .answered)'"
+    "$FEATURES | jq -e '.speech[] | select(.provider == \"myna-parakeet\" and .answered)'"
 on "$FEATURES > myna-shot/out/features.json" >/dev/null 2>&1
-TIMED=$(on "$FEATURES | jq -r '.speech[] | select(.snap == \"myna-parakeet\") | .timestamps'" 2>/dev/null)
+TIMED=$(on "$FEATURES | jq -r '.speech[] | select(.provider == \"myna-parakeet\") | .timestamps'" 2>/dev/null)
 echo "Parakeet says timestamps: ${TIMED:-?}"
 
 step 2 "Diagnostics names the builds, what Parakeet does and what is missing"

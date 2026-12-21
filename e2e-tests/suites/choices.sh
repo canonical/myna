@@ -126,11 +126,11 @@ shot --polkit allow --monitor "choices-model-$REL" \
 assert_on "Whisper is connected beside Parakeet" "$(connected "$WHISPER") && $(connected "$PARAKEET")"
 assert_on "nothing moved Myna's own model to Whisper" "! grep -q \"^speech-model='myna-whisper'\" $STORE"
 assert_on "exactly one setup names Whisper" \
-    "[ \$(grep -o '\"snap\":\"myna-whisper\"' $STORE | wc -l) = 1 ]"
+    "[ \$(grep -o '\"provider\":\"myna-whisper\"' $STORE | wc -l) = 1 ]"
 assert_on "the setup that was picked on is As spoken" \
     "grep -o '\"id\":\"just-my-words\"[^]]*' $STORE | grep -q 'myna-whisper'"
 assert_on "Clean and tidy names no model" \
-    "! grep -o '\"id\":\"clean-and-tidy\"[^]]*' $STORE | grep -q '\"snap\":'"
+    "! grep -o '\"id\":\"clean-and-tidy\"[^]]*' $STORE | grep -q '\"provider\":'"
 assert_soon "the daemon is back and idle" "$LIB && dictation_state_is idle"
 before=$(on "$WHISPER_RUNS" 2>/dev/null | head -1)
 assert_on "As spoken (Whisper) is the active setup" "$EDIT set active-dictation-graph \"'just-my-words'\""

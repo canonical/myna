@@ -175,7 +175,7 @@ daemon_idle
 step 4 "a setup whose model is not connected says so at once"
 assert_on "a Files setup naming Whisper (installed, not connected) is stored" \
     "snap list myna-whisper && ! snap connections myna | grep -q 'myna:backend.*myna-whisper' &&
-     $EDIT add '{\"id\":\"whisper-files\",\"name\":\"Whisper files\",\"kind\":\"file\",\"model\":{\"snap\":\"myna-whisper\"},\"outputs\":[{\"sink\":{\"kind\":\"clipboard\"}}]}'"
+     $EDIT add '{\"id\":\"whisper-files\",\"name\":\"Whisper files\",\"kind\":\"file\",\"model\":{\"provider\":\"myna-whisper\"},\"outputs\":[{\"sink\":{\"kind\":\"clipboard\"}}]}'"
 shot waitfor:Diagnostics "tab:Transcribe" "$(open_with long.wav)" \
     "waitfor:which is not connected" shot:$S/09-not-connected.png \
     || { echo "the unconnected model was not told within 30 s" >&2; FAILED=1; }
