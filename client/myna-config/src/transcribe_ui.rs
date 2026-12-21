@@ -808,6 +808,13 @@ async fn hand_over(
         return Err(unreadable());
     }
     progress(1.0, None);
+    if stop.get() {
+        // The daemon keeps what it has recognised, not the audio queued
+        // behind it, which could be half a minute of recognising.
+        let _ignored = proxy
+            .call_future("StopFile", None, gio::DBusCallFlags::NO_AUTO_START, 5_000)
+            .await;
+    }
 
     // The daemon finishes the text, then says how it went.
     await_result(
