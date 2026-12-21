@@ -38,6 +38,7 @@ src/list_editor_ui.rs
 ../myna-control/src/model_family.rs
 ../myna-control/src/presentation.rs
 src/ui/error_toast.rs
+src/ui/operation_error_dialog.rs
 src/ui/install_control.rs
 src/ui/status_page.rs
 ../myna-control/src/step_view.rs

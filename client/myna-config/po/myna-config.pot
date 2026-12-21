@@ -500,7 +500,7 @@ msgstr ""
 msgid "Diagnostics copied. Paste them into the issue."
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:176 src/processing_ui.rs:1445
+#: src/backend_ui/diagnostics.rs:176 src/processing_ui.rs:1442
 msgid "Could not open the web browser"
 msgstr ""
 
@@ -2009,8 +2009,16 @@ msgstr ""
 msgid "This model provides no description for this setting."
 msgstr ""
 
-#: src/ui/error_toast.rs:68 src/ui/status_page.rs:77
+#: src/ui/error_toast.rs:68
+msgid "Undo"
+msgstr ""
+
+#: src/ui/error_toast.rs:81 src/ui/status_page.rs:77
 msgid "Details"
+msgstr ""
+
+#: src/ui/operation_error_dialog.rs:87
+msgid "Details copied"
 msgstr ""
 
 #. TRANSLATORS: {percent} is how much of the download has arrived, a number from 0 to 100.
@@ -2734,7 +2742,7 @@ msgid "{setup} copy"
 msgstr ""
 
 #. TRANSLATORS: a graph's steps, then why it does not run yet.
-#: src/processing_ui.rs:1046 src/processing_ui.rs:1427
+#: src/processing_ui.rs:1046 src/processing_ui.rs:1424
 msgid "{steps} (needs a download)"
 msgstr ""
 
@@ -2771,21 +2779,17 @@ msgstr ""
 msgid "Deleted {setup}"
 msgstr ""
 
-#: src/processing_ui.rs:1254 src/step_options_ui/mod.rs:241
-msgid "Undo"
-msgstr ""
-
 #. TRANSLATORS: names a setup's radio button; {setup} is its name.
-#: src/processing_ui.rs:1298
+#: src/processing_ui.rs:1295
 msgid "Use {setup}"
 msgstr ""
 
-#: src/processing_ui.rs:1416
+#: src/processing_ui.rs:1413
 msgid "No steps"
 msgstr ""
 
 #. TRANSLATORS: a graph's steps, then why some do not run.
-#: src/processing_ui.rs:1431
+#: src/processing_ui.rs:1428
 msgid "{steps} (some steps cannot run)"
 msgstr ""
 
@@ -3064,128 +3068,132 @@ msgstr ""
 msgid "Remove {name}?"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:43 src/past_dictations_ui/mod.rs:45
+#: src/past_dictations_ui/mod.rs:45 src/past_dictations_ui/mod.rs:47
 msgid "Past Dictations"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:64
+#: src/past_dictations_ui/mod.rs:66
 msgid "Kept on this computer"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:66
+#: src/past_dictations_ui/mod.rs:68
 msgid "Not kept"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:84
+#: src/past_dictations_ui/mod.rs:86
 msgid "Clear"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:89
+#: src/past_dictations_ui/mod.rs:91
 msgid "Clear Past Dictations"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:92
+#: src/past_dictations_ui/mod.rs:94
 msgid "Record"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:96
+#: src/past_dictations_ui/mod.rs:98
 msgid "Keep a Record"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:98
+#: src/past_dictations_ui/mod.rs:100
 msgid "Saves what you dictate and its recording on this computer only"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:166
+#: src/past_dictations_ui/mod.rs:148
+msgid "Cleared Past Dictations"
+msgstr ""
+
+#: src/past_dictations_ui/mod.rs:199
 msgid "Nothing recorded yet"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:177
+#: src/past_dictations_ui/mod.rs:210
 msgid "Show More"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:215
+#: src/past_dictations_ui/mod.rs:248
 msgid "Copied"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:228
+#: src/past_dictations_ui/mod.rs:261
 msgid "Copy Path"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:234
+#: src/past_dictations_ui/mod.rs:267
 msgid "Play Recording"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:255
+#: src/past_dictations_ui/mod.rs:288
 msgid "Could not play the recording"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:340
+#: src/past_dictations_ui/mod.rs:373
 msgid "No changes"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:417
+#: src/past_dictations_ui/mod.rs:450
 msgid "Not all typed: the field lost focus"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:418
+#: src/past_dictations_ui/mod.rs:451
 msgid "Cancelled"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:435
+#: src/past_dictations_ui/mod.rs:468
 msgid "Text"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:443
+#: src/past_dictations_ui/mod.rs:476
 msgid "Copy Text"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:445
+#: src/past_dictations_ui/mod.rs:478
 msgid "Copy Heard"
 msgstr ""
 
 #. TRANSLATORS: {model} answered a processing step in {ms} milliseconds.
-#: src/past_dictations_ui/mod.rs:463
+#: src/past_dictations_ui/mod.rs:496
 msgid "{model}, {ms} ms"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:470
+#: src/past_dictations_ui/mod.rs:503
 msgid "not used for some of it"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:472
+#: src/past_dictations_ui/mod.rs:505
 msgid "not used"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:498
+#: src/past_dictations_ui/mod.rs:531
 msgid "Keep For"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:503
+#: src/past_dictations_ui/mod.rs:536
 msgid "How many"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:507
+#: src/past_dictations_ui/mod.rs:540
 msgid "Minutes"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:508
+#: src/past_dictations_ui/mod.rs:541
 msgid "Days"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:509
+#: src/past_dictations_ui/mod.rs:542
 msgid "Weeks"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:510
+#: src/past_dictations_ui/mod.rs:543
 msgid "Months"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:511
+#: src/past_dictations_ui/mod.rs:544
 msgid "Years"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:517
+#: src/past_dictations_ui/mod.rs:550
 msgid "Unit"
 msgstr ""
 
@@ -3903,7 +3911,7 @@ msgstr ""
 msgid "Search settings"
 msgstr ""
 
-#: src/step_options_ui/mod.rs:324
+#: src/step_options_ui/mod.rs:327
 msgid "Reset All"
 msgstr ""
 

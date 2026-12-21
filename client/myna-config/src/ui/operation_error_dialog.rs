@@ -82,6 +82,11 @@ impl OperationErrorDialog {
             if let Some(display) = gtk::gdk::Display::default() {
                 display.clipboard().set_text(&text);
             }
+            // A screen reader hears nothing of a clipboard write.
+            dialog.imp().copy_button.announce(
+                &gettextrs::gettext("Details copied"),
+                gtk::AccessibleAnnouncementPriority::Medium,
+            );
         });
         dialog
     }
