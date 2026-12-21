@@ -65,6 +65,7 @@ class CaptionBox {
         this._revealed = false;
         this._farewell = false;
         this._pollId = 0;
+        this._relayoutId = 0;
         this._lastNear = 0;
         // Session-only in-memory speaker renames; dropped on destroy, never written to disk.
         this._speakerNames = new Map();
@@ -185,6 +186,9 @@ class CaptionBox {
         if (this._pollId)
             GLib.source_remove(this._pollId);
         this._pollId = 0;
+        if (this._relayoutId)
+            GLib.source_remove(this._relayoutId);
+        this._relayoutId = 0;
         this._dragging?.grab?.dismiss();
         this._dragging = null;
         this._closeRenamePopup(false);
@@ -669,11 +673,13 @@ class CaptionBox {
             this._pollId = 0;
         }
         // A box held open for the pointer may be due to go now.
-        if (!on)
-            GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+        if (!on && !this._relayoutId) {
+            this._relayoutId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+                this._relayoutId = 0;
                 this._overlay?.relayout();
                 return GLib.SOURCE_REMOVE;
             });
+        }
     }
 
     _poll() {
