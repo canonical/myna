@@ -251,10 +251,16 @@ impl Rig {
             copy
         };
         let mut command = Command::new(exe);
-        for name in ["DISPLAY", "WAYLAND_DISPLAY", "XDG_SESSION_TYPE"] {
+        for name in [
+            "DISPLAY",
+            "WAYLAND_DISPLAY",
+            "XDG_SESSION_TYPE",
+            "XDG_SESSION_ID",
+        ] {
             command.env_remove(name);
         }
         command
+            .env("MYNA_HUD_HOST_DISPLAY_WAIT_MS", "1500")
             .envs(vars.iter().copied())
             .env("DBUS_SESSION_BUS_ADDRESS", &self.address)
             .env("MYNA_CAPTIONS_BINARY", self.dir.join("captions"))
@@ -588,7 +594,7 @@ impl Drop for Xvfb {
 }
 
 /// A logout leaves the user manager, and so the session bus, running: the
-/// display going away is what says the session is over.
+/// display going away, and not coming back, says the session is over.
 #[test]
 fn the_host_and_its_hud_end_with_the_display() {
     let Some(mut xvfb) = Xvfb::start() else {
@@ -637,6 +643,70 @@ fn on_wayland_the_hud_is_a_layer_surface_and_ends_with_the_compositor() {
         rig.log()
     );
 
+    drop((client, compositor));
+    rig.ends_with_its_hud(host);
+}
+
+/// A compositor that crashes is started again within seconds: the host
+/// stops its HUD with the display and starts it again on the new one.
+#[test]
+fn a_display_that_comes_back_gets_its_hud_again() {
+    let mut rig = Rig::new("wayland-back", WELL_BEHAVED, "3000");
+    let socket = rig.dir.join("wayland-test");
+    let compositor = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    let mut host = rig.restart_host_on(&[
+        ("WAYLAND_DISPLAY", socket.to_str().unwrap()),
+        ("MYNA_HUD_HOST_DISPLAY_WAIT_MS", "30000"),
+    ]);
+    compositor.set_nonblocking(true).unwrap();
+    let client = loop {
+        if let Ok((client, _)) = compositor.accept() {
+            break client;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    };
+    rig.daemon_up();
+    rig.wait_for("start", |log| Rig::count(log, "start") == 1);
+
+    drop((client, compositor));
+    rig.wait_for("term", |log| log.iter().any(|l| l == "term"));
+    assert!(host.try_wait().unwrap().is_none(), "the host left at once");
+
+    std::fs::remove_file(&socket).unwrap();
+    let _again = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    rig.wait_for("start", |log| Rig::count(log, "start") == 2);
+    assert!(host.try_wait().unwrap().is_none());
+    drop(host.kill());
+    drop(host.wait());
+}
+
+/// A logout is told from a crash by logind: the session is closing, so the
+/// host leaves at once instead of waiting for a display that will not return.
+#[test]
+fn a_session_that_is_closing_ends_the_host_without_the_wait() {
+    let mut rig = Rig::new("closing", WELL_BEHAVED, "3000");
+    let sessions = rig.dir.join("sessions");
+    std::fs::create_dir(&sessions).unwrap();
+    std::fs::write(sessions.join("7"), "STATE=active\n").unwrap();
+    let socket = rig.dir.join("wayland-test");
+    let compositor = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    let host = rig.restart_host_on(&[
+        ("WAYLAND_DISPLAY", socket.to_str().unwrap()),
+        ("XDG_SESSION_ID", "7"),
+        ("MYNA_HUD_HOST_SESSIONS", sessions.to_str().unwrap()),
+        ("MYNA_HUD_HOST_DISPLAY_WAIT_MS", "60000"),
+    ]);
+    compositor.set_nonblocking(true).unwrap();
+    let client = loop {
+        if let Ok((client, _)) = compositor.accept() {
+            break client;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    };
+    rig.daemon_up();
+    rig.wait_for("start", |log| Rig::count(log, "start") == 1);
+
+    std::fs::write(sessions.join("7"), "STATE=closing\n").unwrap();
     drop((client, compositor));
     rig.ends_with_its_hud(host);
 }

@@ -271,8 +271,7 @@ dict 'mic_stop' >/dev/null 2>&1
 if [ -n "$HOSTED" ]; then
     echo "-- 11. the HUD host ends with the session"
     dict session_logout
-    # The host waits 30 s for a display that may come back (a crashed KWin).
-    assert_dict "the host and the HUD are gone" 'wait_until 50 hud_host_ended'
+    assert_dict "the host and the HUD are gone" 'wait_until 20 hud_host_ended'
     assert_dict "the host saw the session end" "grep -q 'the session has ended' myna-shot/out/hud-host.log"
 fi
 suite_status

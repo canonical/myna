@@ -367,17 +367,40 @@ impl Display {
     }
 }
 
-/// How long the host waits for a display that went away to come back, and
-/// how often it looks.
+/// How long the host waits for a display that went away to come back
+/// (`MYNA_HUD_HOST_DISPLAY_WAIT_MS` overrides it), and how often it looks.
 const DISPLAY_RETURN_LIMIT: Duration = Duration::from_secs(30);
-const DISPLAY_RETURN_POLL: Duration = Duration::from_secs(1);
+const DISPLAY_RETURN_POLL: Duration = Duration::from_millis(250);
+
+fn display_wait() -> Duration {
+    std::env::var("MYNA_HUD_HOST_DISPLAY_WAIT_MS")
+        .ok()
+        .and_then(|ms| ms.parse().ok())
+        .map_or(DISPLAY_RETURN_LIMIT, Duration::from_millis)
+}
+
+/// Whether logind says this session is over: its state file is gone or says
+/// it is closing. A compositor that crashed leaves the session active; a
+/// logout does not, and the host need not wait out the display's return.
+/// (`MYNA_HUD_HOST_SESSIONS` stands in for `/run/systemd/sessions`.)
+fn session_over() -> bool {
+    let Ok(id) = std::env::var("XDG_SESSION_ID") else {
+        return false;
+    };
+    let dir = std::env::var_os("MYNA_HUD_HOST_SESSIONS")
+        .map_or_else(|| PathBuf::from("/run/systemd/sessions"), PathBuf::from);
+    match std::fs::read_to_string(dir.join(id)) {
+        Ok(state) => state.lines().any(|line| line == "STATE=closing"),
+        Err(error) => error.kind() == std::io::ErrorKind::NotFound,
+    }
+}
 
 /// Follow the session's display. When it goes the HUD and the captions
 /// window go with it; a compositor that crashed is started again within
 /// seconds and gets them back, while a logout leaves the lingering user
 /// manager and its bus running, so the bus name never says the session is
-/// over and the host would outlive it: it leaves once the display has not
-/// returned within [`DISPLAY_RETURN_LIMIT`].
+/// over and the host would outlive it: it leaves when logind says the
+/// session is closing, or once the display has not returned in time.
 fn watch_display(
     supervisors: &Rc<[Shared]>,
     display: Option<Display>,
@@ -399,7 +422,7 @@ fn watch_display(
                 for shared in supervisors.iter() {
                     feed(shared, Event::Shutdown);
                 }
-                await_display(&supervisors, kind, &env, DISPLAY_RETURN_LIMIT);
+                await_display(&supervisors, kind, &env, display_wait());
                 return ControlFlow::Break;
             }
             ControlFlow::Continue
@@ -425,6 +448,9 @@ fn await_display(
                     feed(shared, Event::NameOwned);
                 }
             }
+        } else if session_over() {
+            log("the session is closing; it has ended");
+            end(&supervisors);
         } else if let Some(left) = left.checked_sub(DISPLAY_RETURN_POLL) {
             await_display(&supervisors, kind, &env, left);
         } else {
