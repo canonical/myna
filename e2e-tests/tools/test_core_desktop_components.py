@@ -6,6 +6,7 @@ import contextlib
 import hashlib
 import importlib.util
 import io
+import json
 import shutil
 import tempfile
 import unittest
@@ -79,6 +80,34 @@ class Fetch(unittest.TestCase):
         finally:
             components.release_assets = real
         self.assertEqual(code, 3)
+
+
+class Lock(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.lock = self.dir / "lock.json"
+        self.lock.write_text(json.dumps({components.UCD: "old-recipe", "snaps": []}))
+        for name, value in (
+            (
+                "release_assets",
+                lambda repo: {a: ("d" * 64, "u") for _, a, _ in components.COMPONENTS},
+            ),
+            ("api", lambda path: {"sha": "head-recipe"}),
+        ):
+            real = getattr(components, name)
+            setattr(components, name, value)
+            self.addCleanup(setattr, components, name, real)
+
+    def test_moves_the_recipe_to_upstreams_head(self):
+        pinned = components.lock(self.lock)
+        self.assertEqual(pinned[components.UCD], "head-recipe")
+
+    def test_keeping_the_recipe_moves_only_the_snaps(self):
+        pinned = components.lock(self.lock, keep_recipe=True)
+        self.assertEqual(pinned[components.UCD], "old-recipe")
+        self.assertEqual(len(pinned["snaps"]), len(components.COMPONENTS))
+        self.assertEqual({s["sha256"] for s in pinned["snaps"]}, {"d" * 64})
 
 
 class StoreRevisions(unittest.TestCase):

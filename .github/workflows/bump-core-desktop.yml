@@ -1,8 +1,9 @@
 # Advances the Core Desktop lane's pin (e2e-tests/core-desktop-components.json)
-# the way bump-pins.yml advances the apt snapshot: the component digests and
-# the ubuntu-core-desktop commit published now, plus the store revisions an
-# image built from them seeds. Committed through the
-# contents API (signed) as auto/land-bump-core-desktop. A push made with
+# the way bump-pins.yml advances the apt snapshot: the component digests
+# published now, plus the store revisions an image built from them seeds. The
+# ubuntu-core-desktop recipe commit stays: upstream's head asked for a snap
+# the lane cannot read (colord.snap, 2026-12-21), and only a person moves it.
+# Committed through the contents API (signed) as auto/land-bump-core-desktop. A push made with
 # GITHUB_TOKEN starts no workflow (GitHub starts runs for workflow_dispatch
 # only), so CI, the snaps and Ready, whose `ready-result` main requires, are
 # dispatched on the branch, and main fast-forwards to the bump only when all
@@ -31,7 +32,7 @@ jobs:
       - uses: actions/checkout@v6
 
       - name: Lock what upstream publishes now
-        run: python3 -I e2e-tests/tools/core-desktop-components.py lock
+        run: python3 -I e2e-tests/tools/core-desktop-components.py lock --keep-recipe
 
       - name: Image build tools
         run: |
@@ -48,7 +49,7 @@ jobs:
           open(sys.argv[1], "w").write(json.dumps(d, indent=2) + "\n")
           PY
           e2e-tests/core-desktop/image.sh "$RUNNER_TEMP/core-desktop"
-          python3 -I e2e-tests/tools/core-desktop-components.py lock \
+          python3 -I e2e-tests/tools/core-desktop-components.py lock --keep-recipe \
             --seed-manifest "$RUNNER_TEMP/core-desktop/seed.manifest"
 
       - name: Commit the bump to auto/land-bump-core-desktop

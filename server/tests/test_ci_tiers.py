@@ -148,3 +148,16 @@ def test_the_mutants_action_caps_the_memory_of_every_mutant() -> None:
     assert cap
     assert int(cap.group(1)) <= 16
     assert script.index("ulimit -v") < script.index("exec ")
+
+
+def test_an_expired_core_desktop_pin_is_a_warning_except_on_the_bump() -> None:
+    """Upstream replaces the pinned assets; that is no verdict on this tree."""
+    steps = {s.get("id"): s for s in _workflow("e2e.yml")["jobs"]["core-desktop"]["steps"]}
+    script = steps["image"]["run"]
+    assert '"$rc" = 3' in script
+    assert "auto/land-bump-core-desktop" in script
+    assert steps["boot"]["if"] == "steps.image.outputs.expired != 'true'"
+
+
+def test_the_core_desktop_bump_keeps_the_recipe() -> None:
+    assert _bump_script().count("core-desktop-components.py lock --keep-recipe") == 2

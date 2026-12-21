@@ -7,8 +7,12 @@ place, so the lane cannot name a version. It pins what it booted instead:
 `core-desktop-components.json` records the ubuntu-core-desktop commit that
 builds the image and the sha256 of every asset.
 
-    core-desktop-components.py lock [--lock FILE] [--seed-manifest FILE]
+    core-desktop-components.py lock [--lock FILE] [--seed-manifest FILE] [--keep-recipe]
         Record the ubuntu-core-desktop head and the digests published now.
+        --keep-recipe leaves the recipe commit where it is, so the weekly
+        bump moves only the snaps: a newer recipe can ask for inputs the
+        lane cannot read (colord.snap on 2026-12-21), and only a person
+        moves it.
         With a built image's seed.manifest, also the store revisions the
         model resolved (kernel, mesa, ...), which otherwise float.
     core-desktop-components.py revisions [--lock FILE]
@@ -109,11 +113,13 @@ def store_revisions(manifest_text):
     return out
 
 
-def lock(path, seed_manifest=None):
-    pinned = {
-        UCD: api(f"repos/{UCD}/commits/{UCD_BRANCH.replace('/', '%2F')}")["sha"],
-        "snaps": [],
-    }
+def lock(path, seed_manifest=None, keep_recipe=False):
+    recipe = (
+        json.loads(path.read_text())[UCD]
+        if keep_recipe
+        else api(f"repos/{UCD}/commits/{UCD_BRANCH.replace('/', '%2F')}")["sha"]
+    )
+    pinned = {UCD: recipe, "snaps": []}
     for repo, asset, name in COMPONENTS:
         assets = release_assets(repo)
         if asset not in assets:
@@ -174,13 +180,14 @@ def main(argv=None):
     p.add_argument("dir", nargs="?", type=Path)
     p.add_argument("--lock", type=Path, default=LOCK)
     p.add_argument("--seed-manifest", type=Path)
+    p.add_argument("--keep-recipe", action="store_true")
     a = p.parse_args(argv)
     if a.command == "revisions":
         for snap, rev in sorted(json.loads(a.lock.read_text()).get("store", {}).items()):
             print(f"{snap}:{rev}")
         return 0
     if a.command == "lock":
-        pinned = lock(a.lock, a.seed_manifest)
+        pinned = lock(a.lock, a.seed_manifest, a.keep_recipe)
         print(f"{a.lock}: {UCD}@{pinned[UCD][:12]}, {len(pinned['snaps'])} snaps")
         return 0
     if a.dir is None:
