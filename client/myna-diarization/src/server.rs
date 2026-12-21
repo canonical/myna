@@ -1,7 +1,5 @@
 //! Unix WebSocket server implementing `myna-diarization-v1`.
 
-use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
 use std::sync::Arc;
 
 use futures_util::{SinkExt, StreamExt};
@@ -14,25 +12,15 @@ use myna_core::diarization::{
     ServerMessage,
 };
 
-/// Bind `socket_path` (replacing any stale socket) and serve connections until
-/// `shutdown` resolves.
-pub async fn serve_unix<F>(
-    socket_path: &Path,
+/// Serve connections on `listener` until `shutdown` resolves.
+pub async fn serve<F>(
+    listener: UnixListener,
     factory: Arc<dyn DiarizerFactory>,
     shutdown: F,
 ) -> std::io::Result<()>
 where
     F: Future<Output = ()>,
 {
-    if let Some(parent) = socket_path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    if socket_path.exists() {
-        std::fs::remove_file(socket_path)?;
-    }
-    let listener = UnixListener::bind(socket_path)?;
-    // System daemon socket must be connectable by the per-user myna daemon.
-    std::fs::set_permissions(socket_path, std::fs::Permissions::from_mode(0o666))?;
     tokio::pin!(shutdown);
 
     loop {
@@ -49,10 +37,7 @@ where
             }
         }
     }
-    match std::fs::remove_file(socket_path) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
-        _ => Ok(()),
-    }
+    Ok(())
 }
 
 async fn send_msg<S>(ws: &mut S, msg: &ServerMessage) -> Result<(), String>
@@ -312,14 +297,18 @@ mod tests {
             dropped: Arc::clone(&dropped),
         });
         let (tx, rx) = oneshot::channel::<()>();
-        let sock_srv = sock.clone();
+        let bound = myna_core::socket::bind(&sock).expect("bind");
+        let (std_listener, guard) = bound.into_parts();
+        std_listener.set_nonblocking(true).expect("nonblocking");
+        let listener = UnixListener::from_std(std_listener).expect("listener");
         let srv = tokio::spawn(async move {
             drop(
-                serve_unix(&sock_srv, factory, async {
+                serve(listener, factory, async {
                     drop(rx.await);
                 })
                 .await,
             );
+            drop(guard);
         });
 
         // Wait briefly for bind.

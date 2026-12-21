@@ -50,13 +50,12 @@ fn parse(mut args: impl Iterator<Item = String>) -> Option<Args> {
     clippy::print_stderr,
     reason = "CLI entrypoint prints usage and fatal startup errors to stderr"
 )]
-#[tokio::main]
-async fn main() -> ExitCode {
+fn main() -> ExitCode {
     let Some(args) = parse(std::env::args().skip(1)) else {
         eprintln!("{USAGE}");
         return ExitCode::from(2);
     };
-    match run(args).await {
+    match run(args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("myna-diarization: {e}");
@@ -83,11 +82,28 @@ async fn wait_for_model(model: &Path) {
     eprintln!("myna-diarization: model arrived");
 }
 
+fn run(args: Args) -> Result<(), String> {
+    // Adopt a systemd-activated socket when present; otherwise stage one
+    // atomically, open to the per-user daemon.
+    #[expect(
+        unsafe_code,
+        reason = "socket activation before the runtime starts threads"
+    )]
+    // SAFETY: no thread has started yet; the runtime is built below.
+    let bound = unsafe { myna_core::socket::listen_with_mode(&args.socket, Some(0o666)) }
+        .map_err(|e| format!("cannot listen on {}: {e}", args.socket.display()))?;
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| format!("cannot start the runtime: {e}"))?;
+    runtime.block_on(serve(args, bound))
+}
+
 #[expect(
     clippy::print_stderr,
     reason = "CLI entrypoint reports startup progress to stderr"
 )]
-async fn run(args: Args) -> Result<(), String> {
+async fn serve(args: Args, bound: myna_core::socket::BoundSocket) -> Result<(), String> {
     wait_for_model(&args.model).await;
     let factory: Arc<dyn DiarizerFactory> = Arc::new(
         myna_diarization::engine::sortformer_impl::SortformerFactory::load(
@@ -99,11 +115,17 @@ async fn run(args: Args) -> Result<(), String> {
         share::share(&args.socket, args.provider_id.as_deref())
             .map_err(|e| format!("failed to write provider.env: {e}"))?;
     }
-    eprintln!("myna-diarization listening on {}", args.socket.display());
+    eprintln!("myna-diarization listening on {bound}");
+    let (listener, guard) = bound.into_parts();
+    listener
+        .set_nonblocking(true)
+        .map_err(|e| format!("cannot serve the socket: {e}"))?;
+    let listener = tokio::net::UnixListener::from_std(listener)
+        .map_err(|e| format!("cannot serve the socket: {e}"))?;
     let shutdown = async {
         drop(tokio::signal::ctrl_c().await);
     };
-    server::serve_unix(&args.socket, factory, shutdown)
-        .await
-        .map_err(|e| format!("server error: {e}"))
+    let served = server::serve(listener, factory, shutdown).await;
+    drop(guard);
+    served.map_err(|e| format!("server error: {e}"))
 }
