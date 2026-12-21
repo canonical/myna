@@ -1,0 +1,15 @@
+# When to transcribe follows the model dictation runs on: Parakeet is shared
+# and streams, Whisper, picked for As spoken alone, writes when you stop.
+waitfor:Diagnostics
+waitfor:As you speak
+shot:1-parakeet.png
+waitfor:Add Setup
+click:As spoken@list item
+waitfor:Delete Setup
+click:speech model, choose another or open its settings@toggle button
+popclick:Whisper@radio button
+wait:1
+click:Back
+waitfor:When you stop
+gone:As you speak
+shot:2-whisper.png

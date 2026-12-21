@@ -7,7 +7,13 @@
 # e2e VM, runs PROBE there as the desktop's user beside the binaries, brings
 # its out/ back and deletes the copies.
 #
-# Usage: dev/lab/check.sh --bin NAME[,NAME] --probe FILE [options]
+# Usage: dev/lab/check.sh --steps FILE [options]                   (Settings)
+#        dev/lab/check.sh --bin NAME[,NAME] --probe FILE [options]  (the rest)
+#   --steps FILE   drive Myna Settings through FILE, one e2e driver step a
+#                  line (e2e-tests/tools/shot-driver.py lists them; example:
+#                  dev/lab/probes/when-to-transcribe.steps). Runs on all
+#                  three desktops from the `rig` snapshot (Parakeet
+#                  connected, Whisper installed) unless told otherwise
 #   --bin L        client binaries to build and push: PACKAGE (its binary of
 #                  the same name) or PACKAGE:BINARY, e.g. myna-config:myna-hud-host
 #   --probe FILE   bash script run in each VM from ~/lab, as the user, with
@@ -25,9 +31,10 @@
 # ~/.cache/agent-tmp/myna/lab)/<checkout>/<desktop>-<release>/.
 set -euo pipefail
 
-TREE=$(cd "$(dirname "$0")" && git rev-parse --show-toplevel) BINS='' PROBE='' FILES='' TARGETS='kde:resolute xubuntu:noble' SNAP=bare KEEP=''
+TREE=$(cd "$(dirname "$0")" && git rev-parse --show-toplevel) BINS='' PROBE='' FILES='' TARGETS='' SNAP='' KEEP='' STEPS=''
 while [ $# -gt 0 ]; do
     case $1 in
+        --steps) STEPS=$2; shift 2 ;;
         --bin) BINS=${2//,/ }; shift 2 ;;
         --probe) PROBE=$2; shift 2 ;;
         --files) FILES=${2//,/ }; shift 2 ;;
@@ -41,6 +48,13 @@ while [ $# -gt 0 ]; do
 done
 HOST=${MYNA_LAB_HOST:?set MYNA_LAB_HOST to the lab machine (ssh destination)}
 ROOT=${MYNA_LAB_ROOT:-myna-lab}
+if [ -n "$STEPS" ]; then
+    [ -f "$STEPS" ] || { echo "no file $STEPS" >&2; exit 2; }
+    BINS=${BINS:-myna-config} PROBE=$TREE/dev/lab/probes/settings.sh
+    FILES+=" $(echo "$TREE"/e2e-tests/tools/{shot.sh,shot-driver.py} "$TREE"/client/data/glib-2.0/schemas/*.gschema.xml)"
+    TARGETS=${TARGETS:-gnome:resolute kde:resolute xubuntu:resolute} SNAP=${SNAP:-rig}
+fi
+TARGETS=${TARGETS:-kde:resolute xubuntu:noble} SNAP=${SNAP:-bare}
 if [ -z "$BINS" ] || [ ! -f "$PROBE" ]; then echo "--bin and --probe FILE are needed" >&2; exit 2; fi
 for f in $FILES; do [ -f "$f" ] || { echo "no file $f" >&2; exit 2; }; done
 
@@ -60,6 +74,7 @@ for f in $FILES; do probe_files+=("$f"); done
 # No .git there: the builds read the version staged beside the workspace.
 (cd "$TOP" && dev/version.sh) | ssh "$HOST" "cat > $SRC/client/.version"
 rsync -a "${probe_files[@]}" "$HOST:$ROOT/run/$NAME/push/"
+[ -z "$STEPS" ] || rsync -a "$STEPS" "$HOST:$ROOT/run/$NAME/push/settings.steps"
 rsync -a "$(dirname "$0")/on-host.sh" "$HOST:$ROOT/run/$NAME/"
 
 phase "build $BINS"

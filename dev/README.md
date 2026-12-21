@@ -67,6 +67,18 @@ MYNA_LAB_HOST=chug dev/lab/check.sh --bin myna-captions \
     --probe dev/lab/probes/captions-window.sh --files dev/lab/probes/fake-daemon.py
 ```
 
+Myna Settings needs no probe of its own, only a file of the e2e suites' driver
+steps (`e2e-tests/tools/shot-driver.py` lists them). It runs on GNOME, Plasma
+and Xfce with the real Parakeet and Whisper; a step that fails leaves
+`failed.png`:
+
+```shell
+MYNA_LAB_HOST=chug dev/lab/check.sh --steps dev/lab/probes/when-to-transcribe.steps
+```
+
+That takes 32 s on the three desktops at once, where the `setups` suite takes
+11 minutes.
+
 Measured 2026-12-20 on chug, Kubuntu 26.04 and Xubuntu 24.04 at once: 61 s
 with a cold target directory, 33 s after a one-file edit (build 1 s, desktop
 up 15-17 s, probe 10-14 s). Snaps, debs, suites and the platform matrix are
