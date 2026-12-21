@@ -209,6 +209,7 @@ select = ["E", "W", "F", "I", "UP", "B", "C90", "S", "SIM", "RET", "PT", "RUF", 
 "../dev/tagger/sources.py" = ["T201"]
 "../dev/tagger/train.py" = ["T201"]
 "../dev/test_lint_suppressions.py" = ["S101"]
+"../dev/test_install.py" = ["S101"]
 "../dev/transcribe.py" = ["T201"]
 "src/myna/benchmarker/_bench.py" = ["T201"]
 "src/myna/benchmarker/_corpus.py" = ["T201"]

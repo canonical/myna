@@ -44,6 +44,8 @@ class ChecksTests(unittest.TestCase):
             ("lint-client", "client/myna-diarization/src/lib.rs"),
             ("lint-shell", "client/myna-config/build/probe.sh"),
             ("lint-shell", "server/native/engine/build.sh"),
+            ("lint-shell", "install/install.sh"),
+            ("test-dev", "install/systemd/user/myna-text.socket.in"),
             ("lint-client-deps", "client/myna-config/src/main.rs"),
         ):
             with self.subTest(path=path):

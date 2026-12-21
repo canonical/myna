@@ -49,6 +49,11 @@ lint = "unsafe_code"
 why = "Adopt the activation socket during single-threaded startup before provider construction"
 
 [[rust.approved]]
+path = "client/myna-diarization/src/bin/myna-diarization.rs"
+lint = "unsafe_code"
+why = "Adopt the activation socket during single-threaded startup before the runtime starts"
+
+[[rust.approved]]
 path = "client/myna-text/src/bin/myna-text.rs"
 lint = "unsafe_code"
 why = "Adopt the activation socket during single-threaded startup before provider construction"
@@ -384,6 +389,11 @@ lints = ["E", "W", "F", "I", "UP", "B", "C", "S", "SIM", "RET", "PT", "RUF", "T"
 path = "dev/accuracy.py"
 lint = "S603"
 why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "dev/test_install.py"
+lint = "S603"
+why = "Argument vectors invoke the repository's install script and systemd-analyze without a shell; no remote command input."
 
 [[python.approved]]
 path = "dev/checks/check.py"

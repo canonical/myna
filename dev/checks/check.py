@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CHECKS = {
-    "test-dev": ("dev/", "client/myna-graphs/"),
+    "test-dev": ("dev/", "client/myna-graphs/", "install/"),
     "lint-client": ("client/",),
     "lint-suppressions": ("client/", "dev/", "server/", "tests/", "e2e-tests/"),
     "lint-server": (
@@ -27,6 +27,7 @@ CHECKS = {
         "tests/",
         "extensions/",
         "myna-config-deb/",
+        "install/",
     ),
     "lint-workflows": (".github/workflows/",),
     "lint-client-deps": ("client/",),

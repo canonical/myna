@@ -361,6 +361,7 @@ actions:
       whisper-snap/amd-npu-runtime/*.sh \
       *-snap/snap/hooks/* \
       client/myna-config/build/*.sh \
+      install/*.sh install/libexec/* \
       server/native/*/*.sh \
       e2e-tests/*.sh e2e-tests/*/*.sh
   workflow-lint: |

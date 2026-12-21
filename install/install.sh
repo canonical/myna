@@ -6,7 +6,10 @@
 # nothing else (.kb/packaging-agnostic-core.md). Models are not installed:
 # `myna-models` fetches them.
 #
-#   install/install.sh install|uninstall
+#   install/install.sh install [PART...]|uninstall
+#
+# PART is binaries units schemas desktop extension onnxruntime text venvs;
+# without one, all of them (the tests install a few).
 #
 # Environment: PREFIX (/usr/local), DESTDIR, BIN_DIR (client/target/release,
 # already built), FAMILIES (speech families that get a venv; empty for none),
@@ -157,14 +160,21 @@ install_venvs() {
 }
 
 do_install() {
-    install_binaries
-    install_units
-    install_schemas
-    install_desktop
-    install_extension
-    install_onnxruntime
-    install_text_data
-    install_venvs
+    local part parts=("$@")
+    [ $# -gt 0 ] || parts=(binaries units schemas desktop extension onnxruntime text venvs)
+    for part in "${parts[@]}"; do
+        case $part in
+        binaries) install_binaries ;;
+        units) install_units ;;
+        schemas) install_schemas ;;
+        desktop) install_desktop ;;
+        extension) install_extension ;;
+        onnxruntime) install_onnxruntime ;;
+        text) install_text_data ;;
+        venvs) install_venvs ;;
+        *) echo "install: unknown part $part" >&2; exit 2 ;;
+        esac
+    done
     mkdir -p "$(dirname "$(dest "$manifest")")"
     echo "f $manifest" >>"$records"
     sort -u "$records" >"$(dest "$manifest")"
@@ -189,7 +199,7 @@ do_uninstall() {
 }
 
 case ${1:-} in
-install) do_install ;;
+install) shift; do_install "$@" ;;
 uninstall) do_uninstall ;;
 *) echo "usage: $0 install|uninstall" >&2; exit 2 ;;
 esac
