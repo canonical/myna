@@ -50,13 +50,13 @@ src/graphs_ui/outputs.rs
 src/graphs_ui/sources.rs
 src/graphs_ui/start.rs
 src/captions_live.rs
-src/captions_audio_ui.rs
+src/captions_audio_ui/mod.rs
 src/captions_look_ui.rs
 src/kind_tabs.rs
 ../myna-control/src/graphs_view.rs
 src/diarization_row.rs
 src/ui/capabilities.rs
-src/voice_row.rs
+src/voice_row/mod.rs
 ../myna-control/src/sources.rs
 src/processing_ui.rs
 ../myna-control/src/engine_row.rs
@@ -77,7 +77,7 @@ data/com.canonical.Myna.Config.desktop
 data/com.canonical.Myna.Transcribe.desktop
 ../myna-control/src/transcribe.rs
 src/transcribe_ui.rs
-../myna-control/src/step_options.rs
+../myna-control/src/step_options/mod.rs
 src/step_options_ui/command_output.rs
 src/step_options_ui/mod.rs
 src/step_options_ui/renderer.rs
