@@ -160,6 +160,10 @@ RTKIT = (
         PORTAL,
         A11Y,
         A11Y.replace("ChildrenChanged", "StateChanged"),
+        kernel("snap.myna-indicconformer.hook.post-refresh", "/usr/bin/lscpu", "post-refresh"),
+        kernel("snap.myna-whisper.hook.install", "/usr/bin/lscpu", "install").replace(
+            'operation="open"', 'operation="exec"'
+        ),
     ],
 )
 def test_known_harmless_denials_are_allowed(line):
@@ -183,6 +187,8 @@ def test_known_harmless_denials_are_allowed(line):
         PERFMON.replace("perfmon", "sys_admin"),
         # Another process's environment, not its own.
         kernel("snap.myna-whisper.server", "/proc/1/environ"),
+        kernel("snap.myna-whisper.server", "/usr/bin/lscpu"),
+        kernel("snap.myna-whisper.hook.install", "/usr/bin/lsblk", "install"),
         kernel("snap.myna-whisper.server", "/proc/1234723/cmdline"),
         PORTAL.replace("snap.myna.hud", "snap.myna.myna"),
         PORTAL.replace('member="Register"', 'member="Unregister"'),

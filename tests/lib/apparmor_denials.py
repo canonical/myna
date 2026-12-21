@@ -93,6 +93,15 @@ ALLOWED: tuple[Allowed, ...] = (
         " srcversion; the NPU opens and transcribes without it",
     ),
     Allowed(
+        {
+            "subject": r"snap\.myna-[a-z]+\.hook\.(install|post-refresh)",
+            "operation": "exec|open",
+            "name": "/usr/bin/lscpu",
+        },
+        "the hooks run `lscpu -V` to tell a dev-mode install, where it works, from a"
+        " confined one without hardware-observe; the denial is the answer they want",
+    ),
+    Allowed(
         {"operation": "open", "name": r"/proc/self/environ"},
         "Intel MKL, linked into CTranslate2, reads INTEL_ISA_DISABLE from its own"
         " environ and takes it as unset; snapd's base template lacks the rule",
