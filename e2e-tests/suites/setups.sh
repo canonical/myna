@@ -15,6 +15,8 @@
 #   2b. Diagnostics reads both models as connected (and, after step 3's
 #      disconnect, the other as not connected); step 1 also opens the file
 #      setup's Model Settings, which must show Whisper, not Myna's model
+#   2c. When to transcribe shows what As spoken's own model does, not Myna's,
+#      and says so under "As you speak" when that model cannot
 #   3. Transcribe: a setup whose model is not connected ends at once with
 #      that message; connected again, a recording ends on "Saved to
 #      ~/Documents/Myna/<name>.txt", made and granted by Settings, with its
@@ -162,6 +164,20 @@ step 2b "Diagnostics reads both connected models as connected"
 shot waitfor:Diagnostics "tab:Diagnostics" "waittext:$REPORT=- Connected, used for dictation" \
     "waittext:$REPORT=myna-whisper" "notext:$REPORT=Not connected" shot:$S/04a-diagnostics.png \
     || { echo "Diagnostics does not read both models as connected" >&2; FAILED=1; }
+
+step 2c "When to transcribe is about the model dictation runs on, not Myna's"
+assert_on "the store is kept" "cp $STORE myna-shot/store-before"
+shot waitfor:Diagnostics "waitfor:As you speak" shot:$S/04c-parakeet-streams.png \
+    "waitfor:Add Setup" "click:As spoken@list item" "waitfor:Delete Setup" \
+    "click:speech model, choose another or open its settings@toggle button" "popclick:Whisper@$RADIO" \
+    "$(poll "grep -o '\"kind\":\"dictation\"[^]]*' $STORE | grep -q myna-whisper")" \
+    || { echo "As spoken did not take Whisper" >&2; FAILED=1; }
+shot waitfor:Diagnostics "waitfor:When you stop" "gone:As you speak" shot:$S/04d-whisper-stops.png \
+    "click:When to transcribe@combo box" wait:1 key:Up key:Return \
+    "waitfor:Your speech model writes only when you stop" shot:$S/04e-noted.png \
+    || { echo "When to transcribe does not follow As spoken's own model" >&2; FAILED=1; }
+assert_on "the choice is stored" "grep -q \"^streaming-mode='streaming'\" $STORE"
+assert_on "As spoken is as it was" "cp myna-shot/store-before $STORE.new && mv $STORE.new $STORE"
 
 step 3 "Transcribe: a model that is not connected ends at once"
 old_pid=$(on "$LIB; daemon_pid" 2>/dev/null)
