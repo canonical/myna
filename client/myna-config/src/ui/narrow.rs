@@ -401,6 +401,28 @@ pub(crate) mod audit {
         false
     }
 
+    /// Every shown control under `root` laid out smaller than a pixel in
+    /// either direction: present for a reader, gone for the eye.
+    pub(crate) fn collapsed_controls(root: &gtk::Widget) -> Vec<String> {
+        let mut widgets = vec![root.clone()];
+        descendants(root, &mut widgets);
+        widgets
+            .iter()
+            .filter(|w| w.is_mapped() && w.can_target())
+            .filter(|w| w.is::<gtk::Button>() || w.is::<gtk::Switch>() || w.is::<gtk::Entry>())
+            .filter(|w| w.width() < 2 || w.height() < 2)
+            .map(|w| {
+                format!(
+                    "{} {:?} is {}x{}",
+                    w.type_().name(),
+                    w.widget_name(),
+                    w.width(),
+                    w.height()
+                )
+            })
+            .collect()
+    }
+
     /// Every shown control under `root` that a screen reader could only
     /// call by its role: an icon button, an entry or a switch with no name.
     pub(crate) fn unnamed_controls(root: &gtk::Widget) -> Vec<String> {

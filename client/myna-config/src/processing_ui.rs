@@ -1709,6 +1709,7 @@ pub(crate) mod tests {
             settle_layout(&self.window);
             let found = crate::ui::narrow::audit::unnamed_controls(measured)
                 .into_iter()
+                .chain(crate::ui::narrow::audit::collapsed_controls(measured))
                 .map(|what| format!("{name}: {what}"))
                 .collect();
             self.window.set_child(gtk::Widget::NONE);

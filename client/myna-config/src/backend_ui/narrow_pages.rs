@@ -595,9 +595,9 @@ fn a_new_label_is_swept_before_the_main_loop_goes_idle() {
 }
 
 /// A screen reader says a control's name and role: a control with no name is
-/// "button" and nothing else.
+/// "button" and nothing else; one laid out at no size is not there to the eye.
 #[test]
-fn every_control_of_every_page_has_a_name() {
+fn every_control_of_every_page_has_a_name_and_room() {
     on_gtk_thread(|| {
         let mut found = Vec::new();
         for (name, build) in &every_page() {
