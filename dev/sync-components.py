@@ -178,7 +178,13 @@ def main() -> int:
         text = path.read_text(encoding="utf-8")
         if len(BLOCK.findall(text)) != 2:
             sys.exit(f"{path}: expected the organize and components blocks")
-        files.append((path, render(text, blocks(snap_dir))))
+        generated = blocks(snap_dir)
+        if not generated["components"] and "type: standard" in text:
+            sys.exit(
+                f"{snap_dir}/models has no {MANIFEST}: its components are generated and "
+                "untracked, run dev/gen-translation-models.py first (it would wipe the yaml)"
+            )
+        files.append((path, render(text, generated)))
         check_tau(snap_dir)
     if args.labels:
         files.append((args.labels, labels(args.snap_dirs)))
