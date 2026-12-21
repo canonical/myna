@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# snapshot: bare
+# desktops: xubuntu
+# shard: 3
+# What Orca says on the first-run screens, with the keyboard only. Orca runs
+# in the session with its debug log on, Settings on the real display, keys
+# from xdotool; the assertions read the SPEECH OUTPUT lines. Xfce is where
+# the display is X11, so xdotool reaches Orca's key handling; a Wayland
+# session needs the virtual keyboard instead (not done).
+#
+#   1. Welcome: Tab reaches Next, which Orca speaks as a button with its
+#      description; Return opens Install components, announced by its
+#      title; Back and Install all components are spoken by name (the
+#      install is not run)
+#
+# Speech is read from out/orca.log; the whole log is kept in the artifacts.
+set -uo pipefail
+# shellcheck source=e2e-tests/suites/lib.sh
+source "$(dirname "$0")/lib.sh"
+
+LOG=myna-shot/out/orca.log
+# spoke "text": Orca said exactly this string since the log began.
+spoke() { on "grep -aqF \"SPEECH OUTPUT: '$1'\" $LOG"; }
+assert_spoke() {
+    if spoke "$2" >/dev/null 2>&1; then echo "PASS: $1"; else echo "FAIL: $1 (Orca never said '$2')"; FAILED=1; fi
+}
+# TABS=(...): N Tab presses, a second apart for Orca to speak.
+tabs() { TABS=(); local i; for ((i = 0; i < $1; i++)); do TABS+=("sh:xdotool key Tab" wait:1); done; }
+
+echo "-- 0. Orca runs in the session with its debug log"
+PROXY=$(apt_proxy)
+assert_on "Orca is installed" "command -v orca || { sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ${PROXY:+-o Acquire::http::Proxy=$PROXY} orca; }"
+on 'mkdir -p myna-shot/out'
+# shellcheck disable=SC2016 # expands in the VM
+on '. myna-shot/dictation-lib.sh; session_env; (setsid orca --replace --debug --debug-file="$HOME/myna-shot/out/orca.log" >myna-shot/out/orca.out 2>&1 </dev/null &)'
+assert_on "Orca speaks" "for _ in \$(seq 30); do grep -aq 'Screen reader on' $LOG && exit 0; sleep 1; done; exit 1"
+
+# One Settings run: each shot call starts its own, with a fresh focus.
+echo "-- 1. Welcome, then Install components, by keyboard"
+T1=() T2=()
+tabs 1; T1=("${TABS[@]}")
+tabs 2; T2=("${TABS[@]}")
+shot --polkit allow "waitfor:Next@$BTN" wait:2 "${T1[@]}" shot:shots/a11y-orca/01-welcome.png \
+    "sh:xdotool key Return" "waitfor:Install all components" wait:2 "${T2[@]}" shot:shots/a11y-orca/02-components.png
+on "sed \"s/{.*//\" $LOG | grep -a 'SPEECH OUTPUT' > myna-shot/out/orca-speech.txt"
+on 'cat myna-shot/out/orca-speech.txt' | sed 's/^/  | /'
+assert_spoke "Next is spoken as a button" "Next push button."
+assert_spoke "and says what it does" "Continue to the next onboarding step."
+assert_spoke "the next screen is announced by its title" "Install components"
+assert_spoke "its Back button is a named button" "Back push button."
+assert_spoke "the install button says what it is" "Install all components push button."
+assert_on "and its size is read after it" "grep -aE \"SPEECH OUTPUT: '[0-9]+.{1,2}MB[.]'\" $LOG"
+suite_status

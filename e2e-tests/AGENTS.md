@@ -518,6 +518,14 @@ except `onboard`, which copies `bare` (only the myna-config deb, then a
 `onboard` runs on chug through an ssh tunnel to its LXD socket (`LXD_SOCKET`),
 and builds the deb there too; see the script's header.
 
+## Orca
+
+`a11y-orca` (Xubuntu only: X11, so xdotool keys reach Orca) runs the distro's
+Orca with `--debug-file` and asserts on its `SPEECH OUTPUT` lines while
+Settings is driven by Tab and Return. Every `shot` call starts a new
+Settings, so one call holds the whole walk. Key echo ("tab") shows in the
+log; assert on what follows it. Wayland sessions need uinput keys instead.
+
 ## Synthesized clips
 
 `backends` plays Charles' recording (`tools/en-sentence.wav`); every other
