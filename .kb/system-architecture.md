@@ -15,6 +15,8 @@ Read the top-level `.kb/agents.md` file before continuing below.
 
 # Architecture
 
+The snap topology, which is what ships. A native install has the same processes and sockets without snapd; its differences follow the diagram.
+
 ```mermaid
 flowchart LR
     user([User])
@@ -66,3 +68,5 @@ flowchart LR
 The HUD has two hosts: on GNOME the Shell extension starts and positions it; on Xfce and Plasma `myna-hud-host` (in `myna-config` deb, XDG autostart) supervises `myna-hud --host x11` (or `--host layer-shell` on Wayland) only while the daemon owns its D-Bus name, and the HUD places itself.
 
 Only the client has microphone and desktop access. Inference backends receive PCM over a local Unix socket with no network or microphone access. Backends share their socket through an `inference-provider` content slot containing `provider.env` (`PROVIDER_ID`, `ROLE`, `UNIX_SOCKET`; a released snap's `SNAP_NAME` reads as the id); the client scans connected shares at each activation and uses the live speech socket, refusing ambiguity when multiple exist. Text-model providers (`myna-text`, `myna-translation`) share the same plug with `ROLE=text` in `provider.env`, skipped by speech lookup and queried by the processing graph. Unstable text stays presentation state; only committed text reaches IBus.
+
+On a native install (`make install`, `.kb/install.md`) systemd user units replace snapd's services. Each provider is socket-activated and publishes the same `provider.env` under `$XDG_RUNTIME_DIR/myna/providers/<id>/` instead of a content slot, so the first connection starts it. `myna-models` fetches sha256-pinned weights in place of snap components, and is the only part that uses the network; server profiles and `--device auto` replace `modelctl`. The `myna` CLI runs capture, providers and processing graphs in its own process, and uses D-Bus only for `status` and `toggle`.

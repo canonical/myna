@@ -6,7 +6,7 @@ Read the top-level `.kb/agents.md` file before continuing below.
 
 # Overview
 
-Myna is an offline speech-to-text system for Ubuntu Desktop. A Rust client captures microphone audio, drives dictation sessions, and injects committed text into the focused application. Inference backends run in strictly confined snaps and receive audio over a Unix socket.
+Myna is an offline speech-to-text system for Ubuntu Desktop. A Rust client captures microphone audio, drives dictation sessions, and injects committed text into the focused application. Inference backends are separate processes that receive audio over a Unix socket. The core is packaging-agnostic: it ships as strictly confined snaps, and runs the same from `make install` with no snapd.
 
 The repository also contains model evaluation, benchmarking, packaging, and desktop integration tooling. Durable agent knowledge belongs in nearby `.kb/` documents; user instructions remain in README files; merged feature specifications under `specs/` are historical snapshots rather than live documentation.
 
@@ -23,11 +23,11 @@ Myna has three primary boundaries:
 
 - The Rust workspace in `client/` owns capture, orchestration, desktop activation, text injection, and user settings.
 - The Python project in `server/` owns the shared server contract, inference adapters, server process, testbed, and benchmarker.
-- The `*-snap/` directories package the orchestrator and inference backends. Model weights and runtimes are snap components.
+- Packagings wrap that core and hold no product logic. The `*-snap/` directories package the orchestrator and inference backends, with model weights and runtimes as snap components; `install/` is the snapless install with systemd user units (`.kb/install.md`).
 
 Desktop integration goes through the platform layer: processes name its contracts in `client/myna-platform`, never GNOME, IBus, Mutter, xfconf or X11 (`client/.kb/platform-layer.md`).
 
-The client pushes PCM to a backend; inference snaps never access the microphone. Both language implementations express the same session contract, but code and tests are the source of truth for wire details.
+The client pushes PCM to a backend; backends never access the microphone. Both language implementations express the same session contract, but code and tests are the source of truth for wire details.
 
 # Directory
 
@@ -59,6 +59,7 @@ The client pushes PCM to a backend; inference snaps never access the microphone.
 - `.kb/packaging-agnostic-core.md` - Settled decisions for the snap-free core: boundary gate, offline models, compat, CLI as proving consumer, install layout.
 - `.kb/verification.md` - What done means: the gates, patch coverage, red/green tests and scoped mutation testing.
 - `client/AGENTS.md` - Rust client architecture and local knowledge.
+- `client/myna-cli/AGENTS.md` - The `myna` command line, which runs the core in-process, and its public `--json` contract.
 - `server/AGENTS.md` - Python server, inference, packaging, and benchmark knowledge.
 - `e2e-tests/AGENTS.md` - How the desktop end-to-end suites run and the rules for writing them.
 - `docs/AGENTS.md` - Scope and maintenance rules for human test documentation.
