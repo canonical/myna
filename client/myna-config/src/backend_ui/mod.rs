@@ -740,7 +740,7 @@ fn host_facts(snapd: Option<Arc<dyn SnapdObserver>>) -> HostFacts {
         daemon: crate::machine::daemon_process(),
         daemon_report: crate::machine::daemon_report(),
         desktop,
-        uses: crate::diagnostics::Uses::from_settings(&myna_settings::Settings::load()),
+        uses: crate::diagnostics::Uses::from_settings(&crate::ports::load_settings()),
         feeding: snapd.and_then(|snapd| {
             snapd
                 .content_connections_blocking()

@@ -107,6 +107,7 @@ fn build_window(application: &adw::Application) {
 
     gtk::Window::set_default_icon_name(APP_ID);
     crate::ports::locate_history(crate::adapters::snap::store::history_path());
+    crate::ports::locate_store(crate::adapters::snap::store::keyfile_path());
     let application = application.clone();
     // Nothing is on screen while the machine is read, and a GApplication with
     // no window and no held use count quits the moment `activate` returns.

@@ -142,10 +142,17 @@ impl Settings {
     /// defaults - a broken settings store must never break
     /// dictation.
     pub fn load() -> Self {
-        match Store::open() {
-            Some(store) => Self::from_store(&store),
-            None => Self::default(),
-        }
+        Self::read(Store::open())
+    }
+
+    /// [`load`](Self::load) from the keyfile at `path`, for a process whose
+    /// store is not where its own environment says.
+    pub fn load_from(path: &std::path::Path) -> Self {
+        Self::read(Store::open_at(path))
+    }
+
+    fn read(store: Option<Store>) -> Self {
+        store.map_or_else(Self::default, |store| Self::from_store(&store))
     }
 
     /// Read every key out of an open store. One reader, so [`load`](Self::load)
@@ -212,10 +219,14 @@ impl Store {
     /// process on an unknown schema id, which is not an acceptable failure
     /// mode for a dictation daemon that starts before the desktop does.
     pub fn open() -> Option<Self> {
+        Self::open_at(&store_path()?)
+    }
+
+    /// [`open`](Self::open) the keyfile at `path`.
+    pub fn open_at(path: &std::path::Path) -> Option<Self> {
         let source = gio::SettingsSchemaSource::default()?;
         let schema = source.lookup(SCHEMA_ID, true)?;
-        let backend =
-            gio::functions::keyfile_settings_backend_new(store_path()?.to_str()?, "/", None);
+        let backend = gio::functions::keyfile_settings_backend_new(path.to_str()?, "/", None);
         Some(Self {
             settings: gio::Settings::new_full(&schema, Some(&backend), None),
         })

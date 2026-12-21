@@ -29,6 +29,25 @@ pub fn history_path() -> Option<std::path::PathBuf> {
     HISTORY_PATH.get().cloned().flatten()
 }
 
+/// The keyfile of the settings the daemon reads, set once by the composition
+/// root: not necessarily where this process's own environment points.
+static STORE_PATH: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
+
+pub fn locate_store(path: Option<std::path::PathBuf>) {
+    STORE_PATH.get_or_init(|| path);
+}
+
+/// The daemon's settings, read from its store; defaults when none is known.
+pub fn load_settings() -> myna_settings::Settings {
+    STORE_PATH
+        .get()
+        .cloned()
+        .flatten()
+        .map_or_else(myna_settings::Settings::default, |path| {
+            myna_settings::Settings::load_from(&path)
+        })
+}
+
 pub trait ClientSettings {
     fn list(&self) -> Result<Vec<ClientSettingMetadata>, ClientSettingsError>;
     fn get(&self, key: &str) -> Result<ClientSettingValue, ClientSettingsError>;
