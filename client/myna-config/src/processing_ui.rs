@@ -1249,10 +1249,7 @@ impl ProcessingUi {
         self.write(&after);
         // TRANSLATORS: a toast after deleting a setup; {setup} is its name.
         let frame = gettextrs::gettext("Deleted {setup}");
-        let toast = adw::Toast::builder()
-            .title(frame.replace("{setup}", &name))
-            .button_label(gettextrs::gettext("Undo"))
-            .build();
+        let toast = crate::ui::undo_toast(&frame.replace("{setup}", &name));
         toast.connect_button_clicked({
             let ui = Rc::downgrade(self);
             move |_| {

@@ -236,9 +236,12 @@ impl StepSettings {
 
     fn toast(self: &Rc<Self>, text: &str, undo: Option<BTreeMap<String, String>>) {
         let Some(ui) = self.ui() else { return };
-        let toast = adw::Toast::new(text);
+        let toast = if undo.is_some() {
+            crate::ui::undo_toast(text)
+        } else {
+            adw::Toast::new(text)
+        };
         if let Some(before) = undo {
-            toast.set_button_label(Some(&gettextrs::gettext("Undo")));
             toast.connect_button_clicked({
                 let this = Rc::downgrade(self);
                 move |_| {

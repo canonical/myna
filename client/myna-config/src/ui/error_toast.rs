@@ -9,6 +9,10 @@ use libadwaita as adw;
 /// overlay keeps it longer while the pointer or the focus is on it.
 const TIMEOUT: u32 = 10;
 
+/// Seconds a toast that offers Undo stays: long enough to read, find the
+/// button and reach it by keyboard, where libadwaita's default is 5.
+const UNDO_TIMEOUT: u32 = 15;
+
 /// The longest line, in characters, where the window has the room.
 const LINE: i32 = 50;
 
@@ -54,6 +58,15 @@ pub(crate) fn error_toast(said: &str) -> adw::Toast {
     adw::Toast::builder()
         .custom_title(&label)
         .timeout(TIMEOUT)
+        .build()
+}
+
+/// A toast saying `said` with an Undo button, kept longer than a plain one.
+pub(crate) fn undo_toast(said: &str) -> adw::Toast {
+    adw::Toast::builder()
+        .title(said)
+        .button_label(gettextrs::gettext("Undo"))
+        .timeout(UNDO_TIMEOUT)
         .build()
 }
 
