@@ -329,8 +329,8 @@ pub(crate) fn install_widget(
     setup: Option<&str>,
     install: Install,
 ) -> gtk::Widget {
-    if ui.working_on(&install.provider) {
-        return ui.status_for(&install.provider);
+    if let Some(status) = ui.step_status(&install.provider, step) {
+        return status;
     }
     if !crate::ui::capabilities::can_install_providers() {
         return crate::ui::capabilities::not_installed().upcast();
@@ -350,10 +350,10 @@ pub(crate) fn install_widget(
     };
     crate::processing_ui::name_button(&button, &name);
     button.connect_clicked({
-        let ui = Rc::downgrade(ui);
+        let (ui, step) = (Rc::downgrade(ui), step.to_owned());
         move |_| {
             if let Some(ui) = ui.upgrade() {
-                ui.run_install(install.clone());
+                ui.run_install(&step, install.clone());
             }
         }
     });

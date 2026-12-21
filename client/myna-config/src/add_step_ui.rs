@@ -168,8 +168,8 @@ fn offer_row(ui: &Rc<ProcessingUi>, graph: &str, offer: &Offer, world: &World) -
         });
         return row;
     };
-    if ui.working_on(&install.provider) {
-        row.add_suffix(&ui.status_for(&install.provider));
+    if let Some(status) = ui.step_status(&install.provider, &label) {
+        row.add_suffix(&status);
         return row;
     }
     if !crate::ui::capabilities::can_install_providers() {
@@ -189,7 +189,7 @@ fn offer_row(ui: &Rc<ProcessingUi>, graph: &str, offer: &Offer, world: &World) -
         let ui = Rc::downgrade(ui);
         move |_| {
             if let Some(ui) = ui.upgrade() {
-                ui.run_install(install.clone());
+                ui.run_install(&label, install.clone());
             }
         }
     });

@@ -63,6 +63,10 @@ pub struct ProcessingUi {
     pub(crate) standings: RefCell<BTreeMap<String, Standing>>,
     /// The add-on being installed or removed; one at a time.
     pub(crate) busy: RefCell<Option<String>>,
+    /// The steps whose Install was pressed, each with its add-on's snap:
+    /// the rows that show that add-on's download, while others of the same
+    /// snap say they are included in it.
+    clicked: RefCell<Vec<(String, String)>>,
     /// Whether that change takes something away.
     removing: Cell<bool>,
     /// Changes asked for while `busy` ran, in the order asked: each starts
@@ -189,6 +193,7 @@ impl ProcessingUi {
             editors: RefCell::default(),
             standings: RefCell::default(),
             busy: RefCell::default(),
+            clicked: RefCell::default(),
             removing: Cell::default(),
             queued: RefCell::default(),
             progress: Cell::default(),
@@ -470,6 +475,26 @@ impl ProcessingUi {
         self.busy_with(snap) || self.queued_for(snap)
     }
 
+    /// What the row of `step`, served by add-on `snap`, shows while a change
+    /// to the add-on runs or waits: the download on the row that was
+    /// pressed, a quiet note on the others. None when no change does.
+    pub fn step_status(&self, snap: &str, step: &str) -> Option<gtk::Widget> {
+        if !self.working_on(snap) {
+            return None;
+        }
+        let clicked = self.clicked.borrow();
+        let mut pressed = clicked.iter().filter(|(of, _)| of == snap).peekable();
+        if pressed.peek().is_none() || pressed.any(|(_, name)| name == step) {
+            return Some(self.status_for(snap));
+        }
+        let note = gtk::Label::new(Some(&gettextrs::gettext("Included in the download")));
+        note.add_css_class("caption");
+        note.add_css_class("dim-label");
+        note.set_xalign(1.0);
+        note.set_wrap(true);
+        Some(note.upcast())
+    }
+
     /// What `snap`'s row shows while a change to it runs or waits.
     pub fn status_for(&self, snap: &str) -> gtk::Widget {
         if self.busy_with(snap) {
@@ -499,7 +524,10 @@ impl ProcessingUi {
 
     /// The running change ended: the next asked for, if any.
     pub(crate) fn finished(&self) -> Option<(String, Action)> {
-        *self.busy.borrow_mut() = None;
+        let ended = self.busy.borrow_mut().take();
+        self.clicked
+            .borrow_mut()
+            .retain(|(snap, _)| Some(snap) != ended.as_ref());
         self.queued.borrow_mut().pop_front()
     }
 
@@ -572,7 +600,10 @@ impl ProcessingUi {
             .is_some_and(|s| s.installed && s.connected)
     }
 
-    pub fn run_install(self: &Rc<Self>, install: myna_control::graph_edit::Install) {
+    pub fn run_install(self: &Rc<Self>, step: &str, install: myna_control::graph_edit::Install) {
+        self.clicked
+            .borrow_mut()
+            .push((install.provider.clone(), step.to_owned()));
         self.change_addon(&install.provider, Action::Install(install.components));
     }
 
@@ -1445,6 +1476,49 @@ fn explicit_name(widget: &gtk::Widget) -> Option<String> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    /// One download serves two steps of a snap: the one pressed shows it,
+    /// the other says it is included, and an install nobody here pressed
+    /// shows on both.
+    #[test]
+    fn only_the_pressed_step_shows_the_download_its_snap_serves() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _page) = installed(&Graphs::shipped());
+            let words = |widget: Option<gtk::Widget>| {
+                widget.and_then(|w| {
+                    w.downcast::<gtk::Label>()
+                        .ok()
+                        .map(|l| l.text().to_string())
+                })
+            };
+            assert!(ui.step_status("myna-text", "Tidy up").is_none(), "idle");
+            ui.begin("myna-text", &Action::Install(Vec::new()));
+            assert!(
+                ui.step_status("myna-text", "Tidy up")
+                    .is_some_and(|w| w.is::<gtk::Box>()),
+                "started elsewhere: the meter on every row"
+            );
+            ui.clicked
+                .borrow_mut()
+                .push(("myna-text".into(), "Tidy up".into()));
+            assert!(
+                ui.step_status("myna-text", "Tidy up")
+                    .is_some_and(|w| w.is::<gtk::Box>()),
+                "the pressed row has the meter"
+            );
+            assert_eq!(
+                words(ui.step_status("myna-text", "Translate")).as_deref(),
+                Some("Included in the download")
+            );
+            assert!(
+                ui.step_status("myna-translation", "Translate").is_none(),
+                "another snap's rows are not touched"
+            );
+            drop(ui.finished());
+            assert!(ui.step_status("myna-text", "Tidy up").is_none());
+            assert!(ui.clicked.borrow().is_empty());
+        });
+    }
 
     #[test]
     fn a_widget_nobody_named_is_not_a_name_to_refocus() {
