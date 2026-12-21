@@ -1,5 +1,7 @@
 [Unit]
 Description=Myna voice provider socket
+ConditionUser=!@system
+ConditionUser=!gdm-greeter
 
 [Socket]
 ListenStream=%t/myna/providers/myna-piper/voice.sock

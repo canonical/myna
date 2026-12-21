@@ -1,5 +1,7 @@
 [Unit]
 Description=Myna %i speech provider socket
+ConditionUser=!@system
+ConditionUser=!gdm-greeter
 
 [Socket]
 ListenStream=%t/myna/providers/myna-%i/speech.sock

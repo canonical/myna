@@ -1,6 +1,11 @@
 [Unit]
 Description=Myna dictation daemon
 Documentation=https://github.com/canonical/myna
+# Display managers run their greeters as system users (gdm on noble,
+# sddm, lightdm) or as GDM's dynamic gdm-greeter; Myna is for the
+# person logged in.
+ConditionUser=!@system
+ConditionUser=!gdm-greeter
 
 [Service]
 Type=simple
