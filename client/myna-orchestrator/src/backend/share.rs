@@ -27,6 +27,9 @@ use crate::i18n::tr;
 /// The `provider.env` key a provider declares its role in.
 const ROLE_KEY: &str = "ROLE";
 
+/// The key providers released before [`ROLE_KEY`] declare it in.
+const LEGACY_ROLE_KEY: &str = "MYNA_ROLE";
+
 /// The runtime-directory leaf Myna's providers publish under.
 const PROVIDERS_LEAF: &str = "myna/providers";
 
@@ -285,13 +288,13 @@ fn resolve_with(
 }
 
 /// The text model providers under `dir`: the shares whose `provider.env`
-/// declares `MYNA_ROLE=text`. They share the speech snaps' plug, so the
+/// declares `ROLE=text`. They share the speech snaps' plug, so the
 /// speech lookup passes over them.
 pub fn text_providers(dirs: &ProviderDirs) -> Vec<Provider> {
     providers_of(dirs, ROLE_TEXT)
 }
 
-/// The voice providers under `dir` (`MYNA_ROLE=voice`), on the same plug.
+/// The voice providers under `dir` (`ROLE=voice`), on the same plug.
 pub fn voice_providers(dirs: &ProviderDirs) -> Vec<Provider> {
     providers_of(dirs, ROLE_VOICE)
 }
@@ -392,7 +395,8 @@ fn serving(dirs: &ProviderDirs, mounted: impl Fn(&Path) -> bool) -> (Vec<Serving
                 socket,
                 id: Some(provider_id),
             };
-            found.push((provider, env.get(ROLE_KEY).cloned()));
+            let role = env.get(ROLE_KEY).or_else(|| env.get(LEGACY_ROLE_KEY));
+            found.push((provider, role.cloned()));
         } else {
             myna_core::info_log!(
                 "backend",
@@ -1103,6 +1107,44 @@ mod tests {
         let found = super::speech_providers(&ProviderDirs::from(dir));
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].id.as_deref(), Some("myna-parakeet"));
+    }
+
+    /// Providers released before the neutral keys declare `MYNA_ROLE`; a
+    /// newer daemon beside them (snaps refresh one by one) still keeps them
+    /// out of the speech lookup.
+    #[test]
+    fn a_legacy_role_key_still_names_the_role() {
+        let dir = tmpdir();
+        let mut held = Vec::new();
+        for (name, role) in [("t", "text"), ("v", "voice"), ("d", "diarization")] {
+            let sub = share(
+                &dir,
+                name,
+                &format!("SNAP_NAME=myna-{name}\nUNIX_SOCKET=myna.sock\nMYNA_ROLE={role}\n"),
+            );
+            held.push(UnixListener::bind(sub.join("myna.sock")).expect("bind"));
+        }
+        let _speech = serving(&dir, "s", "myna-parakeet");
+        let dirs = ProviderDirs::from(dir);
+        let ids = |found: Vec<Provider>| -> Vec<Option<String>> {
+            found.into_iter().map(|p| p.id).collect()
+        };
+        assert_eq!(
+            ids(super::text_providers(&dirs)),
+            [Some("myna-t".to_owned())]
+        );
+        assert_eq!(
+            ids(super::voice_providers(&dirs)),
+            [Some("myna-v".to_owned())]
+        );
+        assert_eq!(
+            ids(diarization_providers(&dirs)),
+            [Some("myna-d".to_owned())]
+        );
+        assert_eq!(
+            super::resolve(&dirs).expect("one speech").id.as_deref(),
+            Some("myna-parakeet")
+        );
     }
 
     #[test]
