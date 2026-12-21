@@ -27,4 +27,6 @@ configurations:
   # so one engine-wide value would be wrong for one of them. Set an explicit
   # type here (int8, int8_float32, float32) to override every model.
   compute-type: auto
+  # Progressive commits as you speak; the amd-npu engine has no such mode.
+  streaming: false
   sleep-idle-seconds: 300

@@ -36,4 +36,6 @@ configurations:
   # CTranslate2 compute type on GPU. float16 is the usual default; int8_float16
   # trades a little accuracy for memory headroom on smaller cards.
   compute-type: float16
+  # Progressive commits as you speak; the amd-npu engine has no such mode.
+  streaming: false
   sleep-idle-seconds: 600

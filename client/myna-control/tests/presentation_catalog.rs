@@ -282,3 +282,35 @@ fn unavailable_options_do_not_create_aspirational_selectors() {
     );
     assert!(!rows.iter().any(|row| row.key().contains("microphone")));
 }
+
+#[test]
+fn a_setting_only_some_engines_declare_is_hidden_under_the_others() {
+    let engines = |active: &str| {
+        parse_engine_options(&format!(
+            r#"{{"active-engine": "{active}", "engines": [
+                {{"name": "cpu", "compatible": true,
+                  "configurations": {{"streaming": false, "sleep-idle-seconds": 300}}}},
+                {{"name": "npu", "compatible": true,
+                  "configurations": {{"sleep-idle-seconds": 300}}}}]}}"#
+        ))
+        .unwrap()
+    };
+    let configuration =
+        parse_modelctl_config("streaming: true\nsleep-idle-seconds: 300\nverbose: false\n")
+            .unwrap();
+    let keys = |active: &str| -> Vec<String> {
+        present_configuration(&configuration, None, Some(&engines(active)))
+            .iter()
+            .map(|row| row.key().to_owned())
+            .collect()
+    };
+
+    assert!(keys("cpu").contains(&"streaming".to_owned()));
+    let npu = keys("npu");
+    assert!(!npu.contains(&"streaming".to_owned()), "{npu:?}");
+    assert!(
+        npu.contains(&"verbose".to_owned()),
+        "a backend's own key stays"
+    );
+    assert!(npu.contains(&"sleep-idle-seconds".to_owned()));
+}

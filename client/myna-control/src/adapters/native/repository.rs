@@ -183,6 +183,7 @@ impl BackendRepository for NativeBackendRepository {
                             .map(|name| EngineOption {
                                 name,
                                 compatible: true,
+                                keys: Vec::new(),
                             })
                             .collect(),
                     });

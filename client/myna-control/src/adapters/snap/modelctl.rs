@@ -133,6 +133,8 @@ struct RawEngineOption {
     name: String,
     #[serde(default, deserialize_with = "null_as_default")]
     compatible: bool,
+    #[serde(default, deserialize_with = "null_as_default")]
+    configurations: serde_json::Map<String, serde_json::Value>,
 }
 
 /// modelctl writes `null` rather than `{}` or `[]` for anything empty, and
@@ -156,6 +158,11 @@ pub fn parse_engine_options(input: &str) -> Result<EngineOptions, ParseError> {
             .map(|engine| EngineOption {
                 name: engine.name,
                 compatible: engine.compatible,
+                keys: engine
+                    .configurations
+                    .into_iter()
+                    .map(|(key, _)| key)
+                    .collect(),
             })
             .collect(),
     })

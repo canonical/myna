@@ -402,12 +402,17 @@ pub fn present_configuration(
         }
     }
 
-    rows.extend(configuration.iter().map(|(key, value)| PresentationRow {
-        key: key.to_owned(),
-        value: value.clone(),
-        choices: Vec::new(),
-        metadata: metadata_for(key, value),
-    }));
+    rows.extend(
+        configuration
+            .iter()
+            .filter(|(key, _)| engines.is_none_or(|engines| engines.takes(key)))
+            .map(|(key, value)| PresentationRow {
+                key: key.to_owned(),
+                value: value.clone(),
+                choices: Vec::new(),
+                metadata: metadata_for(key, value),
+            }),
+    );
 
     rows.sort_by(|left, right| {
         left.metadata

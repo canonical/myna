@@ -402,6 +402,8 @@ impl ModelOptions {
 pub struct EngineOption {
     pub(crate) name: String,
     pub(crate) compatible: bool,
+    /// The settings the engine declares; empty when its snap does not say.
+    pub(crate) keys: Vec<String>,
 }
 
 impl EngineOption {
@@ -411,6 +413,15 @@ impl EngineOption {
 
     pub fn compatible(&self) -> bool {
         self.compatible
+    }
+
+    fn declares(&self, key: &str) -> bool {
+        self.keys.iter().any(|declared| {
+            key == declared
+                || key
+                    .strip_prefix(declared.as_str())
+                    .is_some_and(|rest| rest.starts_with('.'))
+        })
     }
 }
 
@@ -427,6 +438,19 @@ impl EngineOptions {
 
     pub fn options(&self) -> &[EngineOption] {
         &self.options
+    }
+
+    /// Whether the active engine takes `key`. One that no engine declares
+    /// is the backend's own and stays; one that only some engines declare
+    /// is hidden under the others, which ignore it.
+    pub fn takes(&self, key: &str) -> bool {
+        let Some(active) = self
+            .active()
+            .and_then(|name| self.options.iter().find(|engine| engine.name == name))
+        else {
+            return true;
+        };
+        active.declares(key) || !self.options.iter().any(|engine| engine.declares(key))
     }
 }
 
