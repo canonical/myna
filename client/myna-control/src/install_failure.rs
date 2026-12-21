@@ -1,8 +1,8 @@
 //! Why an install ended without the model, as the page says it: the cause
 //! snapd's report names, and what the person can do about it.
 
+use crate::adapters::snap::install::StoreError;
 use crate::ports::SystemConfiguratorError;
-use crate::snap_install::StoreError;
 
 /// What went wrong, as far as snapd's words tell.
 #[derive(Clone, Debug, PartialEq, Eq)]

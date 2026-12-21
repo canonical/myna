@@ -7,7 +7,7 @@ use crate::machine::{AudioDrops, InputLevels, LastError};
 use crate::onboarding::ExtensionCopy;
 
 /// The channel this build installs from, which the fixtures follow.
-const ON: &str = crate::snap_install::INSTALL_CHANNEL;
+const ON: &str = crate::adapters::snap::install::INSTALL_CHANNEL;
 
 /// The value of the field labelled `label`, or `None` when the report
 /// has no such line.

@@ -8,8 +8,8 @@ use serde::Deserialize;
 use serde_json::json;
 use soup::prelude::*;
 
+use crate::adapters::snap::install::INSTALL_CHANNEL;
 use crate::downloads::{SnapSizes, StoreSizes, architecture};
-use crate::snap_install::INSTALL_CHANNEL;
 
 const STORE: &str = "https://api.snapcraft.io/v2/snaps/refresh";
 

@@ -1,7 +1,38 @@
+//! The runtimes behind [`crate::runtime::PackageRuntime`] and the composition
+//! root's one way to get them.
+
+use std::rc::Rc;
+use std::sync::Arc;
+
+use crate::command::{CommandRunner, GioCommandRunner};
+use crate::ports::{BackendRepository, RuntimeObserver};
+use crate::runtime::PackageRuntime;
+
 pub mod client_settings;
 pub mod snap;
-pub mod snap_backend;
-pub mod snap_daemon;
-pub mod snapd_client;
-pub mod store;
-pub mod system_configurator;
+
+/// Myna's model as the settings hold it, which a discovery marks active
+/// among several connected.
+pub type PreferredModel = Box<dyn Fn() -> Option<String> + 'static>;
+
+/// The runtime that operates this machine's Myna.
+pub fn runtime() -> Rc<dyn PackageRuntime> {
+    let runner: Arc<dyn CommandRunner> = Arc::new(GioCommandRunner);
+    Rc::new(snap::system_configurator::SnapRuntime::new(runner))
+}
+
+/// What is installed and connected, read-only, for the surfaces that show it.
+pub fn observer() -> Arc<dyn RuntimeObserver> {
+    Arc::new(snap::snapd_client::UnixSocketSnapdClient::new())
+}
+
+/// The backends the runtime knows and what each reports.
+pub fn repository(preferred: Option<PreferredModel>) -> Rc<dyn BackendRepository> {
+    let runner: Arc<dyn CommandRunner> = Arc::new(GioCommandRunner);
+    let snapd = Arc::new(snap::snapd_client::UnixSocketSnapdClient::new());
+    let repository = snap::backend::SnapBackendRepository::new(runner, snapd);
+    match preferred {
+        Some(preferred) => Rc::new(repository.preferring(preferred)),
+        None => Rc::new(repository),
+    }
+}

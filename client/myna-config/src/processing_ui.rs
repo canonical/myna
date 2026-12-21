@@ -22,7 +22,8 @@ use myna_graphs::text_wire::Served;
 
 use crate::ui::installing_text;
 use myna_control::command::CancellationToken;
-use myna_control::ports::{SnapdObserver, SystemConfigurator, SystemConfiguratorError};
+use myna_control::ports::{RuntimeObserver, SystemConfiguratorError};
+use myna_control::runtime::PackageRuntime;
 use myna_control::step_view::{self, State, World};
 use myna_control::text_install::{self, Standing};
 
@@ -93,9 +94,9 @@ pub struct ProcessingUi {
     /// open setup editors last drew them.
     model_summary: RefCell<Vec<(String, bool, bool)>>,
     /// Read-only snapd port wired by the composition root.
-    snapd: RefCell<Option<Arc<dyn SnapdObserver>>>,
-    /// Privileged configurator port wired by the composition root.
-    configurator: RefCell<Option<Rc<dyn SystemConfigurator>>>,
+    snapd: RefCell<Option<Arc<dyn RuntimeObserver>>>,
+    /// Privileged runtime port wired by the composition root.
+    runtime: RefCell<Option<Rc<dyn PackageRuntime>>>,
 }
 
 impl std::fmt::Debug for ProcessingUi {
@@ -203,7 +204,7 @@ impl ProcessingUi {
             sources: RefCell::default(),
             model_summary: RefCell::default(),
             snapd: RefCell::default(),
-            configurator: RefCell::default(),
+            runtime: RefCell::default(),
         });
         ui.group
             .set_header_suffix(Some(&crate::add_setup_ui::button(&ui, Kind::Dictation)));
@@ -388,15 +389,15 @@ impl ProcessingUi {
         }
     }
 
-    /// Wire the snapd observer and system configurator ports from the
+    /// Wire the snapd observer and system runtime ports from the
     /// composition root, then start the initial snapd refresh.
     pub(crate) fn set_ports(
         self: &Rc<Self>,
-        snapd: Arc<dyn SnapdObserver>,
-        configurator: Rc<dyn SystemConfigurator>,
+        snapd: Arc<dyn RuntimeObserver>,
+        runtime: Rc<dyn PackageRuntime>,
     ) {
         *self.snapd.borrow_mut() = Some(snapd);
-        *self.configurator.borrow_mut() = Some(configurator);
+        *self.runtime.borrow_mut() = Some(runtime);
         self.read_standings();
     }
 
@@ -545,7 +546,7 @@ impl ProcessingUi {
     /// Follow snapd's download while `snap` installs, whether snapd was
     /// asked as the user or by the root set-up.
     fn watch_progress(self: &Rc<Self>, snap: String) {
-        let Some(configurator) = self.configurator.borrow().clone() else {
+        let Some(runtime) = self.runtime.borrow().clone() else {
             return;
         };
         let ui = Rc::downgrade(self);
@@ -553,9 +554,7 @@ impl ProcessingUi {
             let mut meter = text_install::Meter::new();
             loop {
                 crate::backend_ui::glib_sleep(std::time::Duration::from_millis(500)).await;
-                let changes = configurator
-                    .changes_in_progress(CancellationToken::new())
-                    .await;
+                let changes = runtime.activity_in_progress(CancellationToken::new()).await;
                 let Some(ui) = ui.upgrade().filter(|ui| ui.busy_with(&snap)) else {
                     return;
                 };
@@ -602,7 +601,7 @@ impl ProcessingUi {
         )
     )]
     fn run_change(self: &Rc<Self>, snap: &str, action: Action) {
-        let Some(configurator) = self.configurator.borrow().clone() else {
+        let Some(runtime) = self.runtime.borrow().clone() else {
             return;
         };
         self.begin(snap, &action);
@@ -618,7 +617,7 @@ impl ProcessingUi {
             .unwrap_or_default();
         let (ui, snap) = (Rc::downgrade(self), snap.to_owned());
         glib::spawn_future_local(async move {
-            let follow = myna_control::snap_install::Follow {
+            let follow = myna_control::provider_install::Follow {
                 interval: std::time::Duration::from_secs(1),
                 sleep: &crate::backend_ui::glib_sleep,
                 cancellation: CancellationToken::new(),
@@ -630,7 +629,7 @@ impl ProcessingUi {
             let (outcome, heading) = match &action {
                 Action::Install(components) => (
                     text_install::install(
-                        configurator.as_ref(),
+                        runtime.as_ref(),
                         &snap,
                         components,
                         standing,
@@ -644,7 +643,7 @@ impl ProcessingUi {
                 Action::Restart => (
                     {
                         let outcome = text_install::restart(
-                            configurator.as_ref(),
+                            runtime.as_ref(),
                             &snap,
                             follow.cancellation.clone(),
                         )
@@ -669,7 +668,7 @@ impl ProcessingUi {
                 ),
                 Action::Remove(component) => (
                     text_install::remove(
-                        configurator.as_ref(),
+                        runtime.as_ref(),
                         &snap,
                         component.as_deref(),
                         &follow,

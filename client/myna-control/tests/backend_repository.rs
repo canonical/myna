@@ -8,8 +8,8 @@ use std::sync::{
 use std::task::{Poll, Waker};
 
 use async_trait::async_trait;
-use myna_control::adapters::snap_backend::SnapBackendRepository;
-use myna_control::adapters::snapd_client::{SnapdError, SnapdReads};
+use myna_control::adapters::snap::backend::SnapBackendRepository;
+use myna_control::adapters::snap::snapd_client::{SnapdError, SnapdReads};
 use myna_control::command::{
     CancellationToken, CommandError, CommandOutput, CommandRequest, CommandRunner,
     FakeCommandRunner,
@@ -289,7 +289,7 @@ fn reads_the_installed_parakeet_shape_without_per_setting_commands() {
     ));
 
     assert_eq!(
-        snapshot.identity().modelctl_app(),
+        snapshot.identity().config_handle(),
         Some("myna-parakeet.parakeet")
     );
     assert!(snapshot.errors().is_empty());
@@ -357,7 +357,7 @@ fn reads_multi_engine_model_shape() {
     ));
 
     assert_eq!(
-        snapshot.identity().modelctl_app(),
+        snapshot.identity().config_handle(),
         Some("community-asr.control-centre")
     );
     assert_eq!(snapshot.models().unwrap().options().len(), 3);
@@ -550,7 +550,7 @@ installed: 2.0
 
     assert!(snapshot.errors().is_empty());
     assert_eq!(
-        snapshot.identity().modelctl_app(),
+        snapshot.identity().config_handle(),
         Some("community-asr.modelctl")
     );
     let calls = runner.calls();

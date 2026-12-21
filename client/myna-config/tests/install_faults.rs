@@ -309,7 +309,7 @@ fn cancelled_while_the_run_reads() {
     settle(Duration::from_millis(100));
 
     // Dismissed: one prompt, and Cancel can be pressed again.
-    let refused = myna_control::ports::SystemConfiguratorError::snapd_authorization_denied(
+    let refused = myna_control::ports::SystemConfiguratorError::request_authorization_denied(
         "POST /v2/changes/3184 (abort)".to_owned(),
         403,
         "cancelled".to_owned(),
@@ -414,7 +414,7 @@ fn cancel_prompt_dismissed() {
     rig.install();
     rig.at(&mut shots, "dismissed: 30 %", downloading(pct(0.3)), 100);
     *rig.snapd.abort_refused.borrow_mut() = Some(
-        myna_control::ports::SystemConfiguratorError::snapd_authorization_denied(
+        myna_control::ports::SystemConfiguratorError::request_authorization_denied(
             "POST /v2/changes/3184 (abort)".to_owned(),
             403,
             "cancelled".to_owned(),

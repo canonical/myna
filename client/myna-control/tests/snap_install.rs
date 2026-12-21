@@ -18,14 +18,14 @@ use std::time::Duration;
 use async_trait::async_trait;
 use gio::glib::MainContext;
 use myna_control::active_backend::SwitchPlan;
+use myna_control::adapters::snap::install::install_request;
 use myna_control::backend_apply::ApplyPreview;
 use myna_control::command::CancellationToken;
 use myna_control::domain::CommandResult;
-use myna_control::ports::{
-    FailedStep, SystemConfigurator, SystemConfiguratorError, SystemConfiguratorFailure,
-};
+use myna_control::ports::{FailedStep, SystemConfiguratorError, SystemConfiguratorFailure};
+use myna_control::provider_install::{ChangeFailure, Follow, follow_change, install};
+use myna_control::runtime::PackageRuntime;
 use myna_control::snap_changes::{ChangeInProgress, parse_change};
-use myna_control::snap_install::{ChangeFailure, Follow, follow_change, install, install_request};
 use myna_control::text_install::{self, Standing};
 
 type Started = Result<Option<String>, SystemConfiguratorError>;
@@ -62,8 +62,16 @@ impl Snapd {
 }
 
 #[async_trait(?Send)]
-impl SystemConfigurator for Snapd {
-    async fn execute_backend_switch(
+impl PackageRuntime for Snapd {
+    fn kind(&self) -> myna_control::runtime::RuntimeKind {
+        myna_control::runtime::RuntimeKind::Snap
+    }
+
+    fn capabilities(&self) -> myna_control::runtime::RuntimeCapabilities {
+        myna_control::runtime::RuntimeCapabilities::ALL
+    }
+
+    async fn switch_connection(
         &self,
         _plan: &SwitchPlan,
         _cancellation: CancellationToken,
@@ -71,7 +79,7 @@ impl SystemConfigurator for Snapd {
         unreachable!("an install switches nothing")
     }
 
-    async fn restart_myna(
+    async fn restart_daemon(
         &self,
         _cancellation: CancellationToken,
     ) -> Result<(), SystemConfiguratorError> {
@@ -94,7 +102,7 @@ impl SystemConfigurator for Snapd {
             .expect("no more installs")
     }
 
-    async fn apply_backend_config(
+    async fn configure_backend(
         &self,
         _preview: &ApplyPreview,
         _cancellation: CancellationToken,
@@ -102,19 +110,15 @@ impl SystemConfigurator for Snapd {
         unreachable!("an install applies nothing")
     }
 
-    async fn user_daemons_enabled(&self, _cancellation: CancellationToken) -> Result<bool, String> {
-        unreachable!("an install reads no flag")
-    }
-
     async fn set_up(
         &self,
-        _plan: &myna_control::ports::SetUpPlan,
+        _plan: &myna_control::runtime::SetUpPlan,
         _cancellation: CancellationToken,
     ) -> Result<(), SystemConfiguratorError> {
         unreachable!("an install sets nothing up")
     }
 
-    async fn install_snap(
+    async fn install_provider(
         &self,
         snap: &str,
         _cancellation: CancellationToken,
@@ -126,7 +130,7 @@ impl SystemConfigurator for Snapd {
             .expect("no more installs")
     }
 
-    async fn snap_change(
+    async fn activity(
         &self,
         change_id: &str,
         _cancellation: CancellationToken,
@@ -242,7 +246,7 @@ fn an_installed_snap_has_nothing_to_follow() {
 
 #[test]
 fn a_refused_request_is_the_install_failing() {
-    let refused = SystemConfiguratorError::snapd_authorization_denied(
+    let refused = SystemConfiguratorError::request_authorization_denied(
         install_request("myna"),
         401,
         "access denied",
@@ -261,7 +265,7 @@ fn a_failed_change_names_the_request_that_started_it() {
 
     assert_eq!(
         run(&snapd).0,
-        Err(SystemConfiguratorError::snapd_execution(
+        Err(SystemConfiguratorError::request_execution(
             install_request("myna"),
             Some(202),
             "cannot perform the following tasks",
@@ -339,7 +343,7 @@ fn a_change_that_cannot_be_read_names_the_read() {
             .as_ref()
             .err()
             .and_then(SystemConfiguratorError::step),
-        Some(&FailedStep::Snapd {
+        Some(&FailedStep::Request {
             request: "GET /v2/changes/12".to_owned(),
             http_status: None,
         })

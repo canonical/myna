@@ -19,7 +19,7 @@ use myna_control::model_family::{
     recommendation_label, recommended_first,
 };
 use myna_control::onboarding::{ModelOffer, family_offer};
-use myna_control::ports::SystemConfigurator;
+use myna_control::runtime::PackageRuntime;
 
 use super::apply::{system_error_details, system_failure_summary};
 use super::{BackendUi, Role, glib_sleep};
@@ -518,14 +518,14 @@ impl BackendUi {
             return TakesOver::Unchanged;
         }
         self.successor(family).map_or(TakesOver::Nothing, |next| {
-            TakesOver::Model(model_family(next.snap_name()).name)
+            TakesOver::Model(model_family(next.provider()).name)
         })
     }
 
     fn in_use(&self, family: myna_core::language::ModelFamily) -> bool {
         self.active_backend
             .chosen()
-            .is_some_and(|backend| backend.snap_name() == family.snap_name())
+            .is_some_and(|backend| backend.provider() == family.snap_name())
     }
 
     /// The model to run on without `family`: the one recommended among the
@@ -537,7 +537,7 @@ impl BackendUi {
             .backends()
             .iter()
             .filter(|backend| {
-                backend.snap_name() != family.snap_name() && self.installing(backend).is_none()
+                backend.provider() != family.snap_name() && self.installing(backend).is_none()
             })
             .cloned()
             .collect();
@@ -582,9 +582,9 @@ impl BackendUi {
             return;
         }
         let ui = Rc::downgrade(self);
-        let configurator = Rc::clone(&self.configurator);
+        let runtime = Rc::clone(&self.runtime);
         glib::spawn_future_local(async move {
-            let sizes = configurator.download_sizes().await;
+            let sizes = runtime.download_sizes().await;
             let Some(ui) = ui.upgrade() else {
                 return;
             };
@@ -662,7 +662,7 @@ impl BackendUi {
             let backend = snapshot
                 .backends()
                 .iter()
-                .find(|backend| backend.snap_name() == offered.family.snap_name());
+                .find(|backend| backend.provider() == offered.family.snap_name());
             let removable = backend.is_some() && !switching && !removing && install.is_none();
             offered.describe(backend.is_some());
             offered.remove.set_visible(removable);
@@ -714,15 +714,15 @@ impl BackendUi {
         let snap = family.snap_name();
         self.model_removals.borrow_mut().insert(family);
         self.render_installs();
-        let (ui, configurator) = (Rc::downgrade(self), Rc::clone(&self.configurator));
-        let follow = myna_control::snap_install::Follow {
+        let (ui, runtime) = (Rc::downgrade(self), Rc::clone(&self.runtime));
+        let follow = myna_control::provider_install::Follow {
             interval: self.follow_interval.get(),
             sleep: &glib_sleep,
             cancellation: self.install_cancellation.clone(),
         };
         glib::spawn_future_local(async move {
             let outcome =
-                myna_control::text_install::remove_only(configurator.as_ref(), snap, None, &follow)
+                myna_control::text_install::remove_only(runtime.as_ref(), snap, None, &follow)
                     .await;
             let Some(ui) = ui.upgrade() else { return };
             ui.model_removals.borrow_mut().remove(&family);
@@ -753,7 +753,7 @@ impl BackendUi {
 
     /// The install snapd is still running for `backend`'s family, if any.
     pub(super) fn installing(&self, backend: &BackendIdentity) -> Option<ModelInstall> {
-        let family = myna_core::language::ModelFamily::from_id(backend.snap_name())?;
+        let family = myna_core::language::ModelFamily::from_id(backend.provider())?;
         self.model_installs.borrow().get(&family).copied()
     }
 
@@ -779,10 +779,10 @@ impl BackendUi {
             &self.downloads.borrow(),
             self.install_language().as_deref(),
         );
-        self.follow_install(family, move |configurator, follow, report| {
+        self.follow_install(family, move |runtime, follow, report| {
             Box::pin(async move {
-                myna_control::snap_install::install(
-                    configurator.as_ref(),
+                myna_control::provider_install::install(
+                    runtime.as_ref(),
                     &offer.install_target(),
                     offer.size.map_or(0, DownloadSize::bytes),
                     &follow,
@@ -800,12 +800,9 @@ impl BackendUi {
     /// of snapd's changes with each discovery and each time the dialog opens.
     pub(super) fn follow_installs_elsewhere(self: &Rc<Self>) {
         let ui = Rc::downgrade(self);
-        let configurator = Rc::clone(&self.configurator);
+        let runtime = Rc::clone(&self.runtime);
         glib::spawn_future_local(async move {
-            let Ok(changes) = configurator
-                .changes_in_progress(CancellationToken::new())
-                .await
-            else {
+            let Ok(changes) = runtime.activity_in_progress(CancellationToken::new()).await else {
                 return;
             };
             let Some(ui) = ui.upgrade() else {
@@ -829,10 +826,10 @@ impl BackendUi {
                     &ui.downloads.borrow(),
                     ui.install_language().as_deref(),
                 );
-                ui.follow_install(family, move |configurator, follow, report| {
+                ui.follow_install(family, move |runtime, follow, report| {
                     Box::pin(async move {
-                        myna_control::snap_install::follow_change(
-                            configurator.as_ref(),
+                        myna_control::provider_install::follow_change(
+                            runtime.as_ref(),
                             &change_id,
                             offer.size.map_or(0, DownloadSize::bytes),
                             &follow,
@@ -860,15 +857,15 @@ impl BackendUi {
     fn follow_install<F>(self: &Rc<Self>, family: myna_core::language::ModelFamily, run: F)
     where
         F: FnOnce(
-                Rc<dyn SystemConfigurator>,
-                myna_control::snap_install::Follow<'static>,
+                Rc<dyn PackageRuntime>,
+                myna_control::provider_install::Follow<'static>,
                 Box<dyn Fn(Option<u8>)>,
             ) -> std::pin::Pin<
                 Box<dyn Future<Output = Result<(), myna_control::ports::SystemConfiguratorError>>>,
             > + 'static,
     {
         let ui = Rc::downgrade(self);
-        let follow = myna_control::snap_install::Follow {
+        let follow = myna_control::provider_install::Follow {
             interval: self.follow_interval.get(),
             sleep: &glib_sleep,
             cancellation: self.install_cancellation.clone(),
@@ -884,7 +881,7 @@ impl BackendUi {
                 }
             }
         });
-        let outcome = run(Rc::clone(&self.configurator), follow, report);
+        let outcome = run(Rc::clone(&self.runtime), follow, report);
         glib::spawn_future_local(async move {
             let outcome = outcome.await;
             let Some(ui) = ui.upgrade() else {
@@ -1469,28 +1466,29 @@ pub(super) mod tests {
     const DOWNLOAD_UNIT: u64 = 1 << 32;
 
     #[async_trait::async_trait(?Send)]
-    impl SystemConfigurator for InstallMachine {
+    impl PackageRuntime for InstallMachine {
+        fn kind(&self) -> myna_control::runtime::RuntimeKind {
+            myna_control::runtime::RuntimeKind::Snap
+        }
+
+        fn capabilities(&self) -> myna_control::runtime::RuntimeCapabilities {
+            myna_control::runtime::RuntimeCapabilities::ALL
+        }
+
         async fn download_sizes(&self) -> Result<myna_control::downloads::StoreSizes, String> {
             self.size_questions.set(self.size_questions.get() + 1);
             self.sizes.borrow().clone().ok_or_else(|| "down".to_owned())
         }
 
-        async fn user_daemons_enabled(
-            &self,
-            _cancellation: CancellationToken,
-        ) -> Result<bool, String> {
-            Ok(true)
-        }
-
         async fn set_up(
             &self,
-            _plan: &myna_control::ports::SetUpPlan,
+            _plan: &myna_control::runtime::SetUpPlan,
             _cancellation: CancellationToken,
         ) -> Result<(), myna_control::ports::SystemConfiguratorError> {
             unreachable!("the settings window never sets up")
         }
 
-        async fn install_snap(
+        async fn install_provider(
             &self,
             snap: &str,
             _cancellation: CancellationToken,
@@ -1502,7 +1500,7 @@ pub(super) mod tests {
                 .unwrap_or_else(|| Ok(Some(format!("change-{snap}"))))
         }
 
-        async fn remove_addon(
+        async fn remove_provider(
             &self,
             snap: &str,
             _component: Option<&str>,
@@ -1512,7 +1510,7 @@ pub(super) mod tests {
             Ok(Some(format!("change-remove-{snap}")))
         }
 
-        async fn snap_change(
+        async fn activity(
             &self,
             change_id: &str,
             _cancellation: CancellationToken,
@@ -1544,7 +1542,7 @@ pub(super) mod tests {
             myna_control::snap_changes::parse_change(change)
         }
 
-        async fn changes_in_progress(
+        async fn activity_in_progress(
             &self,
             _cancellation: CancellationToken,
         ) -> Result<Vec<myna_control::snap_changes::ChangeInProgress>, String> {
@@ -1561,7 +1559,7 @@ pub(super) mod tests {
             ))
         }
 
-        async fn execute_backend_switch(
+        async fn switch_connection(
             &self,
             plan: &myna_control::active_backend::SwitchPlan,
             _cancellation: CancellationToken,
@@ -1575,19 +1573,19 @@ pub(super) mod tests {
                     myna_control::ports::SystemConfiguratorError::Cancelled,
                 ));
             }
-            assert_eq!(plan.selected().snap_name(), "myna-whisper");
+            assert_eq!(plan.selected().provider(), "myna-whisper");
             *self.repository.machine.borrow_mut() = WHISPER_CONNECTED_PARAKEET_INSTALLED;
             Ok(Vec::new())
         }
 
-        async fn restart_myna(
+        async fn restart_daemon(
             &self,
             _cancellation: CancellationToken,
         ) -> Result<(), myna_control::ports::SystemConfiguratorError> {
             unreachable!("installing never restarts Myna")
         }
 
-        async fn apply_backend_config(
+        async fn configure_backend(
             &self,
             _preview: &ApplyPreview,
             _cancellation: CancellationToken,
@@ -2210,8 +2208,8 @@ pub(super) mod tests {
         on_gtk_thread(|| {
             let (ui, snapd, dialog, window) = installing_ui();
             snapd.answers.borrow_mut().push_back(Err(
-                myna_control::ports::SystemConfiguratorError::snapd_execution(
-                    myna_control::snap_install::install_request("myna-funasr"),
+                myna_control::ports::SystemConfiguratorError::request_execution(
+                    myna_control::adapters::snap::install::install_request("myna-funasr"),
                     Some(401),
                     "access denied",
                 ),

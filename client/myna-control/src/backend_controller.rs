@@ -462,11 +462,11 @@ fn apply_discovery(
     let connected_names: Vec<String> = snapshot
         .connected()
         .iter()
-        .map(|identity| identity.snap_name().to_owned())
+        .map(|identity| identity.provider().to_owned())
         .collect();
     let discovered_names: Vec<String> = discovered
         .iter()
-        .map(|identity| identity.snap_name().to_owned())
+        .map(|identity| identity.provider().to_owned())
         .collect();
 
     let removed: Vec<String> = inner
@@ -486,7 +486,7 @@ fn apply_discovery(
     }
 
     for identity in &discovered {
-        let name = identity.snap_name().to_owned();
+        let name = identity.provider().to_owned();
         if !inner.pages.contains_key(&name) {
             inner.pages.insert(
                 name.clone(),
@@ -564,10 +564,10 @@ fn build_page(entry: &PageEntry) -> BackendPage {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::{
-        ActiveBackendState, BackendSurface, ConfigValue, parse_engine_options, parse_model_options,
-        parse_modelctl_config,
+    use crate::adapters::snap::modelctl::{
+        parse_engine_options, parse_model_options, parse_modelctl_config,
     };
+    use crate::domain::{ActiveBackendState, BackendSurface, ConfigValue};
 
     fn parakeet() -> BackendIdentity {
         BackendIdentity::new("myna-parakeet", "provider")

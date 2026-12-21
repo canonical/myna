@@ -1,12 +1,13 @@
 use std::time::Duration;
 
 use crate::backend_controller::BackendPage;
-use crate::command::{CancellationToken, CommandRequest};
+use crate::command::CancellationToken;
 use crate::domain::{
     BackendIdentity, BackendSnapshot, BackendSurface, CommandResult, ConfigValue, ServiceState,
     StagedChange,
 };
-use crate::ports::{BackendRepository, FailedStep, SystemConfigurator, SystemConfiguratorError};
+use crate::ports::{BackendRepository, FailedStep, SystemConfiguratorError};
+use crate::runtime::PackageRuntime;
 
 const READINESS_ATTEMPTS: usize = 30;
 #[cfg(not(test))]
@@ -43,11 +44,24 @@ pub enum PrepareApplyError {
     Invalid(Vec<ValidationIssue>),
 }
 
+/// The backend's engine as a change asks for it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EngineChoice {
+    /// Whichever engine the machine can run.
+    Auto,
+    Named(String),
+}
+
+/// What an apply asks of a backend, with no word of how a runtime does it:
+/// these settings written, this model and engine selected, the backend
+/// restarted to take them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ApplyPreview {
     backend: BackendIdentity,
     changes: Vec<StagedChange>,
-    operations: Vec<CommandRequest>,
+    assignments: Vec<(String, ConfigValue)>,
+    model: Option<String>,
+    engine: Option<EngineChoice>,
 }
 
 impl ApplyPreview {
@@ -63,7 +77,7 @@ impl ApplyPreview {
         changes.sort_by(|left, right| left.key().cmp(right.key()));
 
         let mut issues = validate_backend_identity(&backend);
-        let mut assignments = Vec::new();
+        let mut assignments: Vec<(String, ConfigValue)> = Vec::new();
         let mut model = None;
         let mut engine = None;
         for change in &changes {
@@ -84,14 +98,18 @@ impl ApplyPreview {
                         gettextrs::gettext("selector value must be text"),
                     )),
                 },
-                _ => match serialize_assignment(change.key(), change.proposed()) {
-                    Ok(argument) => assignments.push(argument),
+                _ => match validate_value(change.proposed()) {
+                    Ok(()) => {
+                        assignments.push((change.key().to_owned(), change.proposed().clone()));
+                    }
                     Err(message) => issues.push(ValidationIssue::new(change.key(), message)),
                 },
             }
         }
-        let modelctl_app = backend.modelctl_app().filter(|app| !app.trim().is_empty());
-        if modelctl_app.is_none() {
+        if backend
+            .config_handle()
+            .is_none_or(|handle| handle.trim().is_empty())
+        {
             for change in &changes {
                 issues.push(ValidationIssue::new(
                     change.key(),
@@ -103,35 +121,19 @@ impl ApplyPreview {
             return Err(PrepareApplyError::Invalid(issues));
         }
 
-        let mut operations = Vec::new();
-        let mut prune = None;
-        if let Some(app) = modelctl_app {
-            if !assignments.is_empty() {
-                operations.push(modelctl_set_operation(app, assignments));
+        let engine = engine.map(|engine| {
+            if engine == "auto" {
+                EngineChoice::Auto
+            } else {
+                EngineChoice::Named(engine)
             }
-            if model.is_some() || engine.is_some() {
-                prune = Some(modelctl_prune_operation(app));
-            }
-            if let Some(model) = model {
-                operations.push(modelctl_operation(app, "use-model", Some(model)));
-            }
-            if let Some(engine) = engine {
-                operations.push(if engine == "auto" {
-                    modelctl_operation(app, "use-engine", None)
-                } else {
-                    modelctl_operation(app, "use-engine", Some(engine))
-                });
-            }
-        }
-        operations.push(CommandRequest::new(
-            "snap".to_owned(),
-            vec!["restart".to_owned(), backend.snap_name().to_owned()],
-        ));
-        operations.extend(prune);
+        });
         Ok(Self {
             backend,
             changes,
-            operations,
+            assignments,
+            model,
+            engine,
         })
     }
 
@@ -143,8 +145,19 @@ impl ApplyPreview {
         &self.changes
     }
 
-    pub fn operations(&self) -> &[CommandRequest] {
-        &self.operations
+    /// The settings to write, in key order.
+    pub fn assignments(&self) -> &[(String, ConfigValue)] {
+        &self.assignments
+    }
+
+    /// The model to select, when the apply names one.
+    pub fn model(&self) -> Option<&str> {
+        self.model.as_deref()
+    }
+
+    /// The engine to select, when the apply names one.
+    pub fn engine(&self) -> Option<&EngineChoice> {
+        self.engine.as_ref()
     }
 }
 
@@ -258,18 +271,14 @@ pub fn prepare_change(
     ApplyPreview::new(identity, vec![change])
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
-)]
 pub async fn execute_backend_apply(
     preview: &ApplyPreview,
-    configurator: &dyn SystemConfigurator,
+    runtime: &dyn PackageRuntime,
     repository: &dyn BackendRepository,
     cancellation: CancellationToken,
 ) -> Result<ApplySuccess, ApplyFailure> {
-    let commands = match configurator
-        .apply_backend_config(preview, cancellation.clone())
+    let commands = match runtime
+        .configure_backend(preview, cancellation.clone())
         .await
     {
         Ok(commands) => commands,
@@ -288,36 +297,6 @@ pub async fn execute_backend_apply(
             });
         }
     };
-    let invalid_results = commands.len() != preview.operations().len()
-        || commands
-            .iter()
-            .zip(preview.operations())
-            .any(|(result, request)| {
-                result.executable() != request.executable()
-                    || result.arguments() != request.arguments()
-                    || result.exit_status() != Some(0)
-            });
-    if invalid_results {
-        let error = SystemConfiguratorError::execution(
-            "pkexec",
-            Vec::new(),
-            None,
-            "",
-            "the privileged apply plan did not execute every operation",
-        );
-        if commands.is_empty() {
-            return Err(map_system_error(error));
-        }
-        let snapshot = repository
-            .read_snapshot(preview.backend(), CancellationToken::new())
-            .await;
-        return Err(ApplyFailure::PartialExecution {
-            snapshot: Box::new(snapshot),
-            commands,
-            failure: Box::new(error),
-        });
-    }
-
     if cancellation.is_cancelled() {
         let snapshot = repository
             .read_snapshot(preview.backend(), CancellationToken::new())
@@ -386,7 +365,7 @@ pub async fn execute_backend_apply(
 }
 
 fn validate_backend_identity(backend: &BackendIdentity) -> Vec<ValidationIssue> {
-    if backend.snap_name().trim().is_empty() {
+    if backend.provider().trim().is_empty() {
         vec![ValidationIssue::new(
             gettextrs::gettext("Model"),
             gettextrs::gettext("the model's restart command could not be built"),
@@ -394,36 +373,6 @@ fn validate_backend_identity(backend: &BackendIdentity) -> Vec<ValidationIssue> 
     } else {
         Vec::new()
     }
-}
-
-/// `modelctl set` writes the user layer of the backend's configuration, which
-/// is the layer `modelctl get` reads back without privileges. The restart is
-/// a separate, explicit operation so the plan stays inspectable.
-fn modelctl_set_operation(app: &str, assignments: Vec<String>) -> CommandRequest {
-    let mut arguments = vec!["run".to_owned(), app.to_owned(), "set".to_owned()];
-    arguments.extend(assignments);
-    arguments.extend(["--assume-yes".to_owned(), "--no-restart".to_owned()]);
-    CommandRequest::new("snap".to_owned(), arguments)
-}
-
-fn modelctl_operation(app: &str, selector: &str, value: Option<String>) -> CommandRequest {
-    let mut arguments = vec!["run".to_owned(), app.to_owned(), selector.to_owned()];
-    match value {
-        Some(value) => arguments.push(value),
-        None => arguments.push("--auto".to_owned()),
-    }
-    arguments.extend(["--assume-yes".to_owned(), "--no-restart".to_owned()]);
-    CommandRequest::new("snap".to_owned(), arguments)
-}
-
-/// Removes the components the selection no longer uses, which a switch
-/// leaves installed (#61). It runs after the restart, once the server has let
-/// go of them.
-fn modelctl_prune_operation(app: &str) -> CommandRequest {
-    CommandRequest::new(
-        "snap".to_owned(),
-        vec!["run".to_owned(), app.to_owned(), "prune-cache".to_owned()],
-    )
 }
 
 fn read_back_errors(
@@ -487,19 +436,17 @@ fn auto_engine_resolved(change: &StagedChange, snapshot: &BackendSnapshot) -> bo
         .any(|engine| engine.name() == active && engine.compatible())
 }
 
-fn serialize_assignment(key: &str, value: &ConfigValue) -> Result<String, String> {
-    serialize_value(value).map(|serialized| format!("{key}={serialized}"))
-}
-
-fn serialize_value(value: &ConfigValue) -> Result<String, String> {
+/// A setting the backend could take: a number must be finite.
+fn validate_value(value: &ConfigValue) -> Result<(), String> {
     match value {
-        ConfigValue::Null => Ok("null".to_owned()),
-        ConfigValue::Boolean(value) => Ok(value.to_string()),
-        ConfigValue::Integer(value) => Ok(value.to_string()),
-        ConfigValue::Number(value) => serde_json::Number::from_f64(*value)
-            .map(|number| number.to_string())
-            .ok_or_else(|| gettextrs::gettext("value must be a finite number")),
-        ConfigValue::Text(value) => serde_json::to_string(value).map_err(|error| error.to_string()),
+        ConfigValue::Number(number) if !number.is_finite() => {
+            Err(gettextrs::gettext("value must be a finite number"))
+        }
+        ConfigValue::Null
+        | ConfigValue::Boolean(_)
+        | ConfigValue::Integer(_)
+        | ConfigValue::Number(_)
+        | ConfigValue::Text(_) => Ok(()),
     }
 }
 
@@ -587,11 +534,14 @@ mod tests {
     use async_trait::async_trait;
 
     use super::*;
-    use crate::adapters::system_configurator::PkexecSystemConfigurator;
-    use crate::apply_plan::plan_output;
+    use crate::adapters::snap::apply_plan::plan_output;
+    use crate::adapters::snap::modelctl::apply_requests;
+    use crate::adapters::snap::modelctl::{
+        parse_engine_options, parse_model_options, parse_modelctl_config,
+    };
+    use crate::adapters::snap::system_configurator::SnapRuntime;
     use crate::backend_controller::BackendController;
     use crate::command::{CommandError, CommandOutput, FakeCommandRunner};
-    use crate::domain::{parse_engine_options, parse_model_options, parse_modelctl_config};
 
     const STATUS: &str = include_str!("../tests/fixtures/modelctl-status.json");
     const MODELS: &str = include_str!("../tests/fixtures/modelctl-list-models.json");
@@ -610,8 +560,7 @@ mod tests {
     }
 
     fn successful_results(preview: &ApplyPreview) -> Vec<CommandResult> {
-        preview
-            .operations()
+        apply_requests(preview)
             .iter()
             .map(|operation| {
                 CommandResult::new(
@@ -627,7 +576,7 @@ mod tests {
 
     fn backend() -> BackendIdentity {
         BackendIdentity::new("myna-parakeet", "provider")
-            .with_modelctl_app("myna-parakeet.modelctl")
+            .with_config_handle("myna-parakeet.modelctl")
     }
 
     fn modelctl_set(assignments: &[&str]) -> Vec<&'static str> {
@@ -662,7 +611,7 @@ mod tests {
     fn snapshot_with_configuration(config: &str) -> BackendSnapshot {
         let mut snapshot = BackendSnapshot::empty(backend());
         snapshot.set_modelctl_config(parse_modelctl_config(config).unwrap());
-        snapshot.set_status(crate::domain::parse_status(STATUS).unwrap());
+        snapshot.set_status(crate::adapters::snap::modelctl::parse_status(STATUS).unwrap());
         snapshot.set_models(parse_model_options(MODELS).unwrap());
         snapshot.set_engines(parse_engine_options(ENGINES).unwrap());
         snapshot
@@ -690,23 +639,24 @@ mod tests {
     }
 
     #[async_trait(?Send)]
-    impl SystemConfigurator for FakeConfigurator {
-        async fn user_daemons_enabled(
-            &self,
-            _cancellation: CancellationToken,
-        ) -> Result<bool, String> {
-            Ok(true)
+    impl PackageRuntime for FakeConfigurator {
+        fn kind(&self) -> crate::runtime::RuntimeKind {
+            crate::runtime::RuntimeKind::Snap
+        }
+
+        fn capabilities(&self) -> crate::runtime::RuntimeCapabilities {
+            crate::runtime::RuntimeCapabilities::ALL
         }
 
         async fn set_up(
             &self,
-            _plan: &crate::ports::SetUpPlan,
+            _plan: &crate::runtime::SetUpPlan,
             _cancellation: CancellationToken,
         ) -> Result<(), SystemConfiguratorError> {
             unreachable!("the settings window never sets up")
         }
 
-        async fn install_snap(
+        async fn install_provider(
             &self,
             _snap: &str,
             _cancellation: CancellationToken,
@@ -714,7 +664,7 @@ mod tests {
             unreachable!("the settings window never installs a snap")
         }
 
-        async fn snap_change(
+        async fn activity(
             &self,
             _change_id: &str,
             _cancellation: CancellationToken,
@@ -722,14 +672,14 @@ mod tests {
             unreachable!("the settings window never follows an install")
         }
 
-        async fn restart_myna(
+        async fn restart_daemon(
             &self,
             _cancellation: CancellationToken,
         ) -> Result<(), SystemConfiguratorError> {
             unreachable!("an apply never restarts Myna")
         }
 
-        async fn execute_backend_switch(
+        async fn switch_connection(
             &self,
             _plan: &crate::active_backend::SwitchPlan,
             _cancellation: CancellationToken,
@@ -737,7 +687,7 @@ mod tests {
             unreachable!("an apply never switches backends")
         }
 
-        async fn apply_backend_config(
+        async fn configure_backend(
             &self,
             preview: &ApplyPreview,
             _cancellation: CancellationToken,
@@ -833,8 +783,8 @@ mod tests {
         let preview =
             prepare_change(&page, "sleep-idle-seconds", ConfigValue::Integer(60)).unwrap();
 
-        let operations: Vec<Vec<&str>> = preview
-            .operations()
+        let requests = apply_requests(&preview);
+        let operations: Vec<Vec<&str>> = requests
             .iter()
             .map(|operation| operation.arguments().iter().map(String::as_str).collect())
             .collect();
@@ -851,7 +801,7 @@ mod tests {
     fn preview_serializes_mixed_types_with_stable_safe_single_batch_argv() {
         let preview = ApplyPreview::new(
             BackendIdentity::new("myna-whisper", "provider")
-                .with_modelctl_app("myna-whisper.whisper"),
+                .with_config_handle("myna-whisper.whisper"),
             vec![
                 StagedChange::new(
                     "zeta",
@@ -871,9 +821,9 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(preview.operations()[0].executable(), "snap");
+        assert_eq!(apply_requests(&preview)[0].executable(), "snap");
         assert_eq!(
-            preview.operations()[0].arguments(),
+            apply_requests(&preview)[0].arguments(),
             &[
                 "run".to_owned(),
                 "myna-whisper.whisper".to_owned(),
@@ -886,7 +836,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            preview.operations()[1].arguments(),
+            apply_requests(&preview)[1].arguments(),
             &["restart", "myna-whisper"]
         );
     }
@@ -918,8 +868,8 @@ mod tests {
         )
         .unwrap();
 
-        let argv: Vec<Vec<&str>> = preview
-            .operations()
+        let requests = apply_requests(&preview);
+        let argv: Vec<Vec<&str>> = requests
             .iter()
             .map(|operation| operation.arguments().iter().map(String::as_str).collect())
             .collect::<Vec<_>>();
@@ -983,7 +933,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(
-            preview.operations()[0].arguments(),
+            apply_requests(&preview)[0].arguments(),
             &[
                 "run",
                 "myna-parakeet.modelctl",
@@ -1077,7 +1027,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(
-            preview.operations()[0].arguments(),
+            apply_requests(&preview)[0].arguments(),
             &[
                 "run",
                 "myna-parakeet.modelctl",
@@ -1105,7 +1055,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(
-            preview.operations().last().unwrap().arguments(),
+            apply_requests(&preview).last().unwrap().arguments(),
             &["restart", "myna-parakeet"]
         );
     }
@@ -1165,7 +1115,7 @@ mod tests {
             ],
         )
         .unwrap();
-        let configurator =
+        let runtime =
             FakeConfigurator::scripted([Err(SystemConfiguratorError::authorization_denied(
                 "pkexec",
                 vec![
@@ -1183,7 +1133,7 @@ mod tests {
 
         let result = block_on(execute_backend_apply(
             &preview,
-            &configurator,
+            &runtime,
             &repository,
             CancellationToken::new(),
         ));
@@ -1192,7 +1142,7 @@ mod tests {
             result,
             Err(ApplyFailure::AuthorizationDenied { .. })
         ));
-        assert_eq!(configurator.call_count(), 1);
+        assert_eq!(runtime.call_count(), 1);
     }
 
     #[test]
@@ -1209,31 +1159,30 @@ mod tests {
             ],
         )
         .unwrap();
-        let configurator =
-            FakeConfigurator::scripted([Err(SystemConfiguratorError::values_rejected(
-                "pkexec",
-                vec![
-                    "snap".into(),
-                    "set".into(),
-                    "myna-parakeet".into(),
-                    "verbose=true".into(),
-                ],
-                Some(1),
-                "configure hook rejected verbose=true",
-            ))]);
+        let runtime = FakeConfigurator::scripted([Err(SystemConfiguratorError::values_rejected(
+            "pkexec",
+            vec![
+                "snap".into(),
+                "set".into(),
+                "myna-parakeet".into(),
+                "verbose=true".into(),
+            ],
+            Some(1),
+            "configure hook rejected verbose=true",
+        ))]);
         let repository = FakeRepository {
             snapshots: Rc::new(RefCell::new(VecDeque::new())),
         };
 
         let result = block_on(execute_backend_apply(
             &preview,
-            &configurator,
+            &runtime,
             &repository,
             CancellationToken::new(),
         ));
 
         assert!(matches!(result, Err(ApplyFailure::ValuesRejected { .. })));
-        assert_eq!(configurator.call_count(), 1);
+        assert_eq!(runtime.call_count(), 1);
     }
 
     #[test]
@@ -1250,20 +1199,20 @@ mod tests {
             ],
         )
         .unwrap();
-        let configurator = FakeConfigurator::scripted([Err(SystemConfiguratorError::Cancelled)]);
+        let runtime = FakeConfigurator::scripted([Err(SystemConfiguratorError::Cancelled)]);
         let repository = FakeRepository {
             snapshots: Rc::new(RefCell::new(VecDeque::new())),
         };
 
         let result = block_on(execute_backend_apply(
             &preview,
-            &configurator,
+            &runtime,
             &repository,
             CancellationToken::new(),
         ));
 
         assert!(matches!(result, Err(ApplyFailure::CancelledExecution)));
-        assert_eq!(configurator.call_count(), 1);
+        assert_eq!(runtime.call_count(), 1);
     }
 
     #[test]
@@ -1280,14 +1229,14 @@ mod tests {
             ],
         )
         .unwrap();
-        let configurator = FakeConfigurator::scripted([Ok(successful_results(&preview))]);
+        let runtime = FakeConfigurator::scripted([Ok(successful_results(&preview))]);
         let repository = CancelOnReadRepository {
             snapshot: snapshot_with_configuration("verbose: true\n"),
         };
 
         let result = block_on(execute_backend_apply(
             &preview,
-            &configurator,
+            &runtime,
             &repository,
             CancellationToken::new(),
         ));
@@ -1296,7 +1245,7 @@ mod tests {
             result,
             Err(ApplyFailure::VerificationCancelled { .. })
         ));
-        assert_eq!(configurator.call_count(), 1);
+        assert_eq!(runtime.call_count(), 1);
     }
 
     #[test]
@@ -1313,7 +1262,7 @@ mod tests {
             ],
         )
         .unwrap();
-        let configurator = FakeConfigurator::scripted([Ok(successful_results(&preview))]);
+        let runtime = FakeConfigurator::scripted([Ok(successful_results(&preview))]);
         let repository = FakeRepository {
             snapshots: Rc::new(RefCell::new(VecDeque::from([snapshot_with_configuration(
                 "verbose: true\n",
@@ -1324,7 +1273,7 @@ mod tests {
 
         let result = block_on(execute_backend_apply(
             &preview,
-            &configurator,
+            &runtime,
             &repository,
             cancellation,
         ));
@@ -1335,7 +1284,7 @@ mod tests {
         else {
             panic!("expected reconciled cancellation");
         };
-        assert_eq!(commands.len(), preview.operations().len());
+        assert_eq!(commands.len(), apply_requests(&preview).len());
         assert_eq!(*failure, SystemConfiguratorError::Cancelled);
         assert!(repository.snapshots.borrow().is_empty());
     }
@@ -1354,10 +1303,10 @@ mod tests {
             ],
         )
         .unwrap();
-        let configurator = FakeConfigurator::scripted([Ok(successful_results(&preview))]);
+        let runtime = FakeConfigurator::scripted([Ok(successful_results(&preview))]);
         let mut snapshot = snapshot_with_configuration("verbose: true\n");
         snapshot.set_status(
-            crate::domain::parse_status(
+            crate::adapters::snap::modelctl::parse_status(
                 r#"{"engine":"cpu","services":{"myna-parakeet.service":"failed"}}"#,
             )
             .unwrap(),
@@ -1368,19 +1317,21 @@ mod tests {
 
         let result = block_on(execute_backend_apply(
             &preview,
-            &configurator,
+            &runtime,
             &repository,
             CancellationToken::new(),
         ));
 
         assert!(matches!(result, Err(ApplyFailure::RestartReadiness { .. })));
-        assert_eq!(configurator.call_count(), 1);
+        assert_eq!(runtime.call_count(), 1);
     }
 
     #[test]
     fn readiness_requires_positive_service_health() {
         let mut snapshot = snapshot_with_configuration("verbose: true\n");
-        snapshot.set_status(crate::domain::parse_status(r#"{"engine":"cpu"}"#).unwrap());
+        snapshot.set_status(
+            crate::adapters::snap::modelctl::parse_status(r#"{"engine":"cpu"}"#).unwrap(),
+        );
 
         let failure = readiness_failure(&snapshot);
 
@@ -1405,7 +1356,7 @@ mod tests {
             ],
         )
         .unwrap();
-        let configurator = FakeConfigurator::scripted([Ok(successful_results(&preview))]);
+        let runtime = FakeConfigurator::scripted([Ok(successful_results(&preview))]);
         let mut restarting = snapshot_with_configuration("verbose: true\n");
         restarting.add_error(crate::domain::BackendSurfaceError::new(
             BackendSurface::Status,
@@ -1419,13 +1370,13 @@ mod tests {
 
         let result = block_on(execute_backend_apply(
             &preview,
-            &configurator,
+            &runtime,
             &repository,
             CancellationToken::new(),
         ));
 
         assert!(result.is_ok());
-        assert_eq!(configurator.call_count(), 1);
+        assert_eq!(runtime.call_count(), 1);
     }
 
     #[test]
@@ -1442,7 +1393,7 @@ mod tests {
             ],
         )
         .unwrap();
-        let configurator = FakeConfigurator::scripted([Ok(successful_results(&preview))]);
+        let runtime = FakeConfigurator::scripted([Ok(successful_results(&preview))]);
         let mut incomplete = snapshot_with_configuration("verbose: true\n");
         incomplete.add_error(crate::domain::BackendSurfaceError::new(
             BackendSurface::ModelctlConfig,
@@ -1456,13 +1407,13 @@ mod tests {
 
         let result = block_on(execute_backend_apply(
             &preview,
-            &configurator,
+            &runtime,
             &repository,
             CancellationToken::new(),
         ));
 
         assert!(result.is_ok());
-        assert_eq!(configurator.call_count(), 1);
+        assert_eq!(runtime.call_count(), 1);
         assert!(repository.snapshots.borrow().is_empty());
     }
 
@@ -1476,7 +1427,7 @@ mod tests {
             ],
         )
         .unwrap();
-        let configurator = FakeConfigurator::scripted([Ok(successful_results(&preview))]);
+        let runtime = FakeConfigurator::scripted([Ok(successful_results(&preview))]);
         let mut readback = snapshot_with_configuration("ratio: 0.25\n");
         readback.add_error(crate::domain::BackendSurfaceError::new(
             BackendSurface::ModelctlConfig,
@@ -1492,7 +1443,7 @@ mod tests {
 
         let result = block_on(execute_backend_apply(
             &preview,
-            &configurator,
+            &runtime,
             &repository,
             CancellationToken::new(),
         ));
@@ -1509,7 +1460,7 @@ mod tests {
         let page = page_with_snapshot(snapshot_with_configuration("sleep-idle-seconds: 30\n"));
         let preview =
             prepare_change(&page, "sleep-idle-seconds", ConfigValue::Integer(60)).unwrap();
-        let configurator = FakeConfigurator::scripted([Ok(successful_results(&preview))]);
+        let runtime = FakeConfigurator::scripted([Ok(successful_results(&preview))]);
         let repository = FakeRepository {
             snapshots: Rc::new(RefCell::new(VecDeque::from([snapshot_with_configuration(
                 "sleep-idle-seconds: 30\n",
@@ -1518,7 +1469,7 @@ mod tests {
 
         let result = block_on(execute_backend_apply(
             &preview,
-            &configurator,
+            &runtime,
             &repository,
             CancellationToken::new(),
         ));
@@ -1529,14 +1480,14 @@ mod tests {
         assert_eq!(mismatches.len(), 1);
         assert_eq!(mismatches[0].key(), "sleep-idle-seconds");
         assert_eq!(mismatches[0].actual(), Some(&ConfigValue::Integer(30)));
-        assert_eq!(configurator.call_count(), 1);
+        assert_eq!(runtime.call_count(), 1);
     }
 
     #[test]
     fn a_change_is_applied_in_one_authorization_and_read_back() {
         let page = page_with_snapshot(snapshot_with_configuration("verbose: false\n"));
         let preview = prepare_change(&page, "verbose", ConfigValue::Boolean(true)).unwrap();
-        let configurator = FakeConfigurator::scripted([Ok(successful_results(&preview))]);
+        let runtime = FakeConfigurator::scripted([Ok(successful_results(&preview))]);
         let repository = FakeRepository {
             snapshots: Rc::new(RefCell::new(VecDeque::from([snapshot_with_configuration(
                 "verbose: true\n",
@@ -1545,7 +1496,7 @@ mod tests {
 
         let result = block_on(execute_backend_apply(
             &preview,
-            &configurator,
+            &runtime,
             &repository,
             CancellationToken::new(),
         ))
@@ -1555,7 +1506,7 @@ mod tests {
             result.snapshot().value("verbose"),
             Some(ConfigValue::Boolean(true))
         );
-        assert_eq!(configurator.call_count(), 1);
+        assert_eq!(runtime.call_count(), 1);
     }
 
     #[test]
@@ -1572,12 +1523,13 @@ mod tests {
             ],
         )
         .unwrap();
-        let runner = FakeCommandRunner::scripted([ok(&plan_output(preview.operations(), None))]);
-        let adapter = PkexecSystemConfigurator::new(Arc::new(runner.clone()))
-            .with_executor("/usr/bin/myna-config");
+        let runner =
+            FakeCommandRunner::scripted([ok(&plan_output(&apply_requests(&preview), None))]);
+        let adapter =
+            SnapRuntime::new(Arc::new(runner.clone())).with_executor("/usr/bin/myna-config");
 
         let results =
-            block_on(adapter.apply_backend_config(&preview, CancellationToken::new())).unwrap();
+            block_on(adapter.configure_backend(&preview, CancellationToken::new())).unwrap();
 
         let calls = runner.calls();
         assert_eq!(calls.len(), 1);
@@ -1586,9 +1538,9 @@ mod tests {
         assert_eq!(calls[0].arguments()[1], "--apply-plan");
         assert_eq!(
             calls[0].arguments()[2],
-            crate::apply_plan::encode_plan(
-                crate::apply_plan::PlanKind::Apply,
-                preview.operations()
+            crate::adapters::snap::apply_plan::encode_plan(
+                crate::adapters::snap::apply_plan::PlanKind::Apply,
+                &apply_requests(&preview)
             )
             .unwrap()
         );
@@ -1601,10 +1553,10 @@ mod tests {
         let preview = prepare_change(&page, "verbose", ConfigValue::Boolean(true)).unwrap();
         let runner = FakeCommandRunner::scripted([Err(CommandError::NonZero {
             exit_status: Some(1),
-            stdout: plan_output(preview.operations(), Some((1, "restart failed"))),
+            stdout: plan_output(&apply_requests(&preview), Some((1, "restart failed"))),
             stderr: String::new(),
         })]);
-        let adapter = PkexecSystemConfigurator::new(Arc::new(runner.clone()));
+        let adapter = SnapRuntime::new(Arc::new(runner.clone()));
         let repository = FakeRepository {
             snapshots: Rc::new(RefCell::new(VecDeque::from([snapshot_with_configuration(
                 "verbose: true\n",
@@ -1638,7 +1590,10 @@ mod tests {
             } if arguments == &["restart", "myna-parakeet"]
         ));
         assert_eq!(commands.len(), 1);
-        assert_eq!(commands[0].arguments(), preview.operations()[0].arguments());
+        assert_eq!(
+            commands[0].arguments(),
+            apply_requests(&preview)[0].arguments()
+        );
         assert_eq!(
             snapshot.configuration().get("verbose"),
             Some(&ConfigValue::Boolean(true))
@@ -1661,7 +1616,7 @@ mod tests {
         )
         .unwrap();
         let runner = FakeCommandRunner::scripted([Err(CommandError::Cancelled)]);
-        let adapter = PkexecSystemConfigurator::new(Arc::new(runner));
+        let adapter = SnapRuntime::new(Arc::new(runner));
         let repository = FakeRepository {
             snapshots: Rc::new(RefCell::new(VecDeque::from([snapshot_with_configuration(
                 "verbose: true\n",
@@ -1695,13 +1650,13 @@ mod tests {
         .unwrap();
         let runner = FakeCommandRunner::scripted([Err(CommandError::NonZero {
             exit_status: Some(1),
-            stdout: plan_output(preview.operations(), Some((1, "restart failed"))),
+            stdout: plan_output(&apply_requests(&preview), Some((1, "restart failed"))),
             stderr: String::new(),
         })]);
-        let adapter = PkexecSystemConfigurator::new(Arc::new(runner.clone()));
+        let adapter = SnapRuntime::new(Arc::new(runner.clone()));
 
         let error =
-            block_on(adapter.apply_backend_config(&preview, CancellationToken::new())).unwrap_err();
+            block_on(adapter.configure_backend(&preview, CancellationToken::new())).unwrap_err();
 
         assert_eq!(error.completed().len(), 1);
         assert!(matches!(
@@ -1717,42 +1672,5 @@ mod tests {
                 && stderr == "restart failed"
         ));
         assert_eq!(runner.calls().len(), 1);
-    }
-
-    #[test]
-    fn required_apply_cannot_verify_when_restart_result_is_missing() {
-        let preview = ApplyPreview::new(
-            backend(),
-            vec![
-                StagedChange::new(
-                    "verbose",
-                    ConfigValue::Boolean(false),
-                    ConfigValue::Boolean(true),
-                )
-                .unwrap(),
-            ],
-        )
-        .unwrap();
-        let incomplete = vec![successful_results(&preview)[0].clone()];
-        let configurator = FakeConfigurator::scripted([Ok(incomplete)]);
-        let repository = FakeRepository {
-            snapshots: Rc::new(RefCell::new(VecDeque::from([snapshot_with_configuration(
-                "verbose: true\n",
-            )]))),
-        };
-
-        let result = block_on(execute_backend_apply(
-            &preview,
-            &configurator,
-            &repository,
-            CancellationToken::new(),
-        ));
-
-        assert!(matches!(
-            result,
-            Err(ApplyFailure::PartialExecution { failure, .. })
-                if matches!(*failure, SystemConfiguratorError::Execution { .. })
-        ));
-        assert!(repository.snapshots.borrow().is_empty());
     }
 }

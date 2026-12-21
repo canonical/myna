@@ -2,17 +2,12 @@ use thiserror::Error;
 
 use async_trait::async_trait;
 
-use crate::active_backend::SwitchPlan;
-use crate::backend_apply::ApplyPreview;
 use crate::command::CancellationToken;
 use crate::diagnostics::InstalledSnap;
 use crate::domain::{
     BackendIdentity, BackendSnapshot, BackendSurfaceError, ClientSetting, ClientSettingMetadata,
     ClientSettingValue, CommandResult, ConnectionSnapshot,
 };
-use crate::downloads::StoreSizes;
-use crate::snap_changes::{ApplyProgress, ChangeInProgress, apply_progress};
-use crate::snap_install::abort_request;
 
 pub type ClientSettingsCallback = Box<dyn Fn(ClientSetting) + 'static>;
 
@@ -87,165 +82,6 @@ pub trait BackendRepository {
     ) -> Result<ConnectionSnapshot, BackendSurfaceError>;
 }
 
-#[async_trait(?Send)]
-pub trait SystemConfigurator {
-    async fn execute_backend_switch(
-        &self,
-        plan: &SwitchPlan,
-        cancellation: CancellationToken,
-    ) -> Result<Vec<CommandResult>, SystemConfiguratorFailure>;
-
-    /// Restart Myna's user service so it picks up a changed backend mount.
-    async fn restart_myna(
-        &self,
-        cancellation: CancellationToken,
-    ) -> Result<(), SystemConfiguratorError>;
-
-    async fn apply_backend_config(
-        &self,
-        preview: &ApplyPreview,
-        cancellation: CancellationToken,
-    ) -> Result<Vec<CommandResult>, SystemConfiguratorFailure>;
-
-    /// The snapd changes that have not finished yet, read as the user.
-    async fn changes_in_progress(
-        &self,
-        _cancellation: CancellationToken,
-    ) -> Result<Vec<ChangeInProgress>, String> {
-        Ok(Vec::new())
-    }
-
-    /// The changes snapd remembers, finished ones too, oldest first, read as
-    /// the user.
-    async fn finished_changes(
-        &self,
-        _cancellation: CancellationToken,
-    ) -> Result<Vec<ChangeInProgress>, String> {
-        Ok(Vec::new())
-    }
-
-    /// Abort snapd's unfinished change `change_id`, as the user: snapd raises
-    /// polkit's prompt itself, as for the install. The change is undone, and
-    /// what follows it sees it end as such.
-    async fn abort_change(
-        &self,
-        change_id: &str,
-        _cancellation: CancellationToken,
-    ) -> Result<(), SystemConfiguratorError> {
-        Err(SystemConfiguratorError::snapd_execution(
-            abort_request(change_id),
-            None,
-            "not supported here".to_owned(),
-        ))
-    }
-
-    /// Whether snapd's `experimental.user-daemons` flag is on, read as the
-    /// user.
-    async fn user_daemons_enabled(&self, cancellation: CancellationToken) -> Result<bool, String>;
-
-    /// Run `plan` as root under one `pkexec`: snapd keeps a polkit
-    /// authorization per action, and the flag, installs and connect are
-    /// three, so asking snapd as the user could prompt three times. Returns
-    /// once every step is done; the installs' changes can be read meanwhile.
-    async fn set_up(
-        &self,
-        plan: &SetUpPlan,
-        cancellation: CancellationToken,
-    ) -> Result<(), SystemConfiguratorError>;
-
-    /// Restart the add-on `snap`'s services as root under one `pkexec`, for
-    /// one whose service gave up (systemd's start limit) and that nothing
-    /// else starts again.
-    async fn restart_service(
-        &self,
-        snap: &str,
-        _cancellation: CancellationToken,
-    ) -> Result<(), SystemConfiguratorError> {
-        Err(SystemConfiguratorError::snapd_execution(
-            crate::snap_install::components_request(snap),
-            None,
-            "not supported here".to_owned(),
-        ))
-    }
-
-    /// Start installing `snap` from the deb's channel, as the user: snapd
-    /// raises polkit's prompt itself. The change it started, none when it is
-    /// installed already, whatever channel it follows. A curated speech model
-    /// may use `snap+component` to install both in this same authorized change.
-    async fn install_snap(
-        &self,
-        snap: &str,
-        cancellation: CancellationToken,
-    ) -> Result<Option<String>, SystemConfiguratorError>;
-
-    /// Start installing `components` of the installed `snap`, as the user:
-    /// snapd raises polkit's prompt itself. The change it started, none when
-    /// they are installed already.
-    async fn install_components(
-        &self,
-        snap: &str,
-        _components: &[String],
-        _cancellation: CancellationToken,
-    ) -> Result<Option<String>, SystemConfiguratorError> {
-        Err(SystemConfiguratorError::snapd_execution(
-            crate::snap_install::components_request(snap),
-            None,
-            "not supported here".to_owned(),
-        ))
-    }
-
-    /// Start removing the add-on `snap`, or only its `component`, as the
-    /// user. The change it started, none when snapd is done already.
-    async fn remove_addon(
-        &self,
-        snap: &str,
-        _component: Option<&str>,
-        _cancellation: CancellationToken,
-    ) -> Result<Option<String>, SystemConfiguratorError> {
-        Err(SystemConfiguratorError::snapd_execution(
-            crate::snap_install::components_request(snap),
-            None,
-            "not supported here".to_owned(),
-        ))
-    }
-
-    /// The store's download sizes of Myna's app and speech models.
-    async fn download_sizes(&self) -> Result<StoreSizes, String> {
-        Err("not supported here".to_owned())
-    }
-
-    /// One snapd change as it stands now, read as the user.
-    async fn snap_change(
-        &self,
-        change_id: &str,
-        cancellation: CancellationToken,
-    ) -> Result<ChangeInProgress, String>;
-
-    /// What snapd is doing on `backend_snap` now, while an apply runs; none
-    /// when it is doing nothing there or cannot be read.
-    async fn apply_progress(
-        &self,
-        backend_snap: &str,
-        cancellation: CancellationToken,
-    ) -> Option<ApplyProgress> {
-        let changes = self.changes_in_progress(cancellation).await.ok()?;
-        apply_progress(&changes, backend_snap)
-    }
-}
-
-/// What one privileged set-up does, in order: turn snapd's
-/// `experimental.user-daemons` flag on, install each snap from the deb's
-/// channel (a text provider's as `snap+component`), then connect
-/// `myna:backend` to a model's or a text provider's slot. The connect does
-/// not wait on snapd's auto-connect, which a bare machine was seen to skip.
-/// A snap installed already is left on whatever channel it follows.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct SetUpPlan {
-    pub flag: bool,
-    pub installs: Vec<String>,
-    pub connect: Option<String>,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SystemConfiguratorFailure {
     completed: Vec<CommandResult>,
@@ -297,10 +133,10 @@ pub enum FailedStep {
         exit_status: Option<i32>,
         stderr: String,
     },
-    /// A request to snapd's REST API made as the user, such as
-    /// `POST /v2/snaps/myna (install, latest/edge/main)`; no
-    /// status when snapd never answered.
-    Snapd {
+    /// A request to the packaging's service made as the user, such as
+    /// `POST /v2/snaps/myna (install, latest/edge/main)`; no status when it
+    /// never answered.
+    Request {
         request: String,
         http_status: Option<u16>,
     },
@@ -375,13 +211,13 @@ impl SystemConfiguratorError {
         }
     }
 
-    pub fn snapd_authorization_denied(
+    pub fn request_authorization_denied(
         request: impl Into<String>,
         http_status: u16,
         message: impl Into<String>,
     ) -> Self {
         Self::AuthorizationDenied {
-            step: FailedStep::Snapd {
+            step: FailedStep::Request {
                 request: request.into(),
                 http_status: Some(http_status),
             },
@@ -389,18 +225,23 @@ impl SystemConfiguratorError {
         }
     }
 
-    pub fn snapd_execution(
+    pub fn request_execution(
         request: impl Into<String>,
         http_status: Option<u16>,
         message: impl Into<String>,
     ) -> Self {
         Self::Execution {
-            step: FailedStep::Snapd {
+            step: FailedStep::Request {
                 request: request.into(),
                 http_status,
             },
             message: message.into(),
         }
+    }
+
+    /// An operation the runtime does not offer.
+    pub fn unsupported(operation: &str) -> Self {
+        Self::request_execution(operation, None, "not supported here")
     }
 
     pub fn dbus_execution(call: impl Into<String>, message: impl Into<String>) -> Self {
@@ -432,7 +273,7 @@ impl SystemConfiguratorError {
 /// modules that need provider standings or diagnostics without naming a
 /// concrete snapd adapter.
 #[async_trait(?Send)]
-pub trait SnapdObserver: Send + Sync {
+pub trait RuntimeObserver: Send + Sync {
     async fn installed_snaps(
         &self,
         cancellation: CancellationToken,

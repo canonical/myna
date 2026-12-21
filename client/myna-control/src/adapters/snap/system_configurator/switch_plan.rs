@@ -1,11 +1,51 @@
-use crate::active_backend::{SwitchPlan, myna_restart_request};
-use crate::adapters::snapd_client::{InterfaceAction, is_valid_slot_name, is_valid_snap_name};
+use crate::active_backend::SwitchPlan;
+use crate::adapters::snap::snapd_client::{
+    InterfaceAction, is_valid_slot_name, is_valid_snap_name,
+};
 use crate::command::CommandRequest;
 use crate::ports::{SystemConfiguratorError, SystemConfiguratorFailure};
 
 use super::interface_request;
 
 const ALLOWED_PLUG: &str = "myna:backend";
+
+/// Myna's user service. Restarting it through the user's own systemd needs
+/// no authorization, where `snap restart` costs a second polkit prompt.
+pub const MYNA_USER_UNIT: &str = "snap.myna.myna.service";
+
+fn privileged_snap_request(action: &str, slot: String) -> CommandRequest {
+    CommandRequest::new(
+        "snap".to_owned(),
+        vec![action.to_owned(), ALLOWED_PLUG.to_owned(), slot],
+    )
+}
+
+pub fn myna_restart_request() -> CommandRequest {
+    CommandRequest::new(
+        "systemctl".to_owned(),
+        vec![
+            "--user".to_owned(),
+            "restart".to_owned(),
+            MYNA_USER_UNIT.to_owned(),
+        ],
+    )
+}
+
+/// The commands a switch runs: each stray's disconnect, the connect, then
+/// Myna's restart. A plan that connects nothing runs nothing.
+pub fn switch_requests(plan: &SwitchPlan) -> Vec<CommandRequest> {
+    if !plan.connects() {
+        return Vec::new();
+    }
+    let mut requests: Vec<CommandRequest> = plan
+        .strays()
+        .iter()
+        .map(|backend| privileged_snap_request("disconnect", backend.slot()))
+        .collect();
+    requests.push(privileged_snap_request("connect", plan.selected().slot()));
+    requests.push(myna_restart_request());
+    requests
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum SwitchStep {
@@ -29,16 +69,30 @@ pub(super) enum SwitchStep {
 pub(super) fn validate_switch_plan(
     plan: &SwitchPlan,
 ) -> Result<Vec<SwitchStep>, SystemConfiguratorFailure> {
-    let Some(last_operation) = plan.operations().last() else {
+    validate_switch_requests(&switch_requests(plan))
+}
+
+#[expect(
+    clippy::result_large_err,
+    reason = "SystemConfiguratorFailure is a cold error-path type returned to the UI"
+)]
+pub(super) fn validate_switch_requests(
+    requests: &[CommandRequest],
+) -> Result<Vec<SwitchStep>, SystemConfiguratorFailure> {
+    let Some(last_operation) = requests.last() else {
         return Ok(Vec::new());
     };
 
-    let mut result = Vec::with_capacity(plan.operations().len());
-    for request in plan.operations() {
+    let mut result = Vec::with_capacity(requests.len());
+    for request in requests {
         let step = validate_operation(request).map_err(|message| {
             SystemConfiguratorFailure::new(
                 Vec::new(),
-                SystemConfiguratorError::snapd_execution(interface_request(request), None, message),
+                SystemConfiguratorError::request_execution(
+                    interface_request(request),
+                    None,
+                    message,
+                ),
             )
         })?;
         result.push(step);
@@ -191,7 +245,7 @@ pub(super) fn validate_operation(request: &CommandRequest) -> Result<SwitchStep,
 fn invalid_switch_plan(request: &CommandRequest, message: &str) -> SystemConfiguratorFailure {
     SystemConfiguratorFailure::new(
         Vec::new(),
-        SystemConfiguratorError::snapd_execution(interface_request(request), None, message),
+        SystemConfiguratorError::request_execution(interface_request(request), None, message),
     )
 }
 

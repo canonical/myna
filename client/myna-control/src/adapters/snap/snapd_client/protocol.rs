@@ -33,7 +33,7 @@ pub(super) const CONTENT_CONNECTIONS: &str = "/v2/connections?select=all&interfa
 pub(super) const ABORT_BODY: &str = r#"{"action":"abort"}"#;
 
 pub(super) fn install_body() -> String {
-    serde_json::json!({ "action": "install", "channel": crate::snap_install::INSTALL_CHANNEL })
+    serde_json::json!({ "action": "install", "channel": crate::adapters::snap::install::INSTALL_CHANNEL })
         .to_string()
 }
 

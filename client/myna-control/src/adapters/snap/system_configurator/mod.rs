@@ -10,26 +10,29 @@ use async_trait::async_trait;
 
 use myna_core::speech_models::ModelFamily;
 
-use crate::active_backend::{SwitchPlan, myna_restart_request};
-use crate::adapters::snapd_client::{INTERFACES, SnapdClient, UnixSocketSnapdClient};
-use crate::apply_plan::PlanKind;
+use crate::active_backend::SwitchPlan;
+use crate::adapters::snap::apply_plan::PlanKind;
+use crate::adapters::snap::install::{INSTALL_FLAG, abort_request, install_request};
+use crate::adapters::snap::modelctl::apply_requests;
+use crate::adapters::snap::snapd_client::{INTERFACES, SnapdClient, UnixSocketSnapdClient};
 use crate::backend_apply::ApplyPreview;
 use crate::command::{CancellationToken, CommandRequest, CommandRunner};
 use crate::domain::CommandResult;
 use crate::downloads::StoreSizes;
 use crate::onboarding::MYNA_SNAP;
-use crate::ports::{
-    SetUpPlan, SystemConfigurator, SystemConfiguratorError, SystemConfiguratorFailure,
+use crate::ports::{SystemConfiguratorError, SystemConfiguratorFailure};
+use crate::runtime::{
+    PackageRuntime, Prerequisite, PrerequisiteState, RuntimeCapabilities, RuntimeKind, SetUpPlan,
 };
 use crate::snap_changes::ChangeInProgress;
-use crate::snap_install::{INSTALL_FLAG, abort_request, install_request};
 
 pub use self::errors::snapd_error_to_system_error;
 use self::errors::{execute_plan, map_command_error};
+pub use self::switch_plan::{MYNA_USER_UNIT, myna_restart_request, switch_requests};
 use self::switch_plan::{SwitchStep, validate_switch_plan};
 
 #[cfg(test)]
-use crate::adapters::snapd_client::SnapdError;
+use crate::adapters::snap::snapd_client::SnapdError;
 
 /// Adapter that:
 ///
@@ -38,22 +41,21 @@ use crate::adapters::snapd_client::SnapdError;
 ///   blocking socket I/O off the GTK main loop, then restarts Myna's user
 ///   service through `systemctl --user`, and
 /// * runs a backend setting `apply` as one `pkexec` invocation of this same
-///   binary in [`crate::apply_plan`] executor mode, so the user authorizes
+///   binary in [`crate::adapters::snap::apply_plan`] executor mode, so the user authorizes
 ///   once per apply rather than once per command.
-pub struct PkexecSystemConfigurator {
+pub struct SnapRuntime {
     runner: Arc<dyn CommandRunner>,
     snapd: Arc<dyn SnapdClient>,
     executor: PathBuf,
 }
 
-impl std::fmt::Debug for PkexecSystemConfigurator {
+impl std::fmt::Debug for SnapRuntime {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("PkexecSystemConfigurator")
-            .finish_non_exhaustive()
+        f.debug_struct("SnapRuntime").finish_non_exhaustive()
     }
 }
 
-impl PkexecSystemConfigurator {
+impl SnapRuntime {
     pub fn new(runner: Arc<dyn CommandRunner>) -> Self {
         Self::with_snapd_client(runner, Arc::new(UnixSocketSnapdClient::new()))
     }
@@ -82,14 +84,22 @@ fn default_executor() -> PathBuf {
 }
 
 #[async_trait(?Send)]
-impl SystemConfigurator for PkexecSystemConfigurator {
+impl PackageRuntime for SnapRuntime {
+    fn kind(&self) -> RuntimeKind {
+        RuntimeKind::Snap
+    }
+
+    fn capabilities(&self) -> RuntimeCapabilities {
+        RuntimeCapabilities::ALL
+    }
+
     async fn download_sizes(&self) -> Result<StoreSizes, String> {
         let models = ModelFamily::all().iter().map(|family| family.snap_name());
         let snaps: Vec<&str> = [MYNA_SNAP].into_iter().chain(models).collect();
-        crate::adapters::store::sizes(&snaps).await
+        crate::adapters::snap::store_sizes::sizes(&snaps).await
     }
 
-    async fn execute_backend_switch(
+    async fn switch_connection(
         &self,
         plan: &SwitchPlan,
         cancellation: CancellationToken,
@@ -117,7 +127,7 @@ impl SystemConfigurator for PkexecSystemConfigurator {
                     .map_err(|error| {
                         snapd_error_to_system_error(interface_request(&request), error)
                     }),
-                SwitchStep::Restart { .. } => self.restart_myna(cancellation.clone()).await,
+                SwitchStep::Restart { .. } => self.restart_daemon(cancellation.clone()).await,
             };
             match outcome {
                 Ok(()) => {
@@ -137,7 +147,7 @@ impl SystemConfigurator for PkexecSystemConfigurator {
         Ok(completed)
     }
 
-    async fn restart_myna(
+    async fn restart_daemon(
         &self,
         cancellation: CancellationToken,
     ) -> Result<(), SystemConfiguratorError> {
@@ -149,22 +159,43 @@ impl SystemConfigurator for PkexecSystemConfigurator {
             .map_err(|error| map_command_error(request.executable(), request.arguments(), error))
     }
 
-    async fn apply_backend_config(
+    async fn configure_backend(
         &self,
         preview: &ApplyPreview,
         cancellation: CancellationToken,
     ) -> Result<Vec<CommandResult>, SystemConfiguratorFailure> {
-        execute_plan(
+        let requests = apply_requests(preview);
+        let commands = execute_plan(
             self.runner.as_ref(),
             &self.executor,
             PlanKind::Apply,
-            preview.operations(),
+            &requests,
             cancellation,
         )
-        .await
+        .await?;
+        let ran_every_operation = commands.len() == requests.len()
+            && commands.iter().zip(&requests).all(|(result, request)| {
+                result.executable() == request.executable()
+                    && result.arguments() == request.arguments()
+                    && result.exit_status() == Some(0)
+            });
+        if ran_every_operation {
+            Ok(commands)
+        } else {
+            Err(SystemConfiguratorFailure::new(
+                commands,
+                SystemConfiguratorError::execution(
+                    "pkexec",
+                    Vec::new(),
+                    None,
+                    "",
+                    "the privileged apply plan did not execute every operation",
+                ),
+            ))
+        }
     }
 
-    async fn changes_in_progress(
+    async fn activity_in_progress(
         &self,
         cancellation: CancellationToken,
     ) -> Result<Vec<ChangeInProgress>, String> {
@@ -174,7 +205,7 @@ impl SystemConfigurator for PkexecSystemConfigurator {
             .map_err(|error| error.to_string())
     }
 
-    async fn finished_changes(
+    async fn finished_activity(
         &self,
         cancellation: CancellationToken,
     ) -> Result<Vec<ChangeInProgress>, String> {
@@ -184,7 +215,7 @@ impl SystemConfigurator for PkexecSystemConfigurator {
             .map_err(|error| error.to_string())
     }
 
-    async fn abort_change(
+    async fn abort_activity(
         &self,
         change_id: &str,
         cancellation: CancellationToken,
@@ -195,11 +226,19 @@ impl SystemConfigurator for PkexecSystemConfigurator {
             .map_err(|error| snapd_error_to_system_error(abort_request(change_id), error))
     }
 
-    async fn user_daemons_enabled(&self, cancellation: CancellationToken) -> Result<bool, String> {
-        self.snapd
+    async fn prerequisites(
+        &self,
+        cancellation: CancellationToken,
+    ) -> Result<Vec<PrerequisiteState>, String> {
+        let met = self
+            .snapd
             .user_daemons_enabled(cancellation)
             .await
-            .map_err(|error| error.to_string())
+            .map_err(|error| error.to_string())?;
+        Ok(vec![PrerequisiteState {
+            prerequisite: Prerequisite::UserServices,
+            met,
+        }])
     }
 
     async fn set_up(
@@ -223,7 +262,7 @@ impl SystemConfigurator for PkexecSystemConfigurator {
         .map_err(|failure| failure.into_parts().1)
     }
 
-    async fn restart_service(
+    async fn restart_provider(
         &self,
         snap: &str,
         cancellation: CancellationToken,
@@ -244,7 +283,7 @@ impl SystemConfigurator for PkexecSystemConfigurator {
         .map_err(|failure| failure.into_parts().1)
     }
 
-    async fn install_snap(
+    async fn install_provider(
         &self,
         snap: &str,
         cancellation: CancellationToken,
@@ -265,11 +304,14 @@ impl SystemConfigurator for PkexecSystemConfigurator {
             .install_components(snap, components, cancellation)
             .await
             .map_err(|error| {
-                snapd_error_to_system_error(crate::snap_install::components_request(snap), error)
+                snapd_error_to_system_error(
+                    crate::adapters::snap::install::components_request(snap),
+                    error,
+                )
             })
     }
 
-    async fn remove_addon(
+    async fn remove_provider(
         &self,
         snap: &str,
         component: Option<&str>,
@@ -279,11 +321,14 @@ impl SystemConfigurator for PkexecSystemConfigurator {
             .remove(snap, component, cancellation)
             .await
             .map_err(|error| {
-                snapd_error_to_system_error(crate::snap_install::components_request(snap), error)
+                snapd_error_to_system_error(
+                    crate::adapters::snap::install::components_request(snap),
+                    error,
+                )
             })
     }
 
-    async fn snap_change(
+    async fn activity(
         &self,
         change_id: &str,
         cancellation: CancellationToken,
@@ -299,7 +344,7 @@ impl SystemConfigurator for PkexecSystemConfigurator {
 pub fn set_up_arguments(plan: &SetUpPlan) -> Vec<Vec<String>> {
     let words = |words: &[&str]| words.iter().map(|word| (*word).to_owned()).collect();
     let flag = plan
-        .flag
+        .prerequisites
         .then(|| words(&["set", "system", "experimental.user-daemons=true"]));
     let installs = plan
         .installs

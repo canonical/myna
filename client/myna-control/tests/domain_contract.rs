@@ -1,8 +1,11 @@
 #![expect(clippy::expect_used, reason = "integration test helpers")]
+use myna_control::adapters::snap::connections::connection_snapshot;
+use myna_control::adapters::snap::modelctl::{
+    parse_engine_options, parse_model_options, parse_modelctl_config, parse_status,
+};
 use myna_control::domain::{
     ActiveBackendState, BackendIdentity, ClientSetting, ClientSettingKey, ClientSettingValue,
-    ConfigValue, ConnectionSnapshot, ContentConnections, StagedChange, connection_snapshot,
-    parse_engine_options, parse_model_options, parse_modelctl_config, parse_status,
+    ConfigValue, ConnectionSnapshot, ContentConnections, StagedChange,
 };
 use serde_json::{Value, json};
 

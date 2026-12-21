@@ -8,7 +8,7 @@ use crate::addons::{is_addon, is_addon_component};
 use crate::command::CancellationToken;
 use crate::diagnostics::InstalledSnap;
 use crate::domain::ContentConnections;
-use crate::ports::SnapdObserver;
+use crate::ports::RuntimeObserver;
 use crate::snap_changes::{ChangeInProgress, parse_history};
 
 use super::protocol::{
@@ -186,7 +186,7 @@ impl SnapdClient for UnixSocketSnapdClient {
         let path = format!("/v2/snaps/{name}");
         let body = match component {
             Some(component) => serde_json::json!({
-                "action": "install", "channel": crate::snap_install::INSTALL_CHANNEL,
+                "action": "install", "channel": crate::adapters::snap::install::INSTALL_CHANNEL,
                 "components": [component],
             })
             .to_string(),
@@ -358,7 +358,7 @@ impl SnapdReads for UnixSocketSnapdClient {
 }
 
 #[async_trait(?Send)]
-impl SnapdObserver for UnixSocketSnapdClient {
+impl RuntimeObserver for UnixSocketSnapdClient {
     async fn installed_snaps(
         &self,
         cancellation: CancellationToken,

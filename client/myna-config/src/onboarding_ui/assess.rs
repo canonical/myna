@@ -8,7 +8,8 @@ use myna_platform::components::{Components, Purpose};
 use myna_control::command::CancellationToken;
 use myna_control::domain::BackendSurfaceError;
 use myna_control::onboarding::{Component, ComponentState, Machine, assess};
-use myna_control::ports::{BackendRepository, SystemConfigurator};
+use myna_control::ports::BackendRepository;
+use myna_control::runtime::{PackageRuntime, Prerequisite};
 
 use super::OnboardingUi;
 
@@ -68,10 +69,10 @@ pub(crate) fn log_out(overlay: &adw::ToastOverlay) {
 /// a settings window with no backends and no explanation.
 pub async fn assess_machine(
     repository: &dyn BackendRepository,
-    configurator: &dyn SystemConfigurator,
+    runtime: &dyn PackageRuntime,
     desktop: &dyn Components,
 ) -> Vec<Component> {
-    let (components, problem) = read_machine(repository, configurator, desktop).await;
+    let (components, problem) = read_machine(repository, runtime, desktop).await;
     let found = problem.unwrap_or_else(|| describe(&components));
     glib::g_message!(crate::LOG_DOMAIN, "onboarding assessment: {found}");
     components
@@ -83,18 +84,21 @@ pub(super) type Reading = (Vec<Component>, Option<String>);
 /// [`assess_machine`] and what it could not read.
 pub(super) async fn read_machine(
     repository: &dyn BackendRepository,
-    configurator: &dyn SystemConfigurator,
+    runtime: &dyn PackageRuntime,
     desktop: &dyn Components,
 ) -> Reading {
     let cancellation = CancellationToken::new();
     let mut problems = Vec::new();
-    let user_daemons = configurator
-        .user_daemons_enabled(cancellation.clone())
-        .await
-        .unwrap_or_else(|error| {
+    let user_daemons = match runtime.prerequisites(cancellation.clone()).await {
+        Ok(states) => states
+            .iter()
+            .filter(|state| state.prerequisite == Prerequisite::UserServices)
+            .all(|state| state.met),
+        Err(error) => {
             problems.push(error);
             false
-        });
+        }
+    };
     let installed = repository
         .installed_snaps(cancellation.clone())
         .await

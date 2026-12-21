@@ -865,7 +865,7 @@ pub(crate) mod tests {
 
     fn text_install_failed() -> Result<(), myna_control::ports::SystemConfiguratorError> {
         Err(
-            myna_control::ports::SystemConfiguratorError::snapd_execution(
+            myna_control::ports::SystemConfiguratorError::request_execution(
                 "POST /v2/snaps/myna-text (install components)",
                 Some(500),
                 "boom",

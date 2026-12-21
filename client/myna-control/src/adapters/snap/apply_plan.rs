@@ -17,9 +17,9 @@ use std::process::{Command, Stdio};
 
 use serde::{Deserialize, Serialize};
 
+use crate::adapters::snap::install::{INSTALL_FLAG, StoreError};
 use crate::command::CommandRequest;
 use crate::domain::CommandResult;
-use crate::snap_install::{INSTALL_FLAG, StoreError};
 
 /// Command-line flag that runs a backend apply's plan.
 pub const APPLY_PLAN_FLAG: &str = "--apply-plan";
@@ -340,7 +340,7 @@ fn unexpected(args: &[&str]) -> String {
 }
 
 fn is_snap_name(name: &str) -> bool {
-    crate::domain::is_valid_snap_name(name)
+    crate::adapters::snap::snapd_client::is_valid_snap_name(name)
 }
 
 fn is_modelctl_app(app: &str) -> bool {
@@ -616,7 +616,7 @@ mod tests {
     /// let anyone who reaches the executor point root's snapd at it.
     #[test]
     fn set_up_installs_from_the_deb_s_channel_and_no_other() {
-        let channel = crate::snap_install::INSTALL_CHANNEL;
+        let channel = crate::adapters::snap::install::INSTALL_CHANNEL;
         assert_eq!(INSTALL_FLAG, format!("--channel={channel}"));
         let snaps = ["myna", "myna-parakeet", "myna-text+model-disfluency-en"];
         for snap in snaps {
@@ -751,7 +751,7 @@ mod tests {
 
     /// The policy's action for `kind`, from its `<action` to its `</action>`.
     fn policy_action(kind: PlanKind) -> &'static str {
-        let policy = include_str!("../../myna-config/data/com.canonical.Myna.Config.policy");
+        let policy = include_str!("../../../../myna-config/data/com.canonical.Myna.Config.policy");
         let argv1 = format!(
             r#"<annotate key="org.freedesktop.policykit.exec.argv1">{}</annotate>"#,
             kind.flag()

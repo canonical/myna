@@ -208,10 +208,10 @@ mod tests {
     }
 
     /// What the privileged step runs for the row's Install, from the same
-    /// plan the configurator builds.
+    /// plan the runtime builds.
     #[test]
     fn what_the_row_installs_passes_the_privileged_validator() {
-        use myna_control::apply_plan::{PlanKind, PlanOperation, validate_plan};
+        use myna_control::adapters::snap::apply_plan::{PlanKind, PlanOperation, validate_plan};
         use myna_control::command::CommandRequest;
         for standing in [
             Standing::default(),
@@ -224,12 +224,13 @@ mod tests {
             let plan =
                 myna_control::text_install::set_up_plan(SNAP, &[COMPONENT.to_owned()], standing);
             let operations: Vec<CommandRequest> =
-                myna_control::adapters::system_configurator::set_up_arguments(&plan)
+                myna_control::adapters::snap::system_configurator::set_up_arguments(&plan)
                     .into_iter()
                     .map(|arguments| CommandRequest::new("snap".to_owned(), arguments))
                     .collect();
-            let json = myna_control::apply_plan::encode_plan(PlanKind::SetUp, &operations)
-                .expect("the client builds a plan the executor takes");
+            let json =
+                myna_control::adapters::snap::apply_plan::encode_plan(PlanKind::SetUp, &operations)
+                    .expect("the client builds a plan the executor takes");
             let decoded: Vec<PlanOperation> = serde_json::from_str(&json).expect("a plan");
             assert_eq!(validate_plan(PlanKind::SetUp, &decoded), Ok(()));
         }
@@ -323,11 +324,13 @@ mod tests {
         });
     }
 
-    /// What the Restart button runs as root, from the plan the configurator
+    /// What the Restart button runs as root, from the plan the runtime
     /// builds, through the privileged validator; and nothing broader.
     #[test]
     fn what_restart_runs_passes_the_privileged_validator_and_nothing_broader() {
-        use myna_control::apply_plan::{PlanKind, PlanOperation, encode_plan, validate_plan};
+        use myna_control::adapters::snap::apply_plan::{
+            PlanKind, PlanOperation, encode_plan, validate_plan,
+        };
         use myna_control::command::CommandRequest;
         let plan_of = |arguments: Vec<String>| {
             encode_plan(
@@ -335,7 +338,7 @@ mod tests {
                 &[CommandRequest::new("snap".to_owned(), arguments)],
             )
         };
-        let restart = myna_control::adapters::system_configurator::restart_arguments;
+        let restart = myna_control::adapters::snap::system_configurator::restart_arguments;
         let json = plan_of(restart(SNAP)).expect("the client builds a plan the executor takes");
         let decoded: Vec<PlanOperation> = serde_json::from_str(&json).expect("a plan");
         assert_eq!(validate_plan(PlanKind::SetUp, &decoded), Ok(()));

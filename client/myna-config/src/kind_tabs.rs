@@ -51,9 +51,7 @@ pub(crate) fn install_on(
         Kind::File => {
             intro.set_title(&gettextrs::gettext("Transcribe Files"));
             intro.set_description(Some(&gettextrs::gettext(
-                "Turn a recording into text on this computer. Drop an audio or \
-                 video file on this window, or in Files choose Open With, then \
-                 Transcribe with Myna.",
+                "Turn a recording into text on this computer. Drop an audio or video file on this window, or in Files choose Open With, then Transcribe with Myna.",
             )));
             intro.add(&choose_row());
         }

@@ -34,7 +34,8 @@ use myna_control::domain::{ActiveBackendState, ConnectionSnapshot};
 use myna_control::downloads::Downloads;
 use myna_control::operation_gate::OperationCoordinator;
 use myna_control::performance::PerformanceFacts;
-use myna_control::ports::{BackendRepository, ClientSettings, SnapdObserver, SystemConfigurator};
+use myna_control::ports::{BackendRepository, ClientSettings, RuntimeObserver};
+use myna_control::runtime::PackageRuntime;
 
 use self::apply::{PendingChange, abandon_all_apply_state, cancel_apply_state};
 pub(crate) use self::apply::{apply_progress_text, system_failure_summary};
@@ -77,12 +78,12 @@ pub struct BackendUi {
     /// Where Myna's model is kept; none in tests.
     store: RefCell<Option<gio::Settings>>,
     /// Read-only snapd observer for Diagnostics' blocking host-facts read.
-    snapd: RefCell<Option<Arc<dyn SnapdObserver>>>,
+    snapd: RefCell<Option<Arc<dyn RuntimeObserver>>>,
     /// Opens a `ClientSettings` port for the onboarding wizard when launched
     /// from Settings.
     open_settings: RefCell<Option<SettingsOpener>>,
     controller: Rc<BackendController>,
-    configurator: Rc<dyn SystemConfigurator>,
+    runtime: Rc<dyn PackageRuntime>,
     view_stack: adw::ViewStack,
     /// Holds Model Settings' content: the shown backend's page, or a status
     /// page saying why there is none.
@@ -180,7 +181,7 @@ impl BackendUi {
     pub(crate) fn set_host_ports(
         &self,
         store: Option<gio::Settings>,
-        snapd: Arc<dyn SnapdObserver>,
+        snapd: Arc<dyn RuntimeObserver>,
         open_settings: SettingsOpener,
     ) {
         *self.store.borrow_mut() = store;
@@ -194,7 +195,7 @@ impl BackendUi {
     )]
     pub(crate) fn install_with_ports(
         repository: Rc<dyn BackendRepository>,
-        configurator: Rc<dyn SystemConfigurator>,
+        runtime: Rc<dyn PackageRuntime>,
         view_stack: &adw::ViewStack,
         backend_slot: &adw::Bin,
         diagnostics_nav: &adw::NavigationView,
@@ -219,7 +220,7 @@ impl BackendUi {
             models_changed: RefCell::default(),
             preferred_languages: RefCell::new(None),
             controller,
-            configurator,
+            runtime,
             view_stack: view_stack.clone(),
             backend_slot: backend_slot.clone(),
             diagnostics_nav: diagnostics_nav.clone(),
@@ -419,7 +420,7 @@ impl BackendUi {
             return;
         };
         gate.set_wizard_open(true);
-        let configurator = Rc::clone(&self.configurator);
+        let runtime = Rc::clone(&self.runtime);
         let read = self.preferred_languages.borrow().clone();
         let ui = Rc::downgrade(self);
         let gate = Rc::clone(gate);
@@ -428,7 +429,7 @@ impl BackendUi {
             let desktop = crate::platform::Platform::current().components();
             let components = crate::onboarding_ui::assess_machine(
                 repository.as_ref(),
-                configurator.as_ref(),
+                runtime.as_ref(),
                 desktop.as_ref(),
             )
             .await;
@@ -443,7 +444,7 @@ impl BackendUi {
                 &application,
                 components,
                 repository,
-                configurator,
+                runtime,
                 desktop,
                 open_settings.and_then(|open| open()),
                 move || {
@@ -512,16 +513,16 @@ impl BackendUi {
                 self.prune_missing_backends();
                 self.sync_active_backend();
                 for page in self.controller.pages() {
-                    self.rebuild_backend_page(page.identity().snap_name());
+                    self.rebuild_backend_page(page.identity().provider());
                 }
                 self.rebuild_diagnostics_page();
             }
             ControllerEvent::BackendChanged(identity) => {
                 myna_control::text_models::scan();
-                if self.controller.page(identity.snap_name()).is_some() {
+                if self.controller.page(identity.provider()).is_some() {
                     self.render_models();
                 }
-                self.rebuild_backend_page(identity.snap_name());
+                self.rebuild_backend_page(identity.provider());
                 self.rebuild_diagnostics_page();
             }
             ControllerEvent::DiscoveryFailed(error) => {
@@ -547,7 +548,7 @@ impl BackendUi {
             .controller
             .pages()
             .iter()
-            .map(|page| page.identity().snap_name().to_owned())
+            .map(|page| page.identity().provider().to_owned())
             .collect();
         let stale: Vec<String> = self
             .apply_state
@@ -634,7 +635,7 @@ impl BackendUi {
                 if !quiet && ui.view_stack.visible_child_name().as_deref() == Some("diagnostics") {
                     for page in ui.controller.pages() {
                         if !page.loading() {
-                            ui.trigger_snapshot(page.identity().snap_name());
+                            ui.trigger_snapshot(page.identity().provider());
                         }
                     }
                 }
@@ -732,7 +733,7 @@ struct HostFacts {
 }
 
 /// Blocks on /proc and on the session bus: only for the blocking pool.
-fn host_facts(snapd: Option<Arc<dyn SnapdObserver>>) -> HostFacts {
+fn host_facts(snapd: Option<Arc<dyn RuntimeObserver>>) -> HostFacts {
     let desktop = crate::platform::Platform::current().diagnostics();
     HostFacts {
         system: myna_control::machine::system_facts(desktop.shell.clone(), Vec::new()),

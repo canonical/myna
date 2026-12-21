@@ -130,7 +130,7 @@ impl BackendUi {
         }
         if let Some(repository) = self.controller.repository().cloned() {
             for page in self.controller.pages() {
-                let snap = page.identity().snap_name();
+                let snap = page.identity().provider();
                 let Some(request) = self.controller.begin_snapshot(snap) else {
                     continue;
                 };
@@ -347,7 +347,7 @@ pub(super) fn service_state_label(state: &ServiceState) -> String {
 /// The snap of the model dictation uses, when one is known.
 fn dictation_snap(snapshot: &ConnectionSnapshot) -> Option<String> {
     match snapshot.active_state() {
-        ActiveBackendState::Connected(backend) => Some(backend.snap_name().to_owned()),
+        ActiveBackendState::Connected(backend) => Some(backend.provider().to_owned()),
         ActiveBackendState::Disconnected | ActiveBackendState::MultiplyConnected(_) => None,
     }
 }
@@ -357,7 +357,7 @@ fn backend_diagnostic_from(
     snaps: &[InstalledSnap],
     in_use: Option<&str>,
 ) -> BackendDiagnostic {
-    let snap_name = page.identity().snap_name().to_owned();
+    let snap_name = page.identity().provider().to_owned();
     let short = page.short_status();
     let snapshot = page.snapshot();
     let installed = snaps
@@ -375,7 +375,7 @@ fn backend_diagnostic_from(
             ConnectionKind::Connected => DiagnosticConnection::Connected,
             ConnectionKind::Disconnected => DiagnosticConnection::NotConnected,
         },
-        used_for_dictation: in_use == Some(page.identity().snap_name()),
+        used_for_dictation: in_use == Some(page.identity().provider()),
         engine: short.active_engine.clone(),
         model: short.active_model.clone(),
         services: snapshot

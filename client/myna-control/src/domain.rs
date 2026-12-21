@@ -4,38 +4,40 @@ use std::fmt;
 use myna_core::language::ModelFamily;
 use serde::Deserialize;
 
+/// One backend a provider offers: the provider it comes from, the slot it
+/// connects through and, once read, the handle its settings are written by.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct BackendIdentity {
-    snap_name: String,
+    provider: String,
     slot_name: String,
-    modelctl_app: Option<String>,
+    config_handle: Option<String>,
 }
 
 impl BackendIdentity {
-    pub fn new(snap_name: impl Into<String>, slot_name: impl Into<String>) -> Self {
+    pub fn new(provider: impl Into<String>, slot_name: impl Into<String>) -> Self {
         Self {
-            snap_name: snap_name.into(),
+            provider: provider.into(),
             slot_name: slot_name.into(),
-            modelctl_app: None,
+            config_handle: None,
         }
     }
 
     #[must_use]
-    pub fn with_modelctl_app(mut self, modelctl_app: impl Into<String>) -> Self {
-        self.modelctl_app = Some(modelctl_app.into());
+    pub fn with_config_handle(mut self, handle: impl Into<String>) -> Self {
+        self.config_handle = Some(handle.into());
         self
     }
 
-    pub fn snap_name(&self) -> &str {
-        &self.snap_name
+    pub fn provider(&self) -> &str {
+        &self.provider
     }
 
     pub fn slot(&self) -> String {
-        format!("{}:{}", self.snap_name, self.slot_name)
+        format!("{}:{}", self.provider, self.slot_name)
     }
 
-    pub fn modelctl_app(&self) -> Option<&str> {
-        self.modelctl_app.as_deref()
+    pub fn config_handle(&self) -> Option<&str> {
+        self.config_handle.as_deref()
     }
 }
 
@@ -201,7 +203,7 @@ pub enum ConfigValue {
 /// The user layer of a backend's configuration, as `modelctl get` prints it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BackendConfiguration {
-    values: BTreeMap<String, ConfigValue>,
+    pub(crate) values: BTreeMap<String, ConfigValue>,
 }
 
 impl BackendConfiguration {
@@ -230,10 +232,10 @@ pub enum ActiveBackendState {
 /// active one is Myna's model, the one a setup naming none runs on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConnectionSnapshot {
-    backends: Vec<BackendIdentity>,
-    active_state: ActiveBackendState,
-    connected: Vec<BackendIdentity>,
-    strays: Vec<BackendIdentity>,
+    pub(crate) backends: Vec<BackendIdentity>,
+    pub(crate) active_state: ActiveBackendState,
+    pub(crate) connected: Vec<BackendIdentity>,
+    pub(crate) strays: Vec<BackendIdentity>,
 }
 
 impl ConnectionSnapshot {
@@ -251,6 +253,14 @@ impl ConnectionSnapshot {
         }
     }
 
+    /// The same snapshot with `strays` connected that are no model.
+    #[cfg(any(test, feature = "testing"))]
+    #[must_use]
+    pub fn with_strays(mut self, strays: Vec<BackendIdentity>) -> Self {
+        self.strays = strays;
+        self
+    }
+
     /// With several connected, `preferred` (Myna's model, by snap) is the
     /// active one when it is among them; otherwise nothing changes.
     #[must_use]
@@ -258,7 +268,7 @@ impl ConnectionSnapshot {
         if let ActiveBackendState::MultiplyConnected(backends) = &self.active_state {
             if let Some(backend) = backends
                 .iter()
-                .find(|backend| Some(backend.snap_name()) == preferred)
+                .find(|backend| Some(backend.provider()) == preferred)
             {
                 self.active_state = ActiveBackendState::Connected(backend.clone());
             }
@@ -304,8 +314,8 @@ pub const SPEECH_TO_TEXT_TASK: &str = "speech-to-text";
 /// lists it: its own attributes and the plugs connected to it.
 #[derive(Clone, Debug, Deserialize)]
 pub struct ContentSlot {
-    snap: String,
-    slot: String,
+    pub(crate) snap: String,
+    pub(crate) slot: String,
     #[serde(default)]
     attrs: BTreeMap<String, serde_json::Value>,
     #[serde(default)]
@@ -323,7 +333,7 @@ struct PlugReference {
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct ContentConnections {
     #[serde(default)]
-    slots: Vec<ContentSlot>,
+    pub(crate) slots: Vec<ContentSlot>,
 }
 
 impl ContentConnections {
@@ -358,7 +368,7 @@ impl ContentSlot {
     /// A [`PROVIDER_CONTENT_ID`] slot of a known Myna family's snap, or one
     /// whose `task` is [`SPEECH_TO_TEXT_TASK`]. The store rejects the
     /// attribute, so only the unpublished fake backend carries it.
-    fn is_model(&self) -> bool {
+    pub(crate) fn is_model(&self) -> bool {
         let attribute = |key: &str| self.attrs.get(key).and_then(serde_json::Value::as_str);
         attribute("content") == Some(PROVIDER_CONTENT_ID)
             && (attribute("task") == Some(SPEECH_TO_TEXT_TASK)
@@ -367,94 +377,14 @@ impl ContentSlot {
 
     /// A text model or voice provider's slot, connected beside the speech
     /// model.
-    fn is_helper_provider(&self) -> bool {
+    pub(crate) fn is_helper_provider(&self) -> bool {
         crate::addons::is_addon(&self.snap)
     }
 
-    fn feeds_myna(&self) -> bool {
+    pub(crate) fn feeds_myna(&self) -> bool {
         self.connections
             .iter()
             .any(|plug| plug.snap == "myna" && plug.plug == "backend")
-    }
-}
-
-/// The models on the machine and the ones `myna:backend` is connected to.
-///
-/// A slot's content id is its own attribute, never the plug's: snapd keeps a
-/// connection across a refresh that changed the plug's content id.
-pub fn connection_snapshot(connections: &ContentConnections) -> ConnectionSnapshot {
-    let mut discovered = BTreeSet::new();
-    let mut connected = BTreeSet::new();
-    let mut strays = BTreeSet::new();
-    for slot in connections.slots.iter().filter(|s| !s.is_helper_provider()) {
-        let backend = BackendIdentity::new(&slot.snap, &slot.slot);
-        match (slot.is_model(), slot.feeds_myna()) {
-            (true, true) => {
-                connected.insert(backend.clone());
-                discovered.insert(backend);
-            }
-            (true, false) => {
-                discovered.insert(backend);
-            }
-            (false, true) => {
-                strays.insert(backend);
-            }
-            (false, false) => {}
-        }
-    }
-
-    let connected: Vec<_> = connected.into_iter().collect();
-    let active_state = match connected.as_slice() {
-        [] => ActiveBackendState::Disconnected,
-        [backend] => ActiveBackendState::Connected(backend.clone()),
-        backends => ActiveBackendState::MultiplyConnected(backends.to_vec()),
-    };
-    ConnectionSnapshot {
-        backends: discovered.into_iter().collect(),
-        active_state,
-        connected,
-        strays: strays.into_iter().collect(),
-    }
-}
-
-pub fn parse_modelctl_config(input: &str) -> Result<BackendConfiguration, ParseError> {
-    let mut output = BackendConfiguration::default();
-    for (index, line) in input.lines().enumerate() {
-        if line.trim().is_empty() || line.starts_with('#') {
-            continue;
-        }
-        if line.starts_with(char::is_whitespace) {
-            return Err(ParseError::new(
-                "modelctl get",
-                format!("nested content on line {}", index + 1),
-            ));
-        }
-        let (key, raw) = line.split_once(':').ok_or_else(|| {
-            ParseError::new("modelctl get", format!("missing ':' on line {}", index + 1))
-        })?;
-        let key = key.trim();
-        if key.is_empty() {
-            return Err(ParseError::new(
-                "modelctl get",
-                format!("empty key on line {}", index + 1),
-            ));
-        }
-        output
-            .values
-            .insert(key.to_owned(), parse_scalar(raw.trim()));
-    }
-    Ok(output)
-}
-
-fn parse_scalar(raw: &str) -> ConfigValue {
-    match raw {
-        "true" => ConfigValue::Boolean(true),
-        "false" => ConfigValue::Boolean(false),
-        _ => raw
-            .parse::<i64>()
-            .map(ConfigValue::Integer)
-            .or_else(|_| raw.parse::<f64>().map(ConfigValue::Number))
-            .unwrap_or_else(|_| ConfigValue::Text(raw.to_owned())),
     }
 }
 
@@ -468,8 +398,8 @@ pub enum ServiceState {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ServiceHealth {
-    name: String,
-    state: ServiceState,
+    pub(crate) name: String,
+    pub(crate) state: ServiceState,
 }
 
 impl ServiceHealth {
@@ -488,7 +418,7 @@ impl ServiceHealth {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BackendStatus {
-    services: Vec<ServiceHealth>,
+    pub(crate) services: Vec<ServiceHealth>,
 }
 
 impl BackendStatus {
@@ -497,49 +427,9 @@ impl BackendStatus {
     }
 }
 
-#[derive(Deserialize)]
-struct RawStatus {
-    engine: Option<String>,
-    #[serde(default, deserialize_with = "null_as_default")]
-    services: BTreeMap<String, String>,
-    #[serde(default, deserialize_with = "null_as_default")]
-    entrypoints: BTreeMap<String, BTreeMap<String, String>>,
-}
-
-pub fn parse_status(input: &str) -> Result<BackendStatus, ParseError> {
-    let raw: RawStatus =
-        serde_json::from_str(input).map_err(|error| ParseError::json("modelctl status", error))?;
-    let has_evidence = raw
-        .engine
-        .as_ref()
-        .is_some_and(|engine| !engine.trim().is_empty())
-        || !raw.services.is_empty()
-        || !raw.entrypoints.is_empty();
-    if !has_evidence {
-        return Err(ParseError::new(
-            "modelctl status",
-            "missing engine, service, or entrypoint status evidence",
-        ));
-    }
-    let services = raw
-        .services
-        .into_iter()
-        .map(|(name, state)| ServiceHealth {
-            name,
-            state: match state.as_str() {
-                "active" => ServiceState::Active,
-                "inactive" => ServiceState::Inactive,
-                "failed" => ServiceState::Failed,
-                _ => ServiceState::Unknown(state),
-            },
-        })
-        .collect();
-    Ok(BackendStatus { services })
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct ModelOption {
-    name: String,
+    pub(crate) name: String,
 }
 
 impl ModelOption {
@@ -550,8 +440,8 @@ impl ModelOption {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ModelOptions {
-    active: Option<String>,
-    options: Vec<ModelOption>,
+    pub(crate) active: Option<String>,
+    pub(crate) options: Vec<ModelOption>,
 }
 
 impl ModelOptions {
@@ -564,36 +454,10 @@ impl ModelOptions {
     }
 }
 
-#[derive(Deserialize)]
-struct RawModelOptions {
-    #[serde(rename = "active-model")]
-    active: Option<String>,
-    #[serde(default, deserialize_with = "null_as_default")]
-    models: Vec<RawModelOption>,
-}
-
-#[derive(Deserialize)]
-struct RawModelOption {
-    name: String,
-}
-
-pub fn parse_model_options(input: &str) -> Result<ModelOptions, ParseError> {
-    let raw: RawModelOptions = serde_json::from_str(input)
-        .map_err(|error| ParseError::json("modelctl list-models", error))?;
-    Ok(ModelOptions {
-        active: raw.active,
-        options: raw
-            .models
-            .into_iter()
-            .map(|model| ModelOption { name: model.name })
-            .collect(),
-    })
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct EngineOption {
-    name: String,
-    compatible: bool,
+    pub(crate) name: String,
+    pub(crate) compatible: bool,
 }
 
 impl EngineOption {
@@ -608,8 +472,8 @@ impl EngineOption {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct EngineOptions {
-    active: Option<String>,
-    options: Vec<EngineOption>,
+    pub(crate) active: Option<String>,
+    pub(crate) options: Vec<EngineOption>,
 }
 
 impl EngineOptions {
@@ -620,47 +484,6 @@ impl EngineOptions {
     pub fn options(&self) -> &[EngineOption] {
         &self.options
     }
-}
-
-#[derive(Deserialize)]
-struct RawEngineOptions {
-    #[serde(rename = "active-engine")]
-    active: Option<String>,
-    #[serde(default, deserialize_with = "null_as_default")]
-    engines: Vec<RawEngineOption>,
-}
-
-#[derive(Deserialize)]
-struct RawEngineOption {
-    name: String,
-    #[serde(default, deserialize_with = "null_as_default")]
-    compatible: bool,
-}
-
-/// modelctl writes `null` rather than `{}` or `[]` for anything empty, and
-/// serde's `default` only covers a *missing* field.
-fn null_as_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
-where
-    D: serde::Deserializer<'de>,
-    T: Deserialize<'de> + Default,
-{
-    Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
-}
-
-pub fn parse_engine_options(input: &str) -> Result<EngineOptions, ParseError> {
-    let raw: RawEngineOptions = serde_json::from_str(input)
-        .map_err(|error| ParseError::json("modelctl list-engines", error))?;
-    Ok(EngineOptions {
-        active: raw.active,
-        options: raw
-            .engines
-            .into_iter()
-            .map(|engine| EngineOption {
-                name: engine.name,
-                compatible: engine.compatible,
-            })
-            .collect(),
-    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -909,7 +732,7 @@ pub struct ParseError {
 }
 
 impl ParseError {
-    fn new(source: &'static str, message: impl Into<String>) -> Self {
+    pub(crate) fn new(source: &'static str, message: impl Into<String>) -> Self {
         Self {
             source,
             message: message.into(),
@@ -920,7 +743,7 @@ impl ParseError {
         clippy::needless_pass_by_value,
         reason = "used as serde_json::Error map_err adapter"
     )]
-    fn json(source: &'static str, error: serde_json::Error) -> Self {
+    pub(crate) fn json(source: &'static str, error: serde_json::Error) -> Self {
         Self::new(source, error.to_string())
     }
 }
@@ -932,35 +755,3 @@ impl fmt::Display for ParseError {
 }
 
 impl std::error::Error for ParseError {}
-
-/// Reject any snap name that does not match the standard snap name grammar
-/// (`[a-z0-9][a-z0-9-]*[a-z0-9]`, no double hyphens, length 1..=40).
-pub fn is_valid_snap_name(name: &str) -> bool {
-    if name.is_empty() || name.len() > 40 {
-        return false;
-    }
-    let bytes = name.as_bytes();
-    if bytes
-        .first()
-        .is_none_or(|b| !b.is_ascii_lowercase() && !b.is_ascii_digit())
-    {
-        return false;
-    }
-    if bytes.last() == Some(&b'-') {
-        return false;
-    }
-    let mut prev_hyphen = false;
-    for &b in bytes {
-        match b {
-            b'a'..=b'z' | b'0'..=b'9' => prev_hyphen = false,
-            b'-' => {
-                if prev_hyphen {
-                    return false;
-                }
-                prev_hyphen = true;
-            }
-            _ => return false,
-        }
-    }
-    true
-}

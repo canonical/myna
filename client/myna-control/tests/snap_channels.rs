@@ -35,7 +35,7 @@ fn the_release_ppa_and_the_tree_install_from_latest_edge() {
 fn this_build_installs_from_its_flavour_s_channel() {
     let flavour = option_env!("MYNA_SNAP_FLAVOUR").unwrap_or(DEFAULT_FLAVOUR);
     assert_eq!(
-        myna_control::snap_install::INSTALL_CHANNEL,
+        myna_control::adapters::snap::install::INSTALL_CHANNEL,
         channel_for(TABLE, flavour).unwrap()
     );
 }
@@ -202,7 +202,7 @@ fn production_lines_after_out_of_line_cfg_test_are_scanned() {
 mod tests;
 
 #[cfg(test)]
-use crate::adapters::snapd_client::SnapdError;
+use crate::adapters::snap::snapd_client::SnapdError;
 
 #[cfg(test)]
 fn test_helper() {}

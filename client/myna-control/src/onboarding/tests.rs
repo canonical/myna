@@ -4,7 +4,7 @@ use crate::downloads::testing::{plain, with_nvidia};
 use crate::downloads::{DownloadSize, Downloads};
 
 use super::*;
-use crate::snap_install::INSTALL_FLAG;
+use crate::adapters::snap::install::INSTALL_FLAG;
 
 fn snap(name: &str) -> InstalledSnap {
     InstalledSnap {
@@ -713,8 +713,8 @@ fn a_set_up_connects_the_model_it_installs() {
             ],
             &offer
         ),
-        crate::ports::SetUpPlan {
-            flag: true,
+        crate::runtime::SetUpPlan {
+            prerequisites: true,
             installs: vec![MYNA_SNAP.to_owned(), "myna-parakeet".to_owned()],
             connect: Some("myna-parakeet".to_owned()),
         }
@@ -722,8 +722,8 @@ fn a_set_up_connects_the_model_it_installs() {
     // A model installed already is left to the setup after the run.
     assert_eq!(
         set_up_plan(&[ComponentId::Myna], &offer),
-        crate::ports::SetUpPlan {
-            flag: false,
+        crate::runtime::SetUpPlan {
+            prerequisites: false,
             installs: vec![MYNA_SNAP.to_owned()],
             connect: None,
         }
@@ -941,8 +941,8 @@ fn a_set_up_installs_and_connects_the_offered_family() {
         let offer = model_offer(&[preferred], &plain());
         assert_eq!(
             set_up_plan(&[ComponentId::Myna, ComponentId::Model], &offer),
-            crate::ports::SetUpPlan {
-                flag: false,
+            crate::runtime::SetUpPlan {
+                prerequisites: false,
                 installs: vec![MYNA_SNAP.to_owned(), snap.to_owned()],
                 connect: Some(snap.to_owned()),
             },

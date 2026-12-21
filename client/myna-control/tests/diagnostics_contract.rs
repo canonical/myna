@@ -250,7 +250,7 @@ mod performance_warnings {
             myna_control::diagnostics::OnboardingState::Unavailable
         );
         // No path, the channel being the one slash Settings brings.
-        let channel = myna_control::snap_install::INSTALL_CHANNEL;
+        let channel = myna_control::adapters::snap::install::INSTALL_CHANNEL;
         assert!(!text.replace(channel, "").contains('/'), "{text}");
     }
 

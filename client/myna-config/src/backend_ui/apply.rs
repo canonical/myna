@@ -168,7 +168,7 @@ impl BackendUi {
         operation_token: u64,
         cancellation: CancellationToken,
     ) {
-        let snap_name = preview.backend().snap_name().to_owned();
+        let snap_name = preview.backend().provider().to_owned();
         let Some(repository) = self.controller.repository().cloned() else {
             self.operation_coordinator.abandon(operation_token);
             self.apply_state.borrow_mut().remove(&snap_name);
@@ -176,7 +176,7 @@ impl BackendUi {
             self.render_models();
             return;
         };
-        let configurator = Rc::clone(&self.configurator);
+        let runtime = Rc::clone(&self.runtime);
         let watching = CancellationToken::new();
         self.watch_apply_progress(&snap_name, watching.clone());
         let coordinator = self.operation_coordinator.clone();
@@ -184,7 +184,7 @@ impl BackendUi {
         glib::spawn_future_local(async move {
             let result = execute_backend_apply(
                 &preview,
-                configurator.as_ref(),
+                runtime.as_ref(),
                 repository.as_ref(),
                 cancellation,
             )
@@ -202,13 +202,11 @@ impl BackendUi {
     /// download above all, which can take minutes.
     fn watch_apply_progress(self: &Rc<Self>, snap_name: &str, watching: CancellationToken) {
         let ui = Rc::downgrade(self);
-        let configurator = Rc::clone(&self.configurator);
+        let runtime = Rc::clone(&self.runtime);
         let snap_name = snap_name.to_owned();
         glib::spawn_future_local(async move {
             while !watching.is_cancelled() {
-                let progress = configurator
-                    .apply_progress(&snap_name, watching.clone())
-                    .await;
+                let progress = runtime.apply_progress(&snap_name, watching.clone()).await;
                 if watching.is_cancelled() {
                     break;
                 }
@@ -509,7 +507,7 @@ fn backend_snapshot_reconciliation_summary(
         out,
         "  {} {}",
         gettextrs::gettext("Model:"),
-        diagnostics::redact_text(snapshot.identity().snap_name()),
+        diagnostics::redact_text(snapshot.identity().provider()),
     );
     if let Some(status) = snapshot.status() {
         let services = status.services();
@@ -828,7 +826,7 @@ pub(super) mod tests {
             _cancellation: CancellationToken,
         ) -> myna_control::domain::BackendSnapshot {
             let mut snapshot = myna_control::domain::BackendSnapshot::empty(
-                backend.clone().with_modelctl_app("myna-parakeet.modelctl"),
+                backend.clone().with_config_handle("myna-parakeet.modelctl"),
             );
             let configuration =
                 self.configuration
@@ -840,17 +838,17 @@ pub(super) mod tests {
                         out
                     });
             snapshot.set_modelctl_config(
-                myna_control::domain::parse_modelctl_config(&configuration)
+                myna_control::adapters::snap::modelctl::parse_modelctl_config(&configuration)
                     .expect("modelctl parse"),
             );
             snapshot.set_status(
-                myna_control::domain::parse_status(include_str!(
+                myna_control::adapters::snap::modelctl::parse_status(include_str!(
                     "../../../myna-control/tests/fixtures/modelctl-status.json"
                 ))
                 .expect("status parse"),
             );
             snapshot.set_models(
-                myna_control::domain::parse_model_options(&format!(
+                myna_control::adapters::snap::modelctl::parse_model_options(&format!(
                     r#"{{"active-model":"{}","models":[{{"name":"small"}},{{"name":"base"}}]}}"#,
                     self.model.borrow()
                 ))
@@ -868,23 +866,24 @@ pub(super) mod tests {
     }
 
     #[async_trait::async_trait(?Send)]
-    impl SystemConfigurator for ApplyMachine {
-        async fn user_daemons_enabled(
-            &self,
-            _cancellation: CancellationToken,
-        ) -> Result<bool, String> {
-            Ok(true)
+    impl PackageRuntime for ApplyMachine {
+        fn kind(&self) -> myna_control::runtime::RuntimeKind {
+            myna_control::runtime::RuntimeKind::Snap
+        }
+
+        fn capabilities(&self) -> myna_control::runtime::RuntimeCapabilities {
+            myna_control::runtime::RuntimeCapabilities::ALL
         }
 
         async fn set_up(
             &self,
-            _plan: &myna_control::ports::SetUpPlan,
+            _plan: &myna_control::runtime::SetUpPlan,
             _cancellation: CancellationToken,
         ) -> Result<(), myna_control::ports::SystemConfiguratorError> {
             unreachable!("the settings window never sets up")
         }
 
-        async fn install_snap(
+        async fn install_provider(
             &self,
             _snap: &str,
             _cancellation: CancellationToken,
@@ -892,7 +891,7 @@ pub(super) mod tests {
             unreachable!("Model Settings never installs a snap")
         }
 
-        async fn snap_change(
+        async fn activity(
             &self,
             _change_id: &str,
             _cancellation: CancellationToken,
@@ -900,7 +899,7 @@ pub(super) mod tests {
             unreachable!("Model Settings never follows an install")
         }
 
-        async fn execute_backend_switch(
+        async fn switch_connection(
             &self,
             _plan: &myna_control::active_backend::SwitchPlan,
             _cancellation: CancellationToken,
@@ -911,14 +910,14 @@ pub(super) mod tests {
             unreachable!("Model Settings never switches models")
         }
 
-        async fn restart_myna(
+        async fn restart_daemon(
             &self,
             _cancellation: CancellationToken,
         ) -> Result<(), myna_control::ports::SystemConfiguratorError> {
             unreachable!("Model Settings never restarts Myna")
         }
 
-        async fn apply_backend_config(
+        async fn configure_backend(
             &self,
             preview: &ApplyPreview,
             _cancellation: CancellationToken,
@@ -927,8 +926,7 @@ pub(super) mod tests {
             myna_control::ports::SystemConfiguratorFailure,
         > {
             self.plans.borrow_mut().push(
-                preview
-                    .operations()
+                myna_control::adapters::snap::modelctl::apply_requests(preview)
                     .iter()
                     .map(|operation| operation.arguments().to_vec())
                     .collect(),
@@ -943,7 +941,7 @@ pub(super) mod tests {
                 ));
             }
             let mut results = Vec::new();
-            for operation in preview.operations() {
+            for operation in myna_control::adapters::snap::modelctl::apply_requests(preview) {
                 let arguments = operation.arguments();
                 match arguments.get(2).map(String::as_str) {
                     Some("set") if self.keeping.get() => {
@@ -979,9 +977,9 @@ pub(super) mod tests {
         ui::register_resources();
         let machine = Rc::new(ApplyMachine::new());
         let repo = Rc::clone(&machine);
-        let configurator = Rc::clone(&machine);
+        let runtime = Rc::clone(&machine);
         let controller = BackendController::new(repo);
-        let TestUi { ui, view_stack } = test_ui_ports(controller, Vec::new(), configurator);
+        let TestUi { ui, view_stack } = test_ui_ports(controller, Vec::new(), runtime);
         ui.controller.observe({
             let ui = Rc::downgrade(&ui);
             move |event| {

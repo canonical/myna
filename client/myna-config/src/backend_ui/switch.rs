@@ -86,7 +86,7 @@ impl BackendUi {
         }
         if let ActiveBackendState::Connected(active) = self.active_backend.snapshot().active_state()
         {
-            self.set_myna_model(active.snap_name());
+            self.set_myna_model(active.provider());
         }
     }
 
@@ -105,26 +105,21 @@ impl BackendUi {
             self.render_models();
             return;
         };
-        let configurator = Rc::clone(&self.configurator);
+        let runtime = Rc::clone(&self.runtime);
         let operation_token = request.operation_token();
         let cancellation = request.cancellation();
         let plan = request.plan().clone();
         let coordinator = self.operation_coordinator.clone();
         let ui = Rc::downgrade(self);
         glib::spawn_future_local(async move {
-            let outcome = execute_switch(
-                &plan,
-                configurator.as_ref(),
-                repository.as_ref(),
-                cancellation,
-            )
-            .await;
+            let outcome =
+                execute_switch(&plan, runtime.as_ref(), repository.as_ref(), cancellation).await;
             coordinator.complete(operation_token);
             if let Some(why) = switch_failure_log(&outcome) {
                 glib::g_message!(
                     crate::LOG_DOMAIN,
                     "switch to {}: {}",
-                    plan.selected().snap_name(),
+                    plan.selected().provider(),
                     why
                 );
             }
@@ -134,7 +129,7 @@ impl BackendUi {
                     SwitchOutcome::Applied { .. } | SwitchOutcome::Noop { .. }
                 );
                 if taken && role == Role::Myna {
-                    ui.set_myna_model(plan.selected().snap_name());
+                    ui.set_myna_model(plan.selected().provider());
                 }
                 if ui.active_backend.complete(operation_token, outcome.clone()) {
                     if let Some(snapshot) = outcome.final_snapshot() {
@@ -156,7 +151,7 @@ impl BackendUi {
     /// Only a switch that did not take is announced: a toast naming the
     /// model, whose Details button opens the full report.
     fn present_switch_outcome(&self, target: &BackendIdentity, outcome: &SwitchOutcome) {
-        let model = model_family(target.snap_name()).name;
+        let model = model_family(target.provider()).name;
         let heading = match outcome.notice() {
             SwitchNotice::None => return,
             SwitchNotice::Failed => gettextrs::gettext("Changing to {model} failed"),
@@ -186,7 +181,7 @@ impl BackendUi {
         };
         settings.set_backend_streams(match self.active_backend.snapshot().active_state() {
             ActiveBackendState::Connected(identity) => {
-                Some(myna_core::streams_by_default(identity.snap_name()))
+                Some(myna_core::streams_by_default(identity.provider()))
             }
             ActiveBackendState::Disconnected | ActiveBackendState::MultiplyConnected(_) => None,
         });
@@ -340,13 +335,13 @@ fn connection_state_summary(snapshot: &ConnectionSnapshot) -> String {
             format!(
                 "{}: {}",
                 gettextrs::gettext("connected"),
-                diagnostics::redact_text(backend.snap_name())
+                diagnostics::redact_text(backend.provider())
             )
         }
         ActiveBackendState::MultiplyConnected(backends) => {
             let names = backends
                 .iter()
-                .map(|b| diagnostics::redact_text(b.snap_name()))
+                .map(|b| diagnostics::redact_text(b.provider()))
                 .collect::<Vec<_>>()
                 .join(", ");
             format!("{}: {}", gettextrs::gettext("several models"), names)
@@ -370,7 +365,7 @@ impl crate::processing_ui::ModelHub for BackendUi {
         recommended_first(snapshot.backends(), recommended)
             .into_iter()
             .map(|backend| {
-                let family = myna_core::language::ModelFamily::from_id(backend.snap_name());
+                let family = myna_core::language::ModelFamily::from_id(backend.provider());
                 let best = family
                     .filter(|_| is_recommended(&backend, pill_for))
                     .map(|family| recommendation_label(family, language.as_deref()).text);
@@ -383,8 +378,8 @@ impl crate::processing_ui::ModelHub for BackendUi {
                     })
                 });
                 crate::processing_ui::ModelChoice {
-                    snap: backend.snap_name().to_owned(),
-                    name: model_family(backend.snap_name()).name,
+                    snap: backend.provider().to_owned(),
+                    name: model_family(backend.provider()).name,
                     connected: snapshot.connected().contains(&backend),
                     in_use: chosen.as_ref() == Some(&backend),
                     switching: switching_to.as_ref() == Some(&backend),
@@ -424,7 +419,7 @@ impl crate::processing_ui::ModelHub for BackendUi {
         let backend = snapshot
             .backends()
             .iter()
-            .find(|backend| backend.snap_name() == snap)
+            .find(|backend| backend.provider() == snap)
             .cloned();
         if let Some(backend) = backend {
             ui.begin_backend_switch(backend, Role::Myna);
@@ -439,7 +434,7 @@ impl crate::processing_ui::ModelHub for BackendUi {
         let backend = snapshot
             .backends()
             .iter()
-            .find(|backend| backend.snap_name() == snap)
+            .find(|backend| backend.provider() == snap)
             .cloned();
         if let Some(backend) = backend {
             ui.begin_backend_switch(backend, Role::Beside);
@@ -562,7 +557,7 @@ mod tests {
             ActiveBackendState::Connected(parakeet),
         );
         let refused = |message: &str| {
-            myna_control::ports::SystemConfiguratorError::snapd_execution(
+            myna_control::ports::SystemConfiguratorError::request_execution(
                 "POST /v2/interfaces",
                 Some(409),
                 message,
@@ -719,23 +714,24 @@ mod tests {
     }
 
     #[async_trait::async_trait(?Send)]
-    impl SystemConfigurator for SideBySide {
-        async fn user_daemons_enabled(
-            &self,
-            _cancellation: CancellationToken,
-        ) -> Result<bool, String> {
-            Ok(true)
+    impl PackageRuntime for SideBySide {
+        fn kind(&self) -> myna_control::runtime::RuntimeKind {
+            myna_control::runtime::RuntimeKind::Snap
+        }
+
+        fn capabilities(&self) -> myna_control::runtime::RuntimeCapabilities {
+            myna_control::runtime::RuntimeCapabilities::ALL
         }
 
         async fn set_up(
             &self,
-            _plan: &myna_control::ports::SetUpPlan,
+            _plan: &myna_control::runtime::SetUpPlan,
             _cancellation: CancellationToken,
         ) -> Result<(), myna_control::ports::SystemConfiguratorError> {
             unreachable!("connecting a model never sets up")
         }
 
-        async fn install_snap(
+        async fn install_provider(
             &self,
             _snap: &str,
             _cancellation: CancellationToken,
@@ -743,7 +739,7 @@ mod tests {
             unreachable!("connecting a model never installs one")
         }
 
-        async fn snap_change(
+        async fn activity(
             &self,
             _change_id: &str,
             _cancellation: CancellationToken,
@@ -751,7 +747,7 @@ mod tests {
             unreachable!("connecting a model follows no install")
         }
 
-        async fn execute_backend_switch(
+        async fn switch_connection(
             &self,
             plan: &myna_control::active_backend::SwitchPlan,
             _cancellation: CancellationToken,
@@ -759,12 +755,14 @@ mod tests {
             Vec<myna_control::domain::CommandResult>,
             myna_control::ports::SystemConfiguratorFailure,
         > {
-            for operation in plan.operations() {
+            for operation in
+                myna_control::adapters::snap::system_configurator::switch_requests(plan)
+            {
                 self.plans
                     .borrow_mut()
                     .push(operation.arguments().join(" "));
             }
-            let snap = plan.selected().snap_name();
+            let snap = plan.selected().provider();
             let snap = ["myna-nemotron", "myna-parakeet", "myna-whisper"]
                 .into_iter()
                 .find(|known| *known == snap)
@@ -773,14 +771,14 @@ mod tests {
             Ok(Vec::new())
         }
 
-        async fn restart_myna(
+        async fn restart_daemon(
             &self,
             _cancellation: CancellationToken,
         ) -> Result<(), myna_control::ports::SystemConfiguratorError> {
             Ok(())
         }
 
-        async fn apply_backend_config(
+        async fn configure_backend(
             &self,
             _preview: &ApplyPreview,
             _cancellation: CancellationToken,
@@ -809,9 +807,9 @@ mod tests {
             plans: RefCell::default(),
         });
         let repo = Rc::clone(&machine);
-        let configurator = Rc::clone(&machine);
+        let runtime = Rc::clone(&machine);
         let controller = BackendController::new(repo);
-        let TestUi { ui, .. } = test_ui_ports(controller, Vec::new(), configurator);
+        let TestUi { ui, .. } = test_ui_ports(controller, Vec::new(), runtime);
         *ui.store.borrow_mut() = Some(ui_store);
         ui.controller.observe({
             let ui = Rc::downgrade(&ui);
@@ -829,7 +827,7 @@ mod tests {
     fn myna_s(ui: &BackendUi) -> Option<String> {
         ui.active_backend
             .chosen()
-            .map(|backend| backend.snap_name().to_owned())
+            .map(|backend| backend.provider().to_owned())
     }
 
     /// A file on Whisper, captions on Nemotron and dictation on Parakeet run

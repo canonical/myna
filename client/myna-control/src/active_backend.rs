@@ -3,17 +3,14 @@ use std::future::Future;
 use std::pin::Pin;
 use std::time::Duration;
 
-use crate::command::{CancellationToken, CommandRequest};
+use crate::command::CancellationToken;
 use crate::domain::{
     ActiveBackendState, BackendIdentity, BackendSurfaceError, CommandResult, ConnectionSnapshot,
 };
 use crate::operation_gate::{OperationCoordinator, OperationKind};
-use crate::ports::{BackendRepository, SystemConfigurator, SystemConfiguratorError};
+use crate::ports::{BackendRepository, SystemConfiguratorError};
+use crate::runtime::PackageRuntime;
 use crate::snap_changes::ApplyProgress;
-
-/// Myna's user service. Restarting it through the user's own systemd needs
-/// no authorization, where `snap restart` costs a second polkit prompt.
-pub const MYNA_USER_UNIT: &str = "snap.myna.myna.service";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PrepareSwitchError {
@@ -21,11 +18,16 @@ pub enum PrepareSwitchError {
     Busy,
 }
 
+/// What one switch does: connect `selected` beside the models already
+/// connected, drop any stray connection first, and restart the daemon, which
+/// sees a new connection only from its next start. The order is the
+/// runtime's; a plan can only say what, never in which order or how.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SwitchPlan {
     baseline: ConnectionSnapshot,
     selected: BackendIdentity,
-    operations: Vec<CommandRequest>,
+    strays: Vec<BackendIdentity>,
+    connects: bool,
 }
 
 impl SwitchPlan {
@@ -41,22 +43,17 @@ impl SwitchPlan {
             return Err(PrepareSwitchError::BackendUnavailable(selected));
         }
 
-        let operations = if snapshot.connected().contains(&selected) {
-            Vec::new()
+        let connects = !snapshot.connected().contains(&selected);
+        let strays = if connects {
+            snapshot.strays().to_vec()
         } else {
-            let mut operations = snapshot
-                .strays()
-                .iter()
-                .map(|backend| privileged_snap_request("disconnect", backend.slot()))
-                .collect::<Vec<_>>();
-            operations.push(privileged_snap_request("connect", selected.slot()));
-            operations.push(myna_restart_request());
-            operations
+            Vec::new()
         };
         Ok(Self {
             baseline: snapshot.clone(),
             selected,
-            operations,
+            strays,
+            connects,
         })
     }
 
@@ -68,44 +65,19 @@ impl SwitchPlan {
         &self.selected
     }
 
-    pub fn operations(&self) -> &[CommandRequest] {
-        &self.operations
+    /// The stray connections (no model) the switch drops first.
+    pub fn strays(&self) -> &[BackendIdentity] {
+        &self.strays
+    }
+
+    /// Whether `selected` is connected by this plan, and Myna restarted.
+    pub fn connects(&self) -> bool {
+        self.connects
     }
 
     pub fn is_noop(&self) -> bool {
-        self.operations.is_empty()
+        !self.connects
     }
-
-    #[cfg(test)]
-    pub fn with_operations_for_test(
-        baseline: ConnectionSnapshot,
-        selected: BackendIdentity,
-        operations: Vec<CommandRequest>,
-    ) -> Self {
-        Self {
-            baseline,
-            selected,
-            operations,
-        }
-    }
-}
-
-fn privileged_snap_request(action: &str, slot: String) -> CommandRequest {
-    CommandRequest::new(
-        "snap".to_owned(),
-        vec![action.to_owned(), "myna:backend".to_owned(), slot],
-    )
-}
-
-pub fn myna_restart_request() -> CommandRequest {
-    CommandRequest::new(
-        "systemctl".to_owned(),
-        vec![
-            "--user".to_owned(),
-            "restart".to_owned(),
-            MYNA_USER_UNIT.to_owned(),
-        ],
-    )
 }
 
 fn selected_is_connected(snapshot: &ConnectionSnapshot, selected: &BackendIdentity) -> bool {
@@ -191,7 +163,7 @@ impl SwitchOutcome {
 
 pub async fn execute_switch(
     plan: &SwitchPlan,
-    configurator: &dyn SystemConfigurator,
+    runtime: &dyn PackageRuntime,
     repository: &dyn BackendRepository,
     cancellation: CancellationToken,
 ) -> SwitchOutcome {
@@ -232,16 +204,14 @@ pub async fn execute_switch(
         return settle_after_refresh(Vec::new(), SystemConfiguratorError::Cancelled, repository)
             .await;
     }
-    if let Some(change) = change_holding(plan, configurator).await {
+    if let Some(change) = change_holding(plan, runtime).await {
         return SwitchOutcome::Busy {
             change,
             final_snapshot: preflight,
         };
     }
 
-    let execution = configurator
-        .execute_backend_switch(plan, cancellation.clone())
-        .await;
+    let execution = runtime.switch_connection(plan, cancellation.clone()).await;
     match execution {
         Ok(completed) => match repository.refresh(CancellationToken::new()).await {
             Ok(final_snapshot) if selected_is_connected(&final_snapshot, plan.selected()) => {
@@ -266,23 +236,20 @@ pub async fn execute_switch(
 /// The summary of a snapd change in progress on Myna or a snap the switch
 /// touches: snapd would refuse the connect. Changes that cannot be read
 /// hold nothing; the connect's own refusal is then the report.
-async fn change_holding(
-    plan: &SwitchPlan,
-    configurator: &dyn SystemConfigurator,
-) -> Option<String> {
+async fn change_holding(plan: &SwitchPlan, runtime: &dyn PackageRuntime) -> Option<String> {
     let baseline = plan.baseline();
-    let snaps: Vec<&str> = [crate::onboarding::MYNA_SNAP, plan.selected().snap_name()]
+    let snaps: Vec<&str> = [crate::onboarding::MYNA_SNAP, plan.selected().provider()]
         .into_iter()
         .chain(
             baseline
                 .connected()
                 .iter()
                 .chain(baseline.strays())
-                .map(BackendIdentity::snap_name),
+                .map(BackendIdentity::provider),
         )
         .collect();
-    let changes = configurator
-        .changes_in_progress(CancellationToken::new())
+    let changes = runtime
+        .activity_in_progress(CancellationToken::new())
         .await
         .ok()?;
     changes
@@ -294,16 +261,16 @@ async fn change_holding(
 /// How setting up waits for snapd to finish a change to Myna or a backend:
 /// how often it looks, for how long, what it sleeps on in between, and what
 /// stops it.
-pub struct SnapdWait<'a> {
+pub struct ActivityWait<'a> {
     pub interval: Duration,
     pub timeout: Duration,
     pub sleep: &'a dyn Fn(Duration) -> Pin<Box<dyn Future<Output = ()>>>,
     pub cancellation: CancellationToken,
 }
 
-impl std::fmt::Debug for SnapdWait<'_> {
+impl std::fmt::Debug for ActivityWait<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SnapdWait").finish_non_exhaustive()
+        f.debug_struct("ActivityWait").finish_non_exhaustive()
     }
 }
 
@@ -371,9 +338,9 @@ pub enum Settled {
 /// stage as it starts; a wait cancelled before it ends changes nothing.
 pub async fn ensure_backend_active(
     repository: &dyn BackendRepository,
-    configurator: &dyn SystemConfigurator,
+    runtime: &dyn PackageRuntime,
     preferred: Option<&str>,
-    wait: &SnapdWait<'_>,
+    wait: &ActivityWait<'_>,
     report: &dyn Fn(SetupStage),
 ) -> Result<Settled, SetupError> {
     report(SetupStage::Checking);
@@ -386,10 +353,10 @@ pub async fn ensure_backend_active(
             snapshot
                 .backends()
                 .iter()
-                .map(|backend| backend.snap_name().to_owned()),
+                .map(|backend| backend.provider().to_owned()),
         )
         .collect::<Vec<_>>();
-    if wait_for_snapd(configurator, &snaps, wait, report).await? {
+    if wait_for_activity(runtime, &snaps, wait, report).await? {
         report(SetupStage::Checking);
         snapshot = repository
             .refresh(CancellationToken::new())
@@ -398,8 +365,8 @@ pub async fn ensure_backend_active(
     }
     if !snapshot.connected().is_empty() {
         report(SetupStage::Restarting);
-        return configurator
-            .restart_myna(CancellationToken::new())
+        return runtime
+            .restart_daemon(CancellationToken::new())
             .await
             .map(|()| Settled::Restarted)
             .map_err(|error| {
@@ -413,7 +380,7 @@ pub async fn ensure_backend_active(
     let backends = snapshot.backends();
     let Some(selected) = backends
         .iter()
-        .find(|backend| Some(backend.snap_name()) == preferred)
+        .find(|backend| Some(backend.provider()) == preferred)
         .or_else(|| backends.first())
         .cloned()
     else {
@@ -427,8 +394,8 @@ pub async fn ensure_backend_active(
             "The model is not available to switch to.",
         ))
     })?;
-    report(SetupStage::Connecting(selected.snap_name().to_owned()));
-    match execute_switch(&plan, configurator, repository, CancellationToken::new()).await {
+    report(SetupStage::Connecting(selected.provider().to_owned()));
+    match execute_switch(&plan, runtime, repository, CancellationToken::new()).await {
         SwitchOutcome::Applied { .. } => Ok(Settled::Restarted),
         SwitchOutcome::Noop { .. } => Ok(Settled::LeftRunning),
         SwitchOutcome::Failed { error, .. } => Err(SetupError::Step(error)),
@@ -447,10 +414,10 @@ pub async fn ensure_backend_active(
 
 /// Wait until snapd has no change in progress on one of `snaps`, and say
 /// whether there was one.
-async fn wait_for_snapd(
-    configurator: &dyn SystemConfigurator,
+async fn wait_for_activity(
+    runtime: &dyn PackageRuntime,
     snaps: &[String],
-    wait: &SnapdWait<'_>,
+    wait: &ActivityWait<'_>,
     report: &dyn Fn(SetupStage),
 ) -> Result<bool, SetupError> {
     let mut waited = Duration::ZERO;
@@ -458,8 +425,8 @@ async fn wait_for_snapd(
         if wait.cancellation.is_cancelled() {
             return Err(SetupError::Cancelled);
         }
-        let changes = configurator
-            .changes_in_progress(wait.cancellation.clone())
+        let changes = runtime
+            .activity_in_progress(wait.cancellation.clone())
             .await?;
         let Some(change) = changes.iter().find(|change| change.concerns(snaps)) else {
             return Ok(waited > Duration::ZERO);

@@ -20,6 +20,7 @@ src/backend_ui/diagnostics.rs
 src/backend_ui/page.rs
 src/backend_ui/switch.rs
 ../myna-control/src/backend_apply.rs
+../myna-control/src/adapters/snap/modelctl.rs
 ../myna-control/src/failure.rs
 ../myna-control/src/install_failure.rs
 src/onboarding_ui/assess.rs

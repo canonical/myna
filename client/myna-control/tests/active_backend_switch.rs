@@ -14,20 +14,21 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use myna_control::active_backend::{
-    ActiveBackendController, PrepareSwitchError, Settled, SetupError, SetupStage, SnapdWait,
+    ActiveBackendController, ActivityWait, PrepareSwitchError, Settled, SetupError, SetupStage,
     SwitchNotice, SwitchOutcome, SwitchPlan, ensure_backend_active, execute_switch,
 };
+use myna_control::adapters::snap::connections::connection_snapshot;
+use myna_control::adapters::snap::system_configurator::switch_requests;
 use myna_control::backend_apply::ApplyPreview;
 use myna_control::backend_controller::BackendController;
 use myna_control::command::{CancellationToken, CommandRequest};
 use myna_control::domain::{
     ActiveBackendState, BackendIdentity, BackendSnapshot, BackendSurface, BackendSurfaceError,
-    CommandResult, ConnectionSnapshot, ContentConnections, connection_snapshot,
+    CommandResult, ConnectionSnapshot, ContentConnections,
 };
 use myna_control::operation_gate::{OperationCoordinator, OperationKind};
-use myna_control::ports::{
-    BackendRepository, SystemConfigurator, SystemConfiguratorError, SystemConfiguratorFailure,
-};
+use myna_control::ports::{BackendRepository, SystemConfiguratorError, SystemConfiguratorFailure};
+use myna_control::runtime::PackageRuntime;
 use myna_control::snap_changes::{ApplyProgress, ChangeInProgress, parse_changes};
 
 /// What snapd lists: `slots` as `(snap, task)`, `myna:backend` on `connected`.
@@ -155,20 +156,24 @@ impl FakeConfigurator {
 }
 
 #[async_trait(?Send)]
-impl SystemConfigurator for FakeConfigurator {
-    async fn user_daemons_enabled(&self, _cancellation: CancellationToken) -> Result<bool, String> {
-        Ok(true)
+impl PackageRuntime for FakeConfigurator {
+    fn kind(&self) -> myna_control::runtime::RuntimeKind {
+        myna_control::runtime::RuntimeKind::Snap
+    }
+
+    fn capabilities(&self) -> myna_control::runtime::RuntimeCapabilities {
+        myna_control::runtime::RuntimeCapabilities::ALL
     }
 
     async fn set_up(
         &self,
-        _plan: &myna_control::ports::SetUpPlan,
+        _plan: &myna_control::runtime::SetUpPlan,
         _cancellation: CancellationToken,
     ) -> Result<(), SystemConfiguratorError> {
         unreachable!("a backend switch never sets up")
     }
 
-    async fn install_snap(
+    async fn install_provider(
         &self,
         _snap: &str,
         _cancellation: CancellationToken,
@@ -176,7 +181,7 @@ impl SystemConfigurator for FakeConfigurator {
         unreachable!("a backend switch never installs a snap")
     }
 
-    async fn snap_change(
+    async fn activity(
         &self,
         _change_id: &str,
         _cancellation: CancellationToken,
@@ -184,19 +189,19 @@ impl SystemConfigurator for FakeConfigurator {
         unreachable!("a backend switch never follows an install")
     }
 
-    async fn execute_backend_switch(
+    async fn switch_connection(
         &self,
         plan: &SwitchPlan,
         _cancellation: CancellationToken,
     ) -> Result<Vec<CommandResult>, SystemConfiguratorFailure> {
-        self.calls.borrow_mut().push(plan.operations().to_vec());
+        self.calls.borrow_mut().push(switch_requests(plan));
         self.results
             .borrow_mut()
             .pop_front()
             .expect("an unexpected switch")
     }
 
-    async fn restart_myna(
+    async fn restart_daemon(
         &self,
         _cancellation: CancellationToken,
     ) -> Result<(), SystemConfiguratorError> {
@@ -207,7 +212,7 @@ impl SystemConfigurator for FakeConfigurator {
         }
     }
 
-    async fn apply_backend_config(
+    async fn configure_backend(
         &self,
         _preview: &ApplyPreview,
         _cancellation: CancellationToken,
@@ -215,7 +220,7 @@ impl SystemConfigurator for FakeConfigurator {
         unreachable!("a switch never applies backend settings")
     }
 
-    async fn changes_in_progress(
+    async fn activity_in_progress(
         &self,
         _cancellation: CancellationToken,
     ) -> Result<Vec<ChangeInProgress>, String> {
@@ -227,7 +232,7 @@ impl SystemConfigurator for FakeConfigurator {
 }
 
 fn success(plan: &SwitchPlan) -> Vec<CommandResult> {
-    plan.operations()
+    switch_requests(plan)
         .iter()
         .map(|request| {
             CommandResult::new(
@@ -249,8 +254,8 @@ fn no_sleep(_: Duration) -> Pin<Box<dyn Future<Output = ()>>> {
     Box::pin(std::future::ready(()))
 }
 
-fn no_wait() -> SnapdWait<'static> {
-    SnapdWait {
+fn no_wait() -> ActivityWait<'static> {
+    ActivityWait {
         interval: Duration::from_secs(2),
         timeout: Duration::from_secs(10),
         sleep: &no_sleep,
@@ -270,11 +275,11 @@ fn execution_rediscovers_before_and_after_and_reports_agreement() {
     let final_state = connections(&["old", "new"], &["new"]);
     let plan = SwitchPlan::new(&initial, BackendIdentity::new("new", "provider")).unwrap();
     let repository = FakeRepository::new([Ok(initial), Ok(final_state.clone())]);
-    let configurator = FakeConfigurator::returning(Ok(success(&plan)));
+    let runtime = FakeConfigurator::returning(Ok(success(&plan)));
 
     let outcome = block_on(execute_switch(
         &plan,
-        &configurator,
+        &runtime,
         &repository,
         CancellationToken::new(),
     ));
@@ -285,7 +290,7 @@ fn execution_rediscovers_before_and_after_and_reports_agreement() {
             if final_snapshot == final_state
     ));
     assert_eq!(repository.calls(), 2);
-    assert_eq!(configurator.calls(), [plan.operations()]);
+    assert_eq!(runtime.calls(), [switch_requests(&plan)]);
 }
 
 #[test]
@@ -294,10 +299,10 @@ fn a_disappearing_selection_is_blocked_without_privilege() {
     let original = connections(&["old", "new"], &["old"]);
     let plan = SwitchPlan::new(&original, BackendIdentity::new("new", "provider")).unwrap();
     let repository = FakeRepository::new([Ok(current.clone())]);
-    let configurator = FakeConfigurator::returning(Ok(vec![]));
+    let runtime = FakeConfigurator::returning(Ok(vec![]));
     let outcome = block_on(execute_switch(
         &plan,
-        &configurator,
+        &runtime,
         &repository,
         CancellationToken::new(),
     ));
@@ -305,7 +310,7 @@ fn a_disappearing_selection_is_blocked_without_privilege() {
         outcome,
         SwitchOutcome::StaleDiscovery { final_snapshot } if final_snapshot == current
     ));
-    assert_eq!(configurator.calls(), <[Vec<CommandRequest>; 0]>::default());
+    assert_eq!(runtime.calls(), <[Vec<CommandRequest>; 0]>::default());
     assert_eq!(repository.calls(), 1);
 }
 
@@ -317,10 +322,10 @@ fn a_plan_made_on_moved_connections_is_made_again_from_the_preflight() {
     let plan = SwitchPlan::new(&original, BackendIdentity::new("new", "provider")).unwrap();
     let repository = FakeRepository::new([Ok(current.clone()), Ok(after.clone())]);
     let fresh = SwitchPlan::new(&current, BackendIdentity::new("new", "provider")).unwrap();
-    let configurator = FakeConfigurator::returning(Ok(success(&fresh)));
+    let runtime = FakeConfigurator::returning(Ok(success(&fresh)));
     let outcome = block_on(execute_switch(
         &plan,
-        &configurator,
+        &runtime,
         &repository,
         CancellationToken::new(),
     ));
@@ -328,7 +333,7 @@ fn a_plan_made_on_moved_connections_is_made_again_from_the_preflight() {
         outcome,
         SwitchOutcome::Applied { final_snapshot, .. } if final_snapshot == after
     ));
-    assert_eq!(configurator.calls(), [fresh.operations()]);
+    assert_eq!(runtime.calls(), [switch_requests(&fresh)]);
 }
 
 #[test]
@@ -340,15 +345,15 @@ fn a_noop_plan_whose_model_was_disconnected_meanwhile_connects_it() {
     assert!(plan.is_noop());
     let fresh = SwitchPlan::new(&changed, BackendIdentity::new("new", "provider")).unwrap();
     let repository = FakeRepository::new([Ok(changed), Ok(after)]);
-    let configurator = FakeConfigurator::returning(Ok(success(&fresh)));
+    let runtime = FakeConfigurator::returning(Ok(success(&fresh)));
     let outcome = block_on(execute_switch(
         &plan,
-        &configurator,
+        &runtime,
         &repository,
         CancellationToken::new(),
     ));
     assert!(matches!(outcome, SwitchOutcome::Applied { .. }));
-    assert_eq!(configurator.calls(), [fresh.operations()]);
+    assert_eq!(runtime.calls(), [switch_requests(&fresh)]);
 }
 
 /// Charles' laptop, 2026-12-05: `FunASR` and Parakeet connected beside the
@@ -377,11 +382,11 @@ fn verified_noop_returns_the_final_reread_state_without_authorization() {
     let cached = connections(&["old", "new"], &["new"]);
     let plan = SwitchPlan::new(&cached, BackendIdentity::new("new", "provider")).unwrap();
     let repository = FakeRepository::new([Ok(cached.clone())]);
-    let configurator = FakeConfigurator::returning(Ok(vec![]));
+    let runtime = FakeConfigurator::returning(Ok(vec![]));
 
     let outcome = block_on(execute_switch(
         &plan,
-        &configurator,
+        &runtime,
         &repository,
         CancellationToken::new(),
     ));
@@ -391,7 +396,7 @@ fn verified_noop_returns_the_final_reread_state_without_authorization() {
         SwitchOutcome::Noop { final_snapshot } if final_snapshot == cached
     ));
     assert_eq!(repository.calls(), 1);
-    assert_eq!(configurator.calls(), <[Vec<CommandRequest>; 0]>::default());
+    assert_eq!(runtime.calls(), <[Vec<CommandRequest>; 0]>::default());
 }
 
 #[test]
@@ -411,13 +416,13 @@ fn every_operation_failure_and_auth_denial_still_rediscover_actual_state() {
         ),
     ] {
         let repository = FakeRepository::new([Ok(initial.clone()), Ok(final_state.clone())]);
-        let configurator = FakeConfigurator::returning(Err(SystemConfiguratorFailure::new(
+        let runtime = FakeConfigurator::returning(Err(SystemConfiguratorFailure::new(
             completed.clone(),
             error.clone(),
         )));
         let outcome = block_on(execute_switch(
             &plan,
-            &configurator,
+            &runtime,
             &repository,
             CancellationToken::new(),
         ));
@@ -440,18 +445,13 @@ fn cancellation_rediscovers_without_false_rollback() {
     let plan = SwitchPlan::new(&initial, BackendIdentity::new("new", "provider")).unwrap();
     let final_state = connections(&["old", "new"], &[]);
     let repository = FakeRepository::new([Ok(initial.clone()), Ok(final_state.clone())]);
-    let configurator = FakeConfigurator::returning(Err(SystemConfiguratorFailure::new(
+    let runtime = FakeConfigurator::returning(Err(SystemConfiguratorFailure::new(
         success(&plan)[..1].to_vec(),
         SystemConfiguratorError::Cancelled,
     )));
     let cancellation = CancellationToken::new();
     cancellation.cancel();
-    let outcome = block_on(execute_switch(
-        &plan,
-        &configurator,
-        &repository,
-        cancellation,
-    ));
+    let outcome = block_on(execute_switch(&plan, &runtime, &repository, cancellation));
     assert!(matches!(
         outcome,
         SwitchOutcome::Cancelled {
@@ -459,7 +459,7 @@ fn cancellation_rediscovers_without_false_rollback() {
             ..
         } if actual == final_state
     ));
-    assert_eq!(configurator.calls(), <[Vec<CommandRequest>; 0]>::default());
+    assert_eq!(runtime.calls(), <[Vec<CommandRequest>; 0]>::default());
 }
 
 #[test]
@@ -467,13 +467,13 @@ fn a_dismissed_authorization_prompt_is_a_cancel_that_rereads_the_connections() {
     let initial = connections(&["old", "new"], &["old"]);
     let plan = SwitchPlan::new(&initial, BackendIdentity::new("new", "provider")).unwrap();
     let repository = FakeRepository::new([Ok(initial.clone()), Ok(initial.clone())]);
-    let configurator = FakeConfigurator::returning(Err(SystemConfiguratorFailure::new(
+    let runtime = FakeConfigurator::returning(Err(SystemConfiguratorFailure::new(
         Vec::new(),
         SystemConfiguratorError::Cancelled,
     )));
     let outcome = block_on(execute_switch(
         &plan,
-        &configurator,
+        &runtime,
         &repository,
         CancellationToken::new(),
     ));
@@ -499,13 +499,13 @@ fn post_failure_rediscovery_errors_preserve_cancel_vs_failure_outcomes() {
             SwitchPlan::new(&initial, BackendIdentity::new("myna-whisper", "provider")).unwrap();
         let completed = success(&plan)[..1].to_vec();
         let repository = FakeRepository::new([Ok(initial), Err(error("rediscovery failed"))]);
-        let configurator = FakeConfigurator::returning(Err(SystemConfiguratorFailure::new(
+        let runtime = FakeConfigurator::returning(Err(SystemConfiguratorFailure::new(
             completed.clone(),
             failure.clone(),
         )));
         let outcome = block_on(execute_switch(
             &plan,
-            &configurator,
+            &runtime,
             &repository,
             CancellationToken::new(),
         ));
@@ -534,11 +534,11 @@ fn partial_reconciliation_and_post_operation_disagreement_are_honest() {
     let plan = SwitchPlan::new(&initial, BackendIdentity::new("new", "provider")).unwrap();
     let disagreement = connections(&["old", "new", "external"], &["external"]);
     let repository = FakeRepository::new([Ok(initial), Ok(disagreement.clone())]);
-    let configurator = FakeConfigurator::returning(Ok(success(&plan)));
+    let runtime = FakeConfigurator::returning(Ok(success(&plan)));
 
     let outcome = block_on(execute_switch(
         &plan,
-        &configurator,
+        &runtime,
         &repository,
         CancellationToken::new(),
     ));
@@ -553,11 +553,11 @@ fn failed_final_rediscovery_is_exposed() {
     let initial = connections(&["old", "new"], &["old"]);
     let plan = SwitchPlan::new(&initial, BackendIdentity::new("new", "provider")).unwrap();
     let repository = FakeRepository::new([Ok(initial), Err(error("refresh failed"))]);
-    let configurator = FakeConfigurator::returning(Ok(success(&plan)));
+    let runtime = FakeConfigurator::returning(Ok(success(&plan)));
     assert!(matches!(
         block_on(execute_switch(
             &plan,
-            &configurator,
+            &runtime,
             &repository,
             CancellationToken::new(),
         )),
@@ -623,17 +623,17 @@ fn controller_serializes_operations_ignores_stale_tokens_and_applies_final_disco
         .begin(BackendIdentity::new("old", "provider"))
         .unwrap();
     let repository = FakeRepository::new([Err(error("snapd is down"))]);
-    let configurator = FakeConfigurator::returning(Ok(vec![]));
+    let runtime = FakeConfigurator::returning(Ok(vec![]));
     let outcome = block_on(execute_switch(
         third.plan(),
-        &configurator,
+        &runtime,
         &repository,
         third.cancellation(),
     ));
     assert!(controller.complete(third.operation_token(), outcome));
     assert!(!controller.verified());
     assert_eq!(controller.snapshot(), actual);
-    assert_eq!(configurator.calls(), <[Vec<CommandRequest>; 0]>::default());
+    assert_eq!(runtime.calls(), <[Vec<CommandRequest>; 0]>::default());
     assert!(controller.set_snapshot(controller.snapshot()));
     assert!(controller.verified());
 }
@@ -800,11 +800,11 @@ fn only_a_switch_that_did_not_take_is_announced() {
 #[test]
 fn an_auto_connected_backend_is_only_restarted() {
     let repository = FakeRepository::new([Ok(connections(&["myna-parakeet"], &["myna-parakeet"]))]);
-    let configurator = FakeConfigurator::returning(Ok(vec![]));
+    let runtime = FakeConfigurator::returning(Ok(vec![]));
 
     let settled = block_on(ensure_backend_active(
         &repository,
-        &configurator,
+        &runtime,
         Some("myna-parakeet"),
         &no_wait(),
         &unheard,
@@ -812,21 +812,21 @@ fn an_auto_connected_backend_is_only_restarted() {
     .unwrap();
 
     assert_eq!(settled, Settled::Restarted);
-    assert_eq!(configurator.calls(), <[Vec<CommandRequest>; 0]>::default());
-    assert_eq!(*configurator.restarts.borrow(), 1);
+    assert_eq!(runtime.calls(), <[Vec<CommandRequest>; 0]>::default());
+    assert_eq!(*runtime.restarts.borrow(), 1);
 }
 
 #[test]
 fn a_failed_restart_is_reported() {
     let repository = FakeRepository::new([Ok(connections(&["myna-parakeet"], &["myna-parakeet"]))]);
-    let configurator = FakeConfigurator::returning(Err(SystemConfiguratorFailure::new(
+    let runtime = FakeConfigurator::returning(Err(SystemConfiguratorFailure::new(
         Vec::new(),
         SystemConfiguratorError::execution("systemctl", vec![], Some(5), "", "unit not found"),
     )));
 
     let error = block_on(ensure_backend_active(
         &repository,
-        &configurator,
+        &runtime,
         Some("myna-parakeet"),
         &no_wait(),
         &unheard,
@@ -844,19 +844,19 @@ fn an_unconnected_machine_switches_to_the_preferred_backend() {
     let repository = FakeRepository::new([Ok(initial.clone()), Ok(initial.clone()), Ok(connected)]);
     let plan =
         SwitchPlan::new(&initial, BackendIdentity::new("myna-parakeet", "provider")).unwrap();
-    let configurator = FakeConfigurator::returning(Ok(success(&plan)));
+    let runtime = FakeConfigurator::returning(Ok(success(&plan)));
 
     block_on(ensure_backend_active(
         &repository,
-        &configurator,
+        &runtime,
         Some("myna-parakeet"),
         &no_wait(),
         &unheard,
     ))
     .unwrap();
 
-    assert_eq!(configurator.calls(), [plan.operations()]);
-    assert_eq!(*configurator.restarts.borrow(), 0);
+    assert_eq!(runtime.calls(), [switch_requests(&plan)]);
+    assert_eq!(*runtime.restarts.borrow(), 0);
 }
 
 #[test]
@@ -868,18 +868,18 @@ fn without_the_preferred_backend_the_first_discovered_one_is_used() {
             FakeRepository::new([Ok(initial.clone()), Ok(initial.clone()), Ok(connected)]);
         let plan =
             SwitchPlan::new(&initial, BackendIdentity::new("myna-whisper", "provider")).unwrap();
-        let configurator = FakeConfigurator::returning(Ok(success(&plan)));
+        let runtime = FakeConfigurator::returning(Ok(success(&plan)));
 
         block_on(ensure_backend_active(
             &repository,
-            &configurator,
+            &runtime,
             preferred,
             &no_wait(),
             &unheard,
         ))
         .unwrap();
 
-        assert_eq!(configurator.calls(), [plan.operations()], "{preferred:?}");
+        assert_eq!(runtime.calls(), [switch_requests(&plan)], "{preferred:?}");
     }
 }
 
@@ -887,20 +887,20 @@ fn without_the_preferred_backend_the_first_discovered_one_is_used() {
 fn no_backend_and_failed_discovery_are_errors_without_privilege() {
     for discovery in [Ok(connections(&[], &[])), Err(error("snapd is down"))] {
         let repository = FakeRepository::new([discovery]);
-        let configurator = FakeConfigurator::returning(Ok(vec![]));
+        let runtime = FakeConfigurator::returning(Ok(vec![]));
 
         assert!(
             block_on(ensure_backend_active(
                 &repository,
-                &configurator,
+                &runtime,
                 Some("myna-parakeet"),
                 &no_wait(),
                 &unheard,
             ))
             .is_err()
         );
-        assert_eq!(configurator.calls(), <[Vec<CommandRequest>; 0]>::default());
-        assert_eq!(*configurator.restarts.borrow(), 0);
+        assert_eq!(runtime.calls(), <[Vec<CommandRequest>; 0]>::default());
+        assert_eq!(*runtime.restarts.borrow(), 0);
     }
 }
 
@@ -911,7 +911,7 @@ fn a_failed_or_contradicted_switch_is_reported() {
         SwitchPlan::new(&initial, BackendIdentity::new("myna-parakeet", "provider")).unwrap();
     let denied = FakeConfigurator::returning(Err(SystemConfiguratorFailure::new(
         Vec::new(),
-        SystemConfiguratorError::snapd_authorization_denied(
+        SystemConfiguratorError::request_authorization_denied(
             "POST /v2/interfaces",
             403,
             "cancelled",
@@ -958,10 +958,10 @@ fn a_switch_lost_to_discovery_or_cancellation_is_reported() {
     let initial = connections(&["myna-parakeet"], &[]);
 
     let repository = FakeRepository::new([Ok(initial.clone()), Err(error("snapd went away"))]);
-    let configurator = FakeConfigurator::returning(Ok(vec![]));
+    let runtime = FakeConfigurator::returning(Ok(vec![]));
     let lost = block_on(ensure_backend_active(
         &repository,
-        &configurator,
+        &runtime,
         Some("myna-parakeet"),
         &no_wait(),
         &unheard,
@@ -971,13 +971,13 @@ fn a_switch_lost_to_discovery_or_cancellation_is_reported() {
     assert!(lost.contains("snapd went away"), "{lost}");
 
     let repository = FakeRepository::new([Ok(initial.clone()), Ok(initial.clone()), Ok(initial)]);
-    let configurator = FakeConfigurator::returning(Err(SystemConfiguratorFailure::new(
+    let runtime = FakeConfigurator::returning(Err(SystemConfiguratorFailure::new(
         Vec::new(),
         SystemConfiguratorError::Cancelled,
     )));
     let cancelled = block_on(ensure_backend_active(
         &repository,
-        &configurator,
+        &runtime,
         Some("myna-parakeet"),
         &no_wait(),
         &unheard,
@@ -1016,23 +1016,23 @@ fn an_auto_connection_is_restarted_only_once_its_change_is_done() {
         Ok(connections(&["myna-parakeet"], &["myna-parakeet"])),
         Ok(connections(&["myna-parakeet"], &["myna-parakeet"])),
     ]);
-    let configurator =
+    let runtime =
         FakeConfigurator::returning(Ok(vec![])).with_changes([installing(), installing()]);
     let sleeps = RefCell::new(Vec::new());
     let sleep = |interval: Duration| -> Pin<Box<dyn Future<Output = ()>>> {
         sleeps
             .borrow_mut()
-            .push((interval, *configurator.restarts.borrow()));
+            .push((interval, *runtime.restarts.borrow()));
         Box::pin(std::future::ready(()))
     };
-    let wait = SnapdWait {
+    let wait = ActivityWait {
         sleep: &sleep,
         ..no_wait()
     };
 
     block_on(ensure_backend_active(
         &repository,
-        &configurator,
+        &runtime,
         Some("myna-parakeet"),
         &wait,
         &unheard,
@@ -1043,8 +1043,8 @@ fn an_auto_connection_is_restarted_only_once_its_change_is_done() {
         *sleeps.borrow(),
         [(Duration::from_secs(2), 0), (Duration::from_secs(2), 0)]
     );
-    assert_eq!(*configurator.restarts.borrow(), 1);
-    assert!(configurator.changes.borrow().is_empty());
+    assert_eq!(*runtime.restarts.borrow(), 1);
+    assert!(runtime.changes.borrow().is_empty());
 }
 
 /// A spinner alone read as a hang while snapd fetched the model for minutes.
@@ -1060,7 +1060,7 @@ fn every_stage_is_reported_as_it_starts() {
     ]);
     let plan =
         SwitchPlan::new(&initial, BackendIdentity::new("myna-parakeet", "provider")).unwrap();
-    let configurator = FakeConfigurator::returning(Ok(success(&plan))).with_changes([
+    let runtime = FakeConfigurator::returning(Ok(success(&plan))).with_changes([
         installing(),
         change("Connect myna:backend to myna-parakeet:provider"),
     ]);
@@ -1068,7 +1068,7 @@ fn every_stage_is_reported_as_it_starts() {
 
     block_on(ensure_backend_active(
         &repository,
-        &configurator,
+        &runtime,
         Some("myna-parakeet"),
         &no_wait(),
         &|stage| stages.borrow_mut().push(stage),
@@ -1096,12 +1096,12 @@ fn every_stage_is_reported_as_it_starts() {
 #[test]
 fn a_connected_backend_is_reported_as_restarting() {
     let repository = FakeRepository::new([Ok(connections(&["myna-parakeet"], &["myna-parakeet"]))]);
-    let configurator = FakeConfigurator::returning(Ok(vec![]));
+    let runtime = FakeConfigurator::returning(Ok(vec![]));
     let stages = RefCell::new(Vec::new());
 
     block_on(ensure_backend_active(
         &repository,
-        &configurator,
+        &runtime,
         Some("myna-parakeet"),
         &no_wait(),
         &|stage| stages.borrow_mut().push(stage),
@@ -1119,14 +1119,14 @@ fn a_connected_backend_is_reported_as_restarting() {
 #[test]
 fn a_cancelled_wait_changes_nothing() {
     let repository = FakeRepository::new([Ok(connections(&["myna-parakeet"], &["myna-parakeet"]))]);
-    let configurator =
+    let runtime =
         FakeConfigurator::returning(Ok(vec![])).with_changes([installing(), installing()]);
     let cancellation = CancellationToken::new();
     let sleep = |_: Duration| -> Pin<Box<dyn Future<Output = ()>>> {
         cancellation.cancel();
         Box::pin(std::future::ready(()))
     };
-    let wait = SnapdWait {
+    let wait = ActivityWait {
         sleep: &sleep,
         cancellation: cancellation.clone(),
         ..no_wait()
@@ -1134,7 +1134,7 @@ fn a_cancelled_wait_changes_nothing() {
 
     let error = block_on(ensure_backend_active(
         &repository,
-        &configurator,
+        &runtime,
         Some("myna-parakeet"),
         &wait,
         &unheard,
@@ -1142,9 +1142,9 @@ fn a_cancelled_wait_changes_nothing() {
     .unwrap_err();
 
     assert_eq!(error, SetupError::Cancelled);
-    assert_eq!(*configurator.restarts.borrow(), 0);
-    assert_eq!(configurator.calls(), <[Vec<CommandRequest>; 0]>::default());
-    assert_eq!(configurator.changes.borrow().len(), 1);
+    assert_eq!(*runtime.restarts.borrow(), 0);
+    assert_eq!(runtime.calls(), <[Vec<CommandRequest>; 0]>::default());
+    assert_eq!(runtime.changes.borrow().len(), 1);
 }
 
 /// Before its install change auto-connects the backend, the wizard would
@@ -1155,55 +1155,55 @@ fn a_connection_its_change_makes_meanwhile_is_not_made_again() {
         Ok(connections(&["myna-parakeet"], &[])),
         Ok(connections(&["myna-parakeet"], &["myna-parakeet"])),
     ]);
-    let configurator = FakeConfigurator::returning(Ok(vec![])).with_changes([installing()]);
+    let runtime = FakeConfigurator::returning(Ok(vec![])).with_changes([installing()]);
 
     block_on(ensure_backend_active(
         &repository,
-        &configurator,
+        &runtime,
         Some("myna-parakeet"),
         &no_wait(),
         &unheard,
     ))
     .unwrap();
 
-    assert_eq!(configurator.calls(), <[Vec<CommandRequest>; 0]>::default());
-    assert_eq!(*configurator.restarts.borrow(), 1);
+    assert_eq!(runtime.calls(), <[Vec<CommandRequest>; 0]>::default());
+    assert_eq!(*runtime.restarts.borrow(), 1);
 }
 
 #[test]
 fn changes_to_other_snaps_are_not_waited_for() {
     let repository = FakeRepository::new([Ok(connections(&["myna-parakeet"], &["myna-parakeet"]))]);
-    let configurator = FakeConfigurator::returning(Ok(vec![]))
+    let runtime = FakeConfigurator::returning(Ok(vec![]))
         .with_changes([change("Auto-refresh snap \"firefox\"")]);
     let sleep = |_: Duration| -> Pin<Box<dyn Future<Output = ()>>> {
         panic!("waited for a change to another snap")
     };
-    let wait = SnapdWait {
+    let wait = ActivityWait {
         sleep: &sleep,
         ..no_wait()
     };
 
     block_on(ensure_backend_active(
         &repository,
-        &configurator,
+        &runtime,
         Some("myna-parakeet"),
         &wait,
         &unheard,
     ))
     .unwrap();
 
-    assert_eq!(*configurator.restarts.borrow(), 1);
+    assert_eq!(*runtime.restarts.borrow(), 1);
 }
 
 #[test]
 fn a_change_that_outlasts_the_wait_is_reported_without_a_restart() {
     let repository = FakeRepository::new([Ok(connections(&["myna-parakeet"], &["myna-parakeet"]))]);
-    let configurator =
+    let runtime =
         FakeConfigurator::returning(Ok(vec![])).with_changes((0..10).map(|_| installing()));
 
     let error = block_on(ensure_backend_active(
         &repository,
-        &configurator,
+        &runtime,
         Some("myna-parakeet"),
         &no_wait(),
         &unheard,
@@ -1212,20 +1212,20 @@ fn a_change_that_outlasts_the_wait_is_reported_without_a_restart() {
     .to_string();
 
     assert!(error.contains("Install \"myna-parakeet\" snap"), "{error}");
-    assert_eq!(*configurator.restarts.borrow(), 0);
+    assert_eq!(*runtime.restarts.borrow(), 0);
     // 10 s at 2 s: the first read, then one after each of five sleeps.
-    assert_eq!(configurator.changes.borrow().len(), 4);
+    assert_eq!(runtime.changes.borrow().len(), 4);
 }
 
 #[test]
 fn unreadable_changes_are_reported_without_a_restart() {
     let repository = FakeRepository::new([Ok(connections(&["myna-parakeet"], &["myna-parakeet"]))]);
-    let configurator =
+    let runtime =
         FakeConfigurator::returning(Ok(vec![])).with_changes([Err("snapd is down".to_owned())]);
 
     let failed = block_on(ensure_backend_active(
         &repository,
-        &configurator,
+        &runtime,
         Some("myna-parakeet"),
         &no_wait(),
         &unheard,
@@ -1234,7 +1234,7 @@ fn unreadable_changes_are_reported_without_a_restart() {
     .to_string();
 
     assert!(failed.contains("snapd is down"), "{failed}");
-    assert_eq!(*configurator.restarts.borrow(), 0);
+    assert_eq!(*runtime.restarts.borrow(), 0);
 }
 
 fn parakeet_to_whisper() -> (ConnectionSnapshot, SwitchPlan) {
@@ -1250,13 +1250,13 @@ fn parakeet_to_whisper() -> (ConnectionSnapshot, SwitchPlan) {
 fn a_model_snapd_is_still_installing_is_never_switched_to() {
     let (initial, plan) = parakeet_to_whisper();
     let repository = FakeRepository::new([Ok(initial.clone())]);
-    let configurator = FakeConfigurator::returning(Ok(success(&plan))).with_changes([change(
+    let runtime = FakeConfigurator::returning(Ok(success(&plan))).with_changes([change(
         "Install \"myna-whisper\" snap from \"edge\" channel",
     )]);
 
     let outcome = block_on(execute_switch(
         &plan,
-        &configurator,
+        &runtime,
         &repository,
         CancellationToken::new(),
     ));
@@ -1269,7 +1269,7 @@ fn a_model_snapd_is_still_installing_is_never_switched_to() {
         }
     );
     assert_eq!(outcome.notice(), SwitchNotice::Failed);
-    assert_eq!(configurator.calls(), <[Vec<CommandRequest>; 0]>::default());
+    assert_eq!(runtime.calls(), <[Vec<CommandRequest>; 0]>::default());
     assert_eq!(repository.calls(), 1);
 }
 
@@ -1284,12 +1284,12 @@ fn a_change_on_myna_or_the_model_it_leaves_also_holds_the_switch() {
     ] {
         let (initial, plan) = parakeet_to_whisper();
         let repository = FakeRepository::new([Ok(initial)]);
-        let configurator =
+        let runtime =
             FakeConfigurator::returning(Ok(success(&plan))).with_changes([change(summary)]);
 
         let outcome = block_on(execute_switch(
             &plan,
-            &configurator,
+            &runtime,
             &repository,
             CancellationToken::new(),
         ));
@@ -1298,7 +1298,7 @@ fn a_change_on_myna_or_the_model_it_leaves_also_holds_the_switch() {
             matches!(&outcome, SwitchOutcome::Busy { change, .. } if change == summary),
             "{summary}: {outcome:?}"
         );
-        assert!(configurator.calls().is_empty(), "{summary}");
+        assert!(runtime.calls().is_empty(), "{summary}");
     }
 }
 
@@ -1311,12 +1311,12 @@ fn changes_to_other_snaps_or_unreadable_changes_do_not_hold_a_switch() {
         let (initial, plan) = parakeet_to_whisper();
         let switched = connections(&["myna-parakeet", "myna-whisper"], &["myna-whisper"]);
         let repository = FakeRepository::new([Ok(initial), Ok(switched)]);
-        let configurator =
+        let runtime =
             FakeConfigurator::returning(Ok(success(&plan))).with_changes([changes.clone()]);
 
         let outcome = block_on(execute_switch(
             &plan,
-            &configurator,
+            &runtime,
             &repository,
             CancellationToken::new(),
         ));
@@ -1331,7 +1331,7 @@ fn changes_to_other_snaps_or_unreadable_changes_do_not_hold_a_switch() {
 fn refused_connect() -> SystemConfiguratorFailure {
     SystemConfiguratorFailure::new(
         Vec::new(),
-        SystemConfiguratorError::snapd_execution(
+        SystemConfiguratorError::request_execution(
             "POST /v2/interfaces (connect myna:backend myna-whisper:provider)",
             Some(409),
             "snap \"myna-whisper\" has \"install-snap\" change in progress",
@@ -1345,8 +1345,7 @@ fn refused_connect() -> SystemConfiguratorFailure {
 #[test]
 fn a_switch_connects_beside_and_never_disconnects_a_model() {
     let (_, plan) = parakeet_to_whisper();
-    let ran: Vec<_> = plan
-        .operations()
+    let ran: Vec<_> = switch_requests(&plan)
         .iter()
         .map(|request| request.arguments().join(" "))
         .collect();
@@ -1371,8 +1370,7 @@ fn a_switch_connects_beside_and_never_disconnects_a_model() {
         BackendIdentity::new("myna-whisper", "provider"),
     )
     .unwrap();
-    let ran: Vec<_> = plan
-        .operations()
+    let ran: Vec<_> = switch_requests(&plan)
         .iter()
         .map(|request| request.arguments().join(" "))
         .collect();
@@ -1409,10 +1407,10 @@ fn a_switch_takes_with_both_models_connected() {
         &["myna-parakeet", "myna-whisper"],
     );
     let repository = FakeRepository::new([Ok(initial), Ok(both)]);
-    let configurator = FakeConfigurator::returning(Ok(success(&plan)));
+    let runtime = FakeConfigurator::returning(Ok(success(&plan)));
     let outcome = block_on(execute_switch(
         &plan,
-        &configurator,
+        &runtime,
         &repository,
         CancellationToken::new(),
     ));
@@ -1428,10 +1426,10 @@ fn a_switch_takes_with_both_models_connected() {
 fn a_refused_connect_leaves_the_models_as_they_were() {
     let (initial, plan) = parakeet_to_whisper();
     let repository = FakeRepository::new([Ok(initial.clone()), Ok(initial.clone())]);
-    let configurator = FakeConfigurator::returning(Err(refused_connect()));
+    let runtime = FakeConfigurator::returning(Err(refused_connect()));
     let outcome = block_on(execute_switch(
         &plan,
-        &configurator,
+        &runtime,
         &repository,
         CancellationToken::new(),
     ));
@@ -1443,7 +1441,7 @@ fn a_refused_connect_leaves_the_models_as_they_were() {
         ),
         "{outcome:?}"
     );
-    assert_eq!(configurator.calls().len(), 1);
+    assert_eq!(runtime.calls().len(), 1);
 }
 
 /// Which model is Myna's is a setting, not snapd's state: a discovery that
@@ -1460,10 +1458,10 @@ fn a_changed_preference_alone_does_not_make_a_switch_stale() {
     )
     .unwrap();
     let repository = FakeRepository::new([Ok(both.prefer(Some("myna-whisper")))]);
-    let configurator = FakeConfigurator::returning(Ok(Vec::new()));
+    let runtime = FakeConfigurator::returning(Ok(Vec::new()));
     let outcome = block_on(execute_switch(
         &plan,
-        &configurator,
+        &runtime,
         &repository,
         CancellationToken::new(),
     ));
@@ -1476,12 +1474,12 @@ fn a_changed_preference_alone_does_not_make_a_switch_stale() {
 fn setting_up_reports_a_change_that_starts_after_its_wait() {
     let initial = connections(&["myna-parakeet"], &[]);
     let repository = FakeRepository::new([Ok(initial.clone()), Ok(initial)]);
-    let configurator =
+    let runtime =
         FakeConfigurator::returning(Ok(vec![])).with_changes([Ok(Vec::new()), installing()]);
 
     let error = block_on(ensure_backend_active(
         &repository,
-        &configurator,
+        &runtime,
         Some("myna-parakeet"),
         &no_wait(),
         &unheard,
@@ -1492,5 +1490,5 @@ fn setting_up_reports_a_change_that_starts_after_its_wait() {
         error,
         SetupError::Busy("Install \"myna-parakeet\" snap from \"edge\" channel".to_owned())
     );
-    assert_eq!(configurator.calls(), <[Vec<CommandRequest>; 0]>::default());
+    assert_eq!(runtime.calls(), <[Vec<CommandRequest>; 0]>::default());
 }

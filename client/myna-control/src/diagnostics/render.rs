@@ -37,7 +37,7 @@ fn render_header(out: &mut String, input: &DiagnosticInput, onboarding: Onboardi
     field(
         out,
         &gettextrs::gettext("Snap channel"),
-        crate::snap_install::INSTALL_CHANNEL,
+        crate::adapters::snap::install::INSTALL_CHANNEL,
     );
     out.push_str(&gettextrs::gettext("Onboarding"));
     out.push_str(": ");

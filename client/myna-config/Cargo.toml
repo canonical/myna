@@ -37,8 +37,6 @@ myna-platform = { path = "../myna-platform" }
 myna-platform-linux = { path = "../myna-platform-linux", features = ["activation", "components"] }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
-soup = { package = "soup3", version = "0.8" }
-thiserror.workspace = true
 # The HUD host's watch on the session's display, which dies with the session.
 x11rb = "0.13"
 

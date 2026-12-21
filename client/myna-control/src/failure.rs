@@ -51,7 +51,7 @@ pub fn failure_details(step: Option<&crate::ports::FailedStep>, message: &str) -
                 out.push('\n');
             }
         }
-        Some(crate::ports::FailedStep::Snapd {
+        Some(crate::ports::FailedStep::Request {
             request,
             http_status,
         }) => {

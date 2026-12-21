@@ -38,7 +38,7 @@ const DESKTOP_ENV_VARS: &[&str] = &[
 const DESKTOP_ENV_ALLOWLIST: &[&str] = &[
     "myna-platform/src/session.rs",
     "myna-config/src/platform/mod.rs",
-    "myna-config/src/machine.rs",
+    "myna-control/src/machine.rs",
     "myna-config/src/hud_host/run.rs",
     "myna-hud/src/platform.rs",
     "myna-hud/src/clipboard.rs",
@@ -50,6 +50,11 @@ const DESKTOP_ENV_ALLOWLIST: &[&str] = &[
 /// concrete `adapters::` types into ports.
 const MYNA_CONFIG_ADAPTER_ROOTS: &[&str] = &[
     "myna-config/src/app/mod.rs",
+    // The root executor `pkexec` starts: it runs the plan the adapter checks.
+    "myna-config/src/main.rs",
+    "myna-config/src/lib.rs",
+    // Test rig: stands a snap runtime up under the UI.
+    "myna-config/src/backend_ui/tests.rs",
     // The one place that names the packaging an older daemon must be.
     "myna-config/src/daemon_packaging.rs",
 ];

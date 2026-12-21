@@ -78,12 +78,12 @@ pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Command, Str
             }
             "--help" | "-h" => Command::PrintHelp,
             "--version" => Command::PrintVersion,
-            flag @ (myna_control::apply_plan::APPLY_PLAN_FLAG
-            | myna_control::apply_plan::SET_UP_FLAG) => {
+            flag @ (myna_control::adapters::snap::apply_plan::APPLY_PLAN_FLAG
+            | myna_control::adapters::snap::apply_plan::SET_UP_FLAG) => {
                 let Some(plan) = args.next() else {
                     return Err(format!("myna-config: {flag} requires a plan argument"));
                 };
-                if flag == myna_control::apply_plan::SET_UP_FLAG {
+                if flag == myna_control::adapters::snap::apply_plan::SET_UP_FLAG {
                     Command::SetUp(plan)
                 } else {
                     Command::ApplyPlan(plan)

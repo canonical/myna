@@ -113,23 +113,12 @@ fn build_window(application: &adw::Application) {
     // no window and no held use count quits the moment `activate` returns.
     let hold = application.hold();
     glib::spawn_future_local(async move {
-        let runner: std::sync::Arc<dyn myna_control::command::CommandRunner> =
-            std::sync::Arc::new(myna_control::command::GioCommandRunner);
-        let snapd =
-            std::sync::Arc::new(myna_control::adapters::snapd_client::UnixSocketSnapdClient::new());
-        let repository: Rc<dyn myna_control::ports::BackendRepository> = Rc::new(
-            myna_control::adapters::snap_backend::SnapBackendRepository::new(
-                std::sync::Arc::clone(&runner),
-                snapd,
-            ),
-        );
-        let configurator: Rc<dyn myna_control::ports::SystemConfigurator> = Rc::new(
-            myna_control::adapters::system_configurator::PkexecSystemConfigurator::new(runner),
-        );
+        let repository = myna_control::adapters::repository(None);
+        let runtime = myna_control::adapters::runtime();
         let desktop = crate::platform::Platform::current().components();
         let components = crate::onboarding_ui::assess_machine(
             repository.as_ref(),
-            configurator.as_ref(),
+            runtime.as_ref(),
             desktop.as_ref(),
         )
         .await;
@@ -138,7 +127,7 @@ fn build_window(application: &adw::Application) {
                 &application,
                 components,
                 repository,
-                configurator,
+                runtime,
                 desktop,
                 open_client_settings(),
                 || {
@@ -247,23 +236,12 @@ fn populate_settings_window(
     };
     general_nav.replace(std::slice::from_ref(&myna_page));
 
-    let snapd_client =
-        std::sync::Arc::new(myna_control::adapters::snapd_client::UnixSocketSnapdClient::new());
-    let snapd_observer: std::sync::Arc<dyn myna_control::ports::SnapdObserver> =
-        std::sync::Arc::<myna_control::adapters::snapd_client::UnixSocketSnapdClient>::clone(
-            &snapd_client,
-        );
-    let runner: std::sync::Arc<dyn myna_control::command::CommandRunner> =
-        std::sync::Arc::new(myna_control::command::GioCommandRunner);
-    let configurator: Rc<dyn myna_control::ports::SystemConfigurator> = Rc::new(
-        myna_control::adapters::system_configurator::PkexecSystemConfigurator::new(
-            std::sync::Arc::clone(&runner),
-        ),
-    );
+    let snapd_observer = myna_control::adapters::observer();
+    let runtime = myna_control::adapters::runtime();
 
     let general = myna_page.clone().downcast::<ui::MynaPage>().ok();
     let processing = general.as_ref().and_then(|general| {
-        wire_processing_ui(window, general, model_page, &snapd_observer, &configurator)
+        wire_processing_ui(window, general, model_page, &snapd_observer, &runtime)
     });
 
     let ui = wire_backend_ui(
@@ -274,10 +252,8 @@ fn populate_settings_window(
         &overlay,
         general_settings,
         diagnostics_page,
-        runner,
-        snapd_client,
         snapd_observer,
-        configurator,
+        runtime,
     );
     wire_model_page_and_shutdown(window, model_page, &ui, processing);
 }
@@ -286,8 +262,8 @@ fn wire_processing_ui(
     window: &ui::MainWindow,
     general: &ui::MynaPage,
     model_page: &adw::NavigationPage,
-    snapd_observer: &std::sync::Arc<dyn myna_control::ports::SnapdObserver>,
-    configurator: &Rc<dyn myna_control::ports::SystemConfigurator>,
+    snapd_observer: &std::sync::Arc<dyn myna_control::ports::RuntimeObserver>,
+    runtime: &Rc<dyn myna_control::runtime::PackageRuntime>,
 ) -> Option<Rc<crate::processing_ui::ProcessingUi>> {
     let settings = GioClientSettings::open().ok()?;
     let general_nav = window.general_nav();
@@ -298,10 +274,7 @@ fn wire_processing_ui(
         &overlay,
         settings.gio().clone(),
     );
-    processing.set_ports(
-        std::sync::Arc::clone(snapd_observer),
-        Rc::clone(configurator),
-    );
+    processing.set_ports(std::sync::Arc::clone(snapd_observer), Rc::clone(runtime));
     crate::past_dictations_ui::install(&processing, &general.preferences_page());
     crate::kind_tabs::install(
         &processing,
@@ -362,26 +335,21 @@ fn wire_backend_ui(
     overlay: &adw::ToastOverlay,
     general_settings: Option<crate::backend_ui::GeneralSettings>,
     diagnostics_page: adw::NavigationPage,
-    runner: std::sync::Arc<dyn myna_control::command::CommandRunner>,
-    snapd_client: std::sync::Arc<myna_control::adapters::snapd_client::UnixSocketSnapdClient>,
-    snapd_observer: std::sync::Arc<dyn myna_control::ports::SnapdObserver>,
-    configurator: Rc<dyn myna_control::ports::SystemConfigurator>,
+    snapd_observer: std::sync::Arc<dyn myna_control::ports::RuntimeObserver>,
+    runtime: Rc<dyn myna_control::runtime::PackageRuntime>,
 ) -> Rc<crate::backend_ui::BackendUi> {
     let store = GioClientSettings::open()
         .ok()
         .map(|settings| settings.gio().clone());
     let backend_window: Rc<std::cell::OnceCell<std::rc::Weak<crate::backend_ui::BackendUi>>> =
         Rc::default();
-    let repository: Rc<dyn myna_control::ports::BackendRepository> = Rc::new(
-        myna_control::adapters::snap_backend::SnapBackendRepository::new(runner, snapd_client)
-            .preferring({
-                let backend_window = Rc::clone(&backend_window);
-                move || backend_window.get()?.upgrade()?.myna_model()
-            }),
-    );
+    let repository = myna_control::adapters::repository(Some(Box::new({
+        let backend_window = Rc::clone(&backend_window);
+        move || backend_window.get()?.upgrade()?.myna_model()
+    })));
     let ui = crate::backend_ui::BackendUi::install_with_ports(
         repository,
-        configurator,
+        runtime,
         view_stack,
         backend_slot,
         diagnostics_nav,

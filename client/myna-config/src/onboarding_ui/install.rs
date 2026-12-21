@@ -16,9 +16,10 @@ use myna_control::onboarding::{
     ComponentId, ComponentState, ModelOffer, Step, download, failed_set_up_step, flag_enabled,
     installs, next_install, set_up_plan, set_up_steps, settled,
 };
-use myna_control::ports::{SystemConfigurator, SystemConfiguratorError};
+use myna_control::ports::SystemConfiguratorError;
+use myna_control::provider_install::{ChangeFailure, Follow, follow_change_observed};
+use myna_control::runtime::PackageRuntime;
 use myna_control::snap_changes::{ChangeInProgress, failed_install, pending_install};
-use myna_control::snap_install::{ChangeFailure, Follow, follow_change_observed};
 
 use super::render::install_failed;
 use super::{Install, OnboardingUi, read_machine};
@@ -123,8 +124,8 @@ impl OnboardingUi {
             return;
         }
         let Ok(changes) = self
-            .configurator
-            .changes_in_progress(CancellationToken::new())
+            .runtime
+            .activity_in_progress(CancellationToken::new())
             .await
         else {
             return;
@@ -153,8 +154,8 @@ impl OnboardingUi {
             return;
         }
         let Ok(history) = self
-            .configurator
-            .finished_changes(CancellationToken::new())
+            .runtime
+            .finished_activity(CancellationToken::new())
             .await
         else {
             self.history_read.set(false);
@@ -198,7 +199,7 @@ impl OnboardingUi {
             "install: following change {change_id} installing {snap}"
         ));
         let ui = Rc::downgrade(self);
-        let configurator = Rc::clone(&self.configurator);
+        let runtime = Rc::clone(&self.runtime);
         let cancellation = self.install_cancellation.clone();
         let interval = self.follow_interval.get();
         let stall = self.stall.get();
@@ -214,7 +215,7 @@ impl OnboardingUi {
             };
             let tracker = RefCell::new(Tracker::new(expected, stall));
             let outcome =
-                follow_change_observed(configurator.as_ref(), &change_id, &follow, &|change| {
+                follow_change_observed(runtime.as_ref(), &change_id, &follow, &|change| {
                     let progress = tracker.borrow_mut().observe(change, Instant::now());
                     show_progress(&ui, id, progress);
                 })
@@ -264,11 +265,9 @@ impl OnboardingUi {
         self.log("install: stopping it as asked");
         self.render();
         let ui = Rc::downgrade(self);
-        let configurator = Rc::clone(&self.configurator);
+        let runtime = Rc::clone(&self.runtime);
         glib::spawn_future_local(async move {
-            let changes = configurator
-                .changes_in_progress(CancellationToken::new())
-                .await;
+            let changes = runtime.activity_in_progress(CancellationToken::new()).await;
             let change = changes.as_deref().ok().and_then(|changes| {
                 snaps
                     .iter()
@@ -276,7 +275,7 @@ impl OnboardingUi {
                     .map(|change| change.id().to_owned())
             });
             if let Some(change) = change {
-                stop_change(&ui, configurator.as_ref(), &change).await;
+                stop_change(&ui, runtime.as_ref(), &change).await;
                 return;
             }
             let Some(ui) = ui.upgrade() else {
@@ -380,19 +379,15 @@ fn purpose_of(id: ComponentId) -> Option<Purpose> {
 /// Ask snapd to abort `change`, unless it was asked already or Cancel no
 /// longer stands. Refused, the install goes on and Cancel can be pressed
 /// again.
-async fn stop_change(
-    ui: &std::rc::Weak<OnboardingUi>,
-    configurator: &dyn SystemConfigurator,
-    change: &str,
-) {
+async fn stop_change(ui: &std::rc::Weak<OnboardingUi>, runtime: &dyn PackageRuntime, change: &str) {
     let claimed = ui
         .upgrade()
         .is_some_and(|ui| ui.cancelling.get() && ui.stopped.borrow_mut().insert(change.to_owned()));
     if !claimed {
         return;
     }
-    let outcome = configurator
-        .abort_change(change, CancellationToken::new())
+    let outcome = runtime
+        .abort_activity(change, CancellationToken::new())
         .await;
     let Some(ui) = ui.upgrade() else {
         return;
@@ -482,7 +477,7 @@ async fn set_up_step(
     let plan = set_up_plan(steps, &offer);
     let installs_model = plan.connect.is_some();
     strong.log(&format!("set-up: {plan:?} under one prompt"));
-    let configurator = Rc::clone(&strong.configurator);
+    let runtime = Rc::clone(&strong.runtime);
     let cancellation = strong.install_cancellation.clone();
     let interval = strong.follow_interval.get();
     let stall = strong.stall.get();
@@ -490,10 +485,10 @@ async fn set_up_step(
 
     let finished = Rc::new(RefCell::new(None));
     glib::spawn_future_local({
-        let configurator = Rc::clone(&configurator);
+        let runtime = Rc::clone(&runtime);
         let finished = Rc::clone(&finished);
         async move {
-            let outcome = configurator.set_up(&plan, CancellationToken::new()).await;
+            let outcome = runtime.set_up(&plan, CancellationToken::new()).await;
             finished.replace(Some(outcome));
         }
     });
@@ -505,14 +500,14 @@ async fn set_up_step(
         if cancellation.is_cancelled() {
             return Err(cancelled);
         }
-        let read = configurator.changes_in_progress(cancellation.clone()).await;
+        let read = runtime.activity_in_progress(cancellation.clone()).await;
         let Some(strong) = ui.upgrade() else {
             return Err(cancelled);
         };
         let to_stop = show_set_up(&strong, &snaps, &mut trackers, read.as_deref().ok(), stall);
         drop(strong);
         for change in to_stop {
-            stop_change(ui, configurator.as_ref(), &change).await;
+            stop_change(ui, runtime.as_ref(), &change).await;
         }
         glib::timeout_future(interval).await;
     };
@@ -550,13 +545,13 @@ async fn reread(ui: &std::rc::Weak<OnboardingUi>) {
     let Some(strong) = ui.upgrade() else {
         return;
     };
-    let (repository, configurator, desktop) = (
+    let (repository, runtime, desktop) = (
         Rc::clone(&strong.repository),
-        Rc::clone(&strong.configurator),
+        Rc::clone(&strong.runtime),
         Rc::clone(&strong.desktop),
     );
     drop(strong);
-    let reading = read_machine(repository.as_ref(), configurator.as_ref(), desktop.as_ref()).await;
+    let reading = read_machine(repository.as_ref(), runtime.as_ref(), desktop.as_ref()).await;
     if let Some(ui) = ui.upgrade() {
         ui.take_reading(reading);
     }

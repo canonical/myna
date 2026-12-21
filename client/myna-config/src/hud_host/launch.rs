@@ -88,7 +88,7 @@ pub fn is_executable(path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use myna_control::adapters::snap_daemon;
+    use myna_control::adapters::snap::daemon;
 
     const OVERRIDE_ENV: &str = "MYNA_HUD_BINARY";
 
@@ -118,12 +118,7 @@ mod tests {
 
     #[test]
     fn a_snap_daemons_hud_is_the_snap_app_even_with_a_system_binary() {
-        let got = run(
-            &snap_daemon::released(),
-            &[],
-            &["/usr/bin/snap", "myna-hud"],
-        )
-        .unwrap();
+        let got = run(&daemon::released(), &[], &["/usr/bin/snap", "myna-hud"]).unwrap();
         assert_eq!(got, ["snap", "run", "myna.hud", "--host", "x11"]);
     }
 
@@ -137,7 +132,7 @@ mod tests {
     #[test]
     fn the_override_wins_over_the_packaging() {
         let got = run(
-            &snap_daemon::released(),
+            &daemon::released(),
             &[(OVERRIDE_ENV, "/t/myna-hud")],
             &["/t/myna-hud", "snap"],
         )
@@ -147,18 +142,13 @@ mod tests {
 
     #[test]
     fn a_missing_override_is_an_error_not_a_fallback() {
-        let error = run(
-            &snap_daemon::released(),
-            &[(OVERRIDE_ENV, "/t/none")],
-            &["snap"],
-        )
-        .unwrap_err();
+        let error = run(&daemon::released(), &[(OVERRIDE_ENV, "/t/none")], &["snap"]).unwrap_err();
         assert!(error.contains("/t/none"));
     }
 
     #[test]
     fn an_empty_override_is_unset() {
-        let got = run(&snap_daemon::released(), &[(OVERRIDE_ENV, "")], &["snap"]).unwrap();
+        let got = run(&daemon::released(), &[(OVERRIDE_ENV, "")], &["snap"]).unwrap();
         assert_eq!(got[0], "snap");
     }
 
@@ -179,7 +169,7 @@ mod tests {
 
     #[test]
     fn no_snap_for_a_snap_daemon_is_an_error() {
-        assert!(run(&snap_daemon::released(), &[], &[]).is_err());
+        assert!(run(&daemon::released(), &[], &[]).is_err());
     }
 
     #[test]
@@ -187,7 +177,7 @@ mod tests {
         let got = argv(
             Child::Captions,
             SessionKind::Wayland,
-            &snap_daemon::released(),
+            &daemon::released(),
             env(&[]),
             |path| path == "snap",
             None,
@@ -200,7 +190,7 @@ mod tests {
         let got = argv(
             Child::Captions,
             SessionKind::X11,
-            &snap_daemon::released(),
+            &daemon::released(),
             env(&[
                 (OVERRIDE_ENV, "/t/myna-hud"),
                 ("MYNA_CAPTIONS_BINARY", "/t/c"),

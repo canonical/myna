@@ -332,9 +332,9 @@ pub fn set_up_steps(components: &[Component], done: &[ComponentId]) -> Vec<Compo
 /// What the set-up of `steps` asks of snapd: the flag when it is missing,
 /// each missing snap, and, with the model among them, Myna's backend plug
 /// connected to it, so dictation never waits on snapd's auto-connect.
-pub fn set_up_plan(steps: &[ComponentId], offer: &ModelOffer) -> crate::ports::SetUpPlan {
-    crate::ports::SetUpPlan {
-        flag: steps.contains(&ComponentId::UserDaemons),
+pub fn set_up_plan(steps: &[ComponentId], offer: &ModelOffer) -> crate::runtime::SetUpPlan {
+    crate::runtime::SetUpPlan {
+        prerequisites: steps.contains(&ComponentId::UserDaemons),
         installs: steps
             .iter()
             .filter_map(|id| {

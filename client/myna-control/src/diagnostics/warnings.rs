@@ -158,7 +158,7 @@ pub(super) fn drift_warnings(input: &DiagnosticInput) -> Vec<Warning> {
 /// installs from, so another build than it was made with: one warning
 /// naming each. One installed from a file follows none and is not named.
 pub(super) fn channel_warning(input: &DiagnosticInput) -> Option<Warning> {
-    let channel = crate::snap_install::INSTALL_CHANNEL;
+    let channel = crate::adapters::snap::install::INSTALL_CHANNEL;
     let elsewhere: Vec<String> = input
         .installed_snaps
         .iter()

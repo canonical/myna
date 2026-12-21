@@ -54,7 +54,7 @@ impl BackendUi {
         }
         let (title, description) = match state {
             ActiveBackendState::Connected(identity) => {
-                let name = identity.snap_name();
+                let name = identity.provider();
                 self.rebuild_backend_page(name);
                 if self.backend_tab_shown.get() {
                     self.trigger_snapshot(name);
@@ -123,7 +123,7 @@ impl BackendUi {
     /// holds dictation's own choices.
     pub(super) fn active_model(&self) -> Option<String> {
         match self.shown_state.borrow().as_ref() {
-            Some(ActiveBackendState::Connected(identity)) => Some(identity.snap_name().to_owned()),
+            Some(ActiveBackendState::Connected(identity)) => Some(identity.provider().to_owned()),
             _ => None,
         }
     }
@@ -293,7 +293,7 @@ fn model_status_page(title: &str, description: &str, icon: &str) -> adw::Navigat
 )]
 fn populate_backend_page(page_widget: &ui::BackendPage, page: &BackendPage, ui: &Rc<BackendUi>) {
     let mut groups = Vec::new();
-    let title = display_title_for(page.identity().snap_name());
+    let title = display_title_for(page.identity().provider());
     page_widget.set_display_title(&title);
 
     let overview = adw::PreferencesGroup::builder()
@@ -352,12 +352,12 @@ fn populate_backend_page(page_widget: &ui::BackendPage, page: &BackendPage, ui: 
         overview.add(&service_row);
     }
     groups.push(overview);
-    if let Some(shared) = ui.shared_note(page.identity().snap_name()) {
+    if let Some(shared) = ui.shared_note(page.identity().provider()) {
         groups.push(adw::PreferencesGroup::builder().description(shared).build());
     }
-    if ui.shown_backend().as_deref() == Some(page.identity().snap_name()) {
-        if ui.active_model().as_deref() == Some(page.identity().snap_name()) {
-            groups.extend(ui.model_groups_for(page.identity().snap_name()));
+    if ui.shown_backend().as_deref() == Some(page.identity().provider()) {
+        if ui.active_model().as_deref() == Some(page.identity().provider()) {
+            groups.extend(ui.model_groups_for(page.identity().provider()));
         } else {
             ui.detach_model_groups();
         }
@@ -395,7 +395,7 @@ fn populate_backend_page(page_widget: &ui::BackendPage, page: &BackendPage, ui: 
         groups.push(details);
     }
 
-    let applying = ui.apply_state_view(page.identity().snap_name()).is_some();
+    let applying = ui.apply_state_view(page.identity().provider()).is_some();
     let (refresh_enabled, refresh_label) = refresh_control_state(page.loading(), applying);
     refresh.set_icon_name(if page.loading() || applying {
         "content-loading-symbolic"
@@ -408,7 +408,7 @@ fn populate_backend_page(page_widget: &ui::BackendPage, page: &BackendPage, ui: 
     let actions = gio::SimpleActionGroup::new();
     let refresh_action = gio::SimpleAction::new("refresh", None);
     refresh_action.set_enabled(refresh_enabled);
-    let snap_name = page.identity().snap_name().to_owned();
+    let snap_name = page.identity().provider().to_owned();
     refresh_action.connect_activate({
         let controller = Rc::downgrade(&ui.controller);
         let snap = snap_name.clone();
@@ -427,8 +427,8 @@ fn populate_backend_page(page_widget: &ui::BackendPage, page: &BackendPage, ui: 
 fn overview_description(page: &BackendPage) -> String {
     let mut description = format!(
         "{} ({}).",
-        display_title_for(page.identity().snap_name()),
-        page.identity().snap_name()
+        display_title_for(page.identity().provider()),
+        page.identity().provider()
     );
     if page.loading() {
         description.push(' ');
@@ -438,7 +438,7 @@ fn overview_description(page: &BackendPage) -> String {
 }
 
 fn configuration_groups(page: &BackendPage, ui: &Rc<BackendUi>) -> Vec<adw::PreferencesGroup> {
-    let applying = ui.apply_state_view(page.identity().snap_name());
+    let applying = ui.apply_state_view(page.identity().provider());
     let mut groups: BTreeMap<myna_control::presentation::PresentationGroup, adw::PreferencesGroup> =
         BTreeMap::new();
     for row in page.rows() {
@@ -493,7 +493,7 @@ fn build_row_widget(
     page: &BackendPage,
     applying: Option<&ApplyingView>,
 ) -> gtk::Widget {
-    let snap = page.identity().snap_name().to_owned();
+    let snap = page.identity().provider().to_owned();
     let key = row.key().to_owned();
     let metadata = row.metadata();
     let title = metadata.title();

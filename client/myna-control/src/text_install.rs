@@ -15,12 +15,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
+use crate::adapters::snap::install::components_request;
 use crate::diagnostics::InstalledSnap;
 use crate::domain::ContentConnections;
 use crate::install_progress::{STALL, Tracker};
-use crate::ports::{SetUpPlan, SystemConfigurator, SystemConfiguratorError};
+use crate::ports::SystemConfiguratorError;
+use crate::provider_install::{ChangeFailure, Follow, follow_change};
+use crate::runtime::{PackageRuntime, SetUpPlan};
 use crate::snap_changes::ChangeInProgress;
-use crate::snap_install::{ChangeFailure, Follow, components_request, follow_change};
 
 /// Where a curated provider snap stands on this machine.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -119,7 +121,7 @@ pub fn set_up_plan(snap: &str, components: &[String], standing: Standing) -> Set
         installs.push(snap.to_owned());
     }
     SetUpPlan {
-        flag: false,
+        prerequisites: false,
         installs,
         connect: (!standing.connected).then(|| snap.to_owned()),
     }
@@ -128,7 +130,7 @@ pub fn set_up_plan(snap: &str, components: &[String], standing: Standing) -> Set
 /// Install `components` of `snap`, or with none the snap alone, and restart
 /// the daemon unless `dictating` says it is busy.
 pub async fn install(
-    configurator: &dyn SystemConfigurator,
+    runtime: &dyn PackageRuntime,
     snap: &str,
     components: &[String],
     standing: Standing,
@@ -137,77 +139,77 @@ pub async fn install(
 ) -> Result<(), SystemConfiguratorError> {
     let cancellation = follow.cancellation.clone();
     if standing.installed && standing.connected && !components.is_empty() {
-        let started = configurator
+        let started = runtime
             .install_components(snap, components, cancellation.clone())
             .await?;
         if let Some(change) = started {
-            finish(configurator, snap, &change, follow).await?;
+            finish(runtime, snap, &change, follow).await?;
         }
     } else {
         let plan = set_up_plan(snap, components, standing);
-        configurator.set_up(&plan, cancellation.clone()).await?;
+        runtime.set_up(&plan, cancellation.clone()).await?;
     }
     if dictating.await {
         return Ok(());
     }
-    configurator.restart_myna(cancellation).await
+    runtime.restart_daemon(cancellation).await
 }
 
 /// Start the stopped service of the add-on `snap` again.
 pub async fn restart(
-    configurator: &dyn SystemConfigurator,
+    runtime: &dyn PackageRuntime,
     snap: &str,
     cancellation: crate::command::CancellationToken,
 ) -> Result<(), SystemConfiguratorError> {
-    configurator.restart_service(snap, cancellation).await
+    runtime.restart_provider(snap, cancellation).await
 }
 
 /// Remove the add-on `snap`, or only its `component`, then restart the
 /// daemon unless `dictating`, as after an install.
 pub async fn remove(
-    configurator: &dyn SystemConfigurator,
+    runtime: &dyn PackageRuntime,
     snap: &str,
     component: Option<&str>,
     follow: &Follow<'_>,
     dictating: impl Future<Output = bool>,
 ) -> Result<(), SystemConfiguratorError> {
-    remove_only(configurator, snap, component, follow).await?;
+    remove_only(runtime, snap, component, follow).await?;
     if dictating.await {
         return Ok(());
     }
-    configurator.restart_myna(follow.cancellation.clone()).await
+    runtime.restart_daemon(follow.cancellation.clone()).await
 }
 
 /// Remove `snap`, or only its `component`, and leave the daemon be: for a
 /// snap it does not run on.
 pub async fn remove_only(
-    configurator: &dyn SystemConfigurator,
+    runtime: &dyn PackageRuntime,
     snap: &str,
     component: Option<&str>,
     follow: &Follow<'_>,
 ) -> Result<(), SystemConfiguratorError> {
-    let started = configurator
-        .remove_addon(snap, component, follow.cancellation.clone())
+    let started = runtime
+        .remove_provider(snap, component, follow.cancellation.clone())
         .await?;
     match started {
-        Some(change) => finish(configurator, snap, &change, follow).await,
+        Some(change) => finish(runtime, snap, &change, follow).await,
         None => Ok(()),
     }
 }
 
 /// Follow snapd's `change` on `snap` to its end.
 async fn finish(
-    configurator: &dyn SystemConfigurator,
+    runtime: &dyn PackageRuntime,
     snap: &str,
     change: &str,
     follow: &Follow<'_>,
 ) -> Result<(), SystemConfiguratorError> {
-    follow_change(configurator, change, 0, follow, &|_| {})
+    follow_change(runtime, change, 0, follow, &|_| {})
         .await
         .map_err(|failure| match failure {
             ChangeFailure::Cancelled => SystemConfiguratorError::Cancelled,
             ChangeFailure::Failed(message) | ChangeFailure::Unreadable(message) => {
-                SystemConfiguratorError::snapd_execution(components_request(snap), None, message)
+                SystemConfiguratorError::request_execution(components_request(snap), None, message)
             }
         })
 }

@@ -31,6 +31,7 @@ The client is a Rust workspace that turns activation events into bounded microph
 - `myna-text/` - The `myna-text-v1` provider the text-model snaps run: the models installed beside it, behind a Unix socket.
 - `myna-piper/` - The `myna-voice-v1` provider the `myna-piper` snap runs: Piper voice graphs on ONNX Runtime, phonemized by `espeak-ng`.
 - `myna-config/` - Myna Settings, the unconfined GTK onboarding and configuration application.
+- `myna-control/` - Settings' GTK-free control plane: domain, presenters, the `PackageRuntime` port and the snap adapter behind it.
 - `data/` - Shared schemas and packaged client data.
 - `fcitx5-addon/` - The C++ addon fcitx5 loads so the daemon can type through it; built by the myna-config deb.
 - `build-support/` - Build-script logic shared across crates: the `MYNA_VERSION` the binaries report, `dev/version.sh`'s.
@@ -45,4 +46,5 @@ The client is a Rust workspace that turns activation events into bounded microph
 - `.kb/platform-layer.md` - The porting layer: contracts, profile selection, capabilities, conformance, where backends live.
 - `.kb/runtime-settings.md` - Persisted client settings, streaming mode, and live reload.
 - `myna-providers/AGENTS.md` - Provider clients, the headless graph run, delivery and held text, shared by the daemon and the CLI.
+- `myna-control/AGENTS.md` - The `PackageRuntime` port, runtime capabilities and what stays inside the snap adapter.
 - `myna-config/AGENTS.md` - Privilege paths, plan executor, and refresh budget of Myna Settings.

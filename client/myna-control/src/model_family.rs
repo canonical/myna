@@ -54,7 +54,7 @@ pub fn recommendation<S: AsRef<str>>(
 ) -> Recommendation {
     let installed: Vec<Family> = backends
         .iter()
-        .filter_map(|backend| Family::from_id(backend.snap_name()))
+        .filter_map(|backend| Family::from_id(backend.provider()))
         .collect();
     let best = myna_core::language::recommend(preferred);
     Recommendation {
@@ -66,7 +66,7 @@ pub fn recommendation<S: AsRef<str>>(
 /// Whether `backend` belongs to the `recommended` family; a backend of no
 /// known family never does.
 pub fn is_recommended(backend: &BackendIdentity, recommended: Option<Family>) -> bool {
-    recommended.is_some_and(|family| Family::from_id(backend.snap_name()) == Some(family))
+    recommended.is_some_and(|family| Family::from_id(backend.provider()) == Some(family))
 }
 
 /// `backends` with the recommended family's first, the rest in order.
@@ -429,7 +429,7 @@ mod tests {
     }
 
     fn snaps(backends: &[BackendIdentity]) -> Vec<&str> {
-        backends.iter().map(BackendIdentity::snap_name).collect()
+        backends.iter().map(BackendIdentity::provider).collect()
     }
 
     #[test]

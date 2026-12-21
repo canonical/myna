@@ -1,16 +1,16 @@
 use std::path::Path;
 use std::time::Duration;
 
-use crate::adapters::snapd_client::SnapdError;
-use crate::apply_plan::{self, PlanKind};
+use crate::adapters::snap::apply_plan::{self, PlanKind};
+use crate::adapters::snap::install::STORE_ERROR_PREFIX;
+use crate::adapters::snap::snapd_client::SnapdError;
 use crate::command::{CancellationToken, CommandError, CommandRequest, CommandRunner};
 use crate::domain::CommandResult;
 use crate::ports::{SystemConfiguratorError, SystemConfiguratorFailure};
-use crate::snap_install::STORE_ERROR_PREFIX;
 
 fn snapd_timeout_message(
     elapsed: Duration,
-    context: crate::adapters::snapd_client::SnapdTimeoutContext,
+    context: crate::adapters::snap::snapd_client::SnapdTimeoutContext,
 ) -> String {
     format!(
         "{} timed out after {}",
@@ -26,23 +26,23 @@ pub fn snapd_error_to_system_error(request: String, error: SnapdError) -> System
             status_code,
             message,
             ..
-        } => SystemConfiguratorError::snapd_authorization_denied(request, status_code, message),
-        SnapdError::Timeout { elapsed, context } => SystemConfiguratorError::snapd_execution(
+        } => SystemConfiguratorError::request_authorization_denied(request, status_code, message),
+        SnapdError::Timeout { elapsed, context } => SystemConfiguratorError::request_execution(
             request,
             None,
             snapd_timeout_message(elapsed, context),
         ),
-        SnapdError::ResponseTooLarge => SystemConfiguratorError::snapd_execution(
+        SnapdError::ResponseTooLarge => SystemConfiguratorError::request_execution(
             request,
             None,
             "snapd response exceeded the client size limit",
         ),
-        SnapdError::Transport { message } => SystemConfiguratorError::snapd_execution(
+        SnapdError::Transport { message } => SystemConfiguratorError::request_execution(
             request,
             None,
             format!("snapd transport error: {message}"),
         ),
-        SnapdError::Protocol { message, .. } => SystemConfiguratorError::snapd_execution(
+        SnapdError::Protocol { message, .. } => SystemConfiguratorError::request_execution(
             request,
             None,
             format!("snapd protocol error: {message}"),
@@ -51,7 +51,7 @@ pub fn snapd_error_to_system_error(request: String, error: SnapdError) -> System
             status_code,
             message,
             ..
-        } => SystemConfiguratorError::snapd_execution(request, Some(status_code), message),
+        } => SystemConfiguratorError::request_execution(request, Some(status_code), message),
     }
 }
 

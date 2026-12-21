@@ -3,15 +3,18 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 
-use crate::adapters::snapd_client::{SnapdError, SnapdReads};
+use crate::adapters::snap::connections::connection_snapshot;
+use crate::adapters::snap::modelctl::{
+    parse_engine_options, parse_model_options, parse_modelctl_config, parse_status,
+};
+use crate::adapters::snap::snapd_client::{SnapdError, SnapdReads};
 use crate::command::{
     CancellationToken, CommandError, CommandOutput, CommandRequest, CommandRunner,
 };
 use crate::diagnostics::InstalledSnap;
 use crate::domain::{
     BackendIdentity, BackendSnapshot, BackendSurface, BackendSurfaceError, ConnectionSnapshot,
-    ParseError, connection_snapshot, parse_engine_options, parse_model_options,
-    parse_modelctl_config, parse_status,
+    ParseError,
 };
 use crate::ports::BackendRepository;
 
@@ -301,22 +304,22 @@ impl BackendRepository for SnapBackendRepository {
     ) -> BackendSnapshot {
         let mut snapshot = BackendSnapshot::empty(backend.clone());
         match self
-            .resolve_modelctl(backend.snap_name(), cancellation.clone())
+            .resolve_modelctl(backend.provider(), cancellation.clone())
             .await
         {
             Ok(ModelctlResolution::Verified {
                 app,
                 cache_generation,
             }) => {
-                snapshot.set_identity(backend.clone().with_modelctl_app(app.clone()));
+                snapshot.set_identity(backend.clone().with_config_handle(app.clone()));
                 self.modelctl_status(&app, cancellation.clone(), &mut snapshot)
                     .await;
                 if self.modelctl_data(&app, cancellation, &mut snapshot).await {
-                    self.invalidate_cached_app(backend.snap_name(), &app, cache_generation);
+                    self.invalidate_cached_app(backend.provider(), &app, cache_generation);
                 }
             }
             Ok(ModelctlResolution::CachedProbeFailed { app, error }) => {
-                snapshot.set_identity(backend.clone().with_modelctl_app(app.clone()));
+                snapshot.set_identity(backend.clone().with_config_handle(app.clone()));
                 snapshot.add_error(error);
                 self.modelctl_status(&app, cancellation.clone(), &mut snapshot)
                     .await;

@@ -226,7 +226,7 @@ mod tests {
     }
 
     fn snap() -> Packaging {
-        crate::adapters::snap_daemon::released()
+        crate::adapters::snap::daemon::released()
     }
 
     #[test]

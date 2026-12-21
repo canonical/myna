@@ -1,5 +1,5 @@
 //! Fake `UnixListener`-backed integration tests for the direct snapd REST
-//! adapter used by [`myna_control::adapters::snapd_client`]. Each test spins up
+//! adapter used by [`myna_control::adapters::snap::snapd_client`]. Each test spins up
 //! a tiny thread bound to a per-test Unix socket in `target/`, scripts the
 //! responses, and asserts on the request byte stream + typed outcome.
 
@@ -19,17 +19,20 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use gio::glib::MainContext;
-use myna_control::active_backend::{SwitchPlan, myna_restart_request};
-use myna_control::adapters::snapd_client::{
+use myna_control::active_backend::SwitchPlan;
+use myna_control::adapters::snap::connections::connection_snapshot;
+use myna_control::adapters::snap::install::{INSTALL_CHANNEL, install_request};
+use myna_control::adapters::snap::snapd_client::{
     InterfaceAction, SnapdClient, SnapdError, SnapdOutcome, SnapdReads, SnapdTimeoutContext,
     SnapdTimeouts, UnixSocketSnapdClient,
 };
-use myna_control::adapters::system_configurator::PkexecSystemConfigurator;
+use myna_control::adapters::snap::system_configurator::SnapRuntime;
+use myna_control::adapters::snap::system_configurator::myna_restart_request;
 use myna_control::command::{CancellationToken, CommandOutput, FakeCommandRunner};
-use myna_control::domain::{ActiveBackendState, BackendIdentity, connection_snapshot};
-use myna_control::ports::{SystemConfigurator, SystemConfiguratorError};
+use myna_control::domain::{ActiveBackendState, BackendIdentity};
+use myna_control::ports::SystemConfiguratorError;
+use myna_control::runtime::PackageRuntime;
 use myna_control::snap_changes::{ApplyProgress, ChangeInProgress};
-use myna_control::snap_install::{INSTALL_CHANNEL, install_request};
 
 fn block_on<T>(future: impl Future<Output = T>) -> T {
     MainContext::new().block_on(future)
@@ -452,7 +455,7 @@ fn host_snapd_socket_smoke_test_when_enabled() {
     // pre-check locally; we never send a request. See design note in
     // config-ui/confinement.md.
     assert!(
-        !myna_control::adapters::snapd_client::is_valid_snap_name("bad;name"),
+        !myna_control::adapters::snap::snapd_client::is_valid_snap_name("bad;name"),
         "smoke check pre-validation must reject invalid snap names"
     );
 }
@@ -692,11 +695,10 @@ fn backend_switches_reach_snapd_and_restart_only_the_user_service() {
             "",
         ))]));
         let runner_dyn = Arc::clone(&runner);
-        let adapter =
-            PkexecSystemConfigurator::with_snapd_client(runner_dyn, Arc::new(fake.client()));
+        let adapter = SnapRuntime::with_snapd_client(runner_dyn, Arc::new(fake.client()));
         let plan = SwitchPlan::new(&snapshot, BackendIdentity::new(selected, "provider")).unwrap();
         let completed =
-            block_on(adapter.execute_backend_switch(&plan, CancellationToken::new())).unwrap();
+            block_on(adapter.switch_connection(&plan, CancellationToken::new())).unwrap();
         let mut actual: Vec<serde_json::Value> = fake
             .calls
             .lock()
@@ -745,12 +747,12 @@ fn apply_progress_reads_the_running_changes_as_the_user() {
         delay: None,
         close_early: false,
     }]);
-    let configurator = PkexecSystemConfigurator::with_snapd_client(
+    let runtime = SnapRuntime::with_snapd_client(
         Arc::new(FakeCommandRunner::default()),
         Arc::new(fake.client()),
     );
 
-    let progress = block_on(configurator.apply_progress("myna-whisper", CancellationToken::new()));
+    let progress = block_on(runtime.apply_progress("myna-whisper", CancellationToken::new()));
 
     assert_eq!(
         progress,
@@ -773,12 +775,12 @@ fn unreadable_changes_are_no_progress() {
         delay: None,
         close_early: false,
     }]);
-    let configurator = PkexecSystemConfigurator::with_snapd_client(
+    let runtime = SnapRuntime::with_snapd_client(
         Arc::new(FakeCommandRunner::default()),
         Arc::new(fake.client()),
     );
 
-    let progress = block_on(configurator.apply_progress("myna-whisper", CancellationToken::new()));
+    let progress = block_on(runtime.apply_progress("myna-whisper", CancellationToken::new()));
 
     assert_eq!(progress, None);
 }
@@ -1295,11 +1297,11 @@ fn a_change_id_outside_the_grammar_is_never_read() {
 
 fn install_answered(response: String) -> Result<Option<String>, SystemConfiguratorError> {
     let fake = FakeSnapd::start(vec![step("POST /v2/snaps/myna ", response, None)]);
-    let configurator = PkexecSystemConfigurator::with_snapd_client(
+    let runtime = SnapRuntime::with_snapd_client(
         Arc::new(FakeCommandRunner::default()),
         Arc::new(fake.client()),
     );
-    block_on(configurator.install_snap("myna", CancellationToken::new()))
+    block_on(runtime.install_provider("myna", CancellationToken::new()))
 }
 
 #[test]
@@ -1323,7 +1325,7 @@ fn a_refused_install_names_its_request() {
     ));
     assert_eq!(
         refused,
-        Err(SystemConfiguratorError::snapd_authorization_denied(
+        Err(SystemConfiguratorError::request_authorization_denied(
             install_request("myna"),
             401,
             "access denied",
@@ -1341,7 +1343,7 @@ fn an_install_snapd_rejects_reports_its_reason() {
     ));
     assert_eq!(
         rejected,
-        Err(SystemConfiguratorError::snapd_execution(
+        Err(SystemConfiguratorError::request_execution(
             install_request("myna"),
             Some(400),
             "cannot install \"myna\": feature flag validation failed",
@@ -1434,12 +1436,12 @@ fn an_unreadable_change_reaches_the_follower_as_text() {
         ),
         None,
     )]);
-    let configurator = PkexecSystemConfigurator::with_snapd_client(
+    let runtime = SnapRuntime::with_snapd_client(
         Arc::new(FakeCommandRunner::default()),
         Arc::new(fake.client()),
     );
 
-    let read = block_on(configurator.snap_change("12", CancellationToken::new()));
+    let read = block_on(runtime.activity("12", CancellationToken::new()));
 
     assert!(
         matches!(&read, Err(message) if message.contains("cannot find change")),

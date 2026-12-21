@@ -1,14 +1,16 @@
 use super::switch_plan::validate_operation;
-use crate::adapters::snapd_client::InterfaceAction;
-use crate::apply_plan;
+use crate::adapters::snap::apply_plan;
+use crate::adapters::snap::snapd_client::InterfaceAction;
 use crate::command::CommandError;
 use crate::ports::FailedStep;
 use std::sync::Mutex;
 
 use gio::glib::MainContext;
 
+use super::switch_plan::validate_switch_requests;
 use super::*;
-use crate::apply_plan::plan_output;
+use crate::adapters::snap::apply_plan::plan_output;
+use crate::adapters::snap::modelctl::apply_requests;
 use crate::command::{CommandOutput, FakeCommandRunner};
 use crate::domain::{
     ActiveBackendState, BackendIdentity, ConfigValue, ConnectionSnapshot, StagedChange,
@@ -21,7 +23,7 @@ fn block_on<T>(future: impl Future<Output = T>) -> T {
 fn preview() -> ApplyPreview {
     ApplyPreview::new(
         BackendIdentity::new("myna-parakeet", "provider")
-            .with_modelctl_app("myna-parakeet.parakeet"),
+            .with_config_handle("myna-parakeet.parakeet"),
         vec![
             StagedChange::new(
                 "verbose",
@@ -43,11 +45,11 @@ fn a_dismissed_pkexec_prompt_is_a_cancellation() {
         stdout: String::new(),
         stderr: "Error executing command as another user: Request dismissed".to_owned(),
     })]);
-    let adapter = PkexecSystemConfigurator::new(Arc::new(runner));
-    assert!(format!("{adapter:?}").contains("PkexecSystemConfigurator"));
+    let adapter = SnapRuntime::new(Arc::new(runner));
+    assert!(format!("{adapter:?}").contains("SnapRuntime"));
 
     let error =
-        block_on(adapter.apply_backend_config(&preview(), CancellationToken::new())).unwrap_err();
+        block_on(adapter.configure_backend(&preview(), CancellationToken::new())).unwrap_err();
 
     assert_eq!(error.completed(), []);
     assert_eq!(error.error(), &SystemConfiguratorError::Cancelled);
@@ -61,10 +63,10 @@ fn pkexec_exit_127_maps_to_authorization_denied() {
             stdout: String::new(),
             stderr: message.to_owned(),
         })]);
-        let adapter = PkexecSystemConfigurator::new(Arc::new(runner));
+        let adapter = SnapRuntime::new(Arc::new(runner));
 
-        let error = block_on(adapter.apply_backend_config(&preview(), CancellationToken::new()))
-            .unwrap_err();
+        let error =
+            block_on(adapter.configure_backend(&preview(), CancellationToken::new())).unwrap_err();
 
         assert!(matches!(
             error.error(),
@@ -91,10 +93,10 @@ fn a_pkexec_refusal_of_the_environment_is_an_execution_failure() {
         stdout: String::new(),
         stderr: stderr.to_owned(),
     })]);
-    let adapter = PkexecSystemConfigurator::new(Arc::new(runner));
+    let adapter = SnapRuntime::new(Arc::new(runner));
 
     let error =
-        block_on(adapter.apply_backend_config(&preview(), CancellationToken::new())).unwrap_err();
+        block_on(adapter.configure_backend(&preview(), CancellationToken::new())).unwrap_err();
 
     assert!(matches!(
         error.error(),
@@ -114,12 +116,12 @@ fn a_pkexec_refusal_of_the_environment_is_an_execution_failure() {
 fn pkexec_runs_without_the_users_shell() {
     let runner = FakeCommandRunner::scripted([Ok(CommandOutput::new(
         Some(0),
-        plan_output(preview().operations(), None),
+        plan_output(&apply_requests(&preview()), None),
         "",
     ))]);
-    let adapter = PkexecSystemConfigurator::new(Arc::new(runner.clone()));
+    let adapter = SnapRuntime::new(Arc::new(runner.clone()));
 
-    block_on(adapter.apply_backend_config(&preview(), CancellationToken::new())).unwrap();
+    block_on(adapter.configure_backend(&preview(), CancellationToken::new())).unwrap();
 
     assert!(runner.calls()[0].removed_environment().contains("SHELL"));
 }
@@ -129,14 +131,13 @@ fn the_whole_plan_runs_through_one_pkexec_invocation_of_the_executor() {
     let preview = preview();
     let runner = FakeCommandRunner::scripted([Ok(CommandOutput::new(
         Some(0),
-        plan_output(preview.operations(), None),
+        plan_output(&apply_requests(&preview), None),
         "",
     ))]);
-    let adapter = PkexecSystemConfigurator::new(Arc::new(runner.clone()))
-        .with_executor("/opt/myna/bin/myna-config");
+    let adapter =
+        SnapRuntime::new(Arc::new(runner.clone())).with_executor("/opt/myna/bin/myna-config");
 
-    let results =
-        block_on(adapter.apply_backend_config(&preview, CancellationToken::new())).unwrap();
+    let results = block_on(adapter.configure_backend(&preview, CancellationToken::new())).unwrap();
 
     let calls = runner.calls();
     assert_eq!(calls.len(), 1);
@@ -147,14 +148,39 @@ fn the_whole_plan_runs_through_one_pkexec_invocation_of_the_executor() {
     );
     assert_eq!(
         calls[0].arguments()[2],
-        apply_plan::encode_plan(PlanKind::Apply, preview.operations()).unwrap()
+        apply_plan::encode_plan(PlanKind::Apply, &apply_requests(&preview)).unwrap()
     );
-    assert_eq!(results.len(), preview.operations().len());
-    for (result, operation) in results.iter().zip(preview.operations()) {
+    assert_eq!(results.len(), apply_requests(&preview).len());
+    for (result, operation) in results.iter().zip(apply_requests(&preview)) {
         assert_eq!(result.executable(), operation.executable());
         assert_eq!(result.arguments(), operation.arguments());
         assert_eq!(result.exit_status(), Some(0));
     }
+}
+
+/// The executor answers for fewer operations than the plan had: the apply
+/// did not complete, and what did run is reported with the failure.
+#[test]
+fn an_executor_that_reports_fewer_operations_than_the_plan_is_a_partial_failure() {
+    let preview = preview();
+    let requests = apply_requests(&preview);
+    assert!(requests.len() > 1);
+    let runner = FakeCommandRunner::scripted([Ok(CommandOutput::new(
+        Some(0),
+        plan_output(&requests[..1], None),
+        "",
+    ))]);
+    let adapter = SnapRuntime::new(Arc::new(runner));
+
+    let failure =
+        block_on(adapter.configure_backend(&preview, CancellationToken::new())).unwrap_err();
+
+    assert_eq!(failure.completed().len(), 1);
+    assert!(matches!(
+        failure.error(),
+        SystemConfiguratorError::Execution { message, .. }
+            if message == "the privileged apply plan did not execute every operation"
+    ));
 }
 
 fn snap(arguments: &[&str]) -> CommandRequest {
@@ -166,7 +192,7 @@ fn snap(arguments: &[&str]) -> CommandRequest {
 
 fn bare_machine_plan() -> SetUpPlan {
     SetUpPlan {
-        flag: true,
+        prerequisites: true,
         installs: vec!["myna".to_owned(), "myna-parakeet".to_owned()],
         connect: Some("myna-parakeet".to_owned()),
     }
@@ -186,7 +212,7 @@ fn every_family_s_set_up_passes_the_executor_s_allowlist() {
     for family in ModelFamily::all() {
         let snap = family.snap_name();
         let operations: Vec<CommandRequest> = set_up_arguments(&SetUpPlan {
-            flag: true,
+            prerequisites: true,
             installs: vec!["myna".to_owned(), snap.to_owned()],
             connect: Some(snap.to_owned()),
         })
@@ -205,7 +231,7 @@ fn every_family_s_set_up_passes_the_executor_s_allowlist() {
 #[test]
 fn a_set_up_installs_every_myna_snap_from_the_deb_s_channel() {
     let plan = SetUpPlan {
-        flag: true,
+        prerequisites: true,
         installs: [
             "myna",
             "myna-parakeet",
@@ -220,7 +246,10 @@ fn a_set_up_installs_every_myna_snap_from_the_deb_s_channel() {
     let arguments = set_up_arguments(&plan);
     let installs: Vec<&Vec<String>> = arguments.iter().filter(|a| a[0] == "install").collect();
     assert_eq!(installs.len(), 5, "{arguments:?}");
-    let flag = format!("--channel={}", crate::snap_install::INSTALL_CHANNEL);
+    let flag = format!(
+        "--channel={}",
+        crate::adapters::snap::install::INSTALL_CHANNEL
+    );
     for install in installs {
         assert_eq!(install[1], flag, "{install:?}");
     }
@@ -241,8 +270,7 @@ fn set_up_runs_every_step_through_one_pkexec() {
         plan_output(&operations, None),
         "",
     ))]);
-    let adapter = PkexecSystemConfigurator::new(Arc::new(runner.clone()))
-        .with_executor("/usr/bin/myna-config");
+    let adapter = SnapRuntime::new(Arc::new(runner.clone())).with_executor("/usr/bin/myna-config");
 
     block_on(adapter.set_up(&bare_machine_plan(), CancellationToken::new())).unwrap();
 
@@ -270,10 +298,9 @@ fn a_service_that_gave_up_is_restarted_through_one_pkexec() {
         plan_output(&operations, None),
         "",
     ))]);
-    let adapter = PkexecSystemConfigurator::new(Arc::new(runner.clone()))
-        .with_executor("/usr/bin/myna-config");
+    let adapter = SnapRuntime::new(Arc::new(runner.clone())).with_executor("/usr/bin/myna-config");
 
-    block_on(adapter.restart_service(service, CancellationToken::new())).unwrap();
+    block_on(adapter.restart_provider(service, CancellationToken::new())).unwrap();
 
     let calls = runner.calls();
     assert_eq!(calls.len(), 1);
@@ -291,10 +318,10 @@ fn a_service_that_gave_up_is_restarted_through_one_pkexec() {
 #[test]
 fn a_restart_pkexec_refused_is_the_restart_failing() {
     let runner = FakeCommandRunner::scripted([Ok(CommandOutput::new(Some(126), "", ""))]);
-    let adapter = PkexecSystemConfigurator::new(Arc::new(runner));
+    let adapter = SnapRuntime::new(Arc::new(runner));
 
     let failed = block_on(
-        adapter.restart_service(crate::addons::DIARIZATION_SNAP, CancellationToken::new()),
+        adapter.restart_provider(crate::addons::DIARIZATION_SNAP, CancellationToken::new()),
     );
 
     assert!(failed.is_err());
@@ -311,9 +338,9 @@ fn a_set_up_with_the_flag_on_leaves_it_alone() {
         plan_output(&operations, None),
         "",
     ))]);
-    let adapter = PkexecSystemConfigurator::new(Arc::new(runner.clone()));
+    let adapter = SnapRuntime::new(Arc::new(runner.clone()));
     let plan = SetUpPlan {
-        flag: false,
+        prerequisites: false,
         installs: vec!["myna-parakeet".to_owned()],
         connect: Some("myna-parakeet".to_owned()),
     };
@@ -334,7 +361,7 @@ fn a_failed_install_in_the_set_up_is_reported_as_its_command() {
         stdout: plan_output(&operations, Some((2, "error: cannot install"))),
         stderr: String::new(),
     })]);
-    let adapter = PkexecSystemConfigurator::new(Arc::new(runner));
+    let adapter = SnapRuntime::new(Arc::new(runner));
 
     let error =
         block_on(adapter.set_up(&bare_machine_plan(), CancellationToken::new())).unwrap_err();
@@ -359,7 +386,7 @@ fn a_dismissed_set_up_prompt_is_a_cancellation() {
         stdout: String::new(),
         stderr: String::new(),
     })]);
-    let adapter = PkexecSystemConfigurator::new(Arc::new(runner));
+    let adapter = SnapRuntime::new(Arc::new(runner));
 
     assert_eq!(
         block_on(adapter.set_up(&bare_machine_plan(), CancellationToken::new())),
@@ -372,12 +399,12 @@ fn the_privileged_plan_has_no_deadline() {
     let preview = preview();
     let runner = FakeCommandRunner::scripted([Ok(CommandOutput::new(
         Some(0),
-        plan_output(preview.operations(), None),
+        plan_output(&apply_requests(&preview), None),
         "",
     ))]);
-    let adapter = PkexecSystemConfigurator::new(Arc::new(runner.clone()));
+    let adapter = SnapRuntime::new(Arc::new(runner.clone()));
 
-    block_on(adapter.apply_backend_config(&preview, CancellationToken::new())).unwrap();
+    block_on(adapter.configure_backend(&preview, CancellationToken::new())).unwrap();
 
     assert_eq!(runner.calls()[0].timeout(), None);
 }
@@ -387,13 +414,13 @@ fn a_failed_modelctl_set_is_a_values_rejection_with_the_operation_argv() {
     let preview = preview();
     let runner = FakeCommandRunner::scripted([Err(CommandError::NonZero {
         exit_status: Some(1),
-        stdout: plan_output(preview.operations(), Some((0, "unknown key verbose"))),
+        stdout: plan_output(&apply_requests(&preview), Some((0, "unknown key verbose"))),
         stderr: String::new(),
     })]);
-    let adapter = PkexecSystemConfigurator::new(Arc::new(runner));
+    let adapter = SnapRuntime::new(Arc::new(runner));
 
     let error =
-        block_on(adapter.apply_backend_config(&preview, CancellationToken::new())).unwrap_err();
+        block_on(adapter.configure_backend(&preview, CancellationToken::new())).unwrap_err();
 
     assert_eq!(error.completed(), []);
     assert!(matches!(
@@ -407,7 +434,7 @@ fn a_failed_modelctl_set_is_a_values_rejection_with_the_operation_argv() {
             },
             message,
         } if executable == "snap"
-            && arguments == preview.operations()[0].arguments()
+            && arguments == apply_requests(&preview)[0].arguments()
             && stderr == "unknown key verbose"
             && message == "unknown key verbose"
     ));
@@ -418,18 +445,18 @@ fn a_failed_later_operation_keeps_the_completed_prefix() {
     let preview = preview();
     let runner = FakeCommandRunner::scripted([Err(CommandError::NonZero {
         exit_status: Some(1),
-        stdout: plan_output(preview.operations(), Some((1, "restart failed"))),
+        stdout: plan_output(&apply_requests(&preview), Some((1, "restart failed"))),
         stderr: String::new(),
     })]);
-    let adapter = PkexecSystemConfigurator::new(Arc::new(runner));
+    let adapter = SnapRuntime::new(Arc::new(runner));
 
     let error =
-        block_on(adapter.apply_backend_config(&preview, CancellationToken::new())).unwrap_err();
+        block_on(adapter.configure_backend(&preview, CancellationToken::new())).unwrap_err();
 
     assert_eq!(error.completed().len(), 1);
     assert_eq!(
         error.completed()[0].arguments(),
-        preview.operations()[0].arguments()
+        apply_requests(&preview)[0].arguments()
     );
     assert!(matches!(
         error.error(),
@@ -451,10 +478,10 @@ fn unreadable_executor_output_is_an_execution_failure_carrying_stderr() {
         stdout: String::new(),
         stderr: "myna-config: invalid apply plan: unexpected executable sh".to_owned(),
     })]);
-    let adapter = PkexecSystemConfigurator::new(Arc::new(runner));
+    let adapter = SnapRuntime::new(Arc::new(runner));
 
     let error =
-        block_on(adapter.apply_backend_config(&preview(), CancellationToken::new())).unwrap_err();
+        block_on(adapter.configure_backend(&preview(), CancellationToken::new())).unwrap_err();
 
     assert_eq!(error.completed(), []);
     assert!(matches!(
@@ -604,7 +631,8 @@ fn modelctl_permission_error_is_an_execution_failure() {
 
 #[derive(Default)]
 struct ScriptedSnapd {
-    interface_outcomes: Mutex<Vec<Result<crate::adapters::snapd_client::SnapdOutcome, SnapdError>>>,
+    interface_outcomes:
+        Mutex<Vec<Result<crate::adapters::snap::snapd_client::SnapdOutcome, SnapdError>>>,
     calls: Mutex<Vec<SnapdCall>>,
 }
 
@@ -619,7 +647,7 @@ impl SnapdClient for ScriptedSnapd {
         &self,
         action: InterfaceAction,
         cancellation: CancellationToken,
-    ) -> Result<crate::adapters::snapd_client::SnapdOutcome, SnapdError> {
+    ) -> Result<crate::adapters::snap::snapd_client::SnapdOutcome, SnapdError> {
         self.calls
             .lock()
             .unwrap()
@@ -667,41 +695,50 @@ impl SnapdClient for ScriptedSnapd {
 /// A stray's disconnect, the connect and the restart: every step a
 /// switch can run.
 fn switch_plan() -> SwitchPlan {
-    let interface = |action: &str, snap: &str| {
-        CommandRequest::new(
-            "snap".to_owned(),
-            vec![
-                action.to_owned(),
-                "myna:backend".to_owned(),
-                format!("{snap}:provider"),
-            ],
-        )
-    };
-    invalid_switch_plan(vec![
-        interface("disconnect", "old"),
-        interface("connect", "new"),
-        myna_restart_request(),
-    ])
+    let snapshot = ConnectionSnapshot::new(
+        vec![BackendIdentity::new("new", "provider")],
+        ActiveBackendState::Disconnected,
+    )
+    .with_strays(vec![BackendIdentity::new("old", "provider")]);
+    SwitchPlan::new(&snapshot, BackendIdentity::new("new", "provider")).unwrap()
 }
 
-fn invalid_switch_plan(operations: Vec<CommandRequest>) -> SwitchPlan {
-    let snapshot = ConnectionSnapshot::new(
+fn interface(action: &str, slot: &str) -> CommandRequest {
+    CommandRequest::new(
+        "snap".to_owned(),
         vec![
-            BackendIdentity::new("new", "provider"),
-            BackendIdentity::new("old", "provider"),
+            action.to_owned(),
+            "myna:backend".to_owned(),
+            slot.to_owned(),
         ],
-        ActiveBackendState::Connected(BackendIdentity::new("old", "provider")),
-    );
-    SwitchPlan::with_operations_for_test(
-        snapshot,
-        BackendIdentity::new("new", "provider"),
-        operations,
     )
 }
 
 #[test]
+fn a_switch_is_each_stray_s_disconnect_then_the_connect_then_the_restart() {
+    assert_eq!(
+        switch_requests(&switch_plan()),
+        [
+            interface("disconnect", "old:provider"),
+            interface("connect", "new:provider"),
+            myna_restart_request(),
+        ]
+    );
+}
+
+#[test]
+fn a_switch_that_connects_nothing_runs_nothing() {
+    let snapshot = ConnectionSnapshot::new(
+        vec![BackendIdentity::new("new", "provider")],
+        ActiveBackendState::Connected(BackendIdentity::new("new", "provider")),
+    );
+    let plan = SwitchPlan::new(&snapshot, BackendIdentity::new("new", "provider")).unwrap();
+    assert_eq!(switch_requests(&plan), []);
+}
+
+#[test]
 fn backend_switch_runs_disconnect_then_connect_then_restart_via_snapd_client() {
-    use crate::adapters::snapd_client::SnapdOutcome;
+    use crate::adapters::snap::snapd_client::SnapdOutcome;
     let snapd = Arc::new(ScriptedSnapd {
         interface_outcomes: Mutex::new(vec![Ok(SnapdOutcome::Sync), Ok(SnapdOutcome::Sync)]),
         calls: Mutex::new(Vec::new()),
@@ -713,10 +750,10 @@ fn backend_switch_runs_disconnect_then_connect_then_restart_via_snapd_client() {
     ))]));
     let runner_dyn = Arc::clone(&runner);
     let snapd_dyn = Arc::clone(&snapd);
-    let adapter = PkexecSystemConfigurator::with_snapd_client(runner_dyn, snapd_dyn);
+    let adapter = SnapRuntime::with_snapd_client(runner_dyn, snapd_dyn);
 
     let completed =
-        block_on(adapter.execute_backend_switch(&switch_plan(), CancellationToken::new())).unwrap();
+        block_on(adapter.switch_connection(&switch_plan(), CancellationToken::new())).unwrap();
     assert_eq!(completed.len(), 3);
     let calls = snapd.calls.lock().unwrap().clone();
     assert!(
@@ -731,7 +768,7 @@ fn backend_switch_runs_disconnect_then_connect_then_restart_via_snapd_client() {
 
 #[test]
 fn backend_switch_partial_failure_preserves_completed_disconnect() {
-    use crate::adapters::snapd_client::SnapdOutcome;
+    use crate::adapters::snap::snapd_client::SnapdOutcome;
     let snapd = Arc::new(ScriptedSnapd {
         interface_outcomes: Mutex::new(vec![
             Ok(SnapdOutcome::Sync),
@@ -744,11 +781,10 @@ fn backend_switch_partial_failure_preserves_completed_disconnect() {
         calls: Mutex::new(Vec::new()),
     });
     let runner = Arc::new(FakeCommandRunner::default());
-    let adapter = PkexecSystemConfigurator::with_snapd_client(runner, snapd);
+    let adapter = SnapRuntime::with_snapd_client(runner, snapd);
 
     let failure =
-        block_on(adapter.execute_backend_switch(&switch_plan(), CancellationToken::new()))
-            .unwrap_err();
+        block_on(adapter.switch_connection(&switch_plan(), CancellationToken::new())).unwrap_err();
     assert_eq!(failure.completed().len(), 1);
     assert!(matches!(
         failure.error(),
@@ -767,11 +803,10 @@ fn backend_switch_maps_snapd_authorization_denial() {
         calls: Mutex::new(Vec::new()),
     });
     let runner = Arc::new(FakeCommandRunner::default());
-    let adapter = PkexecSystemConfigurator::with_snapd_client(runner, snapd);
+    let adapter = SnapRuntime::with_snapd_client(runner, snapd);
 
     let failure =
-        block_on(adapter.execute_backend_switch(&switch_plan(), CancellationToken::new()))
-            .unwrap_err();
+        block_on(adapter.switch_connection(&switch_plan(), CancellationToken::new())).unwrap_err();
     assert_eq!(failure.completed(), []);
     assert!(matches!(
         failure.error(),
@@ -787,7 +822,7 @@ fn backend_switch_cancellation_stops_after_first_operation() {
     });
     let runner = Arc::new(FakeCommandRunner::default());
     let snapd_dyn = Arc::clone(&snapd);
-    let adapter = PkexecSystemConfigurator::with_snapd_client(runner, snapd_dyn);
+    let adapter = SnapRuntime::with_snapd_client(runner, snapd_dyn);
     let cancellation = CancellationToken::new();
     let cancel = cancellation.clone();
 
@@ -796,15 +831,14 @@ fn backend_switch_cancellation_stops_after_first_operation() {
     // that by pre-cancelling after the first script slot is consumed via
     // an ordering-agnostic assertion: cancel immediately, then execute.
     cancel.cancel();
-    let failure =
-        block_on(adapter.execute_backend_switch(&switch_plan(), cancellation)).unwrap_err();
+    let failure = block_on(adapter.switch_connection(&switch_plan(), cancellation)).unwrap_err();
     assert_eq!(failure.error(), &SystemConfiguratorError::Cancelled);
     assert!(snapd.calls.lock().unwrap().is_empty());
 }
 
 #[test]
 fn backend_switch_restart_failure_preserves_completed_interface_operations() {
-    use crate::adapters::snapd_client::SnapdOutcome;
+    use crate::adapters::snap::snapd_client::SnapdOutcome;
     let snapd = Arc::new(ScriptedSnapd {
         interface_outcomes: Mutex::new(vec![Ok(SnapdOutcome::Sync), Ok(SnapdOutcome::Sync)]),
         calls: Mutex::new(Vec::new()),
@@ -816,11 +850,10 @@ fn backend_switch_restart_failure_preserves_completed_interface_operations() {
     })]));
     let runner_dyn = Arc::clone(&runner);
     let snapd_dyn = Arc::clone(&snapd);
-    let adapter = PkexecSystemConfigurator::with_snapd_client(runner_dyn, snapd_dyn);
+    let adapter = SnapRuntime::with_snapd_client(runner_dyn, snapd_dyn);
 
     let failure =
-        block_on(adapter.execute_backend_switch(&switch_plan(), CancellationToken::new()))
-            .unwrap_err();
+        block_on(adapter.switch_connection(&switch_plan(), CancellationToken::new())).unwrap_err();
     assert_eq!(failure.completed().len(), 2);
     assert!(matches!(
         failure.error(),
@@ -850,21 +883,13 @@ fn backend_switch_rejects_missing_restart_for_mutation_plan() {
             ],
         ),
     ]);
-    let snapd = Arc::new(ScriptedSnapd::default());
-    let snapd_dyn = Arc::clone(&snapd);
-    let adapter = PkexecSystemConfigurator::with_snapd_client(
-        Arc::new(FakeCommandRunner::default()),
-        snapd_dyn,
-    );
 
-    let failure =
-        block_on(adapter.execute_backend_switch(&plan, CancellationToken::new())).unwrap_err();
+    let failure = validate_switch_requests(&plan).unwrap_err();
     assert!(matches!(
         failure.error(),
         SystemConfiguratorError::Execution { message, .. }
             if message == "switch plan is missing the final restart"
     ));
-    assert!(snapd.calls.lock().unwrap().is_empty());
 }
 
 #[test]
@@ -933,19 +958,11 @@ fn backend_switch_rejects_restart_before_connect_duplicate_restart_and_arbitrary
     ];
 
     for (plan, expected) in plans {
-        let snapd = Arc::new(ScriptedSnapd::default());
-        let snapd_dyn = Arc::clone(&snapd);
-        let adapter = PkexecSystemConfigurator::with_snapd_client(
-            Arc::new(FakeCommandRunner::default()),
-            snapd_dyn,
-        );
-        let failure =
-            block_on(adapter.execute_backend_switch(&plan, CancellationToken::new())).unwrap_err();
+        let failure = validate_switch_requests(&plan).unwrap_err();
         assert!(matches!(
             failure.error(),
             SystemConfiguratorError::Execution { message, .. } if message == expected
         ));
-        assert!(snapd.calls.lock().unwrap().is_empty());
     }
 }
 
@@ -1005,13 +1022,8 @@ fn backend_switch_rejects_duplicate_restart_when_final() {
         myna_restart_request(),
         myna_restart_request(),
     ]);
-    let adapter = PkexecSystemConfigurator::with_snapd_client(
-        Arc::new(FakeCommandRunner::default()),
-        Arc::new(ScriptedSnapd::default()),
-    );
 
-    let failure =
-        block_on(adapter.execute_backend_switch(&plan, CancellationToken::new())).unwrap_err();
+    let failure = validate_switch_requests(&plan).unwrap_err();
     assert!(matches!(
         failure.error(),
         SystemConfiguratorError::Execution { message, .. }
@@ -1040,16 +1052,15 @@ fn backend_switch_rejects_disconnect_after_connect() {
         ),
         myna_restart_request(),
     ]);
-    let adapter = PkexecSystemConfigurator::with_snapd_client(
-        Arc::new(FakeCommandRunner::default()),
-        Arc::new(ScriptedSnapd::default()),
-    );
 
-    let failure =
-        block_on(adapter.execute_backend_switch(&plan, CancellationToken::new())).unwrap_err();
+    let failure = validate_switch_requests(&plan).unwrap_err();
     assert!(matches!(
         failure.error(),
         SystemConfiguratorError::Execution { message, .. }
             if message == "disconnect cannot follow connect"
     ));
+}
+
+fn invalid_switch_plan(operations: Vec<CommandRequest>) -> Vec<CommandRequest> {
+    operations
 }

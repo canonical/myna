@@ -27,10 +27,8 @@ use myna_control::domain::{
     ConnectionSnapshot,
 };
 use myna_control::onboarding::{MYNA_SNAP, Machine, assess};
-use myna_control::ports::{
-    BackendRepository, SetUpPlan, SystemConfigurator, SystemConfiguratorError,
-    SystemConfiguratorFailure,
-};
+use myna_control::ports::{BackendRepository, SystemConfiguratorError, SystemConfiguratorFailure};
+use myna_control::runtime::{PackageRuntime, SetUpPlan};
 use myna_control::snap_changes::{ChangeInProgress, parse_change, parse_changes};
 use myna_platform::components::{Component, ComponentError, ComponentStatus, Components};
 
@@ -112,8 +110,16 @@ impl Snapd {
 }
 
 #[async_trait(?Send)]
-impl SystemConfigurator for Snapd {
-    async fn execute_backend_switch(
+impl PackageRuntime for Snapd {
+    fn kind(&self) -> myna_control::runtime::RuntimeKind {
+        myna_control::runtime::RuntimeKind::Snap
+    }
+
+    fn capabilities(&self) -> myna_control::runtime::RuntimeCapabilities {
+        myna_control::runtime::RuntimeCapabilities::ALL
+    }
+
+    async fn switch_connection(
         &self,
         _plan: &SwitchPlan,
         _cancellation: CancellationToken,
@@ -121,14 +127,14 @@ impl SystemConfigurator for Snapd {
         unreachable!("an install switches nothing")
     }
 
-    async fn restart_myna(
+    async fn restart_daemon(
         &self,
         _cancellation: CancellationToken,
     ) -> Result<(), SystemConfiguratorError> {
         Ok(())
     }
 
-    async fn apply_backend_config(
+    async fn configure_backend(
         &self,
         _preview: &ApplyPreview,
         _cancellation: CancellationToken,
@@ -136,7 +142,7 @@ impl SystemConfigurator for Snapd {
         unreachable!("an install applies nothing")
     }
 
-    async fn changes_in_progress(
+    async fn activity_in_progress(
         &self,
         _cancellation: CancellationToken,
     ) -> Result<Vec<ChangeInProgress>, String> {
@@ -149,7 +155,7 @@ impl SystemConfigurator for Snapd {
         Ok(self.change.borrow().clone())
     }
 
-    async fn finished_changes(
+    async fn finished_activity(
         &self,
         _cancellation: CancellationToken,
     ) -> Result<Vec<ChangeInProgress>, String> {
@@ -159,7 +165,7 @@ impl SystemConfigurator for Snapd {
         Ok(self.history.borrow().clone())
     }
 
-    async fn abort_change(
+    async fn abort_activity(
         &self,
         change_id: &str,
         _cancellation: CancellationToken,
@@ -169,10 +175,6 @@ impl SystemConfigurator for Snapd {
         }
         self.aborted.borrow_mut().push(change_id.to_owned());
         Ok(())
-    }
-
-    async fn user_daemons_enabled(&self, _cancellation: CancellationToken) -> Result<bool, String> {
-        Ok(true)
     }
 
     async fn set_up(
@@ -188,7 +190,7 @@ impl SystemConfigurator for Snapd {
         self.outcome.borrow().clone().map_or(Ok(()), Err)
     }
 
-    async fn install_snap(
+    async fn install_provider(
         &self,
         _snap: &str,
         _cancellation: CancellationToken,
@@ -198,7 +200,7 @@ impl SystemConfigurator for Snapd {
 
     /// The change a wizard follows that was started elsewhere: the first
     /// one `change` holds.
-    async fn snap_change(
+    async fn activity(
         &self,
         _change_id: &str,
         _cancellation: CancellationToken,

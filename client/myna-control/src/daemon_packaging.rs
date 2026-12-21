@@ -7,7 +7,7 @@ use gio::glib;
 use gio::prelude::*;
 use myna_core::packaging::{self, Packaging};
 
-use crate::adapters::snap_daemon;
+use crate::adapters::snap::daemon;
 
 /// The daemon's well-known bus name (`myna-desktop/src/dbus`).
 pub const DAEMON_BUS_NAME: &str = "com.canonical.Myna.Dictation";
@@ -18,7 +18,7 @@ pub const DAEMON_OBJECT_PATH: &str = "/com/canonical/Myna/Dictation";
 pub fn from_property(property: Option<&str>) -> Packaging {
     property
         .and_then(Packaging::from_wire)
-        .unwrap_or_else(snap_daemon::released)
+        .unwrap_or_else(daemon::released)
 }
 
 fn get_params() -> glib::Variant {

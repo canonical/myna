@@ -1,6 +1,7 @@
-use myna_control::domain::{
-    ConfigValue, parse_engine_options, parse_model_options, parse_modelctl_config,
+use myna_control::adapters::snap::modelctl::{
+    parse_engine_options, parse_model_options, parse_modelctl_config,
 };
+use myna_control::domain::ConfigValue;
 use myna_control::presentation::{
     ControlType, PresentationGroup, Sensitivity, Validation, metadata_for, present_configuration,
 };

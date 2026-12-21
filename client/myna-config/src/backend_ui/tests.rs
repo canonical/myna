@@ -39,7 +39,7 @@ pub(super) fn test_ui_full(
         controller,
         follows_model,
         Rc::new(
-            myna_control::adapters::system_configurator::PkexecSystemConfigurator::new(Arc::new(
+            myna_control::adapters::snap::system_configurator::SnapRuntime::new(Arc::new(
                 myna_control::command::GioCommandRunner,
             )),
         ),
@@ -49,15 +49,15 @@ pub(super) fn test_ui_full(
 pub(super) fn test_ui_ports(
     controller: Rc<BackendController>,
     follows_model: Vec<FollowsModel>,
-    configurator: Rc<dyn SystemConfigurator>,
+    runtime: Rc<dyn PackageRuntime>,
 ) -> TestUi {
-    test_ui_ports_settings(controller, follows_model, configurator, None)
+    test_ui_ports_settings(controller, follows_model, runtime, None)
 }
 
 pub(super) fn test_ui_ports_settings(
     controller: Rc<BackendController>,
     follows_model: Vec<FollowsModel>,
-    configurator: Rc<dyn SystemConfigurator>,
+    runtime: Rc<dyn PackageRuntime>,
     client_settings: Option<Rc<myna_control::myna_settings::MynaSettingsController>>,
 ) -> TestUi {
     let view_stack = adw::ViewStack::new();
@@ -78,7 +78,7 @@ pub(super) fn test_ui_ports_settings(
         models_changed: RefCell::default(),
         preferred_languages: RefCell::new(None),
         controller,
-        configurator,
+        runtime,
         snapd: RefCell::default(),
         open_settings: RefCell::default(),
         view_stack: view_stack.clone(),
@@ -201,7 +201,7 @@ impl BackendRepository for ChangingRepository {
     ) -> myna_control::domain::BackendSnapshot {
         let mut snapshot = myna_control::domain::BackendSnapshot::empty(backend.clone());
         snapshot.set_engines(
-            myna_control::domain::parse_engine_options(include_str!(
+            myna_control::adapters::snap::modelctl::parse_engine_options(include_str!(
                 "../../../myna-control/tests/fixtures/modelctl-list-engines.json"
             ))
             .expect("fixture parses"),

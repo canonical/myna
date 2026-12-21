@@ -845,7 +845,7 @@ fn show_progress(
         Some(total) => gettext("Sending audio {done} of {total}")
             .replace("{done}", &transcribe::clock(fraction * total))
             .replace("{total}", &transcribe::clock(total)),
-        None => gettext("Transcribing\u{2026}"),
+        None => gettext("Transcribing…"),
     });
 }
 

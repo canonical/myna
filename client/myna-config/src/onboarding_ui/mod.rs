@@ -27,7 +27,7 @@ use libadwaita::prelude::*;
 
 use crate::ui;
 use myna_control::active_backend::{
-    Settled, SetupError, SetupStage, SnapdWait, ensure_backend_active,
+    ActivityWait, Settled, SetupError, SetupStage, ensure_backend_active,
 };
 use myna_control::command::CancellationToken;
 use myna_control::downloads::Downloads;
@@ -36,7 +36,8 @@ use myna_control::onboarding::{
     Component, ComponentId, ModelOffer, Step, Waiting, can_advance, completes, model_offer,
     seed_spoken_language, spoken_language, while_installing,
 };
-use myna_control::ports::{BackendRepository, ClientSettings, SystemConfigurator};
+use myna_control::ports::{BackendRepository, ClientSettings};
+use myna_control::runtime::PackageRuntime;
 use myna_platform::components::Components;
 
 /// How often the component step re-reads the machine while something is
@@ -87,7 +88,7 @@ pub struct OnboardingUi {
     shortcut_page: ui::OnboardingShortcut,
     shortcut: Rc<crate::shortcut_ui::ShortcutControl>,
     repository: Rc<dyn BackendRepository>,
-    configurator: Rc<dyn SystemConfigurator>,
+    runtime: Rc<dyn PackageRuntime>,
     /// The desktop's pieces: the shell extension, the input method.
     desktop: Rc<dyn Components>,
     step: Cell<Step>,
@@ -167,7 +168,7 @@ impl OnboardingUi {
         application: &adw::Application,
         initial: Vec<Component>,
         repository: Rc<dyn BackendRepository>,
-        configurator: Rc<dyn SystemConfigurator>,
+        runtime: Rc<dyn PackageRuntime>,
         desktop: Rc<dyn Components>,
         settings: Option<Rc<dyn ClientSettings>>,
         languages: impl FnOnce() -> Vec<String> + Send + 'static,
@@ -223,7 +224,7 @@ impl OnboardingUi {
             shortcut_page,
             shortcut,
             repository,
-            configurator,
+            runtime,
             desktop,
             step: Cell::new(Step::first()),
             components: RefCell::new(initial),
@@ -368,11 +369,11 @@ impl OnboardingUi {
         let epoch = self.epoch.get();
         let ui = Rc::downgrade(self);
         let repository = Rc::clone(&self.repository);
-        let configurator = Rc::clone(&self.configurator);
+        let runtime = Rc::clone(&self.runtime);
         let desktop = Rc::clone(&self.desktop);
         glib::spawn_future_local(async move {
             let reading =
-                read_machine(repository.as_ref(), configurator.as_ref(), desktop.as_ref()).await;
+                read_machine(repository.as_ref(), runtime.as_ref(), desktop.as_ref()).await;
             let Some(ui) = ui.upgrade() else {
                 return;
             };
@@ -426,9 +427,9 @@ impl OnboardingUi {
     /// says it is not known.
     fn read_sizes(self: &Rc<Self>) {
         let ui = Rc::downgrade(self);
-        let configurator = Rc::clone(&self.configurator);
+        let runtime = Rc::clone(&self.runtime);
         glib::spawn_future_local(async move {
-            let sizes = configurator.download_sizes().await;
+            let sizes = runtime.download_sizes().await;
             let Some(ui) = ui.upgrade() else {
                 return;
             };
@@ -544,7 +545,7 @@ impl OnboardingUi {
         self.render();
         let ui = Rc::downgrade(self);
         let repository = Rc::clone(&self.repository);
-        let configurator = Rc::clone(&self.configurator);
+        let runtime = Rc::clone(&self.runtime);
         let preferred = self.offer().map(|offer| offer.snap());
         let interval = self.poll_interval.get();
         let previous_owner = self.shortcut.owner();
@@ -552,7 +553,7 @@ impl OnboardingUi {
             let sleep = |interval| -> std::pin::Pin<Box<dyn Future<Output = ()>>> {
                 Box::pin(glib::timeout_future(interval))
             };
-            let wait = SnapdWait {
+            let wait = ActivityWait {
                 interval,
                 timeout: SNAPD_TIMEOUT,
                 sleep: &sleep,
@@ -570,7 +571,7 @@ impl OnboardingUi {
             };
             let outcome = ensure_backend_active(
                 repository.as_ref(),
-                configurator.as_ref(),
+                runtime.as_ref(),
                 preferred,
                 &wait,
                 &report,
