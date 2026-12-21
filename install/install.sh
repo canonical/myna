@@ -4,11 +4,11 @@
 # translations, the Shell extension and a Python environment per speech
 # family. Every other packaging that is not a snap installs through this and
 # nothing else (.kb/packaging-agnostic-core.md). Models are not installed:
-# `myna-models` fetches them.
+# `myna-models`, which this installs, fetches them.
 #
 #   install/install.sh install [PART...]|uninstall
 #
-# PART is binaries units schemas desktop extension onnxruntime text venvs;
+# PART is binaries units schemas desktop extension onnxruntime text models venvs;
 # without one, all of them (the tests install a few).
 #
 # Environment: PREFIX (/usr/local), DESTDIR, BIN_DIR (client/target/release,
@@ -50,12 +50,12 @@ put() {
     echo "f $3" >>"$records"
 }
 
-# subst SRC PATH: install a template with the install directories filled in.
+# subst SRC PATH [MODE]: install a template with the install directories filled in.
 subst() {
     mkdir -p "$(dirname "$(dest "$2")")"
     sed -e "s|@BINDIR@|$BINDIR|g" -e "s|@LIBDIR@|$LIBDIR|g" \
         -e "s|@LIBEXECDIR@|$LIBEXECDIR|g" -e "s|@DATADIR@|$DATADIR|g" "$1" >"$(dest "$2")"
-    chmod 644 "$(dest "$2")"
+    chmod "${3:-644}" "$(dest "$2")"
     echo "f $2" >>"$records"
 }
 
@@ -66,10 +66,17 @@ install_binaries() {
         put 755 "$BIN_DIR/$bin" "$BINDIR/$bin"
     done
     put 755 "$BIN_DIR/myna-hud-host" "$LIBEXECDIR/myna-config/myna-hud-host"
-    # The fetcher belongs to core-model-manifest-and-fetcher: installed when built.
-    if [ -x "$BIN_DIR/myna-models" ]; then
-        put 755 "$BIN_DIR/myna-models" "$BINDIR/myna-models"
-    fi
+}
+
+# The fetcher is Python (a Rust one would need an HTTP stack, and the daemon
+# crates stay offline): its package, with the registry beside the code, under
+# lib/myna/python, and a launcher that runs it with the system python3.
+install_models() {
+    local rel
+    (cd "$root/server/src" && find myna/models -type f \( -name '*.py' -o -name '*.json' \)) | while read -r rel; do
+        put 644 "$root/server/src/$rel" "$LIBDIR/myna/python/$rel"
+    done
+    subst "$root/install/bin/myna-models.in" "$BINDIR/myna-models" 755
 }
 
 install_units() {
@@ -165,7 +172,7 @@ install_venvs() {
 
 do_install() {
     local part parts=("$@")
-    [ $# -gt 0 ] || parts=(binaries units schemas desktop extension onnxruntime text venvs)
+    [ $# -gt 0 ] || parts=(binaries units schemas desktop extension onnxruntime text models venvs)
     for part in "${parts[@]}"; do
         case $part in
         binaries) install_binaries ;;
@@ -175,6 +182,7 @@ do_install() {
         extension) install_extension ;;
         onnxruntime) install_onnxruntime ;;
         text) install_text_data ;;
+        models) install_models ;;
         venvs) install_venvs ;;
         *) echo "install: unknown part $part" >&2; exit 2 ;;
         esac

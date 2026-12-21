@@ -294,7 +294,7 @@ install-build: ## Build the release binaries `make install` installs
 	cd client && cargo build --release --locked $(INSTALL_PACKAGES)
 
 .PHONY: install
-install: $(if $(SKIP_BUILD),,install-build) ## Install the whole stack under PREFIX (/usr/local) and DESTDIR; models excluded
+install: $(if $(SKIP_BUILD),,install-build) ## Install the whole stack under PREFIX (/usr/local) and DESTDIR; models come from myna-models
 	install/install.sh install
 
 .PHONY: uninstall

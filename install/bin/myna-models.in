@@ -1,0 +1,4 @@
+#!/bin/sh
+# Fetch and verify the pinned model weights (Python standard library only).
+# The only Myna program that uses the network.
+exec env PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="@LIBDIR@/myna/python${PYTHONPATH:+:$PYTHONPATH}" python3 -m myna.models "$@"

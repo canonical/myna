@@ -118,6 +118,20 @@ class InstallTest(unittest.TestCase):
         text = (self.root / "lib/systemd/user/myna-text.socket").read_text()
         assert "announce %t/myna/providers/myna-text myna-text text text.sock" in text
 
+    def test_the_installed_launcher_runs_the_installed_fetcher(self) -> None:
+        prefix = self.tmp / "prefix"
+        run([str(SCRIPT), "install", "models"], {**self.env, "PREFIX": str(prefix), "DESTDIR": ""})
+        listed = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+            [str(prefix / "bin/myna-models"), "list", "--ids"],
+            capture_output=True,
+            text=True,
+            check=True,
+            cwd=self.tmp,
+            env={"PATH": os.environ["PATH"]},
+        )
+        assert "model-tiny-ct2" in listed.stdout.split()
+        assert not list(prefix.rglob("__pycache__"))
+
     @unittest.skipUnless(shutil.which("systemd-analyze"), "needs systemd-analyze")
     def test_systemd_accepts_the_units(self) -> None:
         prefix = self.tmp / "prefix"
