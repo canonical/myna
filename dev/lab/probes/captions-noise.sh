@@ -83,4 +83,4 @@ for clip in noise-*.wav; do
     shot "$name"
 done
 tree/dev/dev-up.sh down >/dev/null 2>&1
-echo done
+echo "done"
