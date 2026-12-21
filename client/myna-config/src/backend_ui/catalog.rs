@@ -8,18 +8,18 @@ use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use crate::command::CancellationToken;
-use crate::domain::BackendIdentity;
-use crate::downloads::{DownloadSize, Downloads};
-use crate::graphs_view;
-use crate::model_family::{
+use crate::ui;
+use myna_control::command::CancellationToken;
+use myna_control::domain::BackendIdentity;
+use myna_control::downloads::{DownloadSize, Downloads};
+use myna_control::graphs_view;
+use myna_control::model_family::{
     Coverage, Named, Recommendation, coverage, coverage_cell, coverage_columns, coverage_count,
     coverage_summary, families_recommended_first, model_family, recommendation,
     recommendation_label, recommended_first,
 };
-use crate::onboarding::{ModelOffer, family_offer};
-use crate::ports::SystemConfigurator;
-use crate::ui;
+use myna_control::onboarding::{ModelOffer, family_offer};
+use myna_control::ports::SystemConfigurator;
 
 use super::apply::{system_error_details, system_failure_summary};
 use super::{BackendUi, Role, glib_sleep};
@@ -462,7 +462,9 @@ impl BackendUi {
             .as_ref()
             .and_then(|settings| settings.shown_value(myna_settings::settings::KEY_LANGUAGE))
         {
-            Some(crate::domain::ClientSettingValue::Text(language)) if !language.is_empty() => {
+            Some(myna_control::domain::ClientSettingValue::Text(language))
+                if !language.is_empty() =>
+            {
                 myna_core::language::user_language(&[language])
             }
             _ => self.user_language(),
@@ -713,14 +715,15 @@ impl BackendUi {
         self.model_removals.borrow_mut().insert(family);
         self.render_installs();
         let (ui, configurator) = (Rc::downgrade(self), Rc::clone(&self.configurator));
-        let follow = crate::snap_install::Follow {
+        let follow = myna_control::snap_install::Follow {
             interval: self.follow_interval.get(),
             sleep: &glib_sleep,
             cancellation: self.install_cancellation.clone(),
         };
         glib::spawn_future_local(async move {
             let outcome =
-                crate::text_install::remove_only(configurator.as_ref(), snap, None, &follow).await;
+                myna_control::text_install::remove_only(configurator.as_ref(), snap, None, &follow)
+                    .await;
             let Some(ui) = ui.upgrade() else { return };
             ui.model_removals.borrow_mut().remove(&family);
             match outcome {
@@ -731,7 +734,7 @@ impl BackendUi {
                     }
                     ui.trigger_discovery();
                 }
-                Err(crate::ports::SystemConfiguratorError::Cancelled) => {}
+                Err(myna_control::ports::SystemConfiguratorError::Cancelled) => {}
                 Err(error) => {
                     glib::g_message!(crate::LOG_DOMAIN, "remove: {snap} failed: {error}");
                     // TRANSLATORS: {model} is a model family, such as "Whisper".
@@ -778,7 +781,7 @@ impl BackendUi {
         );
         self.follow_install(family, move |configurator, follow, report| {
             Box::pin(async move {
-                crate::snap_install::install(
+                myna_control::snap_install::install(
                     configurator.as_ref(),
                     &offer.install_target(),
                     offer.size.map_or(0, DownloadSize::bytes),
@@ -813,7 +816,7 @@ impl BackendUi {
                     continue;
                 }
                 let Some(change) =
-                    crate::snap_changes::pending_install(&changes, family.snap_name())
+                    myna_control::snap_changes::pending_install(&changes, family.snap_name())
                 else {
                     continue;
                 };
@@ -828,7 +831,7 @@ impl BackendUi {
                 );
                 ui.follow_install(family, move |configurator, follow, report| {
                     Box::pin(async move {
-                        crate::snap_install::follow_change(
+                        myna_control::snap_install::follow_change(
                             configurator.as_ref(),
                             &change_id,
                             offer.size.map_or(0, DownloadSize::bytes),
@@ -843,7 +846,7 @@ impl BackendUi {
                                 crate::LOG_DOMAIN,
                                 "background model install failed: {err:?}"
                             );
-                            crate::ports::SystemConfiguratorError::Cancelled
+                            myna_control::ports::SystemConfiguratorError::Cancelled
                         })
                     })
                 });
@@ -858,14 +861,14 @@ impl BackendUi {
     where
         F: FnOnce(
                 Rc<dyn SystemConfigurator>,
-                crate::snap_install::Follow<'static>,
+                myna_control::snap_install::Follow<'static>,
                 Box<dyn Fn(Option<u8>)>,
             ) -> std::pin::Pin<
-                Box<dyn Future<Output = Result<(), crate::ports::SystemConfiguratorError>>>,
+                Box<dyn Future<Output = Result<(), myna_control::ports::SystemConfiguratorError>>>,
             > + 'static,
     {
         let ui = Rc::downgrade(self);
-        let follow = crate::snap_install::Follow {
+        let follow = myna_control::snap_install::Follow {
             interval: self.follow_interval.get(),
             sleep: &glib_sleep,
             cancellation: self.install_cancellation.clone(),
@@ -900,7 +903,7 @@ impl BackendUi {
                         .insert(family, ModelInstall::Confirming);
                     ui.trigger_discovery();
                 }
-                Err(crate::ports::SystemConfiguratorError::Cancelled) => {
+                Err(myna_control::ports::SystemConfiguratorError::Cancelled) => {
                     ui.model_installs.borrow_mut().remove(&family);
                 }
                 Err(error) => {
@@ -937,8 +940,8 @@ pub(super) mod tests {
     fn family(name: &str) -> myna_core::language::ModelFamily {
         myna_core::language::ModelFamily::from_id(&format!("myna-{name}")).unwrap()
     }
-    use crate::backend_apply::ApplyPreview;
     use crate::processing_ui::ModelHub;
+    use myna_control::backend_apply::ApplyPreview;
     pub(in super::super) fn model_titles(ui: &BackendUi) -> Vec<String> {
         ModelHub::choices(ui).into_iter().map(|c| c.name).collect()
     }
@@ -1286,7 +1289,11 @@ pub(super) mod tests {
             );
             let nemotron = offer_subtitle(
                 model_family("myna-nemotron").description.as_deref(),
-                family_offer(family("nemotron"), &crate::downloads::tests::plain(), None),
+                family_offer(
+                    family("nemotron"),
+                    &myna_control::downloads::testing::plain(),
+                    None,
+                ),
             );
             let parakeet = (
                 "Parakeet".to_owned(),
@@ -1372,7 +1379,7 @@ pub(super) mod tests {
                 recommended: None,
                 user_language: None,
                 spoken_language: None,
-                downloads: crate::downloads::tests::plain(),
+                downloads: myna_control::downloads::testing::plain(),
             };
             let rows = offer_install(
                 &dialog,
@@ -1396,14 +1403,18 @@ pub(super) mod tests {
 
     #[test]
     fn an_offer_says_what_it_downloads() {
-        let whisper = family_offer(family("whisper"), &crate::downloads::tests::plain(), None);
+        let whisper = family_offer(
+            family("whisper"),
+            &myna_control::downloads::testing::plain(),
+            None,
+        );
         assert_eq!(
             offer_subtitle(Some("Most languages, with uneven accuracy"), whisper),
             "Most languages, with uneven accuracy\n270\u{a0}MB"
         );
         let gpu = family_offer(
             family("whisper"),
-            &crate::downloads::tests::with_nvidia(),
+            &myna_control::downloads::testing::with_nvidia(),
             None,
         );
         assert_eq!(offer_subtitle(None, gpu), "Up to 1.3\u{a0}GB");
@@ -1424,7 +1435,7 @@ pub(super) mod tests {
         repository: Rc<ChangingRepository>,
         answers: RefCell<
             std::collections::VecDeque<
-                Result<Option<String>, crate::ports::SystemConfiguratorError>,
+                Result<Option<String>, myna_control::ports::SystemConfiguratorError>,
             >,
         >,
         downloading: std::cell::Cell<Option<u64>>,
@@ -1434,7 +1445,7 @@ pub(super) mod tests {
         /// The user dismisses a switch's prompt.
         refuses_switch: std::cell::Cell<bool>,
         /// What the store answers; None while it is down.
-        sizes: RefCell<Option<crate::downloads::StoreSizes>>,
+        sizes: RefCell<Option<myna_control::downloads::StoreSizes>>,
         size_questions: std::cell::Cell<u32>,
     }
 
@@ -1459,7 +1470,7 @@ pub(super) mod tests {
 
     #[async_trait::async_trait(?Send)]
     impl SystemConfigurator for InstallMachine {
-        async fn download_sizes(&self) -> Result<crate::downloads::StoreSizes, String> {
+        async fn download_sizes(&self) -> Result<myna_control::downloads::StoreSizes, String> {
             self.size_questions.set(self.size_questions.get() + 1);
             self.sizes.borrow().clone().ok_or_else(|| "down".to_owned())
         }
@@ -1473,9 +1484,9 @@ pub(super) mod tests {
 
         async fn set_up(
             &self,
-            _plan: &crate::ports::SetUpPlan,
+            _plan: &myna_control::ports::SetUpPlan,
             _cancellation: CancellationToken,
-        ) -> Result<(), crate::ports::SystemConfiguratorError> {
+        ) -> Result<(), myna_control::ports::SystemConfiguratorError> {
             unreachable!("the settings window never sets up")
         }
 
@@ -1483,7 +1494,7 @@ pub(super) mod tests {
             &self,
             snap: &str,
             _cancellation: CancellationToken,
-        ) -> Result<Option<String>, crate::ports::SystemConfiguratorError> {
+        ) -> Result<Option<String>, myna_control::ports::SystemConfiguratorError> {
             self.installs.borrow_mut().push(snap.to_owned());
             self.answers
                 .borrow_mut()
@@ -1496,7 +1507,7 @@ pub(super) mod tests {
             snap: &str,
             _component: Option<&str>,
             _cancellation: CancellationToken,
-        ) -> Result<Option<String>, crate::ports::SystemConfiguratorError> {
+        ) -> Result<Option<String>, myna_control::ports::SystemConfiguratorError> {
             self.removals.borrow_mut().push(snap.to_owned());
             Ok(Some(format!("change-remove-{snap}")))
         }
@@ -1505,7 +1516,7 @@ pub(super) mod tests {
             &self,
             change_id: &str,
             _cancellation: CancellationToken,
-        ) -> Result<crate::snap_changes::ChangeInProgress, String> {
+        ) -> Result<myna_control::snap_changes::ChangeInProgress, String> {
             if let Some(snap) = change_id.strip_prefix("change-remove-") {
                 let mut machine = self.repository.machine.borrow_mut();
                 *machine = match (snap, *machine) {
@@ -1513,7 +1524,7 @@ pub(super) mod tests {
                     ("myna-parakeet", _) => (&["myna-whisper"], &["myna-whisper"]),
                     _ => PARAKEET_CONNECTED,
                 };
-                return crate::snap_changes::parse_change(
+                return myna_control::snap_changes::parse_change(
                     serde_json::json!({"id": change_id, "kind": "remove-snap",
                         "ready": true, "status": "Done", "summary": format!("Remove \"{snap}\" snap")}),
                 );
@@ -1530,14 +1541,14 @@ pub(super) mod tests {
                 serde_json::json!({"id": change_id, "kind": "install-snap",
                     "ready": true, "status": "Done", "summary": format!("Install \"{snap}\" snap")})
             };
-            crate::snap_changes::parse_change(change)
+            myna_control::snap_changes::parse_change(change)
         }
 
         async fn changes_in_progress(
             &self,
             _cancellation: CancellationToken,
-        ) -> Result<Vec<crate::snap_changes::ChangeInProgress>, String> {
-            crate::snap_changes::parse_changes(serde_json::Value::Array(
+        ) -> Result<Vec<myna_control::snap_changes::ChangeInProgress>, String> {
+            myna_control::snap_changes::parse_changes(serde_json::Value::Array(
                 self.pending
                     .borrow()
                     .iter()
@@ -1552,14 +1563,16 @@ pub(super) mod tests {
 
         async fn execute_backend_switch(
             &self,
-            plan: &crate::active_backend::SwitchPlan,
+            plan: &myna_control::active_backend::SwitchPlan,
             _cancellation: CancellationToken,
-        ) -> Result<Vec<crate::domain::CommandResult>, crate::ports::SystemConfiguratorFailure>
-        {
+        ) -> Result<
+            Vec<myna_control::domain::CommandResult>,
+            myna_control::ports::SystemConfiguratorFailure,
+        > {
             if self.refuses_switch.get() {
-                return Err(crate::ports::SystemConfiguratorFailure::new(
+                return Err(myna_control::ports::SystemConfiguratorFailure::new(
                     Vec::new(),
-                    crate::ports::SystemConfiguratorError::Cancelled,
+                    myna_control::ports::SystemConfiguratorError::Cancelled,
                 ));
             }
             assert_eq!(plan.selected().snap_name(), "myna-whisper");
@@ -1570,7 +1583,7 @@ pub(super) mod tests {
         async fn restart_myna(
             &self,
             _cancellation: CancellationToken,
-        ) -> Result<(), crate::ports::SystemConfiguratorError> {
+        ) -> Result<(), myna_control::ports::SystemConfiguratorError> {
             unreachable!("installing never restarts Myna")
         }
 
@@ -1578,8 +1591,10 @@ pub(super) mod tests {
             &self,
             _preview: &ApplyPreview,
             _cancellation: CancellationToken,
-        ) -> Result<Vec<crate::domain::CommandResult>, crate::ports::SystemConfiguratorFailure>
-        {
+        ) -> Result<
+            Vec<myna_control::domain::CommandResult>,
+            myna_control::ports::SystemConfiguratorFailure,
+        > {
             unreachable!("installing never configures a model")
         }
     }
@@ -1612,22 +1627,23 @@ pub(super) mod tests {
         let controller = BackendController::new(repository);
         let snapd_dyn = Rc::clone(&snapd);
         let settings = Some({
-            use crate::ports::ClientSettings;
+            use myna_control::ports::ClientSettings;
             let backend = gio::functions::memory_settings_backend_new();
-            let settings = crate::adapters::client_settings::GioClientSettings::open_with_backend(
-                &crate::processing_ui::tests::schema_source(),
-                &backend,
-            )
-            .unwrap();
+            let settings =
+                myna_control::adapters::client_settings::GioClientSettings::open_with_backend(
+                    &crate::processing_ui::tests::schema_source(),
+                    &backend,
+                )
+                .unwrap();
             if let Some(language) = language {
                 settings
                     .set(
                         myna_settings::settings::KEY_LANGUAGE,
-                        crate::domain::ClientSettingValue::Text(language.to_owned()),
+                        myna_control::domain::ClientSettingValue::Text(language.to_owned()),
                     )
                     .unwrap();
             }
-            crate::myna_settings::MynaSettingsController::load(Rc::new(settings))
+            myna_control::myna_settings::MynaSettingsController::load(Rc::new(settings))
         });
         let TestUi { ui, .. } = test_ui_ports_settings(controller, Vec::new(), snapd_dyn, settings);
         ui.observe_spoken_language();
@@ -1726,7 +1742,7 @@ pub(super) mod tests {
             recommended: Some(family("funasr")),
             user_language: Some("en".into()),
             spoken_language: Some("en".into()),
-            downloads: crate::downloads::tests::plain(),
+            downloads: myna_control::downloads::testing::plain(),
         };
         let nothing: InstallFamily = Rc::new(|_| {});
         let rows = offer_install(&list, &offer, Rc::clone(&nothing), nothing);
@@ -1928,7 +1944,7 @@ pub(super) mod tests {
                 recommended: None,
                 user_language: Some("en".into()),
                 spoken_language: Some("en".into()),
-                downloads: crate::downloads::tests::plain(),
+                downloads: myna_control::downloads::testing::plain(),
             };
             let nothing: InstallFamily = Rc::new(|_| {});
             let rows = offer_install(&list, &offer, Rc::clone(&nothing), nothing);
@@ -2024,7 +2040,7 @@ pub(super) mod tests {
                 .unwrap()
                 .set(
                     myna_settings::settings::KEY_LANGUAGE,
-                    crate::domain::ClientSettingValue::Text("de".to_owned()),
+                    myna_control::domain::ClientSettingValue::Text("de".to_owned()),
                 )
                 .unwrap();
             let current_row = || {
@@ -2036,7 +2052,7 @@ pub(super) mod tests {
             settle(|| current_row().subtitle() != english);
             let offer = family_offer(
                 family("nemotron"),
-                &crate::downloads::tests::plain(),
+                &myna_control::downloads::testing::plain(),
                 Some("de"),
             );
             assert_eq!(
@@ -2080,7 +2096,7 @@ pub(super) mod tests {
 
             snapd
                 .sizes
-                .replace(Some(crate::downloads::tests::plain().sizes));
+                .replace(Some(myna_control::downloads::testing::plain().sizes));
             let dialog = open_speech(&ui);
             let rows = offered_rows(&dialog);
             let height = || -> Vec<i32> {
@@ -2104,7 +2120,11 @@ pub(super) mod tests {
                 funasr(&dialog),
                 offer_subtitle(
                     Some(&description),
-                    family_offer(family("funasr"), &crate::downloads::tests::plain(), None)
+                    family_offer(
+                        family("funasr"),
+                        &myna_control::downloads::testing::plain(),
+                        None
+                    )
                 )
             );
             assert!(
@@ -2128,7 +2148,7 @@ pub(super) mod tests {
                 .unwrap();
             let offer = family_offer(
                 family("nemotron"),
-                &crate::downloads::tests::plain(),
+                &myna_control::downloads::testing::plain(),
                 Some("de"),
             );
             assert_eq!(offer.size, Some(DownloadSize::Exact(875_000_000)));
@@ -2164,7 +2184,7 @@ pub(super) mod tests {
             snapd
                 .answers
                 .borrow_mut()
-                .push_back(Err(crate::ports::SystemConfiguratorError::Cancelled));
+                .push_back(Err(myna_control::ports::SystemConfiguratorError::Cancelled));
             click_install(&dialog, "FunASR");
             // "In use" comes from a probe of its own, which may answer later.
             settle(|| {
@@ -2190,8 +2210,8 @@ pub(super) mod tests {
         on_gtk_thread(|| {
             let (ui, snapd, dialog, window) = installing_ui();
             snapd.answers.borrow_mut().push_back(Err(
-                crate::ports::SystemConfiguratorError::snapd_execution(
-                    crate::snap_install::install_request("myna-funasr"),
+                myna_control::ports::SystemConfiguratorError::snapd_execution(
+                    myna_control::snap_install::install_request("myna-funasr"),
                     Some(401),
                     "access denied",
                 ),

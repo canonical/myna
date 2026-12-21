@@ -14,9 +14,9 @@ use libadwaita::prelude::*;
 use myna_graphs::graphs::{Graph, GraphStep};
 use myna_graphs::text_wire::Example;
 
-use crate::graph_edit::{self, Edit};
 use crate::processing_ui::ProcessingUi;
-use crate::step_view::{self, Blocked, Offer, World};
+use myna_control::graph_edit::{self, Edit};
+use myna_control::step_view::{self, Blocked, Offer, World};
 
 pub(crate) struct AddStep {
     pub page: adw::NavigationPage,
@@ -179,7 +179,8 @@ fn offer_row(ui: &Rc<ProcessingUi>, graph: &str, offer: &Offer, world: &World) -
     // TRANSLATORS: {step} is a processing step, such as "Translate".
     let name = gettextrs::gettext("Install {step}").replace("{step}", &label);
     crate::processing_ui::name_button(&button, &name);
-    let from = crate::addons::addon(&install.snap).map(|addon| gettextrs::gettext(&addon.name));
+    let from =
+        myna_control::addons::addon(&install.snap).map(|addon| gettextrs::gettext(&addon.name));
     button.connect_clicked({
         let ui = Rc::downgrade(ui);
         move |_| {

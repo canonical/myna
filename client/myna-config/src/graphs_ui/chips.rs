@@ -1,9 +1,9 @@
 //! Shared accessible chips and popover rows.
 
-use crate::graphs_view;
 use crate::processing_ui::{ProcessingUi, name_button};
 use gtk4 as gtk;
 use libadwaita::prelude::*;
+use myna_control::graphs_view;
 use myna_graphs::graphs::Graph;
 
 pub(crate) fn chip_content(label: &str, icon: Option<&str>) -> gtk::Box {

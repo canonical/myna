@@ -11,8 +11,8 @@ use libadwaita::prelude::*;
 
 use myna_graphs::graphs::Graph;
 
-use crate::graphs_view;
 use crate::processing_ui::{ProcessingUi, name_button};
+use myna_control::graphs_view;
 
 mod chips;
 mod models;
@@ -48,7 +48,7 @@ pub(crate) fn model_snap(ui: &ProcessingUi, graph: &Graph, models: &[String]) ->
 
 pub(crate) fn model_name(snap: Option<&str>) -> String {
     match snap {
-        Some(snap) => crate::model_family::model_family(snap).name,
+        Some(snap) => myna_control::model_family::model_family(snap).name,
         None => gettextrs::gettext("No speech model"),
     }
 }
@@ -79,7 +79,10 @@ pub(crate) fn memory(models: &[String]) -> gtk::Label {
         .map(|snap| {
             let used = graphs_view::memory_in_use(Path::new(CGROUPS), snap);
             let value = used.map_or_else(|| gettextrs::gettext("not running"), graphs_view::bytes);
-            format!("{} {value}", crate::model_family::model_family(snap).name)
+            format!(
+                "{} {value}",
+                myna_control::model_family::model_family(snap).name
+            )
         })
         .collect();
     let loaded = if parts.is_empty() {

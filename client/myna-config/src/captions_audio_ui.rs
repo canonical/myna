@@ -16,8 +16,8 @@ use libadwaita::prelude::*;
 
 use myna_settings::captions_audio::{KEY_FOLDER, KEY_SAVE, reachable};
 
-use crate::file_grant::GrantError;
 use crate::processing_ui::ProcessingUi;
+use myna_control::file_grant::GrantError;
 
 struct SaveAudio {
     ui: Weak<ProcessingUi>,
@@ -184,8 +184,8 @@ impl SaveAudio {
 
     /// Share the folder picked with the daemon, and save there from now on.
     async fn picked(this: Weak<Self>, path: PathBuf, then_on: bool) {
-        let daemon = crate::daemon_packaging::read().await;
-        let granted = crate::file_grant::grant_folder(&daemon, &path).await;
+        let daemon = myna_control::daemon_packaging::read().await;
+        let granted = myna_control::file_grant::grant_folder(&daemon, &path).await;
         if let Some(this) = this.upgrade() {
             this.granted(&path, granted, then_on);
         }

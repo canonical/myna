@@ -9,8 +9,8 @@ use libadwaita::prelude::*;
 use myna_graphs::graphs::{self, Kind};
 
 use crate::graphs_ui::{menu_item_noted, popover_list};
-use crate::graphs_view;
 use crate::processing_ui::ProcessingUi;
+use myna_control::graphs_view;
 
 /// The Add Setup button of `kind`'s setups.
 pub fn button(ui: &Rc<ProcessingUi>, kind: Kind) -> gtk::MenuButton {

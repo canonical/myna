@@ -18,7 +18,7 @@ use myna_platform::Subscription;
 use myna_platform::activation::{Accelerator, Action, Activation, Conflict};
 
 use crate::platform::Platform;
-use crate::shortcut::{
+use myna_control::shortcut::{
     ButtonAction, DEFAULT_ACCELERATOR, DefaultKey, ShortcutState, button_action, command,
     default_key,
 };
@@ -697,7 +697,7 @@ fn unsupported_text() -> String {
     gettextrs::gettext(
         "This desktop cannot set up the shortcut. Bind this command to a key in its settings: {command}",
     )
-    .replace("{command}", crate::shortcut::TOGGLE_COMMAND)
+    .replace("{command}", myna_control::shortcut::TOGGLE_COMMAND)
 }
 
 /// The Myna page row's subtitle for `state`; the keys speak for a bound one.

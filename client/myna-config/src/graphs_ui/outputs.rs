@@ -1,12 +1,12 @@
 //! Output choices and file grants.
 
 use super::chips::{change, menu_item, menu_item_noted, popover_list, popover_note};
-use crate::graphs_view;
 use crate::processing_ui::ProcessingUi;
 use gtk4 as gtk;
 use gtk4::glib;
 use libadwaita as adw;
 use libadwaita::prelude::*;
+use myna_control::graphs_view;
 use myna_graphs::graphs::{self, Graph, Kind, Output, Sink};
 use std::path::Path;
 use std::rc::Rc;
@@ -277,8 +277,9 @@ fn pick_file(
             return;
         };
         glib::spawn_future_local(async move {
-            let daemon = crate::daemon_packaging::read().await;
-            let granted = crate::file_grant::grant(&daemon, &path, mode == PickMode::New).await;
+            let daemon = myna_control::daemon_packaging::read().await;
+            let granted =
+                myna_control::file_grant::grant(&daemon, &path, mode == PickMode::New).await;
             file_granted(&ui, &id, index, &path, granted);
         });
     };
@@ -290,7 +291,7 @@ fn pick_file(
 }
 
 /// Why `picked` did not become an output.
-pub(crate) fn not_added(picked: &Path, why: &crate::file_grant::GrantError) -> String {
+pub(crate) fn not_added(picked: &Path, why: &myna_control::file_grant::GrantError) -> String {
     let file = picked.file_name().unwrap_or_default().to_string_lossy();
     // TRANSLATORS: {file} is a file's name, not added as an output; {reason}
     // is a sentence saying why.
@@ -306,7 +307,7 @@ pub(crate) fn file_granted(
     id: &str,
     index: Option<usize>,
     picked: &Path,
-    granted: Result<std::path::PathBuf, crate::file_grant::GrantError>,
+    granted: Result<std::path::PathBuf, myna_control::file_grant::GrantError>,
 ) {
     let Some(ui) = ui.upgrade() else { return };
     match granted {

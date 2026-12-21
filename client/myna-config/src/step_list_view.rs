@@ -8,9 +8,9 @@ use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use crate::graph_edit::{Edit, Install, ShownStep};
 use crate::graph_editor_ui::edit;
 use crate::processing_ui::ProcessingUi;
+use myna_control::graph_edit::{Edit, Install, ShownStep};
 
 /// A row for each of graph `id`'s `steps`, or with `output` of that
 /// output's own steps, which can be switched and aimed at another language
@@ -218,7 +218,7 @@ fn place_ends(row: &adw::ActionRow, ends: Vec<gtk::Widget>) {
 
 /// Whether text is scaled enough that a value beside a title would be cut.
 pub(crate) fn large_text() -> bool {
-    gtk::Settings::default().is_some_and(|s| crate::graphs_view::large_text(s.gtk_xft_dpi()))
+    gtk::Settings::default().is_some_and(|s| myna_control::graphs_view::large_text(s.gtk_xft_dpi()))
 }
 
 /// A combo row whose chosen value is never cut: at large text the value
@@ -267,13 +267,13 @@ fn dim_text(widget: &gtk::Widget) {
 
 /// Turn the end of a step's subtitle into a link that opens the web page
 /// asking a plugin for the language: "Cannot run on X · Ask for it".
-fn ask_link(row: &adw::ActionRow, status: &str, request: &crate::addons::LanguageRequest) {
-    let named = crate::graphs_view::ask_for_named(&request.step, &request.language);
+fn ask_link(row: &adw::ActionRow, status: &str, request: &myna_control::addons::LanguageRequest) {
+    let named = myna_control::graphs_view::ask_for_named(&request.step, &request.language);
     let link = format!(
         "<a href=\"{}\" title=\"{}\">{}</a>",
         glib::markup_escape_text(&request.url),
         glib::markup_escape_text(&named),
-        glib::markup_escape_text(&crate::graphs_view::ask_for_it()),
+        glib::markup_escape_text(&myna_control::graphs_view::ask_for_it()),
     );
     row.set_use_markup(true);
     row.set_subtitle(&format!(
@@ -285,7 +285,7 @@ fn ask_link(row: &adw::ActionRow, status: &str, request: &crate::addons::Languag
         label.add_css_class("ask-link");
         crate::processing_ui::describe(
             label.upcast_ref(),
-            &crate::graphs_view::ask_for_described(&request.step, &request.language),
+            &myna_control::graphs_view::ask_for_described(&request.step, &request.language),
         );
         label.connect_activate_link(|label, url| {
             crate::processing_ui::open_web(label.upcast_ref(), url);
@@ -401,7 +401,7 @@ mod tests {
                 crate::processing_ui::tests::installed(&myna_graphs::graphs::Graphs::shipped());
             let step = |has_settings| ShownStep {
                 title: "Step".into(),
-                state: crate::step_view::State::Ready,
+                state: myna_control::step_view::State::Ready,
                 status: "Reads English".into(),
                 on: true,
                 targets: None,
@@ -448,7 +448,7 @@ mod tests {
             let row = adw::ActionRow::builder()
                 .title("Spoken punctuation")
                 .build();
-            let request = crate::addons::LanguageRequest {
+            let request = myna_control::addons::LanguageRequest {
                 plugin: "Writing Tools".into(),
                 step: "Spoken punctuation".into(),
                 language: "فارسی".into(),

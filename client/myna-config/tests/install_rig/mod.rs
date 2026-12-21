@@ -17,21 +17,21 @@ use async_trait::async_trait;
 use gtk4::prelude::*;
 use gtk4::{self as gtk, glib};
 use libadwaita as adw;
-use myna_config::active_backend::SwitchPlan;
-use myna_config::backend_apply::ApplyPreview;
-use myna_config::command::CancellationToken;
-use myna_config::diagnostics::InstalledSnap;
-use myna_config::domain::{
+use myna_config::onboarding_ui::{OnboardingUi, Opener};
+use myna_control::active_backend::SwitchPlan;
+use myna_control::backend_apply::ApplyPreview;
+use myna_control::command::CancellationToken;
+use myna_control::diagnostics::InstalledSnap;
+use myna_control::domain::{
     ActiveBackendState, BackendIdentity, BackendSnapshot, BackendSurfaceError, CommandResult,
     ConnectionSnapshot,
 };
-use myna_config::onboarding::{MYNA_SNAP, Machine, assess};
-use myna_config::onboarding_ui::{OnboardingUi, Opener};
-use myna_config::ports::{
+use myna_control::onboarding::{MYNA_SNAP, Machine, assess};
+use myna_control::ports::{
     BackendRepository, SetUpPlan, SystemConfigurator, SystemConfiguratorError,
     SystemConfiguratorFailure,
 };
-use myna_config::snap_changes::{ChangeInProgress, parse_change, parse_changes};
+use myna_control::snap_changes::{ChangeInProgress, parse_change, parse_changes};
 use myna_platform::components::{Component, ComponentError, ComponentStatus, Components};
 
 pub(crate) const SNAP: u64 = 46_194_688;
@@ -508,7 +508,7 @@ pub(crate) fn succeeded(summary: &str) -> ChangeInProgress {
 /// `snap install` failing, as the set-up reports it: its stderr.
 pub(crate) fn snap_failure(stderr: &str) -> SystemConfiguratorError {
     SystemConfiguratorError::Execution {
-        step: myna_config::ports::FailedStep::Command {
+        step: myna_control::ports::FailedStep::Command {
             executable: "snap".to_owned(),
             arguments: vec![
                 "install".to_owned(),

@@ -2,11 +2,11 @@
 
 use super::StepSettings;
 use super::set_closure;
-use crate::step_options::{self as model, Body, Change, Row};
 use gtk4 as gtk;
 use gtk4::glib;
 use libadwaita as adw;
 use libadwaita::prelude::*;
+use myna_control::step_options::{self as model, Body, Change, Row};
 use myna_graphs::step_options::Invalid;
 use std::rc::Rc;
 
@@ -72,7 +72,7 @@ impl StepSettings {
 
     pub(super) fn widget(self: &Rc<Self>, row: &Row) -> Option<gtk::Widget> {
         let name = format!("opt-{}", row.key);
-        let help = crate::markup::escape_markup(&row.help);
+        let help = myna_control::markup::escape_markup(&row.help);
         let widget: gtk::Widget = match &row.body {
             Body::Switch(on) => self.switch_row(row, *on),
             Body::Choice { choices, selected } => self.choice_row(row, choices, *selected),
@@ -91,7 +91,7 @@ impl StepSettings {
             Body::Table(table) => self.table_row(row, table),
             Body::Group { collapsed, rows } => {
                 let group = adw::ExpanderRow::builder()
-                    .title(crate::markup::escape_markup(&row.title))
+                    .title(myna_control::markup::escape_markup(&row.title))
                     .subtitle(&help)
                     .expanded(!collapsed)
                     .build();
@@ -108,9 +108,9 @@ impl StepSettings {
     }
 
     fn switch_row(self: &Rc<Self>, row: &Row, on: bool) -> gtk::Widget {
-        let help = crate::markup::escape_markup(&row.help);
+        let help = myna_control::markup::escape_markup(&row.help);
         let switch = adw::SwitchRow::builder()
-            .title(crate::markup::escape_markup(&row.title))
+            .title(myna_control::markup::escape_markup(&row.title))
             .subtitle(&help)
             .active(on)
             .build();
@@ -135,10 +135,10 @@ impl StepSettings {
         choices: &[(String, String)],
         selected: usize,
     ) -> gtk::Widget {
-        let help = crate::markup::escape_markup(&row.help);
+        let help = myna_control::markup::escape_markup(&row.help);
         let labels: Vec<&str> = choices.iter().map(|(_, l)| l.as_str()).collect();
         let combo = adw::ComboRow::builder()
-            .title(crate::markup::escape_markup(&row.title))
+            .title(myna_control::markup::escape_markup(&row.title))
             .build();
         if row.plugins {
             // The model in use stays whole under the name, beside
@@ -173,7 +173,7 @@ impl StepSettings {
 
     fn entry_row(self: &Rc<Self>, row: &Row, text: &str) -> gtk::Widget {
         let entry = adw::EntryRow::builder()
-            .title(crate::markup::escape_markup(&row.title))
+            .title(myna_control::markup::escape_markup(&row.title))
             .text(text)
             .show_apply_button(true)
             .build();
@@ -210,10 +210,10 @@ impl StepSettings {
         else {
             unreachable!()
         };
-        let help = crate::markup::escape_markup(&row.help);
+        let help = myna_control::markup::escape_markup(&row.help);
         let adjustment = gtk::Adjustment::new(*value, *min, *max, *step, *step * 10.0, 0.0);
         let spin = adw::SpinRow::new(Some(&adjustment), *step, *digits);
-        spin.set_title(&crate::markup::escape_markup(&row.title));
+        spin.set_title(&myna_control::markup::escape_markup(&row.title));
         spin.set_subtitle(&help);
         if !unit.is_empty() {
             let unit = gtk::Label::new(Some(unit));
@@ -247,7 +247,7 @@ impl StepSettings {
         button.set_widget_name("opt-manage-plugins");
         let (this, category) = (
             Rc::downgrade(self),
-            crate::plugins::category_of_task(&self.task.task),
+            myna_control::plugins::category_of_task(&self.task.task),
         );
         button.connect_clicked(move |_| {
             if let Some(ui) = this.upgrade().and_then(|this| this.ui()) {
@@ -269,22 +269,24 @@ impl StepSettings {
     pub(super) fn set_row(self: &Rc<Self>, row: &Row, items: &[model::SetItem]) -> gtk::Widget {
         let on = items.iter().filter(|i| i.on).count();
         let expander = adw::ExpanderRow::builder()
-            .title(crate::markup::escape_markup(&row.title))
-            .subtitle(crate::markup::escape_markup(&if row.help.is_empty() {
-                // TRANSLATORS: {on} of {all} choices are turned on.
-                gettextrs::gettext("{on} of {all} on")
-                    .replace("{on}", &on.to_string())
-                    .replace("{all}", &items.len().to_string())
-            } else {
-                row.help.clone()
-            }))
+            .title(myna_control::markup::escape_markup(&row.title))
+            .subtitle(myna_control::markup::escape_markup(
+                &if row.help.is_empty() {
+                    // TRANSLATORS: {on} of {all} choices are turned on.
+                    gettextrs::gettext("{on} of {all} on")
+                        .replace("{on}", &on.to_string())
+                        .replace("{all}", &items.len().to_string())
+                } else {
+                    row.help.clone()
+                },
+            ))
             .expanded(true)
             .build();
         expander.add_suffix(&self.marks(row));
         for (at, item) in items.iter().enumerate() {
             let switch = adw::SwitchRow::builder()
-                .title(crate::markup::escape_markup(&item.label))
-                .subtitle(crate::markup::escape_markup(&item.help))
+                .title(myna_control::markup::escape_markup(&item.label))
+                .subtitle(myna_control::markup::escape_markup(&item.help))
                 .active(item.on)
                 .build();
             switch.set_widget_name(&format!("opt-{}-{}", row.key, item.value));
@@ -407,7 +409,7 @@ impl StepSettings {
             row.title.clone()
         };
         let entry = adw::PasswordEntryRow::builder()
-            .title(crate::markup::escape_markup(&title))
+            .title(myna_control::markup::escape_markup(&title))
             .show_apply_button(true)
             .build();
         entry.add_suffix(&self.marks(row));

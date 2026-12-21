@@ -63,7 +63,7 @@ glib::wrapper! {
 impl OperationErrorDialog {
     /// Build a dialog with the given heading, one-line summary, and full
     /// detail text. All strings must already be redacted by the caller with
-    /// [`crate::diagnostics::redact_text`] where necessary; the dialog does not
+    /// [`myna_control::diagnostics::redact_text`] where necessary; the dialog does not
     /// redact.
     pub fn new(heading: &str, summary: &str, details: &str) -> Self {
         super::register_resources();

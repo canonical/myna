@@ -58,7 +58,7 @@ impl StatusPage {
         self.set_title(title);
         let status = self.imp().status.get();
         status.set_title(title);
-        status.set_description(Some(&crate::markup::escape_markup(description)));
+        status.set_description(Some(&myna_control::markup::escape_markup(description)));
         status.set_icon_name(Some(icon_name));
     }
 

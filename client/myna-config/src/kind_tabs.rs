@@ -15,7 +15,7 @@ use myna_graphs::graphs::Kind;
 use myna_platform::captions::Surface;
 
 use crate::processing_ui::{ProcessingUi, describe};
-use crate::step_view;
+use myna_control::step_view;
 
 /// A tab's list of its kind's setups, refilled whenever the store changes.
 pub(crate) struct Tab {
@@ -98,10 +98,10 @@ pub(crate) fn install_on(
 /// Which setup a file chosen or dropped on the tab runs through, as
 /// `transcribe::setup_for` picks it.
 fn files_note(graphs: &myna_graphs::graphs::Graphs) -> String {
-    match crate::transcribe::setup_for(graphs) {
+    match myna_control::transcribe::setup_for(graphs) {
         // TRANSLATORS: {setup} is a setup's name, such as "Meeting recordings".
         Some(graph) => gettextrs::gettext("A file given on this tab runs through {setup}.")
-            .replace("{setup}", &crate::graphs_view::name(graph)),
+            .replace("{setup}", &myna_control::graphs_view::name(graph)),
         None => gettextrs::gettext("There is no setup to run a file through."),
     }
 }
@@ -174,7 +174,7 @@ impl Tab {
                     crate::processing_ui::summary(graph, &lines, &world, &dictated)
                 }
             };
-            let name = crate::graphs_view::name(graph);
+            let name = myna_control::graphs_view::name(graph);
             let row = adw::ActionRow::builder()
                 .title(&name)
                 .subtitle(&what)

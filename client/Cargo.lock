@@ -1577,6 +1577,7 @@ dependencies = [
  "libadwaita",
  "libc",
  "myna-audio",
+ "myna-control",
  "myna-core",
  "myna-freedesktop",
  "myna-graphs",
@@ -1589,6 +1590,28 @@ dependencies = [
  "soup3",
  "thiserror",
  "x11rb",
+]
+
+[[package]]
+name = "myna-control"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "gettext-rs",
+ "gio",
+ "libc",
+ "myna-audio",
+ "myna-core",
+ "myna-freedesktop",
+ "myna-graphs",
+ "myna-platform",
+ "myna-platform-linux",
+ "myna-settings",
+ "serde",
+ "serde_json",
+ "sha2",
+ "soup3",
+ "thiserror",
 ]
 
 [[package]]

@@ -88,7 +88,7 @@ pub fn is_executable(path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::adapters::snap_daemon;
+    use myna_control::adapters::snap_daemon;
 
     const OVERRIDE_ENV: &str = "MYNA_HUD_BINARY";
 

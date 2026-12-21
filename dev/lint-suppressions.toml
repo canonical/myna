@@ -30,6 +30,7 @@ exempt = [
     "client/build-support/version.rs",
     "client/*/build.rs",
     "client/myna-config/build/**",
+    "client/myna-control/build/**",
 ]
 
 # Approved production FFI / invariant / test-only-cfg suppressions.
@@ -79,12 +80,12 @@ lint = "unsafe_code"
 why = "libc::kill(SIGKILL) on unreaped child and g_spawn_error_quark FFI"
 
 [[rust.approved]]
-path = "client/myna-config/src/file_grant.rs"
+path = "client/myna-control/src/file_grant.rs"
 lint = "unsafe_code"
 why = "O_PATH fd open + OwnedFd::from_raw_fd + getuid for document portal"
 
 [[rust.approved]]
-path = "client/myna-config/src/performance.rs"
+path = "client/myna-control/src/performance.rs"
 lint = "unsafe_code"
 why = "sched_setaffinity / sched_getcpu for CPU clock probe"
 
@@ -94,7 +95,7 @@ lint = "unsafe_code"
 why = "libc::getuid to filter /proc entries"
 
 [[rust.approved]]
-path = "client/myna-config/src/adapters/snapd_client/http.rs"
+path = "client/myna-control/src/adapters/snapd_client/http.rs"
 lint = "unsafe_code"
 why = "unit test installs SIGUSR1 handler via sigaction/pthread_kill for EINTR test"
 
@@ -114,7 +115,7 @@ lint = "dead_code"
 why = "cfg_attr(test, expect(dead_code)) because unit tests stub run_change"
 
 [[rust.approved]]
-path = "client/myna-config/src/secret_store.rs"
+path = "client/myna-control/src/secret_store.rs"
 lint = "dead_code"
 why = "cfg_attr(test, expect(dead_code)) because unit tests use in-memory SecretStore"
 
@@ -141,17 +142,17 @@ lint = "clippy::print_stdout"
 why = "CLI testbed prints dictation output, corpus results, and errors"
 
 [[rust.approved]]
-path = "client/myna-config/src/adapters/system_configurator/errors.rs"
+path = "client/myna-control/src/adapters/system_configurator/errors.rs"
 lint = "clippy::print_stderr"
 why = "re-emits STORE_ERROR_PREFIX lines verbatim to stderr for journal evidence"
 
 [[rust.approved]]
-path = "client/myna-config/src/apply_plan.rs"
+path = "client/myna-control/src/apply_plan.rs"
 lint = "clippy::print_stderr"
 why = "pkexec executor protocol: JSON results on stdout, diagnostics and STORE_ERROR_PREFIX lines on stderr; emits STORE_ERROR_PREFIX lines parsed by system_configurator::log_store_errors"
 
 [[rust.approved]]
-path = "client/myna-config/src/apply_plan.rs"
+path = "client/myna-control/src/apply_plan.rs"
 lint = "clippy::print_stdout"
 why = "pkexec executor protocol: JSON results on stdout, diagnostics and STORE_ERROR_PREFIX lines on stderr"
 
@@ -166,7 +167,7 @@ lint = "clippy::print_stdout"
 why = "CLI entrypoint prints --help, --version, and argument errors"
 
 [[rust.approved]]
-path = "client/myna-config/src/snap_install.rs"
+path = "client/myna-control/src/snap_install.rs"
 lint = "clippy::print_stderr"
 why = "emits STORE_ERROR_PREFIX lines verbatim to stderr for journal evidence"
 
@@ -238,7 +239,7 @@ lint = "clippy::expect_used"
 why = "audio ring mutex poison means a mid-push/pop panic; propagate honestly"
 
 [[rust.approved]]
-path = "client/myna-config/src/addons.rs"
+path = "client/myna-control/src/addons.rs"
 lint = "clippy::expect_used"
 why = "embedded data/addons.json is static and validated by unit tests"
 
@@ -335,7 +336,7 @@ lint = "clippy::too_many_lines"
 why = "one socket scenario test, moved in with the crate from diarization-snap"
 
 [[rust.approved]]
-path = "client/myna-config/src/backend_apply.rs"
+path = "client/myna-control/src/backend_apply.rs"
 lint = "clippy::too_many_lines"
 why = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
 

@@ -8,16 +8,18 @@ use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use crate::backend_apply::{
+use myna_control::backend_apply::{
     ApplyFailure, ApplyPreview, ApplySuccess, PrepareApplyError, ValidationIssue,
     execute_backend_apply, prepare_change,
 };
-use crate::command::CancellationToken;
-use crate::diagnostics;
-use crate::domain::ConfigValue;
-use crate::markup::escape_markup;
-use crate::operation_gate::{OperationCoordinator, OperationKind};
-use crate::snap_changes::ApplyProgress;
+use myna_control::command::CancellationToken;
+use myna_control::diagnostics;
+use myna_control::domain::ConfigValue;
+use myna_control::failure::failure_details;
+pub(crate) use myna_control::failure::system_error_details;
+use myna_control::markup::escape_markup;
+use myna_control::operation_gate::{OperationCoordinator, OperationKind};
+use myna_control::snap_changes::ApplyProgress;
 
 use super::BackendUi;
 use super::diagnostics::{
@@ -345,7 +347,10 @@ impl ApplyNotice {
 /// report about it: nothing for a success or a dismissed prompt.
 fn apply_report(
     result: Result<ApplySuccess, ApplyFailure>,
-) -> (Option<crate::domain::BackendSnapshot>, Option<ApplyNotice>) {
+) -> (
+    Option<myna_control::domain::BackendSnapshot>,
+    Option<ApplyNotice>,
+) {
     match result {
         Ok(success) => (Some(success.snapshot().clone()), None),
         Err(ApplyFailure::CancelledExecution) => (None, None),
@@ -415,113 +420,27 @@ fn apply_report(
     }
 }
 
-pub(crate) fn system_failure_summary(error: &crate::ports::SystemConfiguratorError) -> String {
+pub(crate) fn system_failure_summary(
+    error: &myna_control::ports::SystemConfiguratorError,
+) -> String {
     match error {
-        crate::ports::SystemConfiguratorError::Cancelled => {
+        myna_control::ports::SystemConfiguratorError::Cancelled => {
             gettextrs::gettext("The change was interrupted after it started.")
         }
-        crate::ports::SystemConfiguratorError::AuthorizationDenied { .. } => {
+        myna_control::ports::SystemConfiguratorError::AuthorizationDenied { .. } => {
             gettextrs::gettext("The system did not allow the change.")
         }
-        crate::ports::SystemConfiguratorError::ValuesRejected { .. } => {
+        myna_control::ports::SystemConfiguratorError::ValuesRejected { .. } => {
             gettextrs::gettext("The model rejected the value.")
         }
-        crate::ports::SystemConfiguratorError::Execution { .. } => {
+        myna_control::ports::SystemConfiguratorError::Execution { .. } => {
             gettextrs::gettext("The change could not be made.")
         }
     }
 }
 
-fn privileged_failure_details(details: &crate::backend_apply::PrivilegedFailure) -> String {
+fn privileged_failure_details(details: &myna_control::backend_apply::PrivilegedFailure) -> String {
     failure_details(Some(details.step()), details.message())
-}
-
-pub(crate) fn system_error_details(error: &crate::ports::SystemConfiguratorError) -> String {
-    let message = match error {
-        crate::ports::SystemConfiguratorError::Cancelled => {
-            "privileged configuration was cancelled"
-        }
-        crate::ports::SystemConfiguratorError::AuthorizationDenied { message, .. }
-        | crate::ports::SystemConfiguratorError::ValuesRejected { message, .. }
-        | crate::ports::SystemConfiguratorError::Execution { message, .. } => message,
-    };
-    failure_details(error.step(), message)
-}
-
-/// Name the failed step as what it was, a command, a snapd request or a
-/// D-Bus call, then the message. Every field but the request and the call
-/// flows through [`diagnostics::redact_text`].
-fn failure_details(step: Option<&crate::ports::FailedStep>, message: &str) -> String {
-    let mut out = String::new();
-    match step {
-        Some(crate::ports::FailedStep::Command {
-            executable,
-            arguments,
-            exit_status,
-            stderr,
-        }) => {
-            out.push_str(&gettextrs::gettext("Executable:"));
-            out.push(' ');
-            out.push_str(&diagnostics::redact_text(executable));
-            out.push('\n');
-            out.push_str(&gettextrs::gettext("Arguments:"));
-            if arguments.is_empty() {
-                out.push_str(" -");
-            }
-            for argument in arguments {
-                out.push(' ');
-                out.push_str(&diagnostics::redact_text(argument));
-            }
-            out.push('\n');
-            out.push_str(&gettextrs::gettext("Exit status:"));
-            out.push(' ');
-            match exit_status {
-                Some(code) => out.push_str(&code.to_string()),
-                None => out.push('-'),
-            }
-            out.push('\n');
-            if !stderr.trim().is_empty() && stderr.trim() != message.trim() {
-                out.push_str(&gettextrs::gettext("Standard error:"));
-                out.push('\n');
-                out.push_str(&diagnostics::redact_text(stderr));
-                out.push('\n');
-            }
-        }
-        Some(crate::ports::FailedStep::Snapd {
-            request,
-            http_status,
-        }) => {
-            out.push_str(&gettextrs::gettext("Request:"));
-            out.push(' ');
-            // Built from API paths and snap names: nothing private.
-            out.push_str(request);
-            out.push('\n');
-            if let Some(status) = http_status {
-                out.push_str(&gettextrs::gettext("HTTP status:"));
-                out.push(' ');
-                out.push_str(&status.to_string());
-                out.push('\n');
-            }
-        }
-        Some(crate::ports::FailedStep::DBus { call }) => {
-            out.push_str(&gettextrs::gettext("D-Bus call:"));
-            out.push(' ');
-            out.push_str(call);
-            out.push('\n');
-        }
-        Some(crate::ports::FailedStep::Setting { key }) => {
-            out.push_str(&gettextrs::gettext("Setting:"));
-            out.push(' ');
-            out.push_str(key);
-            out.push('\n');
-        }
-        None => {}
-    }
-    let message = diagnostics::redact_text(message);
-    out.push_str(&gettextrs::gettext("Message:"));
-    out.push(if message.contains('\n') { '\n' } else { ' ' });
-    out.push_str(&message);
-    out
 }
 
 /// Redact-and-format the full details dialog body for a partial-execution
@@ -529,9 +448,9 @@ fn failure_details(step: Option<&crate::ports::FailedStep>, message: &str) -> St
 /// status + stderr), the underlying error, and the reconciliation snapshot
 /// from the post-failure read-back.
 fn partial_execution_details(
-    error: &crate::ports::SystemConfiguratorError,
-    commands: &[crate::domain::CommandResult],
-    snapshot: &crate::domain::BackendSnapshot,
+    error: &myna_control::ports::SystemConfiguratorError,
+    commands: &[myna_control::domain::CommandResult],
+    snapshot: &myna_control::domain::BackendSnapshot,
 ) -> String {
     use std::fmt::Write as _;
     let mut out = String::new();
@@ -581,7 +500,9 @@ fn partial_execution_details(
 /// Compact per-snapshot reconciliation summary: service state, entrypoints,
 /// and the surface errors that survived post-failure discovery. Every value
 /// is redacted with [`diagnostics::redact_text`].
-fn backend_snapshot_reconciliation_summary(snapshot: &crate::domain::BackendSnapshot) -> String {
+fn backend_snapshot_reconciliation_summary(
+    snapshot: &myna_control::domain::BackendSnapshot,
+) -> String {
     use std::fmt::Write as _;
     let mut out = String::new();
     let _written = writeln!(
@@ -641,7 +562,7 @@ pub(crate) fn apply_progress_text(progress: &ApplyProgress) -> String {
     }
 }
 
-fn read_back_failure_details(errors: &[crate::domain::BackendSurfaceError]) -> String {
+fn read_back_failure_details(errors: &[myna_control::domain::BackendSurfaceError]) -> String {
     if errors.is_empty() {
         return gettextrs::gettext("Persisted values could not be read.");
     }
@@ -660,7 +581,7 @@ fn validation_issue_summary(issues: &[ValidationIssue]) -> String {
         .join(" · ")
 }
 
-fn mismatch_summary(mismatches: &[crate::backend_apply::ReadBackMismatch]) -> String {
+fn mismatch_summary(mismatches: &[myna_control::backend_apply::ReadBackMismatch]) -> String {
     mismatches
         .iter()
         .map(|mismatch| {
@@ -684,17 +605,17 @@ pub(super) mod tests {
     use super::super::tests::*;
     use super::super::*;
     use super::*;
-    use crate::domain::BackendIdentity;
+    use myna_control::domain::BackendIdentity;
     #[test]
     fn readback_failure_details_are_complete_copyable_and_privacy_safe() {
         let errors = [
-            crate::domain::BackendSurfaceError::new(
-                crate::domain::BackendSurface::ModelctlConfig,
+            myna_control::domain::BackendSurfaceError::new(
+                myna_control::domain::BackendSurface::ModelctlConfig,
                 "command exited with status 1: no such key",
                 "private config output",
             ),
-            crate::domain::BackendSurfaceError::new(
-                crate::domain::BackendSurface::Models,
+            myna_control::domain::BackendSurfaceError::new(
+                myna_control::domain::BackendSurface::Models,
                 "model list unavailable",
                 "",
             ),
@@ -709,12 +630,12 @@ pub(super) mod tests {
 
     #[test]
     fn a_reconciliation_names_each_failed_surface_in_words() {
-        let mut snapshot = crate::domain::BackendSnapshot::empty(BackendIdentity::new(
+        let mut snapshot = myna_control::domain::BackendSnapshot::empty(BackendIdentity::new(
             "myna-parakeet",
             "provider",
         ));
-        snapshot.add_error(crate::domain::BackendSurfaceError::new(
-            crate::domain::BackendSurface::Engines,
+        snapshot.add_error(myna_control::domain::BackendSurfaceError::new(
+            myna_control::domain::BackendSurface::Engines,
             "command exited with status 1: permission denied",
             "",
         ));
@@ -802,8 +723,11 @@ pub(super) mod tests {
         );
     }
 
-    fn parakeet_snapshot() -> crate::domain::BackendSnapshot {
-        crate::domain::BackendSnapshot::empty(BackendIdentity::new("myna-parakeet", "provider"))
+    fn parakeet_snapshot() -> myna_control::domain::BackendSnapshot {
+        myna_control::domain::BackendSnapshot::empty(BackendIdentity::new(
+            "myna-parakeet",
+            "provider",
+        ))
     }
 
     #[test]
@@ -826,8 +750,8 @@ pub(super) mod tests {
 
         let (snapshot, notice) = apply_report(Err(ApplyFailure::ReadBackUnavailable {
             snapshot: Box::new(parakeet_snapshot()),
-            errors: vec![crate::domain::BackendSurfaceError::new(
-                crate::domain::BackendSurface::ModelctlConfig,
+            errors: vec![myna_control::domain::BackendSurfaceError::new(
+                myna_control::domain::BackendSurface::ModelctlConfig,
                 "modelctl get failed",
                 "",
             )],
@@ -847,7 +771,7 @@ pub(super) mod tests {
         let (snapshot, notice) = apply_report(Err(ApplyFailure::PartialExecution {
             snapshot: Box::new(parakeet_snapshot()),
             commands: Vec::new(),
-            failure: Box::new(crate::ports::SystemConfiguratorError::Cancelled),
+            failure: Box::new(myna_control::ports::SystemConfiguratorError::Cancelled),
         }));
         assert!(snapshot.is_some());
         assert_eq!(
@@ -859,7 +783,7 @@ pub(super) mod tests {
     struct ApplyMachine {
         configuration: RefCell<BTreeMap<String, String>>,
         model: RefCell<String>,
-        refusal: RefCell<Option<crate::ports::SystemConfiguratorError>>,
+        refusal: RefCell<Option<myna_control::ports::SystemConfiguratorError>>,
         held: std::cell::Cell<bool>,
         /// Unset, a `set` runs but the value does not stick.
         keeping: std::cell::Cell<bool>,
@@ -870,7 +794,7 @@ pub(super) mod tests {
         fn new() -> Self {
             Self {
                 configuration: RefCell::new(
-                    include_str!("../../tests/fixtures/modelctl-get.txt")
+                    include_str!("../../../myna-control/tests/fixtures/modelctl-get.txt")
                         .lines()
                         .filter_map(|line| line.split_once(": "))
                         .map(|(key, value)| (key.to_owned(), value.to_owned()))
@@ -894,7 +818,7 @@ pub(super) mod tests {
         async fn discover(
             &self,
             cancellation: CancellationToken,
-        ) -> Result<ConnectionSnapshot, crate::domain::BackendSurfaceError> {
+        ) -> Result<ConnectionSnapshot, myna_control::domain::BackendSurfaceError> {
             self.refresh(cancellation).await
         }
 
@@ -902,8 +826,8 @@ pub(super) mod tests {
             &self,
             backend: &BackendIdentity,
             _cancellation: CancellationToken,
-        ) -> crate::domain::BackendSnapshot {
-            let mut snapshot = crate::domain::BackendSnapshot::empty(
+        ) -> myna_control::domain::BackendSnapshot {
+            let mut snapshot = myna_control::domain::BackendSnapshot::empty(
                 backend.clone().with_modelctl_app("myna-parakeet.modelctl"),
             );
             let configuration =
@@ -916,16 +840,17 @@ pub(super) mod tests {
                         out
                     });
             snapshot.set_modelctl_config(
-                crate::domain::parse_modelctl_config(&configuration).expect("modelctl parse"),
+                myna_control::domain::parse_modelctl_config(&configuration)
+                    .expect("modelctl parse"),
             );
             snapshot.set_status(
-                crate::domain::parse_status(include_str!(
-                    "../../tests/fixtures/modelctl-status.json"
+                myna_control::domain::parse_status(include_str!(
+                    "../../../myna-control/tests/fixtures/modelctl-status.json"
                 ))
                 .expect("status parse"),
             );
             snapshot.set_models(
-                crate::domain::parse_model_options(&format!(
+                myna_control::domain::parse_model_options(&format!(
                     r#"{{"active-model":"{}","models":[{{"name":"small"}},{{"name":"base"}}]}}"#,
                     self.model.borrow()
                 ))
@@ -937,7 +862,7 @@ pub(super) mod tests {
         async fn refresh(
             &self,
             _cancellation: CancellationToken,
-        ) -> Result<ConnectionSnapshot, crate::domain::BackendSurfaceError> {
+        ) -> Result<ConnectionSnapshot, myna_control::domain::BackendSurfaceError> {
             Ok(wired(PARAKEET_CONNECTED))
         }
     }
@@ -953,9 +878,9 @@ pub(super) mod tests {
 
         async fn set_up(
             &self,
-            _plan: &crate::ports::SetUpPlan,
+            _plan: &myna_control::ports::SetUpPlan,
             _cancellation: CancellationToken,
-        ) -> Result<(), crate::ports::SystemConfiguratorError> {
+        ) -> Result<(), myna_control::ports::SystemConfiguratorError> {
             unreachable!("the settings window never sets up")
         }
 
@@ -963,7 +888,7 @@ pub(super) mod tests {
             &self,
             _snap: &str,
             _cancellation: CancellationToken,
-        ) -> Result<Option<String>, crate::ports::SystemConfiguratorError> {
+        ) -> Result<Option<String>, myna_control::ports::SystemConfiguratorError> {
             unreachable!("Model Settings never installs a snap")
         }
 
@@ -971,23 +896,25 @@ pub(super) mod tests {
             &self,
             _change_id: &str,
             _cancellation: CancellationToken,
-        ) -> Result<crate::snap_changes::ChangeInProgress, String> {
+        ) -> Result<myna_control::snap_changes::ChangeInProgress, String> {
             unreachable!("Model Settings never follows an install")
         }
 
         async fn execute_backend_switch(
             &self,
-            _plan: &crate::active_backend::SwitchPlan,
+            _plan: &myna_control::active_backend::SwitchPlan,
             _cancellation: CancellationToken,
-        ) -> Result<Vec<crate::domain::CommandResult>, crate::ports::SystemConfiguratorFailure>
-        {
+        ) -> Result<
+            Vec<myna_control::domain::CommandResult>,
+            myna_control::ports::SystemConfiguratorFailure,
+        > {
             unreachable!("Model Settings never switches models")
         }
 
         async fn restart_myna(
             &self,
             _cancellation: CancellationToken,
-        ) -> Result<(), crate::ports::SystemConfiguratorError> {
+        ) -> Result<(), myna_control::ports::SystemConfiguratorError> {
             unreachable!("Model Settings never restarts Myna")
         }
 
@@ -995,8 +922,10 @@ pub(super) mod tests {
             &self,
             preview: &ApplyPreview,
             _cancellation: CancellationToken,
-        ) -> Result<Vec<crate::domain::CommandResult>, crate::ports::SystemConfiguratorFailure>
-        {
+        ) -> Result<
+            Vec<myna_control::domain::CommandResult>,
+            myna_control::ports::SystemConfiguratorFailure,
+        > {
             self.plans.borrow_mut().push(
                 preview
                     .operations()
@@ -1008,7 +937,7 @@ pub(super) mod tests {
                 glib::timeout_future(std::time::Duration::from_millis(5)).await;
             }
             if let Some(error) = self.refusal.borrow_mut().take() {
-                return Err(crate::ports::SystemConfiguratorFailure::new(
+                return Err(myna_control::ports::SystemConfiguratorFailure::new(
                     Vec::new(),
                     error,
                 ));
@@ -1029,7 +958,7 @@ pub(super) mod tests {
                     Some("use-model") => *self.model.borrow_mut() = arguments[3].clone(),
                     _ => {}
                 }
-                results.push(crate::domain::CommandResult::new(
+                results.push(myna_control::domain::CommandResult::new(
                     operation.executable(),
                     arguments.to_vec(),
                     Some(0),
@@ -1192,13 +1121,14 @@ pub(super) mod tests {
     fn a_refused_change_puts_the_row_back_and_says_so() {
         on_gtk_thread(|| {
             let (ui, machine, window) = applying_ui();
-            *machine.refusal.borrow_mut() =
-                Some(crate::ports::SystemConfiguratorError::authorization_denied(
+            *machine.refusal.borrow_mut() = Some(
+                myna_control::ports::SystemConfiguratorError::authorization_denied(
                     "pkexec",
                     Vec::new(),
                     Some(127),
                     "Not authorized",
-                ));
+                ),
+            );
             setting::<adw::SwitchRow>(&ui, "streaming")
                 .expect("streaming row")
                 .set_active(false);
@@ -1236,7 +1166,8 @@ pub(super) mod tests {
     fn a_dismissed_prompt_puts_the_row_back_silently() {
         on_gtk_thread(|| {
             let (ui, machine, window) = applying_ui();
-            *machine.refusal.borrow_mut() = Some(crate::ports::SystemConfiguratorError::Cancelled);
+            *machine.refusal.borrow_mut() =
+                Some(myna_control::ports::SystemConfiguratorError::Cancelled);
             setting::<adw::SwitchRow>(&ui, "streaming")
                 .expect("streaming row")
                 .set_active(false);

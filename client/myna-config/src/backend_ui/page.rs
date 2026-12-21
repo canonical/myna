@@ -8,13 +8,13 @@ use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use crate::backend_controller::{BackendController, BackendPage, ConnectionKind};
-use crate::diagnostics;
-use crate::domain::{ActiveBackendState, ConfigValue};
-use crate::markup::escape_markup;
-use crate::model_family::model_family;
-use crate::presentation::{ControlType, PresentationRow, Sensitivity};
 use crate::ui;
+use myna_control::backend_controller::{BackendController, BackendPage, ConnectionKind};
+use myna_control::diagnostics;
+use myna_control::domain::{ActiveBackendState, ConfigValue};
+use myna_control::markup::escape_markup;
+use myna_control::model_family::model_family;
+use myna_control::presentation::{ControlType, PresentationRow, Sensitivity};
 
 use super::apply::ApplyingView;
 use super::diagnostics::{refresh_control_state, service_state_label};
@@ -439,7 +439,7 @@ fn overview_description(page: &BackendPage) -> String {
 
 fn configuration_groups(page: &BackendPage, ui: &Rc<BackendUi>) -> Vec<adw::PreferencesGroup> {
     let applying = ui.apply_state_view(page.identity().snap_name());
-    let mut groups: BTreeMap<crate::presentation::PresentationGroup, adw::PreferencesGroup> =
+    let mut groups: BTreeMap<myna_control::presentation::PresentationGroup, adw::PreferencesGroup> =
         BTreeMap::new();
     for row in page.rows() {
         if row.metadata().diagnostics_only() {
@@ -457,27 +457,27 @@ fn configuration_groups(page: &BackendPage, ui: &Rc<BackendUi>) -> Vec<adw::Pref
     groups.into_values().collect()
 }
 
-fn group_title(group: crate::presentation::PresentationGroup) -> String {
+fn group_title(group: myna_control::presentation::PresentationGroup) -> String {
     match group {
-        crate::presentation::PresentationGroup::General => gettextrs::gettext("General"),
-        crate::presentation::PresentationGroup::Runtime => gettextrs::gettext("Runtime"),
-        crate::presentation::PresentationGroup::Advanced => gettextrs::gettext("Advanced"),
-        crate::presentation::PresentationGroup::Sensitive => gettextrs::gettext("Sensitive"),
+        myna_control::presentation::PresentationGroup::General => gettextrs::gettext("General"),
+        myna_control::presentation::PresentationGroup::Runtime => gettextrs::gettext("Runtime"),
+        myna_control::presentation::PresentationGroup::Advanced => gettextrs::gettext("Advanced"),
+        myna_control::presentation::PresentationGroup::Sensitive => gettextrs::gettext("Sensitive"),
     }
 }
 
-fn group_description(group: crate::presentation::PresentationGroup) -> String {
+fn group_description(group: myna_control::presentation::PresentationGroup) -> String {
     match group {
-        crate::presentation::PresentationGroup::General => {
+        myna_control::presentation::PresentationGroup::General => {
             gettextrs::gettext("Common settings for this model.")
         }
-        crate::presentation::PresentationGroup::Runtime => {
+        myna_control::presentation::PresentationGroup::Runtime => {
             gettextrs::gettext("Runtime and performance related settings.")
         }
-        crate::presentation::PresentationGroup::Advanced => {
+        myna_control::presentation::PresentationGroup::Advanced => {
             gettextrs::gettext("Advanced settings.")
         }
-        crate::presentation::PresentationGroup::Sensitive => {
+        myna_control::presentation::PresentationGroup::Sensitive => {
             gettextrs::gettext("Internal and sensitive values are shown for diagnostics only.")
         }
     }

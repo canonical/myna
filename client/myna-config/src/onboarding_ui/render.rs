@@ -4,16 +4,16 @@ use gtk::glib;
 use gtk4 as gtk;
 use libadwaita::prelude::*;
 
-use crate::active_backend::SetupStage;
-use crate::downloads::DownloadSize;
-use crate::install_progress::{Phase, Progress};
-use crate::onboarding::{
+use crate::shortcut_ui::set_class;
+use crate::ui;
+use myna_control::active_backend::SetupStage;
+use myna_control::downloads::DownloadSize;
+use myna_control::install_progress::{Phase, Progress};
+use myna_control::onboarding::{
     Component, ComponentId, InstallView, Step, Unavailable, Waiting, can_advance, forward_leads,
     input_method_blocker, install_view, needs_onboarding, polls, remaining_download,
 };
-use crate::shortcut_ui::set_class;
-use crate::snap_changes::ApplyProgress;
-use crate::ui;
+use myna_control::snap_changes::ApplyProgress;
 
 use super::{Install, OnboardingUi};
 

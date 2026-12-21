@@ -43,7 +43,7 @@ pub(crate) fn source_chip_with(
             if !force && drawn.borrow().as_ref() == Some(&nodes) {
                 return;
             }
-            let (label, present) = crate::sources::describe(nodes.as_deref(), &stored);
+            let (label, present) = myna_control::sources::describe(nodes.as_deref(), &stored);
             // Short on the chip, so a whole graph fits a line. The chip
             // always names its source; not being there is told by the
             // tooltip and the spoken name, never by the label.
@@ -52,19 +52,19 @@ pub(crate) fn source_chip_with(
                 Source::Mic { .. } | Source::App { .. } | Source::File => label.clone(),
             };
             button.set_child(Some(&chip_content_with(&short, None, wrap)));
-            let said = crate::sources::spoken(&label, present);
+            let said = myna_control::sources::spoken(&label, present);
             // TRANSLATORS: the source chip read aloud; {source} is where audio comes from.
             let frame = gettextrs::gettext("{source}, source, choose another");
             name_menu(&button, &frame.replace("{source}", &said));
             button.set_tooltip_text(Some(&if present {
                 gettextrs::gettext("Where the audio comes from")
             } else {
-                crate::sources::not_connected()
+                myna_control::sources::not_connected()
             }));
             popover.set_child(Some(&source_list(
                 &ui,
                 &id,
-                &crate::sources::sections(kind, nodes.as_deref(), &stored),
+                &myna_control::sources::sections(kind, nodes.as_deref(), &stored),
                 &stored,
                 &popover,
             )));
@@ -102,7 +102,7 @@ pub(crate) fn source_chip_with(
 pub(super) fn source_list(
     ui: &Rc<ProcessingUi>,
     id: &str,
-    sections: &[crate::sources::Section],
+    sections: &[myna_control::sources::Section],
     stored: &Source,
     popover: &gtk::Popover,
 ) -> gtk::ScrolledWindow {
@@ -117,8 +117,8 @@ pub(super) fn source_list(
         );
         for entry in &section.entries {
             let icon = match section.group {
-                crate::sources::Group::Microphones => "audio-input-microphone-symbolic",
-                crate::sources::Group::Applications => "applications-multimedia-symbolic",
+                myna_control::sources::Group::Microphones => "audio-input-microphone-symbolic",
+                myna_control::sources::Group::Applications => "applications-multimedia-symbolic",
             };
             let note = (!entry.note.is_empty()).then_some(entry.note.as_str());
             let item = menu_item_noted(&entry.label, note, icon, &entry.source == stored);
@@ -133,7 +133,7 @@ pub(super) fn source_list(
                     popover.popdown();
                     if let Some(ui) = ui.upgrade() {
                         change(&ui, &id, |graph| {
-                            crate::graph_edit::retarget(graph, source.clone());
+                            myna_control::graph_edit::retarget(graph, source.clone());
                         });
                     }
                 }

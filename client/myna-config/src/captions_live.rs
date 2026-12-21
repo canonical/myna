@@ -102,7 +102,7 @@ pub fn set_enabled(settings: &gio::Settings, id: &str, on: bool) -> Result<(), g
 /// is doing. `live` is `None` when the daemon does not say.
 pub fn status_line(graph: &Graph, on: bool, live: Option<&[Live]>) -> String {
     let gettext = gettextrs::gettext;
-    let source = crate::graphs_view::source(&graph.source);
+    let source = myna_control::graphs_view::source(&graph.source);
     let mut said = if on {
         match live {
             // Not running, or too old to say: claim nothing about listening.

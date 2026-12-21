@@ -1,9 +1,9 @@
 //! Preserve focus, selection and scroll position across option redraws.
 
-use crate::step_options::{Change, TableEdit};
 use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;
+use myna_control::step_options::{Change, TableEdit};
 
 /// The name the focused widget `name` has once `change` is made: a table's
 /// widgets are named after their row, which a new phrase renames.

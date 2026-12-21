@@ -24,6 +24,7 @@ import textwrap
 PACKED = [
     "myna-config-deb",
     "client/myna-config",
+    "client/myna-control",
     "client/myna-core",
     "client/myna-graphs",
     "client/myna-settings",

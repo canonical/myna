@@ -1,6 +1,6 @@
 //! GTK/libadwaita wiring for the onboarding wizard.
 //!
-//! Thin, like [`crate::backend_ui`]: [`crate::onboarding`] decides what is
+//! Thin, like [`crate::backend_ui`]: [`myna_control::onboarding`] decides what is
 //! missing, how to install it, and when the flow may advance; this module
 //! renders that, connects and restarts what the user installed, and closes
 //! when the user is done.
@@ -25,16 +25,18 @@ use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use crate::active_backend::{Settled, SetupError, SetupStage, SnapdWait, ensure_backend_active};
-use crate::command::CancellationToken;
-use crate::downloads::Downloads;
-use crate::install_progress::{Progress, STALL};
-use crate::onboarding::{
+use crate::ui;
+use myna_control::active_backend::{
+    Settled, SetupError, SetupStage, SnapdWait, ensure_backend_active,
+};
+use myna_control::command::CancellationToken;
+use myna_control::downloads::Downloads;
+use myna_control::install_progress::{Progress, STALL};
+use myna_control::onboarding::{
     Component, ComponentId, ModelOffer, Step, Waiting, can_advance, completes, model_offer,
     seed_spoken_language, spoken_language, while_installing,
 };
-use crate::ports::{BackendRepository, ClientSettings, SystemConfigurator};
-use crate::ui;
+use myna_control::ports::{BackendRepository, ClientSettings, SystemConfigurator};
 use myna_platform::components::Components;
 
 /// How often the component step re-reads the machine while something is
@@ -209,7 +211,7 @@ impl OnboardingUi {
                     description.set_label(&crate::shortcut_ui::onboarding_description(state));
                     ui::narrow::set_verbatim(
                         &description,
-                        *state == crate::shortcut::ShortcutState::Unsupported,
+                        *state == myna_control::shortcut::ShortcutState::Unsupported,
                     );
                 }
             }),

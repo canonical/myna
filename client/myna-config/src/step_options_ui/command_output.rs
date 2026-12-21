@@ -1,8 +1,8 @@
 //! Readable command-output cells and their inline editor.
 
-use crate::step_options as model;
 use gtk4 as gtk;
 use libadwaita::prelude::*;
+use myna_control::step_options as model;
 use std::rc::Rc;
 
 /// The cell of a column that holds what a command types: the text and

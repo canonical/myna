@@ -114,7 +114,7 @@ pub(super) fn model_menu(
     let shared_streams = choices
         .iter()
         .find(|c| c.in_use)
-        .is_none_or(|c| crate::setup_start::suits_captions(&c.snap));
+        .is_none_or(|c| myna_control::setup_start::suits_captions(&c.snap));
     // Nothing is connected, so the chip shows the first model the daemon
     // serves: the menu checks the same one.
     let fallback = (!shared && own.is_none() && !choices.iter().any(|c| c.in_use))
@@ -286,7 +286,7 @@ fn menu_heading(
         if let Some(note) = choices
             .iter()
             .find(|c| c.in_use)
-            .and_then(|c| crate::model_family::cannot_run_on(&c.snap, &spoken))
+            .and_then(|c| myna_control::model_family::cannot_run_on(&c.snap, &spoken))
         {
             line.append(&unsuitable_note(&note));
             describe(radio.upcast_ref(), &note);
@@ -326,7 +326,7 @@ fn menu_models(
         cell.append(&line);
         // Captions show words as they are said: a model that writes only
         // after a pause is listed, with why it cannot be chosen.
-        let batch = captions && !crate::setup_start::suits_captions(&choice.snap);
+        let batch = captions && !myna_control::setup_start::suits_captions(&choice.snap);
         let picked = if shared {
             choice.in_use
         } else {
@@ -347,7 +347,7 @@ fn menu_models(
             (None, true) => Some(gettextrs::gettext("Changing model…")),
             // TRANSLATORS: Under a speech model a captions setup cannot use: it writes only once the speaker pauses.
             (None, false) if batch => Some(gettextrs::gettext("Writes only after a pause")),
-            (None, false) => crate::model_family::cannot_run_on(&choice.snap, &spoken),
+            (None, false) => myna_control::model_family::cannot_run_on(&choice.snap, &spoken),
         };
         if let Some(state) = &state {
             line.append(
@@ -406,7 +406,7 @@ fn menu_actions(context: ModelMenu<'_>, list: &gtk::Box, hint: Option<String>) {
         move |_| {
             popover.popdown();
             if let Some(ui) = ui.upgrade() {
-                crate::plugins_ui::open(&ui, Some(crate::plugins::SPEECH_MODELS));
+                crate::plugins_ui::open(&ui, Some(myna_control::plugins::SPEECH_MODELS));
             }
         }
     });

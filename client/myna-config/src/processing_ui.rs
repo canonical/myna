@@ -20,11 +20,11 @@ use myna_graphs::graphs::{Graph, Graphs, Kind};
 use myna_graphs::text::Tongue;
 use myna_graphs::text_wire::Served;
 
-use crate::command::CancellationToken;
-use crate::ports::{SnapdObserver, SystemConfigurator, SystemConfiguratorError};
-use crate::step_view::{self, State, World};
-use crate::text_install::{self, Standing};
 use crate::ui::installing_text;
+use myna_control::command::CancellationToken;
+use myna_control::ports::{SnapdObserver, SystemConfigurator, SystemConfiguratorError};
+use myna_control::step_view::{self, State, World};
+use myna_control::text_install::{self, Standing};
 
 /// What to do to a plugin.
 #[derive(Clone, Debug, PartialEq)]
@@ -88,7 +88,7 @@ pub struct ProcessingUi {
     /// nothing (not running, or too old to publish it).
     live: RefCell<Option<Vec<crate::captions_live::Live>>>,
     /// The audio nodes a source chip lists; connected once, at startup.
-    sources: RefCell<Option<Rc<dyn crate::sources::SourceCatalog>>>,
+    sources: RefCell<Option<Rc<dyn myna_control::sources::SourceCatalog>>>,
     /// Each model's name, whether in use and whether switching to, as the
     /// open setup editors last drew them.
     model_summary: RefCell<Vec<(String, bool, bool)>>,
@@ -258,7 +258,7 @@ impl ProcessingUi {
                 }
             }
         });
-        crate::text_models::follow({
+        myna_control::text_models::follow({
             let ui = Rc::downgrade(&ui);
             move |served| {
                 if let Some(ui) = ui.upgrade() {
@@ -269,7 +269,7 @@ impl ProcessingUi {
                 }
             }
         });
-        crate::text_models::follow_property("Voices", {
+        myna_control::text_models::follow_property("Voices", {
             let ui = Rc::downgrade(&ui);
             move |json| {
                 if let Some(ui) = ui.upgrade() {
@@ -281,7 +281,7 @@ impl ProcessingUi {
                 }
             }
         });
-        crate::text_models::follow_property("Features", {
+        myna_control::text_models::follow_property("Features", {
             let ui = Rc::downgrade(&ui);
             move |json| {
                 if let Some(ui) = ui.upgrade() {
@@ -299,11 +299,11 @@ impl ProcessingUi {
                 }
             }
         });
-        crate::text_models::follow_property("ModelEngines", {
+        myna_control::text_models::follow_property("ModelEngines", {
             let ui = Rc::downgrade(&ui);
             move |json| {
                 if let Some(ui) = ui.upgrade() {
-                    let engines = crate::engine_row::parse(json.as_deref());
+                    let engines = myna_control::engine_row::parse(json.as_deref());
                     if *ui.engines.borrow() != engines {
                         *ui.engines.borrow_mut() = engines;
                         ui.refresh();
@@ -376,7 +376,7 @@ impl ProcessingUi {
         let Some(desktop) = crate::platform::Platform::current().activation() else {
             return;
         };
-        let failed = crate::setup_keys::reconcile_stored(desktop.as_ref(), &self.settings);
+        let failed = myna_control::setup_keys::reconcile_stored(desktop.as_ref(), &self.settings);
         if !failed.is_empty() {
             glib::g_warning!(crate::LOG_DOMAIN, "shortcuts not set for {failed:?}");
             if say {
@@ -573,7 +573,7 @@ impl ProcessingUi {
             .is_some_and(|s| s.installed && s.connected)
     }
 
-    pub fn run_install(self: &Rc<Self>, install: crate::graph_edit::Install) {
+    pub fn run_install(self: &Rc<Self>, install: myna_control::graph_edit::Install) {
         self.change_addon(&install.snap, Action::Install(install.components));
     }
 
@@ -618,13 +618,13 @@ impl ProcessingUi {
             .unwrap_or_default();
         let (ui, snap) = (Rc::downgrade(self), snap.to_owned());
         glib::spawn_future_local(async move {
-            let follow = crate::snap_install::Follow {
+            let follow = myna_control::snap_install::Follow {
                 interval: std::time::Duration::from_secs(1),
                 sleep: &crate::backend_ui::glib_sleep,
                 cancellation: CancellationToken::new(),
             };
             let dictating = async {
-                let state = crate::text_models::state().await;
+                let state = myna_control::text_models::state().await;
                 state.is_some_and(|state| text_install::dictating(&state))
             };
             let (outcome, heading) = match &action {
@@ -657,7 +657,7 @@ impl ProcessingUi {
                                     ui.upgrade()
                                         .is_some_and(|ui| *ui.diarizing.borrow() == Some(true))
                                 },
-                                crate::text_models::scan,
+                                myna_control::text_models::scan,
                                 follow.sleep,
                             )
                             .await;
@@ -699,9 +699,11 @@ impl ProcessingUi {
             Ok(()) | Err(SystemConfiguratorError::Cancelled) => {}
             Err(error) => {
                 glib::g_message!(crate::LOG_DOMAIN, "add-on {snap} failed: {error}");
-                let name = match crate::addons::addon(snap) {
+                let name = match myna_control::addons::addon(snap) {
                     Some(addon) => gettextrs::gettext(&addon.name),
-                    None if snap == crate::voices::SNAP => gettextrs::gettext("Piper Voices"),
+                    None if snap == myna_control::voices::SNAP => {
+                        gettextrs::gettext("Piper Voices")
+                    }
                     None if snap == crate::diarization_row::SNAP => {
                         gettextrs::gettext("Speaker identification")
                     }
@@ -710,13 +712,13 @@ impl ProcessingUi {
                 self.toast_report(
                     heading.replace("{addon}", &name),
                     crate::backend_ui::system_failure_summary(&error),
-                    crate::backend_ui::system_error_details(&error),
+                    myna_control::failure::system_error_details(&error),
                 );
             }
         }
         self.refresh();
         self.read_standings();
-        crate::text_models::scan();
+        myna_control::text_models::scan();
         if let Some((snap, action)) = next {
             self.change_addon(&snap, action);
         }
@@ -726,7 +728,7 @@ impl ProcessingUi {
     /// made elsewhere: the window calls it whenever it regains focus.
     pub fn rediscover(self: &Rc<Self>) {
         self.read_standings();
-        crate::text_models::scan();
+        myna_control::text_models::scan();
     }
 
     /// A toast whose Details button opens the full report.
@@ -785,7 +787,7 @@ impl ProcessingUi {
 
     /// What can be offered: what is served, then the catalog's rest.
     pub fn world(&self) -> World {
-        World::new(&crate::addons::merged(&self.served.borrow()))
+        World::new(&myna_control::addons::merged(&self.served.borrow()))
     }
 
     /// Have the window show Model Settings with `open`, given the page's
@@ -841,7 +843,7 @@ impl ProcessingUi {
     }
 
     /// Where the source chips find the audio nodes to list.
-    pub fn set_source_catalog(&self, catalog: Rc<dyn crate::sources::SourceCatalog>) {
+    pub fn set_source_catalog(&self, catalog: Rc<dyn myna_control::sources::SourceCatalog>) {
         *self.sources.borrow_mut() = Some(catalog);
     }
 
@@ -854,11 +856,11 @@ impl ProcessingUi {
             move || {
                 let Some(ui) = ui.upgrade() else { return };
                 #[cfg(debug_assertions)]
-                if let Some(rig) = crate::sources::rig_catalog() {
+                if let Some(rig) = myna_control::sources::rig_catalog() {
                     ui.set_source_catalog(Rc::from(rig));
                     return;
                 }
-                if let Some(real) = crate::sources::PipeWireCatalog::connect() {
+                if let Some(real) = myna_control::sources::PipeWireCatalog::connect() {
                     ui.set_source_catalog(Rc::new(real));
                 }
             }
@@ -934,7 +936,7 @@ impl ProcessingUi {
             Kind::Dictation | Kind::File => gettextrs::gettext("New setup"),
         };
         let nodes = self.source_nodes();
-        let graph = crate::setup_start::scratch(
+        let graph = myna_control::setup_start::scratch(
             kind,
             &id,
             &name,
@@ -955,12 +957,12 @@ impl ProcessingUi {
         else {
             return;
         };
-        let shipped = crate::setup_start::fit(shipped, &self.installed_models());
+        let shipped = myna_control::setup_start::fit(shipped, &self.installed_models());
         // TRANSLATORS: the name of a copy of a setup; {setup} is its name.
         let copy = gettextrs::gettext("{setup} copy")
-            .replace("{setup}", &crate::graphs_view::name(&shipped));
+            .replace("{setup}", &myna_control::graphs_view::name(&shipped));
         let mut processing = self.processing();
-        let id = crate::setup_start::add_ready_made(
+        let id = myna_control::setup_start::add_ready_made(
             &mut processing,
             shipped,
             &glib::uuid_string_random(),
@@ -997,12 +999,12 @@ impl ProcessingUi {
         for graph in processing
             .graphs
             .iter()
-            .filter(|c| c.kind == Kind::Dictation && !crate::graphs_view::cannot_run_yet(c))
+            .filter(|c| c.kind == Kind::Dictation && !myna_control::graphs_view::cannot_run_yet(c))
         {
             let lines = step_view::lines(graph, &dictated, &world);
-            let spoken = crate::graph_edit::spoken_steps(graph, &dictated, &world);
+            let spoken = myna_control::graph_edit::spoken_steps(graph, &dictated, &world);
             let spoken_install = spoken.iter().find_map(|step| step.install.clone());
-            let what = match crate::graphs_view::blurb(graph) {
+            let what = match myna_control::graphs_view::blurb(graph) {
                 Some(blurb) if step_view::ready(&lines) && spoken_install.is_none() => blurb,
                 Some(blurb) if step_view::ready(&lines) => {
                     // TRANSLATORS: a graph's steps, then why it does not run yet.
@@ -1011,18 +1013,20 @@ impl ProcessingUi {
                 }
                 _ => summary(graph, &lines, &world, &dictated),
             };
-            let keys = crate::graphs_view::own_keys(graph).map(crate::shortcut_ui::key_label);
-            let line = crate::graphs_view::subtitle(&what, keys.as_deref(), graph.modified());
-            let row = self.row(&crate::graphs_view::name(graph), &line, &graph.id);
+            let keys =
+                myna_control::graphs_view::own_keys(graph).map(crate::shortcut_ui::key_label);
+            let line =
+                myna_control::graphs_view::subtitle(&what, keys.as_deref(), graph.modified());
+            let row = self.row(&myna_control::graphs_view::name(graph), &line, &graph.id);
             row.1
                 .set_active(active.as_deref() == Some(graph.id.as_str()));
             // Beside the name while the row is wide, under it when large
             // text or a narrow window would squeeze the name to a letter a
             // line.
             let large = gtk::Settings::default()
-                .is_some_and(|s| crate::graphs_view::large_text(s.gtk_xft_dpi()));
+                .is_some_and(|s| myna_control::graphs_view::large_text(s.gtk_xft_dpi()));
             let host = adw::ActionRow::new();
-            let shown = crate::graph_edit::steps(graph, &dictated, &world, |_| false);
+            let shown = myna_control::graph_edit::steps(graph, &dictated, &world, |_| false);
             let target = shown
                 .into_iter()
                 .enumerate()
@@ -1036,7 +1040,7 @@ impl ProcessingUi {
                         self,
                         &host,
                         &step.title,
-                        Some(&crate::graphs_view::name(graph)),
+                        Some(&myna_control::graphs_view::name(graph)),
                         install,
                     );
                 }
@@ -1047,14 +1051,14 @@ impl ProcessingUi {
                     self,
                     &host,
                     &title,
-                    Some(&crate::graphs_view::name(graph)),
+                    Some(&myna_control::graphs_view::name(graph)),
                     install,
                 );
             }
             // A pill beside the name at normal size; under the subtitle
             // when large text would squeeze the row.
             let mut pills = Vec::new();
-            if let Some(caveat) = crate::graphs_view::caveat(graph) {
+            if let Some(caveat) = myna_control::graphs_view::caveat(graph) {
                 pills.push(caveat);
             }
             if large && !pills.is_empty() {
@@ -1096,7 +1100,7 @@ impl ProcessingUi {
                 // description: the state has to be in the name.
                 // TRANSLATORS: a setup's name for screen readers when it is the one on.
                 let frame = gettextrs::gettext("{setup}, in use");
-                let named = frame.replace("{setup}", &crate::graphs_view::name(graph));
+                let named = frame.replace("{setup}", &myna_control::graphs_view::name(graph));
                 row.0.reset_relation(gtk::AccessibleRelation::LabelledBy);
                 row.0
                     .update_property(&[gtk::accessible::Property::Label(&named)]);
@@ -1121,15 +1125,16 @@ impl ProcessingUi {
                     if let Some(graph) = ui.processing().graph(&id) {
                         // TRANSLATORS: said by the screen reader when a setup is picked.
                         let frame = gettextrs::gettext("{setup} in use");
-                        let said = frame.replace("{setup}", &crate::graphs_view::name(graph));
+                        let said =
+                            frame.replace("{setup}", &myna_control::graphs_view::name(graph));
                         check.announce(&said, gtk::AccessibleAnnouncementPriority::Medium);
-                        if crate::graphs_view::caveat(graph).is_some() {
+                        if myna_control::graphs_view::caveat(graph).is_some() {
                             // TRANSLATORS: a toast; {setup} is a setup's name.
                             let frame = gettextrs::gettext(
                                 "{setup} is experimental and works on English only",
                             );
                             let toast = adw::Toast::new(
-                                &frame.replace("{setup}", &crate::graphs_view::name(graph)),
+                                &frame.replace("{setup}", &myna_control::graphs_view::name(graph)),
                             );
                             ui.overlay.add_toast(toast);
                         }
@@ -1152,7 +1157,7 @@ impl ProcessingUi {
         row: &adw::ActionRow,
         graph: &Graph,
         index: usize,
-        targets: crate::graph_edit::Targets,
+        targets: myna_control::graph_edit::Targets,
     ) {
         let names = targets.names();
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
@@ -1171,7 +1176,7 @@ impl ProcessingUi {
         // Its name would otherwise be the language it shows.
         dropdown.reset_relation(gtk::AccessibleRelation::LabelledBy);
         dropdown.update_property(&[gtk::accessible::Property::Label(
-            &frame.replace("{setup}", &crate::graphs_view::name(graph)),
+            &frame.replace("{setup}", &myna_control::graphs_view::name(graph)),
         )]);
         dropdown.connect_selected_notify({
             let (ui, id) = (Rc::downgrade(self), graph.id.clone());
@@ -1185,8 +1190,8 @@ impl ProcessingUi {
                     return;
                 };
                 let mut processing = ui.processing();
-                let change = crate::graph_edit::Edit::Target { step: index, to };
-                if crate::graph_edit::apply(&mut processing, &id, change) {
+                let change = myna_control::graph_edit::Edit::Target { step: index, to };
+                if myna_control::graph_edit::apply(&mut processing, &id, change) {
                     ui.write(&processing);
                 }
             }
@@ -1198,11 +1203,12 @@ impl ProcessingUi {
     /// it was, the one in use included.
     pub(crate) fn delete(self: &Rc<Self>, id: &str) {
         let before = self.processing();
-        let Some(name) = before.graph(id).map(crate::graphs_view::name) else {
+        let Some(name) = before.graph(id).map(myna_control::graphs_view::name) else {
             return;
         };
         let mut after = before.clone();
-        if !crate::graph_edit::apply(&mut after, id, crate::graph_edit::Edit::Delete) {
+        if !myna_control::graph_edit::apply(&mut after, id, myna_control::graph_edit::Edit::Delete)
+        {
             return;
         }
         self.write(&after);
@@ -1354,7 +1360,9 @@ pub(crate) fn summary(
 ) -> String {
     let on = graph.steps.iter().zip(lines).filter(|(step, _)| step.on);
     if step_view::idle(on.map(|(_, line)| &line.state)) {
-        return crate::graphs_view::idle_note(&step_view::tongue_name(&dictated.to_string()));
+        return myna_control::graphs_view::idle_note(&step_view::tongue_name(
+            &dictated.to_string(),
+        ));
     }
     let steps: Vec<String> = graph
         .steps

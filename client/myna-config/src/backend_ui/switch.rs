@@ -5,14 +5,16 @@ use std::rc::Rc;
 use gtk::glib;
 use gtk4 as gtk;
 
-use crate::active_backend::{PrepareSwitchError, SwitchNotice, SwitchOutcome, execute_switch};
-use crate::diagnostics;
-use crate::domain::{ActiveBackendState, BackendIdentity, ConnectionSnapshot};
-use crate::model_family::{
+use crate::ui;
+use myna_control::active_backend::{
+    PrepareSwitchError, SwitchNotice, SwitchOutcome, execute_switch,
+};
+use myna_control::diagnostics;
+use myna_control::domain::{ActiveBackendState, BackendIdentity, ConnectionSnapshot};
+use myna_control::model_family::{
     better_model_hint, installing_hint, is_recommended, model_family, recommendation_label,
     recommended_first,
 };
-use crate::ui;
 
 use super::apply::system_error_details;
 use super::catalog::{AskRemove, ModelInstall};
@@ -94,7 +96,7 @@ impl BackendUi {
     )]
     fn run_backend_switch(
         self: &Rc<Self>,
-        request: crate::active_backend::SwitchRequest,
+        request: myna_control::active_backend::SwitchRequest,
         role: Role,
         then: impl FnOnce(&Rc<Self>) + 'static,
     ) {
@@ -269,7 +271,7 @@ fn switch_report(outcome: &SwitchOutcome) -> (String, String) {
 fn push_final_connections(
     out: &mut String,
     final_snapshot: Option<&ConnectionSnapshot>,
-    discovery_error: Option<&crate::domain::BackendSurfaceError>,
+    discovery_error: Option<&myna_control::domain::BackendSurfaceError>,
 ) {
     use std::fmt::Write as _;
     match (final_snapshot, discovery_error) {
@@ -296,7 +298,7 @@ fn push_final_connections(
     out.push('\n');
 }
 
-fn push_completed_operations(out: &mut String, completed: &[crate::domain::CommandResult]) {
+fn push_completed_operations(out: &mut String, completed: &[myna_control::domain::CommandResult]) {
     use std::fmt::Write as _;
     if completed.is_empty() {
         out.push_str(&gettextrs::gettext("No snapd operations completed.\n"));
@@ -473,8 +475,8 @@ mod tests {
     use super::super::tests::*;
     use super::super::*;
     use super::*;
-    use crate::backend_apply::ApplyPreview;
     use crate::processing_ui::ModelHub;
+    use myna_control::backend_apply::ApplyPreview;
     #[test]
     fn a_switch_report_says_what_ran_and_what_is_connected_now() {
         let parakeet = BackendIdentity::new("myna-parakeet", "provider");
@@ -483,7 +485,7 @@ mod tests {
             ActiveBackendState::Connected(parakeet),
         );
         let ran = || {
-            vec![crate::domain::CommandResult::new(
+            vec![myna_control::domain::CommandResult::new(
                 "snap",
                 vec!["disconnect".to_owned(), "myna:backend".to_owned()],
                 Some(1),
@@ -491,15 +493,15 @@ mod tests {
                 "cannot disconnect",
             )]
         };
-        let unread = crate::domain::BackendSurfaceError::new(
-            crate::domain::BackendSurface::Connections,
+        let unread = myna_control::domain::BackendSurfaceError::new(
+            myna_control::domain::BackendSurface::Connections,
             "snap connections failed",
             "",
         );
 
         let (summary, details) = switch_report(&SwitchOutcome::Failed {
             completed: ran(),
-            error: crate::ports::SystemConfiguratorError::authorization_denied(
+            error: myna_control::ports::SystemConfiguratorError::authorization_denied(
                 "snap",
                 Vec::new(),
                 None,
@@ -560,14 +562,14 @@ mod tests {
             ActiveBackendState::Connected(parakeet),
         );
         let refused = |message: &str| {
-            crate::ports::SystemConfiguratorError::snapd_execution(
+            myna_control::ports::SystemConfiguratorError::snapd_execution(
                 "POST /v2/interfaces",
                 Some(409),
                 message,
             )
         };
-        let unread = crate::domain::BackendSurfaceError::new(
-            crate::domain::BackendSurface::Connections,
+        let unread = myna_control::domain::BackendSurfaceError::new(
+            myna_control::domain::BackendSurface::Connections,
             "snapd went away",
             "",
         );
@@ -696,7 +698,7 @@ mod tests {
         async fn discover(
             &self,
             _cancellation: CancellationToken,
-        ) -> Result<ConnectionSnapshot, crate::domain::BackendSurfaceError> {
+        ) -> Result<ConnectionSnapshot, myna_control::domain::BackendSurfaceError> {
             Ok(self.snapshot())
         }
 
@@ -704,14 +706,14 @@ mod tests {
             &self,
             backend: &BackendIdentity,
             _cancellation: CancellationToken,
-        ) -> crate::domain::BackendSnapshot {
-            crate::domain::BackendSnapshot::empty(backend.clone())
+        ) -> myna_control::domain::BackendSnapshot {
+            myna_control::domain::BackendSnapshot::empty(backend.clone())
         }
 
         async fn refresh(
             &self,
             _cancellation: CancellationToken,
-        ) -> Result<ConnectionSnapshot, crate::domain::BackendSurfaceError> {
+        ) -> Result<ConnectionSnapshot, myna_control::domain::BackendSurfaceError> {
             Ok(self.snapshot())
         }
     }
@@ -727,9 +729,9 @@ mod tests {
 
         async fn set_up(
             &self,
-            _plan: &crate::ports::SetUpPlan,
+            _plan: &myna_control::ports::SetUpPlan,
             _cancellation: CancellationToken,
-        ) -> Result<(), crate::ports::SystemConfiguratorError> {
+        ) -> Result<(), myna_control::ports::SystemConfiguratorError> {
             unreachable!("connecting a model never sets up")
         }
 
@@ -737,7 +739,7 @@ mod tests {
             &self,
             _snap: &str,
             _cancellation: CancellationToken,
-        ) -> Result<Option<String>, crate::ports::SystemConfiguratorError> {
+        ) -> Result<Option<String>, myna_control::ports::SystemConfiguratorError> {
             unreachable!("connecting a model never installs one")
         }
 
@@ -745,16 +747,18 @@ mod tests {
             &self,
             _change_id: &str,
             _cancellation: CancellationToken,
-        ) -> Result<crate::snap_changes::ChangeInProgress, String> {
+        ) -> Result<myna_control::snap_changes::ChangeInProgress, String> {
             unreachable!("connecting a model follows no install")
         }
 
         async fn execute_backend_switch(
             &self,
-            plan: &crate::active_backend::SwitchPlan,
+            plan: &myna_control::active_backend::SwitchPlan,
             _cancellation: CancellationToken,
-        ) -> Result<Vec<crate::domain::CommandResult>, crate::ports::SystemConfiguratorFailure>
-        {
+        ) -> Result<
+            Vec<myna_control::domain::CommandResult>,
+            myna_control::ports::SystemConfiguratorFailure,
+        > {
             for operation in plan.operations() {
                 self.plans
                     .borrow_mut()
@@ -772,7 +776,7 @@ mod tests {
         async fn restart_myna(
             &self,
             _cancellation: CancellationToken,
-        ) -> Result<(), crate::ports::SystemConfiguratorError> {
+        ) -> Result<(), myna_control::ports::SystemConfiguratorError> {
             Ok(())
         }
 
@@ -780,8 +784,10 @@ mod tests {
             &self,
             _preview: &ApplyPreview,
             _cancellation: CancellationToken,
-        ) -> Result<Vec<crate::domain::CommandResult>, crate::ports::SystemConfiguratorFailure>
-        {
+        ) -> Result<
+            Vec<myna_control::domain::CommandResult>,
+            myna_control::ports::SystemConfiguratorFailure,
+        > {
             unreachable!("connecting a model applies no settings")
         }
     }

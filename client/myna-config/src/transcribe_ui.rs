@@ -19,7 +19,7 @@ use libadwaita::prelude::*;
 use myna_core::activity::{Activity, Announcement, Kind};
 use myna_graphs::graphs::OUTPUT_DIR;
 
-use crate::transcribe::{self, FileResult};
+use myna_control::transcribe::{self, FileResult};
 
 const DICTATION_BUS: &str = "com.canonical.Myna.Dictation";
 const DICTATION_PATH: &str = "/com/canonical/Myna/Dictation";
@@ -561,8 +561,8 @@ const LATE_CONNECT_PAUSE: Duration = Duration::from_millis(1500);
 /// above the other, each as wide as the dialog with its words wrapping, so
 /// that none runs past a narrow window.
 fn arrange(row: &gtk::Box, buttons: &[&gtk::Button]) {
-    let large =
-        gtk::Settings::default().is_some_and(|s| crate::graphs_view::large_text(s.gtk_xft_dpi()));
+    let large = gtk::Settings::default()
+        .is_some_and(|s| myna_control::graphs_view::large_text(s.gtk_xft_dpi()));
     if large {
         row.set_orientation(gtk::Orientation::Vertical);
         row.set_halign(gtk::Align::Fill);
@@ -604,8 +604,8 @@ async fn transcribe_file(
     // makes, so no folder needs a plug.
     std::fs::create_dir_all(output_dir()).map_err(|e| e.to_string())?;
     let path = output_dir().join(&text);
-    let daemon = crate::daemon_packaging::read().await;
-    let grant = crate::file_grant::grant(&daemon, &path, true)
+    let daemon = myna_control::daemon_packaging::read().await;
+    let grant = myna_control::file_grant::grant(&daemon, &path, true)
         .await
         .map_err(|e| discarded(&path, e.to_string()))?;
     let (path, grant) = (

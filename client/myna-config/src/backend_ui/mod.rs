@@ -25,19 +25,19 @@ use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use crate::active_backend::ActiveBackendController;
-use crate::backend_controller::{BackendController, ControllerEvent, DiscoveryRequest};
-use crate::command::CancellationToken;
-use crate::diagnostics::{InstalledSnap, REFRESH_DEBOUNCE};
-use crate::domain::{ActiveBackendState, ConnectionSnapshot};
-use crate::downloads::Downloads;
-use crate::operation_gate::OperationCoordinator;
-use crate::performance::PerformanceFacts;
-use crate::ports::{BackendRepository, ClientSettings, SnapdObserver, SystemConfigurator};
 use crate::ui;
+use myna_control::active_backend::ActiveBackendController;
+use myna_control::backend_controller::{BackendController, ControllerEvent, DiscoveryRequest};
+use myna_control::command::CancellationToken;
+use myna_control::diagnostics::{InstalledSnap, REFRESH_DEBOUNCE};
+use myna_control::domain::{ActiveBackendState, ConnectionSnapshot};
+use myna_control::downloads::Downloads;
+use myna_control::operation_gate::OperationCoordinator;
+use myna_control::performance::PerformanceFacts;
+use myna_control::ports::{BackendRepository, ClientSettings, SnapdObserver, SystemConfigurator};
 
 use self::apply::{PendingChange, abandon_all_apply_state, cancel_apply_state};
-pub(crate) use self::apply::{apply_progress_text, system_error_details, system_failure_summary};
+pub(crate) use self::apply::{apply_progress_text, system_failure_summary};
 pub use self::catalog::{AskRemove, TakesOver};
 use self::catalog::{FOLLOW_INTERVAL, ModelInstall, OpenSpeechModels};
 use self::diagnostics::problem_from_surface_error;
@@ -94,7 +94,7 @@ pub struct BackendUi {
     follows_model: Vec<FollowsModel>,
     /// General's settings, told what the active backend does by default so
     /// "When to transcribe" can show it.
-    client_settings: Option<Rc<crate::myna_settings::MynaSettingsController>>,
+    client_settings: Option<Rc<myna_control::myna_settings::MynaSettingsController>>,
     /// The user's languages, most preferred first, once read off the main
     /// thread; no model is recommended until then.
     preferred_languages: RefCell<Option<Vec<String>>>,
@@ -171,7 +171,7 @@ impl FollowsModel {
 #[derive(Debug)]
 pub struct GeneralSettings {
     pub spoken_language: adw::PreferencesGroup,
-    pub controller: Rc<crate::myna_settings::MynaSettingsController>,
+    pub controller: Rc<myna_control::myna_settings::MynaSettingsController>,
 }
 
 impl BackendUi {
@@ -280,7 +280,7 @@ impl BackendUi {
                 move |event| {
                     if matches!(
                         event,
-                        crate::myna_settings::SettingsEvent::RowChanged { key, .. }
+                        myna_control::myna_settings::SettingsEvent::RowChanged { key, .. }
                             if key == myna_settings::settings::KEY_LANGUAGE
                     ) && let Some(ui) = ui.upgrade()
                     {
@@ -508,7 +508,7 @@ impl BackendUi {
                 self.rebuild_diagnostics_page();
             }
             ControllerEvent::DiscoveryChanged => {
-                crate::text_models::scan();
+                myna_control::text_models::scan();
                 self.prune_missing_backends();
                 self.sync_active_backend();
                 for page in self.controller.pages() {
@@ -517,7 +517,7 @@ impl BackendUi {
                 self.rebuild_diagnostics_page();
             }
             ControllerEvent::BackendChanged(identity) => {
-                crate::text_models::scan();
+                myna_control::text_models::scan();
                 if self.controller.page(identity.snap_name()).is_some() {
                     self.render_models();
                 }
@@ -530,7 +530,7 @@ impl BackendUi {
                 glib::g_warning!(
                     crate::LOG_DOMAIN,
                     "discovery failed: {}",
-                    crate::diagnostics::redact_text(error.message())
+                    myna_control::diagnostics::redact_text(error.message())
                 );
                 self.overlay.add_toast(ui::error_toast(&gettextrs::gettext(
                     "Could not read the installed models.",
@@ -588,7 +588,7 @@ impl BackendUi {
             // The probe loads a core for a fraction of a second; it runs on
             // the blocking pool alongside the snapd reads, not on this thread.
             let probe =
-                (!quiet).then(|| gio::spawn_blocking(crate::performance::performance_facts));
+                (!quiet).then(|| gio::spawn_blocking(myna_control::performance::performance_facts));
             let observer = ui.upgrade().and_then(|ui| ui.snapd.borrow().clone());
             let host = (!quiet).then(|| gio::spawn_blocking(move || host_facts(observer)));
             let inventory = repository.installed_snaps(inventory_token).await;
@@ -679,7 +679,7 @@ impl BackendUi {
             return;
         }
         self.last_diagnostics_refresh.set(Some(now));
-        crate::text_models::scan();
+        myna_control::text_models::scan();
         if !self.controller.discovery_loading() {
             self.trigger_discovery();
         }
@@ -722,12 +722,12 @@ impl SetupGate {
 /// What Diagnostics reads from the machine rather than from discovery.
 #[derive(Clone, Debug)]
 struct HostFacts {
-    system: crate::machine::SystemFacts,
-    machine: crate::machine::MachineFacts,
-    daemon: Option<crate::machine::ProcessMemory>,
-    daemon_report: Option<crate::machine::DaemonReport>,
-    desktop: crate::platform::DesktopDiagnostics,
-    uses: crate::diagnostics::Uses,
+    system: myna_control::machine::SystemFacts,
+    machine: myna_control::machine::MachineFacts,
+    daemon: Option<myna_control::machine::ProcessMemory>,
+    daemon_report: Option<myna_control::machine::DaemonReport>,
+    desktop: myna_control::diagnostics::DesktopDiagnostics,
+    uses: myna_control::diagnostics::Uses,
     feeding: Option<std::collections::BTreeSet<String>>,
 }
 
@@ -735,12 +735,12 @@ struct HostFacts {
 fn host_facts(snapd: Option<Arc<dyn SnapdObserver>>) -> HostFacts {
     let desktop = crate::platform::Platform::current().diagnostics();
     HostFacts {
-        system: crate::machine::system_facts(desktop.shell.clone(), Vec::new()),
-        machine: crate::machine::machine_facts(),
-        daemon: crate::machine::daemon_process(),
-        daemon_report: crate::machine::daemon_report(),
+        system: myna_control::machine::system_facts(desktop.shell.clone(), Vec::new()),
+        machine: myna_control::machine::machine_facts(),
+        daemon: myna_control::machine::daemon_process(),
+        daemon_report: myna_control::machine::daemon_report(),
         desktop,
-        uses: crate::diagnostics::Uses::from_settings(&crate::ports::load_settings()),
+        uses: myna_control::diagnostics::Uses::from_settings(&myna_control::ports::load_settings()),
         feeding: snapd.and_then(|snapd| {
             snapd
                 .content_connections_blocking()

@@ -162,8 +162,8 @@ fn user_visible_strings_say_model_and_use_no_em_dash() {
 /// reports in `backend_apply.rs`: both reach the template.
 #[test]
 fn the_model_tab_settings_and_apply_reports_are_translatable() {
-    use myna_config::domain::ConfigValue;
-    use myna_config::presentation::{Validation, metadata_for};
+    use myna_control::domain::ConfigValue;
+    use myna_control::presentation::{Validation, metadata_for};
 
     let msgids = template_msgids();
     let mut expected = Vec::new();

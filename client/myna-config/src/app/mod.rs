@@ -11,11 +11,11 @@ use libadwaita as adw;
 use libadwaita::prelude::*;
 
 use crate::APP_ID;
-use crate::adapters::client_settings::GioClientSettings;
-use crate::myna_settings::{MynaSettingsController, PersistenceWriter};
-use crate::onboarding::needs_onboarding;
-use crate::ports::ClientSettings;
 use crate::ui;
+use myna_control::adapters::client_settings::GioClientSettings;
+use myna_control::myna_settings::{MynaSettingsController, PersistenceWriter};
+use myna_control::onboarding::needs_onboarding;
+use myna_control::ports::ClientSettings;
 
 const ICON_RESOURCES: &str = "/com/canonical/Myna/Config/icons";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -106,24 +106,26 @@ fn build_window(application: &adw::Application) {
     }
 
     gtk::Window::set_default_icon_name(APP_ID);
-    crate::ports::locate_history(crate::adapters::snap::store::history_path());
-    crate::ports::locate_store(crate::adapters::snap::store::keyfile_path());
+    myna_control::ports::locate_history(myna_control::adapters::snap::store::history_path());
+    myna_control::ports::locate_store(myna_control::adapters::snap::store::keyfile_path());
     let application = application.clone();
     // Nothing is on screen while the machine is read, and a GApplication with
     // no window and no held use count quits the moment `activate` returns.
     let hold = application.hold();
     glib::spawn_future_local(async move {
-        let runner: std::sync::Arc<dyn crate::command::CommandRunner> =
-            std::sync::Arc::new(crate::command::GioCommandRunner);
+        let runner: std::sync::Arc<dyn myna_control::command::CommandRunner> =
+            std::sync::Arc::new(myna_control::command::GioCommandRunner);
         let snapd =
-            std::sync::Arc::new(crate::adapters::snapd_client::UnixSocketSnapdClient::new());
-        let repository: Rc<dyn crate::ports::BackendRepository> =
-            Rc::new(crate::adapters::snap_backend::SnapBackendRepository::new(
+            std::sync::Arc::new(myna_control::adapters::snapd_client::UnixSocketSnapdClient::new());
+        let repository: Rc<dyn myna_control::ports::BackendRepository> = Rc::new(
+            myna_control::adapters::snap_backend::SnapBackendRepository::new(
                 std::sync::Arc::clone(&runner),
                 snapd,
-            ));
-        let configurator: Rc<dyn crate::ports::SystemConfigurator> =
-            Rc::new(crate::adapters::system_configurator::PkexecSystemConfigurator::new(runner));
+            ),
+        );
+        let configurator: Rc<dyn myna_control::ports::SystemConfigurator> = Rc::new(
+            myna_control::adapters::system_configurator::PkexecSystemConfigurator::new(runner),
+        );
         let desktop = crate::platform::Platform::current().components();
         let components = crate::onboarding_ui::assess_machine(
             repository.as_ref(),
@@ -147,7 +149,10 @@ fn build_window(application: &adw::Application) {
                 crate::onboarding_ui::Opener::FirstRun,
             );
         } else {
-            build_settings_window(&application, crate::onboarding::Waiting::of(&components));
+            build_settings_window(
+                &application,
+                myna_control::onboarding::Waiting::of(&components),
+            );
         }
         drop(hold);
     });
@@ -163,7 +168,7 @@ fn open_client_settings() -> Option<Rc<dyn ClientSettings>> {
 /// The settings window; `waiting` says what a log out would still finish.
 pub(crate) fn build_settings_window(
     application: &adw::Application,
-    waiting: Option<crate::onboarding::Waiting>,
+    waiting: Option<myna_control::onboarding::Waiting>,
 ) {
     let window = ui::MainWindow::new(application);
     show_waiting(&window, waiting);
@@ -243,17 +248,17 @@ fn populate_settings_window(
     general_nav.replace(std::slice::from_ref(&myna_page));
 
     let snapd_client =
-        std::sync::Arc::new(crate::adapters::snapd_client::UnixSocketSnapdClient::new());
-    let snapd_observer: std::sync::Arc<dyn crate::ports::SnapdObserver> =
-        std::sync::Arc::<crate::adapters::snapd_client::UnixSocketSnapdClient>::clone(
+        std::sync::Arc::new(myna_control::adapters::snapd_client::UnixSocketSnapdClient::new());
+    let snapd_observer: std::sync::Arc<dyn myna_control::ports::SnapdObserver> =
+        std::sync::Arc::<myna_control::adapters::snapd_client::UnixSocketSnapdClient>::clone(
             &snapd_client,
         );
-    let runner: std::sync::Arc<dyn crate::command::CommandRunner> =
-        std::sync::Arc::new(crate::command::GioCommandRunner);
-    let configurator: Rc<dyn crate::ports::SystemConfigurator> = Rc::new(
-        crate::adapters::system_configurator::PkexecSystemConfigurator::new(std::sync::Arc::clone(
-            &runner,
-        )),
+    let runner: std::sync::Arc<dyn myna_control::command::CommandRunner> =
+        std::sync::Arc::new(myna_control::command::GioCommandRunner);
+    let configurator: Rc<dyn myna_control::ports::SystemConfigurator> = Rc::new(
+        myna_control::adapters::system_configurator::PkexecSystemConfigurator::new(
+            std::sync::Arc::clone(&runner),
+        ),
     );
 
     let general = myna_page.clone().downcast::<ui::MynaPage>().ok();
@@ -281,8 +286,8 @@ fn wire_processing_ui(
     window: &ui::MainWindow,
     general: &ui::MynaPage,
     model_page: &adw::NavigationPage,
-    snapd_observer: &std::sync::Arc<dyn crate::ports::SnapdObserver>,
-    configurator: &Rc<dyn crate::ports::SystemConfigurator>,
+    snapd_observer: &std::sync::Arc<dyn myna_control::ports::SnapdObserver>,
+    configurator: &Rc<dyn myna_control::ports::SystemConfigurator>,
 ) -> Option<Rc<crate::processing_ui::ProcessingUi>> {
     let settings = GioClientSettings::open().ok()?;
     let general_nav = window.general_nav();
@@ -357,23 +362,22 @@ fn wire_backend_ui(
     overlay: &adw::ToastOverlay,
     general_settings: Option<crate::backend_ui::GeneralSettings>,
     diagnostics_page: adw::NavigationPage,
-    runner: std::sync::Arc<dyn crate::command::CommandRunner>,
-    snapd_client: std::sync::Arc<crate::adapters::snapd_client::UnixSocketSnapdClient>,
-    snapd_observer: std::sync::Arc<dyn crate::ports::SnapdObserver>,
-    configurator: Rc<dyn crate::ports::SystemConfigurator>,
+    runner: std::sync::Arc<dyn myna_control::command::CommandRunner>,
+    snapd_client: std::sync::Arc<myna_control::adapters::snapd_client::UnixSocketSnapdClient>,
+    snapd_observer: std::sync::Arc<dyn myna_control::ports::SnapdObserver>,
+    configurator: Rc<dyn myna_control::ports::SystemConfigurator>,
 ) -> Rc<crate::backend_ui::BackendUi> {
     let store = GioClientSettings::open()
         .ok()
         .map(|settings| settings.gio().clone());
     let backend_window: Rc<std::cell::OnceCell<std::rc::Weak<crate::backend_ui::BackendUi>>> =
         Rc::default();
-    let repository: Rc<dyn crate::ports::BackendRepository> = Rc::new(
-        crate::adapters::snap_backend::SnapBackendRepository::new(runner, snapd_client).preferring(
-            {
+    let repository: Rc<dyn myna_control::ports::BackendRepository> = Rc::new(
+        myna_control::adapters::snap_backend::SnapBackendRepository::new(runner, snapd_client)
+            .preferring({
                 let backend_window = Rc::clone(&backend_window);
                 move || backend_window.get()?.upgrade()?.myna_model()
-            },
-        ),
+            }),
     );
     let ui = crate::backend_ui::BackendUi::install_with_ports(
         repository,
@@ -438,7 +442,7 @@ fn wire_model_page_and_shutdown(
 }
 
 /// The banner that asks for a log out while something waits for it.
-fn show_waiting(window: &ui::MainWindow, waiting: Option<crate::onboarding::Waiting>) {
+fn show_waiting(window: &ui::MainWindow, waiting: Option<myna_control::onboarding::Waiting>) {
     let banner = window.relogin_banner();
     if let Some(waiting) = waiting {
         banner.set_title(&waiting.headline());
@@ -536,8 +540,8 @@ pub(super) fn error_page(detail: &str) -> adw::NavigationPage {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::onboarding::Waiting;
     use crate::ui::on_gtk_thread;
+    use myna_control::onboarding::Waiting;
 
     #[test]
     fn the_log_out_banner_reads_the_short_headline_not_the_whole_sentence() {

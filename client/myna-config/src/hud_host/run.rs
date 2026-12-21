@@ -160,8 +160,8 @@ fn command(shared: &Shared) -> Result<Vec<String>, String> {
         (sup.conn.clone(), sup.what, sup.kind)
     };
     let packaging = conn.map_or_else(
-        || crate::daemon_packaging::from_property(None),
-        |conn| crate::daemon_packaging::read_on(&conn),
+        || myna_control::daemon_packaging::from_property(None),
+        |conn| myna_control::daemon_packaging::read_on(&conn),
     );
     let exe_dir = std::env::current_exe()
         .ok()

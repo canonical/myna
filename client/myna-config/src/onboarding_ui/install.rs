@@ -7,18 +7,18 @@ use gtk::glib;
 use gtk4 as gtk;
 use myna_platform::components::Purpose;
 
-use crate::command::CancellationToken;
-use crate::downloads::DownloadSize;
-use crate::install_failure;
-use crate::install_progress::{Progress, Tracker};
-use crate::onboarding::{
+use crate::ui;
+use myna_control::command::CancellationToken;
+use myna_control::downloads::DownloadSize;
+use myna_control::install_failure;
+use myna_control::install_progress::{Progress, Tracker};
+use myna_control::onboarding::{
     ComponentId, ComponentState, ModelOffer, Step, download, failed_set_up_step, flag_enabled,
     installs, next_install, set_up_plan, set_up_steps, settled,
 };
-use crate::ports::{SystemConfigurator, SystemConfiguratorError};
-use crate::snap_changes::{ChangeInProgress, failed_install, pending_install};
-use crate::snap_install::{ChangeFailure, Follow, follow_change_observed};
-use crate::ui;
+use myna_control::ports::{SystemConfigurator, SystemConfiguratorError};
+use myna_control::snap_changes::{ChangeInProgress, failed_install, pending_install};
+use myna_control::snap_install::{ChangeFailure, Follow, follow_change_observed};
 
 use super::render::install_failed;
 use super::{Install, OnboardingUi, read_machine};
@@ -302,7 +302,7 @@ impl OnboardingUi {
         self.toast_report(
             heading,
             crate::backend_ui::system_failure_summary(error),
-            crate::backend_ui::system_error_details(error),
+            myna_control::failure::system_error_details(error),
         );
     }
 
@@ -411,7 +411,7 @@ async fn stop_change(
         Err(error) => ui.toast_report(
             gettextrs::gettext("Could not cancel the install"),
             crate::backend_ui::system_failure_summary(&error),
-            crate::backend_ui::system_error_details(&error),
+            myna_control::failure::system_error_details(&error),
         ),
     }
     ui.render();

@@ -53,7 +53,7 @@ on:
 # jobs that build check out the history; a shallow one fails the build.
 env:
   MYNA_VERSION_STRICT: "1"
-  # The channel Settings installs from (client/myna-config/data/snap-channels):
+  # The channel Settings installs from (client/myna-control/data/snap-channels):
   # the edge PPA's, latest/edge/main, where main publishes the commit's snaps,
   # so onboarding and every Install test those. A release tag publishes to
   # latest/edge, the release PPA's channel, so its run builds that flavour.

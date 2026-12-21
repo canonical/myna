@@ -10,12 +10,12 @@ use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use crate::addons::{self, Addon, Download};
 use crate::backend_ui::TakesOver;
-use crate::plugins;
 use crate::processing_ui::{Action, ProcessingUi};
-use crate::step_view::{self, World};
-use crate::voices;
+use myna_control::addons::{self, Addon, Download};
+use myna_control::plugins;
+use myna_control::step_view::{self, World};
+use myna_control::voices;
 
 #[expect(
     clippy::struct_field_names,
@@ -74,7 +74,7 @@ fn speech_models(ui: &Rc<ProcessingUi>) -> Option<crate::ui::SpeechModels> {
         let ui = Rc::downgrade(ui);
         Rc::new(move |snap, takes_over, remove| {
             let Some(ui) = ui.upgrade() else { return };
-            let name = crate::model_family::model_family(snap).name;
+            let name = myna_control::model_family::model_family(snap).name;
             let body = removal_note(&ui.processing().graphs, snap, &takes_over);
             confirm(&ui, &name, body.as_deref(), remove);
         })
@@ -518,8 +518,8 @@ pub(crate) mod tests {
     use super::*;
     use crate::processing_ui::tests::{all, installed};
     use crate::processing_ui::{ModelChoice, ModelHub};
-    use crate::text_install::Standing;
-    use crate::voices;
+    use myna_control::text_install::Standing;
+    use myna_control::voices;
     use myna_graphs::graphs::Graphs;
 
     /// A hub whose Speech Models list is one row with a Remove button that
@@ -863,12 +863,14 @@ pub(crate) mod tests {
         });
     }
 
-    fn text_install_failed() -> Result<(), crate::ports::SystemConfiguratorError> {
-        Err(crate::ports::SystemConfiguratorError::snapd_execution(
-            "POST /v2/snaps/myna-text (install components)",
-            Some(500),
-            "boom",
-        ))
+    fn text_install_failed() -> Result<(), myna_control::ports::SystemConfiguratorError> {
+        Err(
+            myna_control::ports::SystemConfiguratorError::snapd_execution(
+                "POST /v2/snaps/myna-text (install components)",
+                Some(500),
+                "boom",
+            ),
+        )
     }
 
     #[test]
@@ -898,7 +900,7 @@ pub(crate) mod tests {
             let (ui, _hub) = with_hub();
             for outcome in [
                 Ok(()),
-                Err(crate::ports::SystemConfiguratorError::Cancelled),
+                Err(myna_control::ports::SystemConfiguratorError::Cancelled),
             ] {
                 ui.requested.borrow_mut().clear();
                 *ui.busy.borrow_mut() = Some("myna-text".into());

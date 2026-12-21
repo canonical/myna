@@ -3,72 +3,31 @@
 /// The `GLib` log domain: `G_MESSAGES_DEBUG=myna-config` shows its debug lines.
 pub const LOG_DOMAIN: &str = "myna-config";
 
-pub mod active_backend;
-pub mod adapters;
 pub mod add_setup_ui;
 mod add_step_ui;
-pub mod addons;
 pub mod app;
-pub mod apply_plan;
-pub mod backend_apply;
-pub mod backend_controller;
 pub mod backend_ui;
 mod captions_audio_ui;
 pub mod captions_live;
 mod captions_look_ui;
-pub use myna_platform_linux::command;
 mod daemon_owner;
-pub mod daemon_packaging;
-pub mod diagnostics;
 mod diarization_row;
-pub mod domain;
-pub mod downloads;
-pub mod engine_row;
-mod file_grant;
-pub mod graph_edit;
 pub mod graph_editor_ui;
 pub mod graphs_ui;
-pub mod graphs_view;
 pub mod hud_host;
-pub mod install_failure;
-pub mod install_progress;
 mod kind_tabs;
 pub mod list_editor_ui;
-pub mod machine;
-pub mod markup;
-pub mod model_family;
-pub mod myna_settings;
-pub mod onboarding;
 pub mod onboarding_ui;
-pub mod operation_gate;
 pub mod past_dictations_ui;
-pub mod performance;
 pub mod platform;
-pub mod plugins;
 mod plugins_ui;
-pub mod ports;
-pub mod presentation;
 pub mod processing_ui;
-mod secret_store;
-pub mod setup_keys;
-pub mod setup_start;
-pub mod shortcut;
 pub mod shortcut_ui;
-pub mod snap_changes;
-pub mod snap_install;
-pub mod sound_preview;
-pub mod sources;
 mod step_list_view;
-pub mod step_options;
 mod step_options_ui;
-pub mod step_view;
-pub mod text_install;
-pub mod text_models;
-pub mod transcribe;
 mod transcribe_ui;
 pub mod ui;
 mod voice_row;
-pub mod voices;
 
 pub const APP_ID: &str = "com.canonical.Myna.Config";
 pub const GETTEXT_DOMAIN: &str = "myna-config";
@@ -119,11 +78,12 @@ pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Command, Str
             }
             "--help" | "-h" => Command::PrintHelp,
             "--version" => Command::PrintVersion,
-            flag @ (apply_plan::APPLY_PLAN_FLAG | apply_plan::SET_UP_FLAG) => {
+            flag @ (myna_control::apply_plan::APPLY_PLAN_FLAG
+            | myna_control::apply_plan::SET_UP_FLAG) => {
                 let Some(plan) = args.next() else {
                     return Err(format!("myna-config: {flag} requires a plan argument"));
                 };
-                if flag == apply_plan::SET_UP_FLAG {
+                if flag == myna_control::apply_plan::SET_UP_FLAG {
                     Command::SetUp(plan)
                 } else {
                     Command::ApplyPlan(plan)

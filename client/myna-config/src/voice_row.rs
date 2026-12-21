@@ -13,7 +13,7 @@ use myna_graphs::graphs::{Graph, Sink};
 
 use crate::graphs_ui;
 use crate::processing_ui::{Action, ProcessingUi};
-use crate::voices::{self, Missing};
+use myna_control::voices::{self, Missing};
 
 /// What the property holds, or nothing when it is absent or unreadable.
 pub(crate) fn parse(json: Option<&str>) -> Vec<Voice> {
@@ -70,7 +70,7 @@ fn left(ui: &Rc<ProcessingUi>, graph: &Graph) -> String {
     if !graph.language.is_empty() {
         return graph.language.clone();
     }
-    crate::graph_edit::left_in(graph, &ui.dictated(), &ui.world()).to_string()
+    myna_control::graph_edit::left_in(graph, &ui.dictated(), &ui.world()).to_string()
 }
 
 /// The row for `graph`; none when it reads nothing aloud.
@@ -250,7 +250,7 @@ mod tests {
     }
 
     fn stands(ui: &ProcessingUi, installed: bool, connected: bool) {
-        let standing = crate::text_install::Standing {
+        let standing = myna_control::text_install::Standing {
             installed,
             connected,
             network: false,

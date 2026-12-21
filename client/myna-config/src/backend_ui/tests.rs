@@ -3,8 +3,8 @@ use super::catalog::tests::{
     install_hint, model_titles, offer_states, offered, open_speech, pills, recommended_rows,
 };
 use super::*;
-use crate::domain::BackendIdentity;
-use crate::operation_gate::OperationKind;
+use myna_control::domain::BackendIdentity;
+use myna_control::operation_gate::OperationKind;
 use std::sync::Arc;
 
 #[test]
@@ -39,8 +39,8 @@ pub(super) fn test_ui_full(
         controller,
         follows_model,
         Rc::new(
-            crate::adapters::system_configurator::PkexecSystemConfigurator::new(Arc::new(
-                crate::command::GioCommandRunner,
+            myna_control::adapters::system_configurator::PkexecSystemConfigurator::new(Arc::new(
+                myna_control::command::GioCommandRunner,
             )),
         ),
     )
@@ -58,7 +58,7 @@ pub(super) fn test_ui_ports_settings(
     controller: Rc<BackendController>,
     follows_model: Vec<FollowsModel>,
     configurator: Rc<dyn SystemConfigurator>,
-    client_settings: Option<Rc<crate::myna_settings::MynaSettingsController>>,
+    client_settings: Option<Rc<myna_control::myna_settings::MynaSettingsController>>,
 ) -> TestUi {
     let view_stack = adw::ViewStack::new();
     let backend_slot = adw::Bin::new();
@@ -112,7 +112,7 @@ pub(super) fn test_ui_ports_settings(
         store: RefCell::default(),
         install_cancellation: CancellationToken::new(),
         follow_interval: std::cell::Cell::new(std::time::Duration::from_millis(5)),
-        downloads: RefCell::new(crate::downloads::tests::plain()),
+        downloads: RefCell::new(myna_control::downloads::testing::plain()),
     });
     ui.connect_view_stack_selection();
     TestUi { ui, view_stack }
@@ -152,7 +152,7 @@ impl BackendRepository for UnansweredRepository {
     async fn discover(
         &self,
         _cancellation: CancellationToken,
-    ) -> Result<ConnectionSnapshot, crate::domain::BackendSurfaceError> {
+    ) -> Result<ConnectionSnapshot, myna_control::domain::BackendSurfaceError> {
         std::future::pending().await
     }
 
@@ -160,14 +160,14 @@ impl BackendRepository for UnansweredRepository {
         &self,
         _backend: &BackendIdentity,
         _cancellation: CancellationToken,
-    ) -> crate::domain::BackendSnapshot {
+    ) -> myna_control::domain::BackendSnapshot {
         std::future::pending().await
     }
 
     async fn refresh(
         &self,
         _cancellation: CancellationToken,
-    ) -> Result<ConnectionSnapshot, crate::domain::BackendSurfaceError> {
+    ) -> Result<ConnectionSnapshot, myna_control::domain::BackendSurfaceError> {
         std::future::pending().await
     }
 }
@@ -190,7 +190,7 @@ impl BackendRepository for ChangingRepository {
     async fn discover(
         &self,
         cancellation: CancellationToken,
-    ) -> Result<ConnectionSnapshot, crate::domain::BackendSurfaceError> {
+    ) -> Result<ConnectionSnapshot, myna_control::domain::BackendSurfaceError> {
         self.refresh(cancellation).await
     }
 
@@ -198,11 +198,11 @@ impl BackendRepository for ChangingRepository {
         &self,
         backend: &BackendIdentity,
         _cancellation: CancellationToken,
-    ) -> crate::domain::BackendSnapshot {
-        let mut snapshot = crate::domain::BackendSnapshot::empty(backend.clone());
+    ) -> myna_control::domain::BackendSnapshot {
+        let mut snapshot = myna_control::domain::BackendSnapshot::empty(backend.clone());
         snapshot.set_engines(
-            crate::domain::parse_engine_options(include_str!(
-                "../../tests/fixtures/modelctl-list-engines.json"
+            myna_control::domain::parse_engine_options(include_str!(
+                "../../../myna-control/tests/fixtures/modelctl-list-engines.json"
             ))
             .expect("fixture parses"),
         );
@@ -212,7 +212,7 @@ impl BackendRepository for ChangingRepository {
     async fn refresh(
         &self,
         _cancellation: CancellationToken,
-    ) -> Result<ConnectionSnapshot, crate::domain::BackendSurfaceError> {
+    ) -> Result<ConnectionSnapshot, myna_control::domain::BackendSurfaceError> {
         self.reads.set(self.reads.get() + 1);
         Ok(wired(*self.machine.borrow()))
     }
@@ -260,7 +260,7 @@ pub(super) fn settle(done: impl Fn() -> bool) {
 }
 
 pub(super) fn after_the_interval() -> Instant {
-    Instant::now() + crate::backend_controller::FOCUS_REDISCOVERY_INTERVAL
+    Instant::now() + myna_control::backend_controller::FOCUS_REDISCOVERY_INTERVAL
 }
 
 #[test]
@@ -306,7 +306,7 @@ fn regaining_focus_lists_a_model_installed_meanwhile() {
 
         *repository.machine.borrow_mut() = PARAKEET_CONNECTED_EVERY_FAMILY_INSTALLED;
         ui.rediscover_on_focus(
-            after_the_interval() + crate::backend_controller::FOCUS_REDISCOVERY_INTERVAL,
+            after_the_interval() + myna_control::backend_controller::FOCUS_REDISCOVERY_INTERVAL,
         );
         settle(|| model_titles(&ui).len() == 5);
         assert_eq!(
@@ -340,7 +340,7 @@ fn installing_the_best_model_meanwhile_moves_the_pill_and_drops_the_hint() {
 
         *repository.machine.borrow_mut() = PARAKEET_CONNECTED_EVERY_FAMILY_INSTALLED;
         ui.rediscover_on_focus(
-            after_the_interval() + crate::backend_controller::FOCUS_REDISCOVERY_INTERVAL,
+            after_the_interval() + myna_control::backend_controller::FOCUS_REDISCOVERY_INTERVAL,
         );
         settle(|| model_titles(&ui).len() == 4);
         assert_eq!(

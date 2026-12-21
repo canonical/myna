@@ -25,8 +25,9 @@ use myna_platform_linux::activation::kde::KglobalaccelActivation;
 use myna_platform_linux::activation::xfce::XfconfActivation;
 use myna_platform_linux::activation::xfconf::Xfconf;
 
-use crate::onboarding::ExtensionReport;
-use crate::ports::{FailedStep, SystemConfiguratorError};
+use myna_control::diagnostics::{ComponentFact, DesktopDiagnostics};
+use myna_control::onboarding::ExtensionReport;
+use myna_control::ports::{FailedStep, SystemConfiguratorError};
 
 pub mod appearance;
 pub mod logout;
@@ -145,12 +146,12 @@ impl Platform {
     /// Whether a clipboard output can be chosen here, or why not: the
     /// desktop's owner for it (`myna_platform::clipboard::host`) must be
     /// running.
-    pub fn clipboard(&self) -> Result<(), crate::graphs_view::ClipboardWhy> {
+    pub fn clipboard(&self) -> Result<(), myna_control::graphs_view::ClipboardWhy> {
         use myna_platform::clipboard::Host;
         let host = myna_platform::clipboard::host(self.profile);
         let running = match host {
             Some(Host::ShellExtension) => matches!(
-                myna_platform_linux::components::gnome::extension_report(crate::onboarding::SHELL_EXTENSION_UUID),
+                myna_platform_linux::components::gnome::extension_report(myna_control::onboarding::SHELL_EXTENSION_UUID),
                 ExtensionReport::Known { ref state, .. } if state == "active"
             ),
             Some(Host::StatusSurface) => self.components.required().iter().any(|component| {
@@ -160,7 +161,7 @@ impl Platform {
             }),
             None => false,
         };
-        crate::graphs_view::clipboard_offer(host, running)
+        myna_control::graphs_view::clipboard_offer(host, running)
     }
 
     /// The desktop's session manager, where Myna knows it.
@@ -186,7 +187,7 @@ impl Platform {
             return DesktopDiagnostics {
                 shell: myna_platform_linux::components::gnome::shell_version(),
                 extension: Some(myna_platform_linux::components::gnome::extension_report(
-                    crate::onboarding::SHELL_EXTENSION_UUID,
+                    myna_control::onboarding::SHELL_EXTENSION_UUID,
                 )),
                 components: Vec::new(),
             };
@@ -209,22 +210,8 @@ impl Platform {
     }
 }
 
-/// One component's status, as Diagnostics reports it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ComponentFact {
-    pub purpose: Purpose,
-    pub status: ComponentStatus,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct DesktopDiagnostics {
-    pub shell: Option<String>,
-    pub extension: Option<ExtensionReport>,
-    pub components: Vec<ComponentFact>,
-}
-
-fn commands() -> Arc<dyn crate::command::CommandRunner> {
-    Arc::new(crate::command::GioCommandRunner)
+fn commands() -> Arc<dyn myna_control::command::CommandRunner> {
+    Arc::new(myna_control::command::GioCommandRunner)
 }
 
 /// A backend that could not reach its desktop is reported and left out.
@@ -328,7 +315,7 @@ mod tests {
             message: "gnome-shell did not start it".into(),
         });
         assert_eq!(
-            crate::backend_ui::system_error_details(&error),
+            myna_control::failure::system_error_details(&error),
             "D-Bus call: org.gnome.Shell.Extensions.EnableExtension(\"myna-shell@canonical.com\")\n\
              Message: gnome-shell did not start it"
         );

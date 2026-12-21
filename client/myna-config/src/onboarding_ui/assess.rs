@@ -5,10 +5,10 @@ use gtk4 as gtk;
 use libadwaita as adw;
 use myna_platform::components::{Components, Purpose};
 
-use crate::command::CancellationToken;
-use crate::domain::BackendSurfaceError;
-use crate::onboarding::{Component, ComponentState, Machine, assess};
-use crate::ports::{BackendRepository, SystemConfigurator};
+use myna_control::command::CancellationToken;
+use myna_control::domain::BackendSurfaceError;
+use myna_control::onboarding::{Component, ComponentState, Machine, assess};
+use myna_control::ports::{BackendRepository, SystemConfigurator};
 
 use super::OnboardingUi;
 

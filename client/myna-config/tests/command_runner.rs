@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use myna_config::command::{
+use myna_control::command::{
     CancellationToken, CommandError, CommandOutput, CommandRequest, CommandRunner,
     FakeCommandRunner, GioCommandRunner, OutputStream,
 };

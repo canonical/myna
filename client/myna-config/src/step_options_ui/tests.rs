@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::processing_ui::tests::{all, installed, pump, type_keys};
-use crate::secret_store::tests::Memory;
+use myna_control::secret_store::testing::Memory;
 use myna_graphs::graphs::{Graph, GraphStep, Graphs};
 use myna_graphs::text_wire::Served;
 

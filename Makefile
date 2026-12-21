@@ -152,7 +152,7 @@ lint-snaps: ## Validate snap engine/runtime/model manifests with modelctl lint-p
 	./dev/lint-packages.sh
 	./dev/gen-translation-models.py
 	./dev/speech-models.py --check
-	./dev/sync-components.py --check --labels client/myna-config/po/task-labels.rs --catalog client/myna-config/data/addons.json text-snap translation-snap
+	./dev/sync-components.py --check --labels client/myna-config/po/task-labels.rs --catalog client/myna-control/data/addons.json text-snap translation-snap
 
 .PHONY: lint-shell
 lint-shell: ## shellcheck every dev, snap and hook script

@@ -2,12 +2,12 @@
 
 use super::StepSettings;
 use super::command_output::OutputCell;
-use crate::step_options::{
-    self as model, Change, GroupView, Row, TableBody, TableEdit, TableRowView,
-};
 use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;
+use myna_control::step_options::{
+    self as model, Change, GroupView, Row, TableBody, TableEdit, TableRowView,
+};
 use myna_graphs::step_options::Kind;
 use myna_graphs::table_diff::State;
 use std::cell::RefCell;
@@ -16,10 +16,10 @@ use std::rc::Rc;
 impl StepSettings {
     pub(super) fn table_row(self: &Rc<Self>, row: &Row, table: &TableBody) -> gtk::Widget {
         let expander = adw::ExpanderRow::builder()
-            .title(crate::markup::escape_markup(&row.title))
-            .subtitle(crate::markup::escape_markup(&format!(
+            .title(myna_control::markup::escape_markup(&row.title))
+            .subtitle(myna_control::markup::escape_markup(&format!(
                 "{} \u{b7} {}",
-                crate::step_view::tongue_name(&table.language),
+                myna_control::step_view::tongue_name(&table.language),
                 table.rows.len()
             )))
             .expanded(true)
@@ -79,7 +79,7 @@ impl StepSettings {
             }
         }
         let add = adw::ActionRow::builder()
-            .title(crate::markup::escape_markup(&table.add_label))
+            .title(myna_control::markup::escape_markup(&table.add_label))
             .activatable(true)
             .build();
         add.add_prefix(&gtk::Image::from_icon_name("list-add-symbolic"));
@@ -374,7 +374,7 @@ impl StepSettings {
         let label = gtk::Label::builder()
             .label(format!(
                 "<s>{}</s>",
-                crate::markup::escape_markup(&view.key)
+                myna_control::markup::escape_markup(&view.key)
             ))
             .use_markup(true)
             .xalign(0.0)

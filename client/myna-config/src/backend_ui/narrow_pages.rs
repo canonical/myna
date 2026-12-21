@@ -4,8 +4,8 @@
 use super::tests::*;
 use super::*;
 use crate::graph_editor_ui::tests::{open_new, pushed, tab, whole};
-use crate::onboarding::Waiting;
 use crate::processing_ui::tests::{NARROW, NarrowWindow, installed, schema_source, settle};
+use myna_control::onboarding::Waiting;
 use myna_graphs::graphs::{Graphs, Kind};
 
 /// A page, what keeps it alive, and the widget to measure.
@@ -22,16 +22,16 @@ fn plain(widget: impl IsA<gtk::Widget>) -> Page {
 #[cfg(test)]
 fn dictation_in(nav: &adw::NavigationView) -> Box<dyn std::any::Any> {
     let backend = gio::functions::memory_settings_backend_new();
-    let settings = crate::adapters::client_settings::GioClientSettings::open_with_backend(
+    let settings = myna_control::adapters::client_settings::GioClientSettings::open_with_backend(
         &schema_source(),
         &backend,
     )
     .unwrap();
     let store = settings.gio().clone();
     myna_settings::graphs::write(&Graphs::shipped(), &store).unwrap();
-    let controller = crate::myna_settings::MynaSettingsController::load(Rc::new(settings));
-    let writer = crate::myna_settings::PersistenceWriter::spawn(
-        crate::adapters::client_settings::GioClientSettings::open,
+    let controller = myna_control::myna_settings::MynaSettingsController::load(Rc::new(settings));
+    let writer = myna_control::myna_settings::PersistenceWriter::spawn(
+        myna_control::adapters::client_settings::GioClientSettings::open,
     );
     let overlay = adw::ToastOverlay::new();
     let page = crate::app::build_myna_page(controller, writer, &overlay, &spoken_language_group());

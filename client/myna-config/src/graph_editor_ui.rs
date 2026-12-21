@@ -13,12 +13,12 @@ use libadwaita::prelude::*;
 use myna_graphs::graphs::{Graph, Kind, Sink};
 
 use crate::add_step_ui::AddStep;
-use crate::engine_row;
-use crate::graph_edit::{self, Edit};
 use crate::graphs_ui;
-use crate::graphs_view;
 use crate::processing_ui::{ProcessingUi, name_button};
 use crate::step_list_view;
+use myna_control::engine_row;
+use myna_control::graph_edit::{self, Edit};
+use myna_control::graphs_view;
 
 /// An open editor: the graph it edits and the groups its parts fill. One
 /// can be left open on each tab.

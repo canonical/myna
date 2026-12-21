@@ -15,9 +15,9 @@ use libadwaita::prelude::*;
 use myna_graphs::step_options::{Invalid, Kind, OptionSpec};
 use myna_graphs::text_wire::Task;
 
-use crate::graph_edit::Edit;
 use crate::processing_ui::ProcessingUi;
-use crate::step_options::{self as model, Change, Row, SecretId, SecretStore};
+use myna_control::graph_edit::Edit;
+use myna_control::step_options::{self as model, Change, Row, SecretId, SecretStore};
 
 mod command_output;
 mod focus;
@@ -53,7 +53,7 @@ pub(crate) struct StepSettings {
 /// Push the settings page of step `index` of setup `id`, if its provider
 /// declares any.
 pub(crate) fn open(ui: &Rc<ProcessingUi>, id: &str, index: usize) {
-    open_with(ui, id, index, crate::secret_store::keyring());
+    open_with(ui, id, index, myna_control::secret_store::keyring());
 }
 
 pub(crate) fn open_with(
@@ -301,13 +301,13 @@ impl StepSettings {
             self.content.remove(&group);
         }
         let head = adw::PreferencesGroup::new();
-        let mut description = crate::markup::escape_markup(&page.description);
+        let mut description = myna_control::markup::escape_markup(&page.description);
         if let Some((before, after)) = &page.example {
             let _written = write!(
                 description,
                 "\n\u{201c}{}\u{201d} \u{2192} {}",
-                crate::markup::escape_markup(&before.replace('\n', " \u{23ce} ")),
-                crate::markup::escape_markup(&after.replace('\n', " \u{23ce} ")),
+                myna_control::markup::escape_markup(&before.replace('\n', " \u{23ce} ")),
+                myna_control::markup::escape_markup(&after.replace('\n', " \u{23ce} ")),
             );
         }
         head.set_description(Some(&description));

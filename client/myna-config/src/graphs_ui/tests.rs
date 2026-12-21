@@ -56,7 +56,7 @@ fn a_picked_file_is_an_output_only_once_the_daemon_can_open_it() {
         let before = outputs(&ui);
         let weak = Rc::downgrade(&ui);
         let picked = Path::new("/home/u/Desktop/caps.txt");
-        let refused = crate::file_grant::GrantError::Refused("no portal".into());
+        let refused = myna_control::file_grant::GrantError::Refused("no portal".into());
         file_granted(&weak, &id, None, picked, Err(refused));
         assert_eq!(outputs(&ui), before, "a refused grant adds nothing");
         let doc = std::path::PathBuf::from("/run/user/1000/doc/ab12/caps.txt");
@@ -75,7 +75,7 @@ fn a_file_not_added_says_why_and_what_to_do() {
     assert_eq!(
         not_added(
             Path::new("/home/u/caps.txt"),
-            &crate::file_grant::GrantError::NotShared
+            &myna_control::file_grant::GrantError::NotShared
         ),
         "Not added: Myna cannot save to caps.txt. The desktop's file sharing is not \
          working. Log out and back in, then try again."
@@ -248,8 +248,8 @@ fn file_setup() -> Graph {
     graph
 }
 
-use crate::sources::SourceCatalog;
 use myna_audio::{AudioNode, NodeKind};
+use myna_control::sources::SourceCatalog;
 
 struct FakeNodes(Option<Vec<AudioNode>>);
 

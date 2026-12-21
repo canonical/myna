@@ -1,0 +1,43 @@
+[package]
+name = "myna-control"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Toolkit-free control library behind Myna Settings and the myna CLI."
+
+[lib]
+name = "myna_control"
+path = "src/lib.rs"
+
+[dependencies]
+async-trait.workspace = true
+gio.workspace = true
+gettext-rs = { version = "0.7", features = ["gettext-system"] }
+libc = "0.2"
+myna-audio = { path = "../myna-audio" }
+myna-core = { path = "../myna-core" }
+myna-graphs = { path = "../myna-graphs" }
+myna-settings = { path = "../myna-settings" }
+myna-freedesktop = { path = "../myna-freedesktop" }
+myna-platform = { path = "../myna-platform" }
+myna-platform-linux = { path = "../myna-platform-linux", features = ["activation", "components"] }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+soup = { package = "soup3", version = "0.8" }
+thiserror.workspace = true
+
+[package.metadata.cargo-machete]
+ignored = ["gettext-rs"]
+
+[features]
+# Fixtures other crates' tests reuse.
+testing = []
+
+[dev-dependencies]
+myna-freedesktop = { path = "../myna-freedesktop", features = ["testing"] }
+myna-platform = { path = "../myna-platform", features = ["conformance"] }
+sha2.workspace = true
+
+[lints]
+workspace = true

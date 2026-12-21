@@ -18,7 +18,7 @@ CHECKS = {
         "tests/testflinger/",
         "e2e-tests/tools/",
     ),
-    "lint-snaps": ("client/myna-config/", "client/myna-text/", "dev/"),
+    "lint-snaps": ("client/myna-config/", "client/myna-control/", "client/myna-text/", "dev/"),
     "lint-shell": (
         "client/",
         "server/",

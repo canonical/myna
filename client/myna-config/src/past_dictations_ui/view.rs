@@ -32,11 +32,11 @@ pub(super) fn block(from: &str, to: &str) -> Block {
         // one misspelt word.
         let joined = before == Op::Removed && piece.op == Op::Added && lead.is_empty();
         before = piece.op;
-        markup.push_str(&crate::markup::escape_markup(lead));
+        markup.push_str(&myna_control::markup::escape_markup(lead));
         if joined {
             markup.push(' ');
         }
-        let body = crate::markup::escape_markup(body);
+        let body = myna_control::markup::escape_markup(body);
         match piece.op {
             Op::Same => markup.push_str(&body),
             Op::Removed => {

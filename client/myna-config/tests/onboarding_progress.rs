@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use gtk4::prelude::*;
 
-use myna_config::snap_changes::ChangeInProgress;
+use myna_control::snap_changes::ChangeInProgress;
 
 mod install_rig;
 use install_rig::{MODEL, SNAP, Shown, change, downloading, gated, open, settle};

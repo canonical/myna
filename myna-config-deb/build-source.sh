@@ -2,7 +2,7 @@
 # Stage the myna-config Debian source package from the committed tree.
 #
 # The deb builds an eight-crate workspace (myna-core, myna-graphs, myna-settings,
-# myna-platform, myna-platform-linux, myna-freedesktop, myna-audio, myna-config) cut out of
+# myna-platform, myna-platform-linux, myna-freedesktop, myna-audio, myna-control, myna-config) cut out of
 # client/, with its crates.io dependencies vendored into the orig tarball so
 # the build runs offline. Output, under target/deb/<series>/ by default, so
 # one series' staging never wipes another's packages:
@@ -61,7 +61,7 @@ stage="$out/myna-config-$upstream"
 
 rm -rf "$out"
 mkdir -p "$stage"
-git -C "$root" archive HEAD client/Cargo.toml client/Cargo.lock client/build-support client/data client/fcitx5-addon client/myna-core client/myna-graphs client/myna-settings client/myna-platform client/myna-platform-linux client/myna-freedesktop client/myna-audio client/myna-config \
+git -C "$root" archive HEAD client/Cargo.toml client/Cargo.lock client/build-support client/data client/fcitx5-addon client/myna-core client/myna-graphs client/myna-settings client/myna-platform client/myna-platform-linux client/myna-freedesktop client/myna-audio client/myna-control client/myna-config \
     | tar -x -C "$stage" --strip-components=1
 # The binaries report the version build-support/version.rs finds staged here.
 echo "$upstream" > "$stage/.version"
@@ -75,11 +75,11 @@ git -C "$root" archive HEAD extensions/myna-shell | tar -x -C "$ext_tmp"
 "$root/dev/stage-extension.sh" "$ext_tmp/extensions/myna-shell" "$stage/extensions" "$upstream" >/dev/null
 
 # Tests that read the repository (snapcraft.yaml, docs, dev/) have nothing to read here.
-rm "$stage/myna-config/tests/snap_packaging.rs" "$stage/myna-config/tests/client_version.rs" \
+rm "$stage/myna-control/tests/snap_packaging.rs" "$stage/myna-config/tests/client_version.rs" \
     "$stage/myna-config/tests/tree_build_translations.rs" \
     "$stage/myna-core/tests/layering.rs"
 
-members='members = ["myna-core", "myna-graphs", "myna-settings", "myna-platform", "myna-platform-linux", "myna-freedesktop", "myna-audio", "myna-config"]'
+members='members = ["myna-core", "myna-graphs", "myna-settings", "myna-platform", "myna-platform-linux", "myna-freedesktop", "myna-audio", "myna-control", "myna-config"]'
 if [ "$(grep -c '^members = ' "$stage/Cargo.toml")" != 1 ]; then
     echo "error: expected exactly one workspace members line in client/Cargo.toml" >&2
     exit 1

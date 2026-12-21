@@ -7,14 +7,14 @@ use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use crate::domain::ClientSettingValue;
-use crate::myna_settings::{
+use crate::ui;
+use myna_control::domain::ClientSettingValue;
+use myna_control::myna_settings::{
     DebouncedTextCommit, MynaSettingsController, PageState, PersistenceRequest, PersistenceWriter,
     Placement, SettingRow, SettingsEvent, WidgetKind, WidgetPlan, choice_display_label,
     widget_plan,
 };
-use crate::ports::ClientSettingsError;
-use crate::ui;
+use myna_control::ports::ClientSettingsError;
 
 use super::{error_page, status_page};
 
@@ -241,8 +241,8 @@ fn attach_shortcut_row(page: &ui::MynaPage, overlay: &adw::ToastOverlay) {
                 if let Some(row) = row.upgrade() {
                     let subtitle = refusal
                         .map_or_else(|| crate::shortcut_ui::row_subtitle(state), str::to_owned);
-                    row.set_subtitle(&crate::markup::escape_markup(&subtitle));
-                    let command = *state == crate::shortcut::ShortcutState::Unsupported;
+                    row.set_subtitle(&myna_control::markup::escape_markup(&subtitle));
+                    let command = *state == myna_control::shortcut::ShortcutState::Unsupported;
                     row.set_subtitle_selectable(command);
                     ui::narrow::set_verbatim(&row, command);
                 }
@@ -633,11 +633,11 @@ fn attach_sound_preview(bindings: &BTreeMap<String, RowBinding>, overlay: &adw::
                 return;
             };
             let overlay = overlay.clone();
-            crate::sound_preview::request(&set, move |refusal| {
+            myna_control::sound_preview::request(&set, move |refusal| {
                 let Some(refusal) = refusal else {
                     return;
                 };
-                if let crate::sound_preview::PreviewRefusal::Failed(detail) = &refusal {
+                if let myna_control::sound_preview::PreviewRefusal::Failed(detail) = &refusal {
                     glib::g_warning!(crate::LOG_DOMAIN, "sound preview failed: {detail}");
                 }
                 if let Some(overlay) = overlay.upgrade() {

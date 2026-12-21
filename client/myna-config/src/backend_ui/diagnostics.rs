@@ -7,14 +7,14 @@ use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
-use crate::backend_controller::{BackendPage, ConnectionKind};
-use crate::diagnostics::{
-    self, BackendDiagnostic, DiagnosticConnection, DiagnosticInput, InstalledSnap, OnboardingState,
-    present_diagnostics,
-};
-use crate::domain::{ActiveBackendState, ConnectionSnapshot, ServiceState};
-use crate::markup::escape_markup;
 use crate::ui;
+use myna_control::backend_controller::{BackendPage, ConnectionKind};
+use myna_control::diagnostics::{
+    self, BackendDiagnostic, DesktopDiagnostics, DiagnosticConnection, DiagnosticInput,
+    InstalledSnap, OnboardingState, present_diagnostics,
+};
+use myna_control::domain::{ActiveBackendState, ConnectionSnapshot, ServiceState};
+use myna_control::markup::escape_markup;
 
 use super::{BackendUi, host_facts};
 
@@ -123,7 +123,7 @@ impl BackendUi {
     /// read afresh, since the user may never have opened Diagnostics, whose
     /// tab is otherwise the only reader of the backends.
     async fn report_text(self: &Rc<Self>) -> String {
-        crate::text_models::scan();
+        myna_control::text_models::scan();
         let snapd = self.snapd.borrow().clone();
         if let Ok(host) = gio::spawn_blocking(move || host_facts(snapd)).await {
             *self.host.borrow_mut() = Some(host);
@@ -188,7 +188,7 @@ impl BackendUi {
         let host = self.host.borrow().clone();
         let (system, machine, daemon, daemon_report, desktop, uses, feeding) = match host {
             Some(host) => (
-                Some(crate::machine::SystemFacts {
+                Some(myna_control::machine::SystemFacts {
                     languages: self
                         .preferred_languages
                         .borrow()
@@ -208,13 +208,13 @@ impl BackendUi {
                 None,
                 None,
                 None,
-                crate::platform::DesktopDiagnostics::default(),
+                DesktopDiagnostics::default(),
                 diagnostics::Uses::default(),
                 None,
             ),
         };
         let daemon_report = match &*self.features.borrow() {
-            super::LiveFeatures::Followed(features) => Some(crate::machine::DaemonReport {
+            super::LiveFeatures::Followed(features) => Some(myna_control::machine::DaemonReport {
                 features: features.clone(),
                 ..daemon_report.unwrap_or_default()
             }),
@@ -369,7 +369,7 @@ fn backend_diagnostic_from(
         version: installed.version,
         revision: installed.revision,
         channel: installed.channel,
-        memory: crate::machine::snap_process(&snap_name),
+        memory: myna_control::machine::snap_process(&snap_name),
         snap_name,
         connection: match page.connection() {
             ConnectionKind::Connected => DiagnosticConnection::Connected,
@@ -408,7 +408,9 @@ fn backend_diagnostic_from(
 
 /// One sentence naming the surface and what it said. Deliberately not the
 /// command line: the report is pasted into bug reports.
-pub(super) fn problem_from_surface_error(error: &crate::domain::BackendSurfaceError) -> String {
+pub(super) fn problem_from_surface_error(
+    error: &myna_control::domain::BackendSurfaceError,
+) -> String {
     format!(
         "{}: {}",
         diagnostic_surface_label(error.surface()),
@@ -416,8 +418,8 @@ pub(super) fn problem_from_surface_error(error: &crate::domain::BackendSurfaceEr
     )
 }
 
-pub(super) fn diagnostic_surface_label(surface: crate::domain::BackendSurface) -> String {
-    use crate::domain::BackendSurface;
+pub(super) fn diagnostic_surface_label(surface: myna_control::domain::BackendSurface) -> String {
+    use myna_control::domain::BackendSurface;
     match surface {
         BackendSurface::SnapInventory => gettextrs::gettext("Installed snaps"),
         BackendSurface::Connections => gettextrs::gettext("Model connections"),
@@ -444,8 +446,8 @@ mod tests {
     use super::super::tests::*;
     use super::super::*;
     use super::*;
-    use crate::diagnostics::{DiagnosticInput, present_diagnostics};
-    use crate::domain::BackendIdentity;
+    use myna_control::diagnostics::{DiagnosticInput, present_diagnostics};
+    use myna_control::domain::BackendIdentity;
     #[test]
     fn the_report_reads_every_connected_model_as_connected() {
         let names = ["myna-nemotron", "myna-parakeet", "myna-whisper"];
@@ -550,8 +552,8 @@ mod tests {
 
     #[test]
     fn a_surface_failure_becomes_one_sentence_with_no_command_line() {
-        let error = crate::domain::BackendSurfaceError::new(
-            crate::domain::BackendSurface::Connections,
+        let error = myna_control::domain::BackendSurfaceError::new(
+            myna_control::domain::BackendSurface::Connections,
             "snap connections failed",
             "permission denied",
         );

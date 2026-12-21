@@ -309,7 +309,7 @@ fn cancelled_while_the_run_reads() {
     settle(Duration::from_millis(100));
 
     // Dismissed: one prompt, and Cancel can be pressed again.
-    let refused = myna_config::ports::SystemConfiguratorError::snapd_authorization_denied(
+    let refused = myna_control::ports::SystemConfiguratorError::snapd_authorization_denied(
         "POST /v2/changes/3184 (abort)".to_owned(),
         403,
         "cancelled".to_owned(),
@@ -414,7 +414,7 @@ fn cancel_prompt_dismissed() {
     rig.install();
     rig.at(&mut shots, "dismissed: 30 %", downloading(pct(0.3)), 100);
     *rig.snapd.abort_refused.borrow_mut() = Some(
-        myna_config::ports::SystemConfiguratorError::snapd_authorization_denied(
+        myna_control::ports::SystemConfiguratorError::snapd_authorization_denied(
             "POST /v2/changes/3184 (abort)".to_owned(),
             403,
             "cancelled".to_owned(),
@@ -467,7 +467,7 @@ const SUMMARY: &str = "Install \"myna-parakeet\" snap from \"latest/edge/main\" 
 /// nothing running: the page says what failed, not the first offer.
 fn reopened_after(
     name: &str,
-    earlier: Vec<myna_config::snap_changes::ChangeInProgress>,
+    earlier: Vec<myna_control::snap_changes::ChangeInProgress>,
     words: &[&str],
 ) {
     let rig = open_after(Vec::new(), earlier);
@@ -497,7 +497,7 @@ fn reopened_after(
 /// The last install worked, or none ever ran: nothing to report.
 fn reopened_with_nothing_to_report(
     name: &str,
-    history: Vec<myna_config::snap_changes::ChangeInProgress>,
+    history: Vec<myna_control::snap_changes::ChangeInProgress>,
 ) {
     let rig = open_after(Vec::new(), history);
     let mut shots = 0;

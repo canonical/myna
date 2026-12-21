@@ -1,8 +1,8 @@
 use gtk::glib;
 use gtk4 as gtk;
 
-use myna_config::apply_plan::PlanKind;
 use myna_config::{Command, USAGE, parse_args};
+use myna_control::apply_plan::PlanKind;
 
 #[expect(
     clippy::print_stdout,
@@ -28,11 +28,11 @@ fn main() -> glib::ExitCode {
             glib::ExitCode::SUCCESS
         }
         Ok(Command::ApplyPlan(plan)) => glib::ExitCode::from(
-            u8::try_from(myna_config::apply_plan::run_plan(PlanKind::Apply, &plan).code())
+            u8::try_from(myna_control::apply_plan::run_plan(PlanKind::Apply, &plan).code())
                 .unwrap_or(1),
         ),
         Ok(Command::SetUp(plan)) => glib::ExitCode::from(
-            u8::try_from(myna_config::apply_plan::run_plan(PlanKind::SetUp, &plan).code())
+            u8::try_from(myna_control::apply_plan::run_plan(PlanKind::SetUp, &plan).code())
                 .unwrap_or(1),
         ),
         Err(message) => {

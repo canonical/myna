@@ -30,7 +30,7 @@ goes.
 
 `build-source.sh` reads HEAD, not the working tree. It stages an eight-crate
 workspace (`myna-core`, `myna-graphs`, `myna-settings`, `myna-platform`,
-`myna-platform-linux`, `myna-freedesktop`, `myna-audio`, `myna-config`, `client/data`), vendors the crates.io
+`myna-platform-linux`, `myna-freedesktop`, `myna-audio`, `myna-control`, `myna-config`, `client/data`), vendors the crates.io
 dependencies for the Ubuntu build targets, and writes a reproducible
 `.orig.tar.xz`. `debian/copyright` is generated from the vendored crates by
 `vendor-copyright.py`; `debian/copyright.in` is the hand-written header.

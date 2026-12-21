@@ -1,12 +1,12 @@
 //! Setup triggers and shortcut recording.
 
 use super::chips::{change, chip_content, menu_item, name_menu, popover_list, popover_note};
-use crate::graphs_view;
 use crate::processing_ui::ProcessingUi;
 use gtk4 as gtk;
 use gtk4::glib;
 use libadwaita as adw;
 use libadwaita::prelude::*;
+use myna_control::graphs_view;
 use myna_graphs::graphs::{Graph, Trigger};
 use std::rc::Rc;
 
@@ -128,14 +128,14 @@ pub(super) fn claim_keys(ui: &Rc<ProcessingUi>, id: &str, keys: String) {
     let label = crate::shortcut_ui::key_label(&keys);
     let dictation = desktop.as_ref().and_then(|d| d.binding().ok().flatten());
     let toast = |text: String| ui.toast(crate::ui::error_toast(&text));
-    match crate::setup_keys::taken(&ui.processing(), dictation.as_ref(), id, &chord) {
-        Some(crate::setup_keys::Taken::Dictation) => {
+    match myna_control::setup_keys::taken(&ui.processing(), dictation.as_ref(), id, &chord) {
+        Some(myna_control::setup_keys::Taken::Dictation) => {
             return toast(
                 gettextrs::gettext("{keys} is the dictation shortcut. Press a different shortcut.")
                     .replace("{keys}", &label),
             );
         }
-        Some(crate::setup_keys::Taken::Setup(name)) => {
+        Some(myna_control::setup_keys::Taken::Setup(name)) => {
             return toast(
                 gettextrs::gettext("{keys} already starts “{setup}”. Press a different shortcut.")
                     .replace("{keys}", &label)

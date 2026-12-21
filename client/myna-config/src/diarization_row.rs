@@ -14,10 +14,10 @@ use gtk4 as gtk;
 use libadwaita as adw;
 
 use crate::processing_ui::{Action, ProcessingUi};
-use crate::text_install::Standing;
+use myna_control::text_install::Standing;
 
 /// The speaker identification snap Settings installs.
-pub(crate) const SNAP: &str = myna_core::diarization::CURATED[0];
+pub(crate) const SNAP: &str = myna_control::addons::DIARIZATION_SNAP;
 
 /// Its model, which the snap does nothing without.
 const COMPONENT: &str = "model-nemotron-3-diarization-int8";
@@ -211,8 +211,8 @@ mod tests {
     /// plan the configurator builds.
     #[test]
     fn what_the_row_installs_passes_the_privileged_validator() {
-        use crate::apply_plan::{PlanKind, PlanOperation, validate_plan};
-        use crate::command::CommandRequest;
+        use myna_control::apply_plan::{PlanKind, PlanOperation, validate_plan};
+        use myna_control::command::CommandRequest;
         for standing in [
             Standing::default(),
             Standing {
@@ -221,13 +221,14 @@ mod tests {
                 network: false,
             },
         ] {
-            let plan = crate::text_install::set_up_plan(SNAP, &[COMPONENT.to_owned()], standing);
+            let plan =
+                myna_control::text_install::set_up_plan(SNAP, &[COMPONENT.to_owned()], standing);
             let operations: Vec<CommandRequest> =
-                crate::adapters::system_configurator::set_up_arguments(&plan)
+                myna_control::adapters::system_configurator::set_up_arguments(&plan)
                     .into_iter()
                     .map(|arguments| CommandRequest::new("snap".to_owned(), arguments))
                     .collect();
-            let json = crate::apply_plan::encode_plan(PlanKind::SetUp, &operations)
+            let json = myna_control::apply_plan::encode_plan(PlanKind::SetUp, &operations)
                 .expect("the client builds a plan the executor takes");
             let decoded: Vec<PlanOperation> = serde_json::from_str(&json).expect("a plan");
             assert_eq!(validate_plan(PlanKind::SetUp, &decoded), Ok(()));
@@ -326,15 +327,15 @@ mod tests {
     /// builds, through the privileged validator; and nothing broader.
     #[test]
     fn what_restart_runs_passes_the_privileged_validator_and_nothing_broader() {
-        use crate::apply_plan::{PlanKind, PlanOperation, encode_plan, validate_plan};
-        use crate::command::CommandRequest;
+        use myna_control::apply_plan::{PlanKind, PlanOperation, encode_plan, validate_plan};
+        use myna_control::command::CommandRequest;
         let plan_of = |arguments: Vec<String>| {
             encode_plan(
                 PlanKind::SetUp,
                 &[CommandRequest::new("snap".to_owned(), arguments)],
             )
         };
-        let restart = crate::adapters::system_configurator::restart_arguments;
+        let restart = myna_control::adapters::system_configurator::restart_arguments;
         let json = plan_of(restart(SNAP)).expect("the client builds a plan the executor takes");
         let decoded: Vec<PlanOperation> = serde_json::from_str(&json).expect("a plan");
         assert_eq!(validate_plan(PlanKind::SetUp, &decoded), Ok(()));

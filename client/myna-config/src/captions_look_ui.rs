@@ -130,8 +130,8 @@ pub(crate) fn group(ui: &Rc<ProcessingUi>, surface: Surface) -> Option<adw::Pref
     appearance.wire();
     appearance.refresh();
 
-    let large =
-        gtk::Settings::default().is_some_and(|s| crate::graphs_view::large_text(s.gtk_xft_dpi()));
+    let large = gtk::Settings::default()
+        .is_some_and(|s| myna_control::graphs_view::large_text(s.gtk_xft_dpi()));
     let group = adw::PreferencesGroup::builder()
         .title(gettext("Appearance"))
         .description(gettext(

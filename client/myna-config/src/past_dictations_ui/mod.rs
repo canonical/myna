@@ -105,7 +105,7 @@ fn fill(ui: &Rc<ProcessingUi>, page: &adw::PreferencesPage) {
     group.add(&keep_for(&ui.settings));
     page.add(&group);
 
-    let path = crate::ports::history_path();
+    let path = myna_control::ports::history_path();
     let monitor = path.as_ref().and_then(|path| {
         gio::File::for_path(path)
             .monitor_file(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE)
@@ -303,7 +303,7 @@ fn marked(
     };
     let markup = match &block {
         Some(b) if b.changed => b.markup.clone(),
-        _ => crate::markup::escape_markup(text),
+        _ => myna_control::markup::escape_markup(text),
     };
     let heading = gtk::Label::builder()
         .label(title)
@@ -389,7 +389,7 @@ fn marked(
 pub(crate) fn entry_row(
     ui: &Rc<ProcessingUi>,
     entry: &Entry,
-    world: &crate::step_view::World,
+    world: &myna_control::step_view::World,
 ) -> adw::ExpanderRow {
     let when = i64::try_from(entry.time)
         .ok()
@@ -402,13 +402,13 @@ pub(crate) fn entry_row(
         about.push(entry.graph.1.clone());
     }
     if !entry.model.is_empty() {
-        let model = crate::model_family::model_family(&entry.model).name;
+        let model = myna_control::model_family::model_family(&entry.model).name;
         about.push(if entry.engine.is_empty() {
             model
         } else {
             format!(
                 "{model} ({})",
-                crate::engine_row::engine_label(&entry.engine)
+                myna_control::engine_row::engine_label(&entry.engine)
             )
         });
     }
@@ -444,7 +444,8 @@ pub(crate) fn entry_row(
     if let Some(heard) = apart {
         copies.append(&copy_button(ui, heard, &gettextrs::gettext("Copy Heard")));
     }
-    let recording = crate::ports::history_path().and_then(|path| history::audio_path(&path, entry));
+    let recording =
+        myna_control::ports::history_path().and_then(|path| history::audio_path(&path, entry));
     if let Some(recording) = recording.filter(|path| path.exists()) {
         for button in recording_buttons(ui, &recording) {
             copies.append(&button);
@@ -461,7 +462,7 @@ pub(crate) fn entry_row(
         // TRANSLATORS: {model} answered a processing step in {ms} milliseconds.
         let done = gettextrs::gettext("{model}, {ms} ms");
         let mut what = done
-            .replace("{model}", &crate::addons::model_label(&step.model))
+            .replace("{model}", &myna_control::addons::model_label(&step.model))
             .replace("{ms}", &step.ms.to_string());
         let used = step.skipped.is_none() || step.used > 0;
         if step.skipped.is_some() {
