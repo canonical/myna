@@ -56,6 +56,21 @@ fn a_dismissed_pkexec_prompt_is_a_cancellation() {
 }
 
 #[test]
+fn a_sideloaded_snap_is_called_a_local_build() {
+    let adapter = SnapRuntime::new(Arc::new(FakeCommandRunner::scripted([])));
+    let failed = |report: &str| {
+        adapter.install_failure_cause(&SystemConfiguratorError::request_execution(
+            "POST /v2/snaps/myna-translation",
+            Some(400),
+            report,
+        ))
+    };
+    let cause = failed("cannot install components for a snap that is unknown to the store");
+    assert!(cause.is_some_and(|cause| cause.contains("local build")));
+    assert_eq!(failed("boom"), None);
+}
+
+#[test]
 fn pkexec_exit_127_maps_to_authorization_denied() {
     for message in ["Autorisierung abgelehnt", ""] {
         let runner = FakeCommandRunner::scripted([Err(CommandError::NonZero {

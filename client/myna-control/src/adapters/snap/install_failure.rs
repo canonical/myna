@@ -17,6 +17,9 @@ pub enum Cause {
     Network,
     /// snapd undid the change.
     Undone,
+    /// The snap was installed from a file, so snapd cannot fetch its
+    /// components from the store.
+    LocalBuild,
     Other,
 }
 
@@ -42,6 +45,7 @@ const NETWORK: &[&str] = &[
     "cannot get nonce from store",
     "unexpected eof",
 ];
+const LOCAL_BUILD: &[&str] = &["unknown to the store"];
 const UNDONE: &[&str] = &["undone", "aborted", "undid"];
 
 /// The cause snapd's `report` names. Disk first, since a full disk also
@@ -55,6 +59,9 @@ pub fn classify(report: &str) -> Cause {
     }
     if names(SNAPD) {
         return Cause::Snapd;
+    }
+    if names(LOCAL_BUILD) {
+        return Cause::LocalBuild;
     }
     if let Some(error) = StoreError::find(report).filter(StoreError::transient) {
         return Cause::Store(error.status);
@@ -101,6 +108,9 @@ impl Cause {
             Self::Undone => {
                 gettextrs::gettext("The system undid the install. Try again with the button above.")
             }
+            Self::LocalBuild => gettextrs::gettext(
+                "This is a local build, not the store's, so the store cannot add to it. Install the store build of the snap, then try again.",
+            ),
             Self::Other => gettextrs::gettext(
                 "Try again with the button above. If it fails again, the log has the details.",
             ),
@@ -141,6 +151,10 @@ mod tests {
             (
                 "Get \"https://api.snapcraft.io/v2/assertions/x\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)",
                 Cause::Network,
+            ),
+            (
+                "cannot install components for a snap that is unknown to the store",
+                Cause::LocalBuild,
             ),
             (ASSERTIONS_408, Cause::Store(408)),
             (STORE_503, Cause::Store(503)),
@@ -183,6 +197,7 @@ mod tests {
             Cause::Store(503),
             Cause::Network,
             Cause::Undone,
+            Cause::LocalBuild,
             Cause::Other,
         ] {
             assert!(

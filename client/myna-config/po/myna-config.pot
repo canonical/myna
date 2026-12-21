@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-21 14:31+0000\n"
+"POT-Creation-Date: 2026-12-21 17:46+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -339,8 +339,8 @@ msgstr ""
 msgid "The model rejected the value."
 msgstr ""
 
-#: src/backend_ui/apply.rs:414 src/backend_ui/apply.rs:435
-#: src/backend_ui/switch.rs:249
+#: src/backend_ui/apply.rs:414 src/backend_ui/apply.rs:439
+#: src/backend_ui/switch.rs:251
 msgid "The change could not be made."
 msgstr ""
 
@@ -348,71 +348,71 @@ msgstr ""
 msgid "The change was interrupted after it started."
 msgstr ""
 
-#: src/backend_ui/apply.rs:456
+#: src/backend_ui/apply.rs:461
 msgid "Some operations completed before the apply failed.\n"
 msgstr ""
 
-#: src/backend_ui/apply.rs:460
+#: src/backend_ui/apply.rs:465
 msgid "No privileged operations completed.\n"
 msgstr ""
 
-#: src/backend_ui/apply.rs:462
+#: src/backend_ui/apply.rs:467
 msgid "Completed operations:\n"
 msgstr ""
 
-#: src/backend_ui/apply.rs:473 src/backend_ui/switch.rs:335
+#: src/backend_ui/apply.rs:478 src/backend_ui/switch.rs:337
 #: ../myna-control/src/failure.rs:40
 msgid "Exit status:"
 msgstr ""
 
-#: src/backend_ui/apply.rs:482 src/backend_ui/switch.rs:344
+#: src/backend_ui/apply.rs:487 src/backend_ui/switch.rs:346
 #: ../myna-control/src/failure.rs:48
 msgid "Standard error:"
 msgstr ""
 
-#: src/backend_ui/apply.rs:489
+#: src/backend_ui/apply.rs:494
 msgid "Failure:\n"
 msgstr ""
 
-#: src/backend_ui/apply.rs:493
+#: src/backend_ui/apply.rs:498
 msgid "Reconciliation read-back:\n"
 msgstr ""
 
-#: src/backend_ui/apply.rs:509
+#: src/backend_ui/apply.rs:514
 msgid "Model:"
 msgstr ""
 
-#: src/backend_ui/apply.rs:515
+#: src/backend_ui/apply.rs:520
 msgid "Services: none"
 msgstr ""
 
-#: src/backend_ui/apply.rs:517
+#: src/backend_ui/apply.rs:522
 msgid "Services:"
 msgstr ""
 
-#: src/backend_ui/apply.rs:528
+#: src/backend_ui/apply.rs:533
 msgid "Status: unavailable"
 msgstr ""
 
-#: src/backend_ui/apply.rs:535
+#: src/backend_ui/apply.rs:540
 msgid "Post-failure surface errors:"
 msgstr ""
 
 #. TRANSLATORS: {name} is the model part or snap being downloaded, such as "model-small"; {done} and {total} are sizes such as "210.0 MB".
-#: src/backend_ui/apply.rs:553
+#: src/backend_ui/apply.rs:558
 msgid "Downloading {name}: {done} of {total}"
 msgstr ""
 
-#: src/backend_ui/apply.rs:565
+#: src/backend_ui/apply.rs:570
 msgid "Persisted values could not be read."
 msgstr ""
 
-#: src/backend_ui/apply.rs:588
+#: src/backend_ui/apply.rs:593
 msgid "missing"
 msgstr ""
 
 #. TRANSLATORS: {key} is a setting's key, such as "streaming"; {requested} and {actual} are its values.
-#: src/backend_ui/apply.rs:590
+#: src/backend_ui/apply.rs:595
 msgid "{key}: asked for {requested}, read back {actual}"
 msgstr ""
 
@@ -720,65 +720,65 @@ msgstr ""
 msgid "Changing to {model} could not be confirmed"
 msgstr ""
 
-#: src/backend_ui/switch.rs:247
+#: src/backend_ui/switch.rs:249
 msgid "Error:\n"
 msgstr ""
 
-#: src/backend_ui/switch.rs:256
+#: src/backend_ui/switch.rs:258
 msgid "snapd is still working on:\n"
 msgstr ""
 
-#: src/backend_ui/switch.rs:259
+#: src/backend_ui/switch.rs:261
 msgid ""
 "The system is still installing or updating this model or Myna. Try again "
 "once it is done."
 msgstr ""
 
-#: src/backend_ui/switch.rs:268
+#: src/backend_ui/switch.rs:270
 msgid "The change ran, but the connections do not match it."
 msgstr ""
 
-#: src/backend_ui/switch.rs:272
+#: src/backend_ui/switch.rs:274
 msgid "The connections changed before the change could start. Try again."
 msgstr ""
 
-#: src/backend_ui/switch.rs:276
+#: src/backend_ui/switch.rs:278
 msgid "Discovery error:\n"
 msgstr ""
 
-#: src/backend_ui/switch.rs:278
+#: src/backend_ui/switch.rs:280
 msgid "The change ran, but the connections could not be read back."
 msgstr ""
 
-#: src/backend_ui/switch.rs:298
+#: src/backend_ui/switch.rs:300
 msgid "Final connections:"
 msgstr ""
 
-#: src/backend_ui/switch.rs:306
+#: src/backend_ui/switch.rs:308
 msgid "Final connections could not be verified:"
 msgstr ""
 
-#: src/backend_ui/switch.rs:311
+#: src/backend_ui/switch.rs:313
 msgid "Final connections could not be verified.\n"
 msgstr ""
 
-#: src/backend_ui/switch.rs:320
+#: src/backend_ui/switch.rs:322
 msgid "No snapd operations completed.\n"
 msgstr ""
 
-#: src/backend_ui/switch.rs:324
+#: src/backend_ui/switch.rs:326
 msgid "Completed snapd operations:\n"
 msgstr ""
 
-#: src/backend_ui/switch.rs:354
+#: src/backend_ui/switch.rs:356
 msgid "no model connected"
 msgstr ""
 
-#: src/backend_ui/switch.rs:358 ../myna-control/src/diagnostics/render.rs:297
+#: src/backend_ui/switch.rs:360 ../myna-control/src/diagnostics/render.rs:297
 msgid "connected"
 msgstr ""
 
-#: src/backend_ui/switch.rs:368
+#: src/backend_ui/switch.rs:370
 msgid "several models"
 msgstr ""
 
@@ -795,7 +795,7 @@ msgid "the model's restart command could not be built"
 msgstr ""
 
 #: ../myna-control/src/backend_apply.rs:443
-#: ../myna-control/src/adapters/snap/modelctl.rs:250
+#: ../myna-control/src/adapters/snap/modelctl.rs:257
 msgid "value must be a finite number"
 msgstr ""
 
@@ -855,41 +855,47 @@ msgstr ""
 msgid "Message:"
 msgstr ""
 
-#: ../myna-control/src/adapters/snap/install_failure.rs:86
+#: ../myna-control/src/adapters/snap/install_failure.rs:93
 msgid ""
 "There is not enough free disk space. Free some space, then try again with "
 "the button above."
 msgstr ""
 
-#: ../myna-control/src/adapters/snap/install_failure.rs:89
+#: ../myna-control/src/adapters/snap/install_failure.rs:96
 msgid ""
 "The snap service did not answer. Wait a moment, then try again with the "
 "button above."
 msgstr ""
 
-#: ../myna-control/src/adapters/snap/install_failure.rs:94
+#: ../myna-control/src/adapters/snap/install_failure.rs:101
 msgid ""
 "The snap store had a problem (HTTP {status}). Wait a few minutes, then try "
 "again with the button above."
 msgstr ""
 
-#: ../myna-control/src/adapters/snap/install_failure.rs:99
+#: ../myna-control/src/adapters/snap/install_failure.rs:106
 msgid ""
 "The snap store could not be reached. Check your internet connection, then "
 "try again with the button above."
 msgstr ""
 
-#: ../myna-control/src/adapters/snap/install_failure.rs:102
+#: ../myna-control/src/adapters/snap/install_failure.rs:109
 msgid "The system undid the install. Try again with the button above."
 msgstr ""
 
-#: ../myna-control/src/adapters/snap/install_failure.rs:105
+#: ../myna-control/src/adapters/snap/install_failure.rs:112
+msgid ""
+"This is a local build, not the store's, so the store cannot add to it. "
+"Install the store build of the snap, then try again."
+msgstr ""
+
+#: ../myna-control/src/adapters/snap/install_failure.rs:115
 msgid ""
 "Try again with the button above. If it fails again, the log has the details."
 msgstr ""
 
 #. TRANSLATORS: {failure} is what failed, such as "Installing the speech-to-text model failed", and {advice} what to do about it.
-#: ../myna-control/src/adapters/snap/install_failure.rs:115
+#: ../myna-control/src/adapters/snap/install_failure.rs:125
 msgid "{failure}. {advice}"
 msgstr ""
 

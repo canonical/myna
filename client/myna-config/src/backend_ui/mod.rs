@@ -39,7 +39,9 @@ use myna_control::runtime::ComponentBuild;
 use myna_control::runtime::PackageRuntime;
 
 use self::apply::{PendingChange, abandon_all_apply_state, cancel_apply_state};
-pub(crate) use self::apply::{apply_progress_text, system_failure_summary};
+pub(crate) use self::apply::{
+    apply_progress_text, install_failure_summary, system_failure_summary,
+};
 pub use self::catalog::{AskRemove, TakesOver};
 use self::catalog::{FOLLOW_INTERVAL, ModelInstall, OpenSpeechModels};
 use self::diagnostics::problem_from_surface_error;

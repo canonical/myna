@@ -119,6 +119,11 @@ impl PackageRuntime for SnapRuntime {
         (!retrying || error.transient()).then(|| error.evidence(provider, retrying))
     }
 
+    fn install_failure_cause(&self, error: &SystemConfiguratorError) -> Option<String> {
+        let cause = install_failure::cause_of(error);
+        (cause == install_failure::Cause::LocalBuild).then(|| cause.advice())
+    }
+
     fn install_failure_note(&self, heading: &str, error: &SystemConfiguratorError) -> String {
         install_failure::note(heading, &install_failure::cause_of(error))
     }

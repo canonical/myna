@@ -146,6 +146,10 @@ impl PackageRuntime for Snapd {
         snap().failure_evidence(error, provider, retrying)
     }
 
+    fn install_failure_cause(&self, error: &SystemConfiguratorError) -> Option<String> {
+        snap().install_failure_cause(error)
+    }
+
     fn install_failure_note(&self, heading: &str, error: &SystemConfiguratorError) -> String {
         snap().install_failure_note(heading, error)
     }

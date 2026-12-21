@@ -710,7 +710,12 @@ impl ProcessingUi {
                 };
                 self.toast_report(
                     heading.replace("{addon}", &name),
-                    crate::backend_ui::system_failure_summary(&error),
+                    match self.runtime.borrow().as_deref() {
+                        Some(runtime) => {
+                            crate::backend_ui::install_failure_summary(runtime, &error)
+                        }
+                        None => crate::backend_ui::system_failure_summary(&error),
+                    },
                     myna_control::failure::system_error_details(&error),
                 );
             }

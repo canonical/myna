@@ -297,7 +297,7 @@ impl OnboardingUi {
             .replace(Some(self.runtime.install_failure_note(&heading, error)));
         self.toast_report(
             heading,
-            crate::backend_ui::system_failure_summary(error),
+            crate::backend_ui::install_failure_summary(self.runtime.as_ref(), error),
             myna_control::failure::system_error_details(error),
         );
     }

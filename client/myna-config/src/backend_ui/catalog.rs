@@ -20,7 +20,7 @@ use myna_control::model_family::{
 use myna_control::onboarding::{ModelOffer, family_offer};
 use myna_control::runtime::PackageRuntime;
 
-use super::apply::{system_error_details, system_failure_summary};
+use super::apply::{install_failure_summary, system_error_details, system_failure_summary};
 use super::{BackendUi, Role, glib_sleep};
 
 /// GTK 4.14 reads out as nothing, so the rows say it instead.
@@ -916,7 +916,7 @@ impl BackendUi {
                         gettextrs::gettext("Installing {model} failed").replace("{model}", &name);
                     ui.toast_report(
                         heading,
-                        system_failure_summary(&error),
+                        install_failure_summary(ui.runtime.as_ref(), &error),
                         system_error_details(&error),
                     );
                 }

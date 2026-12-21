@@ -418,6 +418,16 @@ fn apply_report(
     }
 }
 
+/// What went wrong with an install: the cause `runtime` names, if any.
+pub(crate) fn install_failure_summary(
+    runtime: &dyn myna_control::runtime::PackageRuntime,
+    error: &myna_control::ports::SystemConfiguratorError,
+) -> String {
+    runtime
+        .install_failure_cause(error)
+        .unwrap_or_else(|| system_failure_summary(error))
+}
+
 pub(crate) fn system_failure_summary(
     error: &myna_control::ports::SystemConfiguratorError,
 ) -> String {

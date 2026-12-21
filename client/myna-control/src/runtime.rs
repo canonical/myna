@@ -145,6 +145,12 @@ pub trait PackageRuntime {
         None
     }
 
+    /// The cause of a failed install, when the runtime can name one that
+    /// needs its own words anywhere it shows.
+    fn install_failure_cause(&self, _error: &SystemConfiguratorError) -> Option<String> {
+        None
+    }
+
     /// The line that stays under the install button after a failed set-up:
     /// what failed, then what to do about the cause in `error`.
     fn install_failure_note(&self, heading: &str, _error: &SystemConfiguratorError) -> String {
