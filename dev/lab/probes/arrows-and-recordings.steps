@@ -1,0 +1,9 @@
+# The setup rows' arrows line up, and a past dictation keeps a recording that
+# the page offers to play. Seeds one entry beside the settings store.
+sh:d=$HOME/snap/myna/common/.config/glib-2.0/settings; mkdir -p $d/history-audio; python3 -c "import wave; w=wave.open('$d/history-audio/1.wav','wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(bytes(32000)); w.close()"; printf '%s\n' '{"time":1766000000,"heard":"seeded words here","typed":"Seeded words here.","chain":["",""],"steps":[],"outcome":"typed","model":"myna-parakeet","audio":"1.wav"}' > $d/history.jsonl; grep -q processing-history $d/keyfile || true
+waitfor:Add Setup
+shot:1-setup-rows.png
+click:Past Dictations
+wait:2
+shot:2-past-dictations.png
+dump
