@@ -1,0 +1,16 @@
+# Manual plan 3.2 and 3.4: Add Setup offers the ready-made setups and Start
+# from scratch; Delete Setup removes the setup and offers Undo.
+waitfor:Add Setup
+click:Add Setup
+wait:1
+shot:1-add-menu.png
+popclick:Start from scratch@button
+waitfor:Delete Setup
+shot:2-new-setup.png
+click:Delete Setup
+waitfor:Undo
+shot:3-deleted.png
+click:Undo
+wait:1
+shot:4-undone.png
+dump
