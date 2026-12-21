@@ -92,10 +92,9 @@ impl CaptionSessions for Fake {
             return Box::new(Unprocessed);
         };
         let graph = graph.clone();
-        let mut pipeline = crate::process::pipeline::Pipeline::new(
-            watch::channel(None).1,
+        let pipeline = crate::process::pipeline::Pipeline::for_captions(
+            graph,
             Live::new(Some("en".to_owned())),
-            Live::new(None),
             move || {
                 vec![crate::process::providers::Source {
                     provider: "myna-translation".into(),
@@ -103,9 +102,7 @@ impl CaptionSessions for Fake {
                     voice: false,
                 }]
             },
-        )
-        .per_press(move || Some(graph.clone()));
-        pipeline.prepare();
+        );
         Box::new(pipeline)
     }
 
@@ -1732,6 +1729,19 @@ fn translator_installing(
     install: Option<&'static str>,
     warm: Duration,
 ) -> std::path::PathBuf {
+    translator_serving(name, from, to, delay, install, warm, None)
+}
+
+/// `translator_installing`, writing every call's `op` to `calls`.
+fn translator_serving(
+    name: &str,
+    from: &'static str,
+    to: &'static str,
+    delay: Duration,
+    install: Option<&'static str>,
+    warm: Duration,
+    calls: Option<Arc<Mutex<Vec<String>>>>,
+) -> std::path::PathBuf {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     let dir = std::env::temp_dir().join(format!("myna-captions-tr-{}-{name}", std::process::id()));
     drop(std::fs::remove_dir_all(&dir));
@@ -1740,11 +1750,18 @@ fn translator_installing(
     let listener = tokio::net::UnixListener::bind(&path).unwrap();
     tokio::spawn(async move {
         while let Ok((stream, _)) = listener.accept().await {
+            let calls = calls.clone();
             tokio::spawn(async move {
                 let (read, mut write) = stream.into_split();
                 let mut line = String::new();
                 BufReader::new(read).read_line(&mut line).await.unwrap();
                 let call: serde_json::Value = serde_json::from_str(&line).unwrap();
+                if let Some(calls) = &calls {
+                    calls
+                        .lock()
+                        .unwrap()
+                        .push(call["op"].as_str().unwrap_or_default().to_owned());
+                }
                 let reply = match call["op"].as_str() {
                     Some("capabilities") => serde_json::json!({
                         "protocol": "myna-text-v1",
@@ -2042,6 +2059,30 @@ async fn a_draft_heard_while_the_model_loads_is_translated_once_it_has() {
         c.text == "[en] \u{4f60}\u{597d}\u{4e16}\u{754c}"
     })
     .await;
+}
+
+/// A session start asks each text provider what it has once and loads
+/// each model once: the pipeline was prepared three times, so a cold
+/// model's load was asked for twice and a third scan queued behind it.
+#[tokio::test]
+async fn a_session_start_scans_the_providers_and_warms_a_model_once() {
+    let rig = rig(vec![app(7, "Firefox")], vec![spanish()]);
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    *rig.fake.provider.lock().unwrap() = Some(translator_serving(
+        "once",
+        "en",
+        "es",
+        Duration::ZERO,
+        None,
+        Duration::ZERO,
+        Some(Arc::clone(&calls)),
+    ));
+    rig.nodes.send(vec![app(7, "Firefox")]).unwrap();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let calls = calls.lock().unwrap().clone();
+    let count = |op: &str| calls.iter().filter(|c| *c == op).count();
+    assert_eq!(count("capabilities"), 1, "{calls:?}");
+    assert_eq!(count("warm"), 1, "{calls:?}");
 }
 
 /// A draft already in the language the step translates to has nothing

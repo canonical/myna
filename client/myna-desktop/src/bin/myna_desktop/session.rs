@@ -259,16 +259,10 @@ impl myna_desktop::captions::CaptionSessions for CaptionBackend {
             .filter(|l| !l.is_empty())
             .or_else(|| self.language.get());
         let dir = self.text_dir.clone();
-        let own = graph.clone();
-        let mut pipeline = Pipeline::new(
-            tokio::sync::watch::channel(None).1,
-            Live::new(language),
-            Live::new(None),
-            move || dir.as_ref().map(providers::sources).unwrap_or_default(),
-        )
-        .packaging(myna_desktop::adapters::current().clone())
-        .per_press(move || Some(own.clone()));
-        myna_desktop::process::pipeline::Processor::prepare(&mut pipeline);
+        let pipeline = Pipeline::for_captions(graph.clone(), Live::new(language), move || {
+            dir.as_ref().map(providers::sources).unwrap_or_default()
+        })
+        .packaging(myna_desktop::adapters::current().clone());
         Box::new(pipeline)
     }
 

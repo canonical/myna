@@ -187,7 +187,37 @@ impl Pipeline {
         history: Live<Option<u64>>,
         sources: impl Fn() -> Vec<Source> + Send + Sync + 'static,
     ) -> Self {
-        let mut pipeline = Self {
+        let mut pipeline = Self::unprepared(graph, language, history, sources);
+        pipeline.prepare();
+        pipeline
+    }
+
+    /// The steps of a captions `graph`. Not prepared: every captions
+    /// session prepares it as it starts, so doing it here too would ask
+    /// the providers and warm their models again. It knows its graph, so
+    /// [`holds`](Processor::holds) answers before the first session.
+    pub fn for_captions(
+        graph: Graph,
+        language: Live<Option<String>>,
+        sources: impl Fn() -> Vec<Source> + Send + Sync + 'static,
+    ) -> Self {
+        let mut pipeline = Self::unprepared(
+            tokio::sync::watch::channel(None).1,
+            language,
+            Live::new(None),
+            sources,
+        );
+        pipeline.started = (Some(graph.clone()), pipeline.language.get());
+        pipeline.per_press(move || Some(graph.clone()))
+    }
+
+    fn unprepared(
+        graph: tokio::sync::watch::Receiver<Option<Graph>>,
+        language: Live<Option<String>>,
+        history: Live<Option<u64>>,
+        sources: impl Fn() -> Vec<Source> + Send + Sync + 'static,
+    ) -> Self {
+        Self {
             graph,
             per_press: None,
             language,
@@ -214,9 +244,7 @@ impl Pipeline {
             tape: None,
             served: None,
             packaging: Packaging::default(),
-        };
-        pipeline.prepare();
-        pipeline
+        }
     }
 
     /// The packaging this process runs in; native unless said.
