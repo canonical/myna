@@ -13,7 +13,7 @@
       "files": [
         {
           "name": "tagger.onnx",
-          "sha256": "66f63787da3fe7f63c7288250b872cf977d77b4a9019409cc723f69956054c3d"
+          "sha256": "3af63cff8d1c26dab9d49b876c6ad9673cec806d254333d21e2c7e2d27dafdd3"
         },
         {
           "name": "tokenizer.json",

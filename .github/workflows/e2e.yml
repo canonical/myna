@@ -153,7 +153,7 @@ jobs:
 
   # The myna-text snap of this tree, for the step-settings suite, cached like
   # the myna snap by the content it packs, and the tagger component the store
-  # publishes (revision 6 of model-disfluency-en, pinned by hash). The snap is
+  # publishes (revision 86 of model-disfluency-en, v1, pinned by hash). The snap is
   # packed with an empty component, which snapcraft needs, and the store's
   # weights are sideloaded beside it.
   text-snap:
