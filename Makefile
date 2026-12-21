@@ -147,6 +147,10 @@ lint-client-deps: ## Unused Cargo dependencies (machete) + ban/licence policy (d
 	$(WS) machete
 	$(WS) deny
 
+.PHONY: lint-boundary
+lint-boundary: ## No snap knowledge (SNAP_*, /snap/, modelctl, snap run) in code outside the snap adapters
+	python3 dev/checks/boundary.py
+
 .PHONY: lint-snaps
 lint-snaps: ## Validate snap engine/runtime/model manifests with modelctl lint-package, and the text snaps' components
 	./dev/lint-packages.sh

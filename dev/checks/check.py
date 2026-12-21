@@ -31,6 +31,7 @@ CHECKS = {
     ),
     "lint-workflows": (".github/workflows/",),
     "lint-client-deps": ("client/",),
+    "lint-boundary": ("client/", "server/", "extensions/", "dev/checks/"),
     "i18n-check": ("client/", "dev/i18n.sh"),
 }
 

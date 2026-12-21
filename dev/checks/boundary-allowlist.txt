@@ -1,0 +1,44 @@
+# Files that still carry snap knowledge in a string, outside a snap adapter.
+# `<path> <reason>`: the reason is a task id (~/myna-plan/tasks) or one of
+#   released-compat  a fixture of a contract the last vX.Y.Z tag wrote
+#                    (provider.env SNAP_NAME, /snap/bin/myna.toggle shortcuts)
+#   boundary-test    asserts the core ignores snap variables
+# An entry whose file no longer violates fails the gate: delete it.
+
+client/myna-core/src/provider_env.rs released-compat
+client/myna-diarization/src/share.rs released-compat
+client/myna-piper/src/share.rs released-compat
+client/myna-text/src/share.rs released-compat
+client/myna-text/tests/serve.rs released-compat
+client/myna-providers/src/diarization.rs released-compat
+client/myna-providers/src/engines.rs released-compat
+client/myna-providers/src/text/catalog.rs released-compat
+client/myna-providers/src/voice.rs released-compat
+client/myna-desktop/src/bin/myna_desktop/tests/mod.rs released-compat
+client/myna-orchestrator/src/backend/lost.rs released-compat
+client/myna-orchestrator/src/backend/share.rs released-compat
+client/myna-control/src/shortcut.rs released-compat
+server/tests/test_provider_env.py released-compat
+server/tests/test_charlie_evals.py released-compat
+client/myna-core/src/store.rs boundary-test
+
+client/myna-config/src/backend_ui/apply.rs snap-tests-into-adapters
+client/myna-config/src/backend_ui/tests.rs snap-tests-into-adapters
+client/myna-config/tests/command_runner.rs snap-tests-into-adapters
+client/myna-config/tests/install_faults.rs snap-tests-into-adapters
+client/myna-config/tests/install_rig/mod.rs snap-tests-into-adapters
+client/myna-control/src/backend_apply.rs snap-tests-into-adapters
+client/myna-control/src/backend_controller.rs snap-tests-into-adapters
+client/myna-control/tests/backend_repository.rs snap-tests-into-adapters
+client/myna-control/tests/domain_contract.rs snap-tests-into-adapters
+client/myna-control/tests/presentation_catalog.rs snap-tests-into-adapters
+client/myna-desktop/src/adapters/mod.rs snap-tests-into-adapters
+client/myna-desktop/tests/dbus_hw.rs snap-tests-into-adapters
+client/myna-platform-linux/src/inject/ibus/address.rs snap-tests-into-adapters
+extensions/myna-shell/test/host.test.js snap-tests-into-adapters
+extensions/myna-shell/test/resolve.test.js snap-tests-into-adapters
+server/tests/benchmarker/test_plan.py snap-tests-into-adapters
+server/tests/test_lifecycle.py snap-tests-into-adapters
+server/tests/test_npu_probe.py snap-tests-into-adapters
+server/tests/test_server_cli.py snap-tests-into-adapters
+server/tests/test_server_profiles.py snap-tests-into-adapters
