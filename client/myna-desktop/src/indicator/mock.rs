@@ -21,6 +21,7 @@ pub struct MockIndicator {
     last_errors: Arc<Mutex<Vec<(String, String)>>>,
     input_levels: Arc<Mutex<Vec<InputLevels>>>,
     backend_warnings: Arc<Mutex<Vec<String>>>,
+    audio_drops: Arc<Mutex<Vec<u64>>>,
 }
 
 impl MockIndicator {
@@ -44,6 +45,11 @@ impl MockIndicator {
         Arc::clone(&self.input_levels)
     }
 
+    /// A shared handle to every count of dropped audio shown, in order.
+    pub fn audio_drops(&self) -> Arc<Mutex<Vec<u64>>> {
+        Arc::clone(&self.audio_drops)
+    }
+
     /// A shared handle to every published backend warning, in order.
     pub fn backend_warnings(&self) -> Arc<Mutex<Vec<String>>> {
         Arc::clone(&self.backend_warnings)
@@ -65,6 +71,10 @@ impl Indicator for MockIndicator {
 
     async fn set_input_levels(&mut self, levels: InputLevels) {
         self.input_levels.lock().unwrap().push(levels);
+    }
+
+    async fn set_audio_drops(&mut self, not_active: u64) {
+        self.audio_drops.lock().unwrap().push(not_active);
     }
 
     async fn set_backend_warning(&mut self, headline: &str) {

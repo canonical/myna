@@ -1807,3 +1807,144 @@ async fn a_daemon_stopped_mid_dictation_hides_its_indicator() {
     controller.shut_down().await;
     assert_eq!(log.lock().unwrap().last(), Some(&IndicatorState::Hidden));
 }
+
+// ── What a dictation reports of how it ended ─────────────────────────────────
+
+/// How each dictation ended, as the record says, when the field is lost.
+fn ending_after(event: myna_desktop::FocusEvent) -> myna_settings::history::Outcome {
+    let endings = Endings::default();
+    let mut controller = DesktopController::builder()
+        .trigger(ScriptedTrigger::new([TriggerEdge::Press]))
+        .injector(MockInjector::new().with_focus_event(event))
+        .indicator(MockIndicator::new())
+        .session(two_segment_focus_session(SessionOutcome::Completed {
+            transcript: "first second".into(),
+        }))
+        .processor(Shout(false, Arc::clone(&endings)))
+        .build();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    rt.block_on(controller.run());
+    let endings = endings.lock().unwrap();
+    endings.last().expect("the dictation ended").0
+}
+
+#[test]
+fn a_dictation_that_lost_its_field_is_recorded_as_a_focus_loss() {
+    use myna_desktop::FocusEvent;
+    use myna_settings::history::Outcome;
+    assert_eq!(ending_after(FocusEvent::FocusOut), Outcome::FocusLost);
+    assert_eq!(ending_after(FocusEvent::TargetGone), Outcome::FocusLost);
+}
+
+#[tokio::test]
+async fn a_backend_that_failed_is_an_error_not_a_notice() {
+    use myna_orchestrator::BackendError;
+    use myna_orchestrator::backend::share::{ResolveError, Unusable};
+
+    let indicator = MockIndicator::new();
+    let indicate_log = indicator.log();
+    let last_errors = indicator.last_errors();
+    let session = |_events: mpsc::Sender<OrchestratorEvent>| -> (SessionRun, StopHandle) {
+        let run: SessionRun = Box::pin(async {
+            Err(BackendError::Resolve(ResolveError::NotConnected(
+                Unusable::default(),
+            )))
+        });
+        (run, StopHandle::default())
+    };
+    let mut controller = build(
+        [TriggerEdge::Press, TriggerEdge::Release],
+        MockInjector::new(),
+        indicator,
+        session,
+    );
+    controller.run().await;
+
+    assert!(matches!(
+        indicate_log.lock().unwrap().last(),
+        Some(IndicatorState::Error { .. })
+    ));
+    assert_eq!(last_errors.lock().unwrap().len(), 1, "it failed");
+    assert_eq!(controller.state(), DictationState::Idle);
+}
+
+#[tokio::test]
+async fn a_dictation_that_captured_nothing_publishes_no_input_levels() {
+    let indicator = MockIndicator::new();
+    let levels = indicator.input_levels();
+    let session = events_session(
+        vec![OrchestratorEvent::Ready],
+        SessionOutcome::Completed {
+            transcript: String::new(),
+        },
+    );
+    let mut controller = build(
+        [TriggerEdge::Press, TriggerEdge::Release],
+        MockInjector::new(),
+        indicator,
+        session,
+    );
+    controller.run().await;
+    assert!(levels.lock().unwrap().is_empty(), "{:?}", levels.lock());
+}
+
+#[tokio::test]
+async fn each_lost_chunk_of_audio_is_counted_up_and_shown() {
+    let indicator = MockIndicator::new();
+    let drops = indicator.audio_drops();
+    let session = events_session(
+        vec![
+            OrchestratorEvent::Ready,
+            OrchestratorEvent::AudioDropped,
+            OrchestratorEvent::AudioDropped,
+            OrchestratorEvent::AudioDropped,
+        ],
+        SessionOutcome::Completed {
+            transcript: String::new(),
+        },
+    );
+    let mut controller = build(
+        [TriggerEdge::Press, TriggerEdge::Release],
+        MockInjector::new(),
+        indicator,
+        session,
+    );
+    controller.run().await;
+    assert_eq!(*drops.lock().unwrap(), [1, 2, 3]);
+}
+
+/// Text held for its steps while the key is down, then the session fails:
+/// a failure is the last word, so everything heard goes out with it.
+#[test]
+fn a_failure_while_text_is_held_types_all_of_it_at_once() {
+    let injector = MockInjector::new();
+    let inject_log = injector.log();
+    let events = vec![
+        OrchestratorEvent::Final("One. Two.".into()),
+        OrchestratorEvent::Final(" Three. Fo".into()),
+        OrchestratorEvent::Error {
+            code: "x".into(),
+            failure: Failure::new("x", "y"),
+        },
+    ];
+    let failed = SessionOutcome::Failed {
+        code: "x".into(),
+        failure: Failure::new("x", "y"),
+    };
+    let mut controller = DesktopController::builder()
+        .trigger(ReleaseLate(0, Duration::from_millis(100)))
+        .injector(injector)
+        .indicator(MockIndicator::new())
+        .session(events_session(events, failed))
+        .processor(Shout(true, Endings::default()))
+        .build();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    rt.block_on(controller.run());
+    assert_eq!(inject_log.lock().unwrap().commits, ["ONE. TWO. THREE. FO"]);
+}
