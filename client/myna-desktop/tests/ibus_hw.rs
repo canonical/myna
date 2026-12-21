@@ -644,11 +644,18 @@ async fn session(purpose: u32, hints: u32) -> (Field, IbusInjector) {
     let mut injector = IbusInjector::connect()
         .await
         .expect("connect to IBus daemon");
-    match injector.acquire().await {
-        Ok(target) => drop(target.release().await),
-        Err(e) => eprintln!("SESSION first acquire failed: {e:?}"),
-    }
-    assert_eq!(global_engine().await.as_deref(), Some(PRIOR_ENGINE));
+    let primed = match injector.acquire().await {
+        Ok(target) => {
+            drop(target.release().await);
+            "acquired and released".to_owned()
+        }
+        Err(e) => format!("the acquire failed: {e:?}"),
+    };
+    assert_eq!(
+        global_engine().await.as_deref(),
+        Some(PRIOR_ENGINE),
+        "after the priming acquire: {primed}"
+    );
     field.forget_delivered();
     (field, injector)
 }
