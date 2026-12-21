@@ -52,6 +52,7 @@ from myna.core import (
     TranscriptionProgress,
 )
 from myna.testbed.adapter import Candidate, runtime_versions
+from myna.testbed.streaming.highpass import HighPass
 from myna.testbed.streaming.strategies import (
     SC_ARM_S,
     SC_FORCE_CUT_S,
@@ -175,6 +176,30 @@ def to_words(
     return [w for w in words if w.text.strip()]
 
 
+# The model writes a word ("स", "है") for audio with nothing in it: 1 s of
+# zeros, and room noise from -90 to -50 dBFS, measured on the Hindi large
+# model. Loudness does not tell room noise from quiet speech (FLEURS Hindi
+# peaks at an RMS of 0.002), but modulation does: a region is speech when its
+# loud frames stand clear of its quiet ones, as the other adapters judge a
+# region before they retry it, and room tone of any level is flat (p98/p10
+# of 1.1-1.3 measured, 5 and more for speech). Quiet Hindi speech at a tenth
+# of FLEURS's level (-74 dBFS) is still speech, and decodes as before.
+_SPEECH_FLOOR_RMS = 0.0001
+_SPEECH_OVER_ROOM = 3.0
+_FRAME = 480
+
+
+def has_speech(samples: Floats) -> bool:
+    """Whether ``samples`` hold anything but digital silence or flat room tone."""
+    frames = len(samples) // _FRAME
+    if not frames:
+        return False
+    block = HighPass()(samples[: frames * _FRAME]).reshape(frames, _FRAME)
+    rms = np.sqrt(np.mean(block * block, axis=1))
+    peak = float(np.percentile(rms, 98))
+    return peak >= _SPEECH_FLOOR_RMS and peak >= _SPEECH_OVER_ROOM * float(np.percentile(rms, 10))
+
+
 class _Model:
     """The ONNX sessions, shared by every session on this server."""
 
@@ -250,6 +275,8 @@ class _Model:
         return out
 
     def transcribe_words(self, samples: Floats, offset: float = 0.0) -> list[Word]:
+        if not has_speech(samples):
+            return []
         frames = self.encode(samples)
         if self.decoder == "ctc":
             (logprobs,) = self.ctc.run(None, {"encoder_outputs": frames[None]})

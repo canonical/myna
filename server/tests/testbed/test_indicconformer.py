@@ -252,7 +252,8 @@ def test_the_model_prefers_int8_graphs_and_loads_the_head_it_serves(tmp_path, mo
     assert model.state_shape == (2, 1, 640)
 
 
-def test_transcription_runs_mel_encoder_and_head_with_valid_lengths():
+def test_transcription_runs_mel_encoder_and_head_with_valid_lengths(monkeypatch):
+    monkeypatch.setattr(indicconformer, "has_speech", lambda _samples: True)
     model = object.__new__(indicconformer._Model)
     seen = {}
 
@@ -295,6 +296,40 @@ async def test_the_model_loads_once_off_the_event_loop(tmp_path, monkeypatch):
     first = await a._load_model()
     assert await a._load_model() is first
     assert built == [(tmp_path / "indicconformer-large-hi", "ctc", 2)]
+
+
+def test_a_region_with_nothing_in_it_is_not_decoded():
+    model = object.__new__(indicconformer._Model)
+
+    def never(_feeds):
+        raise AssertionError("silence reached the model")
+
+    model.encoder = model.ctc = model.filterbank = FakeSession("x", fn=never)
+    rng = np.random.default_rng(1)
+
+    def room(db, seconds=2):
+        return (rng.standard_normal(16_000 * seconds) * 10 ** (db / 20)).astype(np.float32)
+
+    offset = np.full(32_000, -0.2, np.float32)
+    for samples in (
+        np.zeros(16_000, np.float32),
+        room(-80),
+        room(-50),
+        offset,
+        np.zeros(0, np.float32),
+    ):
+        assert model.transcribe_words(samples) == []
+
+
+def test_quiet_speech_is_still_speech():
+    rng = np.random.default_rng(2)
+    words = rng.standard_normal(32_000).astype(np.float32)
+    words[:6_000] *= 0.002
+    words[6_000:12_000] = 0
+    words[12_000:20_000] *= 0.002
+    words[20_000:] = 0
+    for scale in (1, 0.3, 0.1):
+        assert indicconformer.has_speech(words * scale), scale
 
 
 class LoadedModel:
