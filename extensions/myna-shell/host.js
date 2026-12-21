@@ -23,7 +23,8 @@ import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {computePlacement, placementChanged, pointerOverFrame, shrinkWorkAreaForDock} from './place.js';
+import {computePlacement, placementChanged, shrinkWorkAreaForDock} from './place.js';
+import {HoverFade} from './hoverFade.js';
 import {initialState, planRestart} from './respawn.js';
 import {readPackaging} from './daemonPackaging.js';
 import {resolveHudLaunch} from './resolve.js';
@@ -164,7 +165,11 @@ export class OverlayHost {
         // an adopted window.
         this._cursorTracker = null;
         this._pointerPositionLaterId = 0;
-        this._hovered = false;
+        this._hover = new HoverFade({
+            frame: () => this._window?.get_frame_rect() ?? null,
+            pointer: () => this._cursorTracker.get_pointer()[0],
+            fade: over => this._fadeOverlay(over),
+        });
 
         // Cancels the current subprocess wait. A fresh Cancellable is made
         // for each spawn rather than cancelling() one (reset is discouraged
@@ -832,8 +837,8 @@ export class OverlayHost {
         this._windowSignals = {};
         window.connectObject(
             'unmanaged', () => this._onWindowUnmanaged(window),
-            'size-changed', () => this._position(),
-            'position-changed', () => this._position(),
+            'size-changed', () => this._onWindowMoved(),
+            'position-changed', () => this._onWindowMoved(),
             this._windowSignals);
 
         // Layout changes that move the target, keyed on `this` (host
@@ -845,6 +850,12 @@ export class OverlayHost {
             'monitors-changed', () => this._onMonitorsChanged(), this);
 
         this._position();
+        this._queuePointerPositionUpdate();
+    }
+
+    _onWindowMoved() {
+        this._position();
+        this._queuePointerPositionUpdate();
     }
 
     _onWindowUnmanaged(window) {
@@ -948,7 +959,9 @@ export class OverlayHost {
      * polling: GNOME Shell 51 removed `ui/pointerWatcher.js`, and this is the
      * strategy its own magnifier moved to. Updates are queued for
      * `Meta.LaterType.BEFORE_REDRAW` so several pointer changes within one
-     * frame coalesce into a single hit-test. */
+     * frame coalesce into a single hit-test. The pointer is tested again
+     * whenever the window is placed or resized, never at adoption itself:
+     * the window is then at 0,0, under a pointer resting in that corner. */
     _startHoverWatch() {
         this._stopHoverWatch();
         this._cursorTracker = getCursorTracker({
@@ -960,7 +973,6 @@ export class OverlayHost {
             'position-invalidated',
             () => this._queuePointerPositionUpdate(),
             this);
-        this._updatePointerPosition();
     }
 
     _stopHoverWatch() {
@@ -970,7 +982,7 @@ export class OverlayHost {
             this._pointerPositionLaterId = 0;
         }
         this._cursorTracker = null;
-        this._hovered = false;
+        this._hover.reset();
     }
 
     _queuePointerPositionUpdate() {
@@ -985,18 +997,12 @@ export class OverlayHost {
     }
 
     _updatePointerPosition() {
-        const [coords] = this._cursorTracker.get_pointer();
-        this._onPointerMoved(coords.x, coords.y);
+        if (this._window && this._cursorTracker)
+            this._hover.refresh();
     }
 
-    _onPointerMoved(x, y) {
-        if (!this._window)
-            return;
-        const over = pointerOverFrame(this._window.get_frame_rect(), {x, y});
-        if (over === this._hovered)
-            return;
-        this._hovered = over;
-        const actor = this._window.get_compositor_private();
+    _fadeOverlay(over) {
+        const actor = this._window?.get_compositor_private();
         if (!actor)
             return;
         actor.ease({

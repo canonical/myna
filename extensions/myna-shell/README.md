@@ -179,6 +179,8 @@ switched off and on again.
   sets `St.Clipboard` and answers `ClipboardOwned(id, ok)`. Runs on Wayland
   and X11 alike; the text is never broadcast.
 - `place.js` — pure placement math (bottom-centre + shrink-above-dock).
+- `hoverFade.js` — pure hover fade: tests the pointer against the pill where
+  it is placed, never where it was adopted (0,0).
 - `resolve.js` — pure launch resolution (`$MYNA_HUD_BINARY` → the
   daemon's published packaging).
 - `snapAdapter.js` — everything the extension knows about the snap.
