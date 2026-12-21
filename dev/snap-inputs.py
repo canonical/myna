@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Print a digest of everything a backend snap is built from.
 
-    dev/snap-inputs.py <text|translation|diarization|piper|SPEECH>
+    dev/snap-inputs.py <myna|text|translation|diarization|piper|SPEECH>
 
 SPEECH is whisper, parakeet, funasr, nemotron or indicconformer.
 
@@ -13,7 +13,10 @@ directory, what its staging and model scripts read, the lockfiles, the
 staging scripts and the workflow itself. What those scripts read: for the
 text snaps and piper, the workspace crates the daemon is built from
 (myna-text or myna-piper and the path dependencies it pulls in); for the
-speech backends, server/src, which the wheel packs. A test
+myna snap, the same for the four programs it installs, with the crates'
+tests, which no `cargo install` builds, and markdown left out, so a
+test-only or docs-only commit reuses the revision; for the speech backends,
+server/src, which the wheel packs. A test
 (server/tests/test_snap_packaging.py) fails when a recipe or its prepare.sh
 reads a repository file that is not listed. It reads git's blob
 ids, so it needs a checkout and never opens a file.
@@ -31,6 +34,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DAEMON = "client/myna-text"
 TEXT = ("text", "translation")
+MYNA = "myna"
+# The programs myna-snap/snap/snapcraft.yaml installs with `cargo install`.
+MYNA_PROGRAMS = ("myna-desktop", "myna-cli", "myna-hud", "myna-captions")
+# A build script of this crate reads its own tests/fixtures.
+KEEPS_TESTS = ("client/myna-settings",)
 DIARIZATION = "diarization"
 PIPER = "piper"
 # What a speech backend's model scripts read beyond its own directory.
@@ -65,6 +73,18 @@ def crate_closure(crate: str) -> list[str]:
     return sorted(seen)
 
 
+def myna_crates() -> list[str]:
+    return sorted({c for program in MYNA_PROGRAMS for c in crate_closure(f"client/{program}")})
+
+
+def excluded(snap: str) -> list[str]:
+    """Pathspecs of what no build of <snap> reads."""
+    if snap != MYNA:
+        return []
+    tests = [f":(exclude){c}/tests" for c in myna_crates() if c not in KEEPS_TESTS]
+    return [*tests, ":(exclude,glob)client/**/*.md", ":(exclude,glob)client/**/.kb/**"]
+
+
 def inputs(snap: str) -> list[str]:
     """The repository paths <snap> is built from."""
     paths = [
@@ -89,6 +109,16 @@ def inputs(snap: str) -> list[str]:
         ]
         if snap == "text":
             paths += ["dev/stage-onnxruntime.sh", "server/uv.lock"]
+    elif snap == MYNA:
+        paths += [
+            *myna_crates(),
+            "client/Cargo.toml",
+            "client/Cargo.lock",
+            "client/rust-toolchain.toml",
+            "client/*/Cargo.toml",
+            "client/data",
+            "client/build-support",
+        ]
     elif snap == PIPER:
         paths += [
             *crate_closure("client/myna-piper"),
@@ -117,12 +147,12 @@ def inputs(snap: str) -> list[str]:
 
 
 def main() -> int:
-    if len(sys.argv) != 2 or sys.argv[1] not in (*TEXT, DIARIZATION, PIPER, *MODEL_SCRIPTS):
+    if len(sys.argv) != 2 or sys.argv[1] not in (MYNA, *TEXT, DIARIZATION, PIPER, *MODEL_SCRIPTS):
         print(__doc__, file=sys.stderr)
         return 2
     paths = inputs(sys.argv[1])
     listing = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
-        ["git", "-C", str(ROOT), "ls-files", "-s", "--", *paths],  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
+        ["git", "-C", str(ROOT), "ls-files", "-s", "--", *paths, *excluded(sys.argv[1])],  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
         check=True,
         capture_output=True,
         text=True,

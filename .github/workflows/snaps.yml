@@ -23,8 +23,9 @@
 # nothing: it releases that revision again. A push to another branch whose
 # inputs main already published skips that snap altogether, since main built
 # and smoked those very inputs; without the credential it cannot ask the
-# store, and it needs no revision. Every backend snap works so; only myna,
-# built from the client, always builds. The Actions cache maps inputs to
+# store, and it needs no revision. Every snap works so, myna too: its inputs
+# are the crates of its four programs, without their tests or markdown, so a
+# commit that changes only tests or docs releases the last revision. The Actions cache maps inputs to
 # revisions (main's entries are visible to every branch). Tags and manual
 # runs always build.
 #
@@ -113,6 +114,7 @@ jobs:
         include:
           - snap: myna
             name: myna
+            reuse: true
           - snap: parakeet
             name: myna-parakeet
             fetch: cd parakeet-snap && ./dev/download-models.sh

@@ -1942,6 +1942,52 @@ def test_a_reusable_snap_digests_every_repository_file_its_recipe_runs(snap: str
     assert not missed, f"dev/snap-inputs.py leaves out {missed} for {snap}"
 
 
+def _snap_inputs_module():
+    spec = importlib.util.spec_from_file_location("snap_inputs", REPO_ROOT / "dev/snap-inputs.py")
+    assert spec
+    assert spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _digested(snap: str) -> set[str]:
+    module = _snap_inputs_module()
+    argv = [
+        "git",
+        "-C",
+        str(REPO_ROOT),
+        "ls-files",
+        "--",
+        *module.inputs(snap),
+        *module.excluded(snap),
+    ]
+    listing = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+        argv,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return set(listing.split())
+
+
+def test_the_myna_snap_digest_covers_what_it_builds_and_not_its_tests() -> None:
+    files = _digested("myna")
+    recipe = (REPO_ROOT / "myna-snap/snap/snapcraft.yaml").read_text()
+    installed = re.findall(r"cargo install -f --locked --path (myna-[a-z]+) ", recipe)
+    assert sorted(installed) == sorted(_snap_inputs_module().MYNA_PROGRAMS)
+    for program in installed:
+        assert f"client/{program}/Cargo.toml" in files
+        assert any(f.startswith(f"client/{program}/src/") for f in files)
+    assert "client/Cargo.lock" in files
+    assert "client/myna-config/Cargo.toml" in files, "a member's manifest shapes the lock"
+    assert not any(f.startswith("client/myna-config/src/") for f in files)
+    assert any(f.startswith("client/myna-settings/tests/fixtures/") for f in files)
+    assert not any("/tests/" in f for f in files if f.startswith("client/myna-core/"))
+    assert not any(f.endswith(".md") for f in files if f.startswith("client/"))
+    assert not any(f.startswith("server/") for f in files)
+
+
 @pytest.mark.parametrize("snap", SHIPPED_SNAPS)
 def test_rust_snaps_build_the_locked_dependencies(snap: str) -> None:
     recipe = (REPO_ROOT / f"{snap}-snap/snap/snapcraft.yaml").read_text()
