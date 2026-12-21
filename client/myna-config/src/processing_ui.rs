@@ -1698,6 +1698,23 @@ pub(crate) mod tests {
     }
 
     impl NarrowWindow {
+        /// The controls on `placed` that have no name for a screen reader.
+        pub(crate) fn unnamed(
+            &self,
+            name: &str,
+            placed: &impl IsA<gtk::Widget>,
+            measured: &gtk::Widget,
+        ) -> Vec<String> {
+            self.window.set_child(Some(placed));
+            settle_layout(&self.window);
+            let found = crate::ui::narrow::audit::unnamed_controls(measured)
+                .into_iter()
+                .map(|what| format!("{name}: {what}"))
+                .collect();
+            self.window.set_child(gtk::Widget::NONE);
+            found
+        }
+
         /// What is wrong with `placed` in this window: wider than the
         /// window, or a word broken or cut off.
         pub(crate) fn problems(

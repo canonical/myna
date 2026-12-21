@@ -143,70 +143,75 @@ fn onboarding(step: &'static str) -> Page {
     plain(toolbar)
 }
 
+/// Every page a person can open.
+fn every_page() -> Vec<(&'static str, PageBuild)> {
+    vec![
+        ("Dictation tab", Box::new(dictation_tab)),
+        ("Captions tab", Box::new(|| kind_tab(Kind::Captions))),
+        ("Transcribe tab", Box::new(|| kind_tab(Kind::File))),
+        ("Diagnostics tab", Box::new(diagnostics)),
+        (
+            "Step settings",
+            Box::new(|| {
+                let (ui, page, settings) = crate::step_options_ui::tests::demo_page();
+                (
+                    Box::new((Rc::clone(&ui), settings)),
+                    ui.nav().upcast(),
+                    page.upcast(),
+                )
+            }),
+        ),
+        (
+            "Plugins",
+            Box::new(|| pushed_over_setups(|ui| crate::plugins_ui::open(ui, None))),
+        ),
+        ("Speech Models", Box::new(speech_models)),
+        (
+            "Dictation setup",
+            Box::new(|| setup_editor(Kind::Dictation)),
+        ),
+        ("Captions setup", Box::new(|| setup_editor(Kind::Captions))),
+        ("Transcribe setup", Box::new(|| setup_editor(Kind::File))),
+        (
+            "Nothing setup",
+            Box::new(|| preset_editor(myna_graphs::graphs::DEFAULT_PRESET)),
+        ),
+        ("File output setup", Box::new(file_output_editor)),
+        (
+            "Clean and tidy setup",
+            Box::new(|| preset_editor("clean-and-tidy")),
+        ),
+        (
+            "Translate setup",
+            Box::new(|| preset_editor("another-language")),
+        ),
+        (
+            "Interpreter setup",
+            Box::new(|| preset_editor("interpreter")),
+        ),
+        (
+            "Caption Setups",
+            Box::new(|| {
+                let (ui, place, measured) = whole(Kind::Captions, |_| {
+                    let (ui, page) = installed(&Graphs::shipped());
+                    (ui, page.upcast())
+                });
+                (Box::new(ui), place, measured)
+            }),
+        ),
+        ("Onboarding welcome", Box::new(|| onboarding("welcome"))),
+        (
+            "Onboarding components",
+            Box::new(|| onboarding("components")),
+        ),
+        ("Onboarding shortcut", Box::new(|| onboarding("shortcut"))),
+    ]
+}
+
 #[test]
 fn every_page_keeps_its_words_whole_in_a_narrow_window_at_large_text() {
     on_gtk_thread(|| {
-        let pages: Vec<(&str, PageBuild)> = vec![
-            ("Dictation tab", Box::new(dictation_tab)),
-            ("Captions tab", Box::new(|| kind_tab(Kind::Captions))),
-            ("Transcribe tab", Box::new(|| kind_tab(Kind::File))),
-            ("Diagnostics tab", Box::new(diagnostics)),
-            (
-                "Step settings",
-                Box::new(|| {
-                    let (ui, page, settings) = crate::step_options_ui::tests::demo_page();
-                    (
-                        Box::new((Rc::clone(&ui), settings)),
-                        ui.nav().upcast(),
-                        page.upcast(),
-                    )
-                }),
-            ),
-            (
-                "Plugins",
-                Box::new(|| pushed_over_setups(|ui| crate::plugins_ui::open(ui, None))),
-            ),
-            ("Speech Models", Box::new(speech_models)),
-            (
-                "Dictation setup",
-                Box::new(|| setup_editor(Kind::Dictation)),
-            ),
-            ("Captions setup", Box::new(|| setup_editor(Kind::Captions))),
-            ("Transcribe setup", Box::new(|| setup_editor(Kind::File))),
-            (
-                "Nothing setup",
-                Box::new(|| preset_editor(myna_graphs::graphs::DEFAULT_PRESET)),
-            ),
-            ("File output setup", Box::new(file_output_editor)),
-            (
-                "Clean and tidy setup",
-                Box::new(|| preset_editor("clean-and-tidy")),
-            ),
-            (
-                "Translate setup",
-                Box::new(|| preset_editor("another-language")),
-            ),
-            (
-                "Interpreter setup",
-                Box::new(|| preset_editor("interpreter")),
-            ),
-            (
-                "Caption Setups",
-                Box::new(|| {
-                    let (ui, place, measured) = whole(Kind::Captions, |_| {
-                        let (ui, page) = installed(&Graphs::shipped());
-                        (ui, page.upcast())
-                    });
-                    (Box::new(ui), place, measured)
-                }),
-            ),
-            ("Onboarding welcome", Box::new(|| onboarding("welcome"))),
-            (
-                "Onboarding components",
-                Box::new(|| onboarding("components")),
-            ),
-            ("Onboarding shortcut", Box::new(|| onboarding("shortcut"))),
-        ];
+        let pages = every_page();
         let mut found = Vec::new();
         for (name, build) in &pages {
             let window = NarrowWindow::large_text();
@@ -586,5 +591,42 @@ fn a_new_label_is_swept_before_the_main_loop_goes_idle() {
         busy.remove();
         assert_eq!(ellipsize, gtk::pango::EllipsizeMode::None);
         window.destroy();
+    });
+}
+
+/// A screen reader says a control's name and role: a control with no name is
+/// "button" and nothing else.
+#[test]
+fn every_control_of_every_page_has_a_name() {
+    on_gtk_thread(|| {
+        let mut found = Vec::new();
+        for (name, build) in &every_page() {
+            let window = NarrowWindow::large_text();
+            let (_alive, place, measured) = build();
+            found.extend(window.unnamed(name, &place, &measured));
+        }
+        assert!(found.is_empty(), "{found:#?}");
+    });
+}
+
+/// The audit above must see a control with no name, or it proves nothing.
+#[test]
+fn the_name_audit_finds_an_icon_button_with_no_name() {
+    on_gtk_thread(|| {
+        let bare = gtk::Button::from_icon_name("edit-delete-symbolic");
+        let tipped = gtk::Button::from_icon_name("edit-delete-symbolic");
+        tipped.set_tooltip_text(Some("Delete"));
+        let labelled = gtk::Button::from_icon_name("edit-delete-symbolic");
+        labelled.update_property(&[gtk::accessible::Property::Label("Delete")]);
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        for button in [&bare, &tipped, &labelled] {
+            row.append(button);
+        }
+        let window = gtk::Window::builder().child(&row).build();
+        window.present();
+        crate::processing_ui::tests::settle_layout(&window);
+        let found = ui::narrow::audit::unnamed_controls(row.upcast_ref());
+        window.destroy();
+        assert_eq!(found.len(), 1, "{found:#?}");
     });
 }

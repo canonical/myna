@@ -348,8 +348,10 @@ mod tests {
 /// What a narrow window must never show, read off the laid-out labels.
 #[cfg(test)]
 pub(crate) mod audit {
+    use gtk::glib;
     use gtk::prelude::*;
     use gtk4 as gtk;
+    use libadwaita as adw;
 
     /// The widgets under `root`.
     fn descendants(root: &gtk::Widget, out: &mut Vec<gtk::Widget>) {
@@ -359,6 +361,81 @@ pub(crate) mod audit {
             descendants(&widget, out);
             child = widget.next_sibling();
         }
+    }
+
+    /// Whether `widget` has some text under it that a reader would say.
+    fn has_words(widget: &gtk::Widget) -> bool {
+        let mut all = vec![widget.clone()];
+        descendants(widget, &mut all);
+        all.iter().any(|w| {
+            w.downcast_ref::<gtk::Label>()
+                .is_some_and(|l| !l.text().trim().is_empty())
+                || w.downcast_ref::<adw::ButtonContent>()
+                    .is_some_and(|c| !c.label().trim().is_empty())
+        })
+    }
+
+    /// Whether a screen reader has a name to say for `widget`.
+    fn is_named(widget: &gtk::Widget) -> bool {
+        if gtk::test_accessible_has_property(widget, gtk::AccessibleProperty::Label)
+            || gtk::test_accessible_has_relation(widget, gtk::AccessibleRelation::LabelledBy)
+            || widget.tooltip_text().is_some_and(|t| !t.is_empty())
+            // libadwaita names the controls of its rows after the row.
+            || widget.ancestor(adw::PreferencesRow::static_type()).is_some()
+        {
+            return true;
+        }
+        let own = |text: Option<glib::GString>| text.is_some_and(|t| !t.is_empty());
+        if let Some(b) = widget.downcast_ref::<gtk::Button>() {
+            return own(b.label()) || has_words(widget);
+        }
+        if let Some(b) = widget.downcast_ref::<gtk::ToggleButton>() {
+            return own(b.label()) || has_words(widget);
+        }
+        if let Some(b) = widget.downcast_ref::<gtk::MenuButton>() {
+            return own(b.label()) || has_words(widget);
+        }
+        if let Some(b) = widget.downcast_ref::<gtk::CheckButton>() {
+            return own(b.label()) || has_words(widget);
+        }
+        false
+    }
+
+    /// Every shown control under `root` that a screen reader could only
+    /// call by its role: an icon button, an entry or a switch with no name.
+    pub(crate) fn unnamed_controls(root: &gtk::Widget) -> Vec<String> {
+        let mut widgets = vec![root.clone()];
+        descendants(root, &mut widgets);
+        widgets
+            .iter()
+            .filter(|w| w.is_mapped())
+            .filter(|w| {
+                w.is::<gtk::Button>()
+                    || w.is::<gtk::ToggleButton>()
+                    || w.is::<gtk::MenuButton>()
+                    || w.is::<gtk::CheckButton>()
+                    || w.is::<gtk::Switch>()
+                    || w.is::<gtk::Entry>()
+                    || w.is::<gtk::SpinButton>()
+                    || w.is::<gtk::DropDown>()
+                    || w.is::<gtk::Scale>()
+            })
+            // A toggle inside a menu button is named by the button.
+            .filter(|w| {
+                w.ancestor(gtk::MenuButton::static_type())
+                    .is_none_or(|m| m == **w)
+            })
+            .filter(|w| !is_named(w))
+            .map(|w| {
+                format!(
+                    "{} {:?} has no name (in {})",
+                    w.type_().name(),
+                    w.widget_name(),
+                    w.ancestor(gtk::Window::static_type())
+                        .map_or_else(String::new, |p| p.type_().name().to_owned()),
+                )
+            })
+            .collect()
     }
 
     fn describe(label: &gtk::Label) -> String {
