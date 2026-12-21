@@ -602,10 +602,10 @@ caption from the virtual microphone, a setup's Numbers step); `dictation`
 drives the installed daemon through IBus into the field app with the scripted
 `fake` provider (alone on its socket, as `myna models` would list it), then
 `myna toggle`, then on Xubuntu and Plasma the pill drawn by the host the
-install autostarts, then Whisper tiny. A suite that is not written yet is
-`# opt-in` with a `# requires:`, listed as not run, never passed: `settings`
-is the hook for Myna Settings in NativeRuntime mode (tasks
-`config-native-runtime-adapter` and `config-native-runtime-selection`).
+install autostarts, then Whisper tiny. `settings` pushes the tree's
+myna-config (`E2E_NATIVE_CONFIG`, which `native.yml` sets to the built
+binary) and checks Settings picks the native runtime from the daemon and
+never calls snapd.
 The snap lanes' AppArmor denial gate has nothing to read here; the native
 suites assert that nothing runs under snapd and that no unit failed.
 CI runs it per merge candidate (`native.yml`, called by `ready.yml`).

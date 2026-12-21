@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# opt-in
 # requires: E2E_NATIVE_CONFIG
 # Myna Settings on the installed, snapd-free machine: the native runtime. The
 # daemon is the installed unit, the providers are the installed sockets and

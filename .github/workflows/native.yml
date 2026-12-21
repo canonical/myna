@@ -146,6 +146,7 @@ jobs:
       - name: The native suites
         env:
           E2E_POOL: e2e
+          E2E_NATIVE_CONFIG: ${{ github.workspace }}/native-binaries/myna-config
         run: |
           dev/timed.sh e2e-tests/native/run.sh --release ${{ matrix.release }} --desktop ${{ matrix.desktop }} \
             --bin "$PWD/native-binaries" --models "$PWD/native-models" --uv "$(command -v uv)"
