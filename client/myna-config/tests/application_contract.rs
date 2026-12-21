@@ -33,6 +33,27 @@ fn unknown_arguments_are_rejected() {
     assert!(error.contains("Usage:"));
 }
 
+#[test]
+fn the_runtime_flag_is_taken_out_of_the_arguments() {
+    use myna_control::runtime::RuntimeKind;
+    let take = |args: &[&str]| {
+        let mut args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+        let kind = myna_config::take_runtime(&mut args);
+        (kind, args)
+    };
+    assert_eq!(
+        take(&["--runtime", "native", "a.wav"]),
+        (Ok(Some(RuntimeKind::Native)), vec!["a.wav".to_owned()])
+    );
+    assert_eq!(
+        take(&["--runtime=snap"]),
+        (Ok(Some(RuntimeKind::Snap)), Vec::new())
+    );
+    assert_eq!(take(&["--version"]).0, Ok(None));
+    assert!(take(&["--runtime"]).0.is_err());
+    assert!(take(&["--runtime", "deb"]).0.unwrap_err().contains("deb"));
+}
+
 /// App Center and GNOME Software describe the application from this file.
 #[test]
 fn appstream_metadata_names_the_application_and_validates() {

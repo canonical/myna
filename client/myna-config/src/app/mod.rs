@@ -106,8 +106,8 @@ fn build_window(application: &adw::Application) {
     }
 
     gtk::Window::set_default_icon_name(APP_ID);
-    myna_control::ports::locate_history(myna_control::adapters::snap::store::history_path());
-    myna_control::ports::locate_store(myna_control::adapters::snap::store::keyfile_path());
+    myna_control::ports::locate_history(myna_control::adapters::history_path());
+    myna_control::ports::locate_store(myna_control::adapters::keyfile_path());
     let application = application.clone();
     // Nothing is on screen while the machine is read, and a GApplication with
     // no window and no held use count quits the moment `activate` returns.

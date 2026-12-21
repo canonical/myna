@@ -2,11 +2,11 @@
 //! root's one way to get them.
 
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use crate::command::{CommandRunner, GioCommandRunner};
 use crate::ports::{BackendRepository, RuntimeObserver};
-use crate::runtime::PackageRuntime;
+use crate::runtime::{PackageRuntime, RuntimeKind};
 
 pub mod client_settings;
 pub mod native;
@@ -16,13 +16,63 @@ pub mod snap;
 /// among several connected.
 pub type PreferredModel = Box<dyn Fn() -> Option<String> + 'static>;
 
+/// The environment variable that names the runtime: `snap` or `native`.
+pub const RUNTIME_VAR: &str = "MYNA_RUNTIME";
+
+static CHOSEN: OnceLock<RuntimeKind> = OnceLock::new();
+
+/// The packaging `name` (`--runtime`, `MYNA_RUNTIME`) stands for.
+pub fn parse_runtime(name: &str) -> Result<RuntimeKind, String> {
+    match name {
+        "snap" => Ok(RuntimeKind::Snap),
+        "native" => Ok(RuntimeKind::Native),
+        other => Err(format!("unknown runtime {other}: expected snap or native")),
+    }
+}
+
+/// Fix the runtime for this process, before anything composes one. The first
+/// choice stands.
+pub fn choose(kind: RuntimeKind) {
+    // The first choice stands; a later one is ignored.
+    let _first = CHOSEN.set(kind);
+}
+
+/// Which runtime operates this machine's Myna: the one `--runtime` chose,
+/// else `MYNA_RUNTIME`, else the packaging the running daemon advertises. A
+/// daemon that says nothing or is not running reads as the snap, as
+/// `daemon_packaging` has it. Asked once; every adapter then agrees.
+pub fn selected() -> RuntimeKind {
+    *CHOSEN.get_or_init(|| {
+        let named = std::env::var(RUNTIME_VAR)
+            .ok()
+            .and_then(|name| parse_runtime(&name).ok());
+        named.unwrap_or_else(advertised)
+    })
+}
+
+fn advertised() -> RuntimeKind {
+    gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>)
+        .map_or(RuntimeKind::Snap, |bus| {
+            crate::daemon_packaging::read_on(&bus).kind
+        })
+}
+
+fn is_native() -> bool {
+    selected() == RuntimeKind::Native
+}
+
 /// The runtime that operates this machine's Myna.
 pub fn runtime() -> Rc<dyn PackageRuntime> {
-    // A tree build can pose as a package-managed install to show how
-    // Settings reads one.
-    #[cfg(debug_assertions)]
-    if std::env::var("MYNA_CONFIG_RUNTIME").is_ok_and(|runtime| runtime == "native") {
-        return Rc::new(native::NativeRuntime::default());
+    if is_native() {
+        let store = client_settings::GioClientSettings::open().ok();
+        let mut runtime = native::NativeRuntime::from_env();
+        if let Some(store) = store {
+            let store = store.gio().clone();
+            runtime = runtime.with_default_model(Rc::new(move |provider| {
+                myna_settings::graphs::set_speech_model_in(&store, provider)
+            }));
+        }
+        return Rc::new(runtime);
     }
     let runner: Arc<dyn CommandRunner> = Arc::new(GioCommandRunner);
     Rc::new(snap::system_configurator::SnapRuntime::new(runner))
@@ -30,11 +80,19 @@ pub fn runtime() -> Rc<dyn PackageRuntime> {
 
 /// What is installed and connected, read-only, for the surfaces that show it.
 pub fn observer() -> Arc<dyn RuntimeObserver> {
+    if is_native() {
+        return Arc::new(native::repository::NativeObserver::new(
+            native::repository::Sources::from_env(),
+        ));
+    }
     Arc::new(snap::snapd_client::UnixSocketSnapdClient::new())
 }
 
 /// The backends the runtime knows and what each reports.
 pub fn repository(preferred: Option<PreferredModel>) -> Rc<dyn BackendRepository> {
+    if is_native() {
+        return native::repository::repository(native::repository::Sources::from_env(), preferred);
+    }
     let runner: Arc<dyn CommandRunner> = Arc::new(GioCommandRunner);
     let snapd = Arc::new(snap::snapd_client::UnixSocketSnapdClient::new());
     let repository = snap::backend::SnapBackendRepository::new(runner, snapd);
@@ -42,6 +100,21 @@ pub fn repository(preferred: Option<PreferredModel>) -> Rc<dyn BackendRepository
         Some(preferred) => Rc::new(repository.preferring(preferred)),
         None => Rc::new(repository),
     }
+}
+
+/// The settings store Settings shares with the daemon it configures: the
+/// daemon's own keyfile when it is native, the snap's private one otherwise.
+pub fn keyfile_path() -> Option<std::path::PathBuf> {
+    if is_native() {
+        myna_core::store::keyfile_path()
+    } else {
+        snap::store::keyfile_path()
+    }
+}
+
+/// The dictation record beside that store.
+pub fn history_path() -> Option<std::path::PathBuf> {
+    keyfile_path().map(|keyfile| myna_core::store::history_beside(&keyfile))
 }
 
 /// Bytes of memory the services of `provider` use now, where it can be told.

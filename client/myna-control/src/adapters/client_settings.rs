@@ -292,7 +292,7 @@ fn integer_variant(value: i64, kind: &glib::VariantTy) -> Option<glib::Variant> 
 }
 
 fn private_keyfile_path() -> Result<PathBuf, ClientSettingsError> {
-    super::snap::store::keyfile_path().ok_or_else(|| ClientSettingsError::StoreUnavailable {
+    super::keyfile_path().ok_or_else(|| ClientSettingsError::StoreUnavailable {
         message: "neither SNAP_USER_COMMON nor HOME is set".into(),
     })
 }

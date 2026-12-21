@@ -12,9 +12,18 @@ use myna_control::adapters::snap::apply_plan::PlanKind;
 fn main() -> glib::ExitCode {
     let mut raw_args = std::env::args();
     let _program = raw_args.next();
-    let args: Vec<String> = raw_args.collect();
+    let mut args: Vec<String> = raw_args.collect();
 
     myna_config::init_i18n();
+
+    match myna_config::take_runtime(&mut args) {
+        Ok(Some(kind)) => myna_control::adapters::choose(kind),
+        Ok(None) => {}
+        Err(message) => {
+            eprintln!("{message}");
+            return glib::ExitCode::FAILURE;
+        }
+    }
 
     match parse_args(args) {
         Ok(Command::Launch) => myna_config::app::run(),

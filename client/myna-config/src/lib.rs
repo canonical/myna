@@ -36,6 +36,9 @@ Usage: myna-config [OPTION | FILE...]
 
 Native configuration application for Myna.
 
+  --runtime snap|native
+                 how Myna is installed; by default the running daemon says
+                 (MYNA_RUNTIME does the same)
   --version      print the version and exit
   -h, --help     print this help and exit
 
@@ -53,6 +56,31 @@ pub enum Command {
     ApplyPlan(String),
     /// Run onboarding's serialized set-up plan as root, the same way.
     SetUp(String),
+}
+
+/// Take `--runtime snap|native` (or `--runtime=...`) out of `args`.
+pub fn take_runtime(
+    args: &mut Vec<String>,
+) -> Result<Option<myna_control::runtime::RuntimeKind>, String> {
+    let Some(at) = args
+        .iter()
+        .position(|arg| arg == "--runtime" || arg.starts_with("--runtime="))
+    else {
+        return Ok(None);
+    };
+    let flag = args.remove(at);
+    let name = match flag.strip_prefix("--runtime=") {
+        Some(name) => name.to_owned(),
+        None if at < args.len() => args.remove(at),
+        None => {
+            return Err(format!(
+                "myna-config: --runtime requires snap or native\n\n{USAGE}"
+            ));
+        }
+    };
+    myna_control::adapters::parse_runtime(&name)
+        .map(Some)
+        .map_err(|why| format!("myna-config: {why}"))
 }
 
 pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Command, String> {
