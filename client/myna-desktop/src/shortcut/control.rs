@@ -48,6 +48,14 @@ pub const REPEAT_QUIET: Duration = Duration::from_millis(800);
 /// this, as repeats do and a second press does not. Consecutive repeats were
 /// measured up to 93 ms apart.
 pub const REPEAT_FOLLOW: Duration = Duration::from_millis(200);
+/// No key repeat delay is shorter: a poke this soon after the one before is a
+/// second press, never the first repeat.
+const REPEAT_DELAY_MIN: Duration = Duration::from_millis(400);
+/// A busy machine delays a held key's repeats: the first came 494 ms after the
+/// press and the second 549 ms after that. A poke after [`REPEAT_DELAY_MIN`]
+/// waits this long for a second repeat. A real second press that soon after the
+/// first is decided this much later than [`REPEAT_FOLLOW`].
+pub const REPEAT_FOLLOW_LATE: Duration = Duration::from_millis(700);
 
 /// A [`Trigger`] that yields one edge per press, alternating
 /// `Press`/`Release`, and none for a held key's repeats.
@@ -57,7 +65,7 @@ pub struct ControlTrigger {
     rx: mpsc::Receiver<Arrival>,
     pressed: bool,
     /// Within `quiet` of the poke before it: a press unless another follows
-    /// within [`REPEAT_FOLLOW`]. Kept here, not in a future, so a `next_edge`
+    /// within [`REPEAT_FOLLOW`] ([`REPEAT_FOLLOW_LATE`] after a repeat delay). Kept here, not in a future, so a `next_edge`
     /// dropped while it waits loses nothing.
     candidate: Option<Arrival>,
     /// Read while deciding a candidate, and not one of its repeats.
@@ -75,6 +83,17 @@ struct Arrival {
     at: Instant,
     /// Since the poke before, including one the full backlog dropped.
     gap: Option<Duration>,
+}
+
+impl Arrival {
+    /// How long a repeat may take to follow this poke.
+    fn follow(&self) -> Duration {
+        if self.gap.is_some_and(|gap| gap >= REPEAT_DELAY_MIN) {
+            REPEAT_FOLLOW_LATE
+        } else {
+            REPEAT_FOLLOW
+        }
+    }
 }
 
 /// Pokes a [`ControlTrigger`]: what the served `Toggle` method holds.
@@ -204,7 +223,7 @@ impl Trigger for ControlTrigger {
                 let next = if let Some(next) = self.later.take() {
                     Some(next)
                 } else {
-                    let deadline = candidate.at + REPEAT_FOLLOW;
+                    let deadline = candidate.at + candidate.follow();
                     tokio::time::timeout_at(deadline, self.rx.recv())
                         .await
                         .ok()
@@ -212,7 +231,7 @@ impl Trigger for ControlTrigger {
                 };
                 self.candidate = None;
                 match next {
-                    Some(next) if next.gap.is_some_and(|gap| gap < REPEAT_FOLLOW) => {
+                    Some(next) if next.gap.is_some_and(|gap| gap < candidate.follow()) => {
                         self.streaming = true;
                         continue;
                     }
@@ -536,6 +555,41 @@ mod tests {
         assert_eq!(trigger.next_edge().await, Some(TriggerEdge::Press));
         assert_eq!(trigger.next_edge().await, Some(TriggerEdge::Release));
         assert!(!has_edge(&mut trigger).await, "a repeat toggled");
+    }
+
+    // A loaded machine delays a held key's repeats: the first came 494 ms
+    // after the press and the second 549 ms after that (a 25 % steal guest).
+    #[tokio::test(start_paused = true)]
+    async fn a_held_key_on_a_loaded_machine_starts_one_dictation() {
+        let mut trigger = ControlTrigger::new();
+        let poke = trigger.poke();
+
+        poke.poke();
+        tokio::time::sleep(Duration::from_millis(494)).await;
+        poke.poke();
+        tokio::time::sleep(Duration::from_millis(549)).await;
+        for gap in [36, 6, 27, 22, 3, 14] {
+            poke.poke();
+            tokio::time::sleep(Duration::from_millis(gap)).await;
+        }
+        assert_eq!(trigger.next_edge().await, Some(TriggerEdge::Press));
+        assert!(!has_edge(&mut trigger).await, "a late repeat toggled");
+    }
+
+    // A stop that soon after the start (past any repeat delay) is a person's,
+    // and waits REPEAT_FOLLOW_LATE for a repeat that does not come.
+    #[tokio::test(start_paused = true)]
+    async fn a_second_press_after_a_repeat_delay_still_toggles() {
+        let mut trigger = ControlTrigger::new();
+        let poke = trigger.poke();
+
+        poke.poke();
+        assert_eq!(trigger.next_edge().await, Some(TriggerEdge::Press));
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        poke.poke();
+        let pressed = Instant::now();
+        assert_eq!(trigger.next_edge().await, Some(TriggerEdge::Release));
+        assert_eq!(pressed.elapsed(), REPEAT_FOLLOW_LATE);
     }
 
     // The controller reads the trigger in a select, so a read dropped while
