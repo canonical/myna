@@ -35,6 +35,10 @@ pub struct SpeechFeatures {
     /// It takes the vocabulary.
     #[serde(default)]
     pub keywords: bool,
+    /// It writes while the speaker talks, on the engine it runs on now;
+    /// `None` when it does not say.
+    #[serde(default)]
+    pub streaming: Option<bool>,
 }
 
 impl SpeechFeatures {
@@ -45,6 +49,7 @@ impl SpeechFeatures {
             version: caps.version.clone(),
             timestamps: caps.timestamps,
             keywords: caps.keywords,
+            streaming: caps.streaming,
         }
     }
 
@@ -67,6 +72,7 @@ mod tests {
             keywords: true,
             timestamps: Some(true),
             version: Some("0.3.4".into()),
+            streaming: Some(false),
             ..Capabilities::default()
         };
         assert_eq!(
@@ -77,6 +83,7 @@ mod tests {
                 version: Some("0.3.4".into()),
                 timestamps: Some(true),
                 keywords: true,
+                streaming: Some(false),
             }
         );
     }
@@ -86,6 +93,7 @@ mod tests {
     fn an_older_model_does_not_say() {
         let features = SpeechFeatures::from_capabilities("myna-parakeet", &Capabilities::default());
         assert_eq!((features.timestamps, features.version), (None, None));
+        assert_eq!(features.streaming, None);
         assert!(features.answered);
         assert!(!SpeechFeatures::silent("myna-whisper").answered);
     }

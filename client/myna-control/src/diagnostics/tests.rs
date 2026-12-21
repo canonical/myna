@@ -696,6 +696,7 @@ fn says(timestamps: Option<bool>, keywords: bool) -> SpeechFeatures {
         version: Some("0.3.2".into()),
         timestamps,
         keywords,
+        ..SpeechFeatures::default()
     }
 }
 
