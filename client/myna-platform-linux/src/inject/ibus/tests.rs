@@ -1429,3 +1429,131 @@ async fn content_type_write_updates_the_snapshot() {
     engine.set_content_type((0, 0));
     assert_eq!(state.content_type(), ContentType::default());
 }
+
+/// An `IBus` daemon on a private bus that answers what an acquire asks of it:
+/// the global engine is `global`, and each `SetGlobalEngine` of ours is
+/// refused, by naming `taker` global as the daemon does for a newer switch,
+/// until `refusals` are used up.
+struct FakeIbus {
+    global: Arc<std::sync::Mutex<Option<String>>>,
+    switches: Arc<std::sync::atomic::AtomicU32>,
+    refusals: u32,
+    taker: Option<&'static str>,
+}
+
+#[zbus::interface(name = "org.freedesktop.IBus")]
+impl FakeIbus {
+    #[expect(clippy::unused_self, reason = "zbus interface method requires &self")]
+    fn register_component(&self, component: OwnedValue) {
+        drop(component);
+    }
+
+    fn get_global_engine(&self) -> zbus::fdo::Result<OwnedValue> {
+        let name = self.global.lock().unwrap().clone();
+        let name = name.ok_or_else(|| zbus::fdo::Error::Failed("no engine".into()))?;
+        Ok(Value::from(("IBusEngineDesc", empty_attach(), name))
+            .try_into()
+            .unwrap())
+    }
+
+    fn set_global_engine(&self, name: String) -> zbus::fdo::Result<()> {
+        let nth = self
+            .switches
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+            + 1;
+        if nth <= self.refusals {
+            *self.global.lock().unwrap() = self.taker.map(str::to_owned);
+            return Err(zbus::fdo::Error::Failed("switch cancelled".into()));
+        }
+        *self.global.lock().unwrap() = Some(name);
+        Ok(())
+    }
+}
+
+/// What a test holds of a [`FakeIbus`]: the bus and the daemon live as long
+/// as it does.
+struct Rig {
+    injector: IbusInjector,
+    switches: Arc<std::sync::atomic::AtomicU32>,
+    address: String,
+    _bus: myna_freedesktop::testing::Bus,
+    _daemon: Connection,
+}
+
+/// The injector connected to a [`FakeIbus`].
+async fn injector_on(refusals: u32, taker: Option<&'static str>) -> Rig {
+    let (bus, address) = myna_freedesktop::testing::bus();
+    let switches = Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let fake = FakeIbus {
+        global: Arc::new(std::sync::Mutex::new(Some("xkb:us::eng".into()))),
+        switches: Arc::clone(&switches),
+        refusals,
+        taker,
+    };
+    let daemon = zbus::conn::Builder::address(address.as_str())
+        .unwrap()
+        .name(IBUS_SERVICE)
+        .unwrap()
+        .serve_at(IBUS_PATH, fake)
+        .unwrap()
+        .build()
+        .await
+        .unwrap();
+    let injector = IbusInjector::connect_to(address.parse().unwrap())
+        .await
+        .unwrap();
+    Rig {
+        injector,
+        switches,
+        address,
+        _bus: bus,
+        _daemon: daemon,
+    }
+}
+
+/// A switch the daemon refused with nothing else made global is the end of
+/// it: there is no engine to claim back from.
+#[tokio::test]
+async fn a_refused_switch_that_nothing_took_is_not_tried_again() {
+    let mut rig = injector_on(1, Some("xkb:us::eng")).await;
+    let err = rig.injector.acquire().await.err();
+    assert!(matches!(err, Some(InjectError::Backend(_))), "{err:?}");
+    assert_eq!(rig.switches.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
+/// One the daemon cancelled for another engine, which is global now, is
+/// claimed back.
+#[tokio::test]
+async fn a_refused_switch_that_another_engine_took_is_claimed_back() {
+    let mut rig = injector_on(1, Some("xkb:fr::fra")).await;
+    let acquired = rig.injector.acquire().await;
+    assert!(acquired.is_ok(), "{:?}", acquired.err());
+    assert_eq!(rig.switches.load(std::sync::atomic::Ordering::SeqCst), 2);
+}
+
+/// Every key the person types passes through to the application: an engine
+/// that answers true swallows it.
+#[tokio::test]
+async fn the_engine_lets_every_key_through() {
+    let rig = injector_on(0, None).await;
+    let caller = zbus::conn::Builder::address(rig.address.as_str())
+        .unwrap()
+        .build()
+        .await
+        .unwrap();
+    let ours = rig.injector.conn.unique_name().unwrap().to_string();
+    for (keyval, keycode, state) in [(0x61u32, 38u32, 0u32), (0xff0d, 36, 0), (0x61, 38, 1 << 30)] {
+        let reply = caller
+            .call_method(
+                Some(ours.as_str()),
+                ENGINE_PATH,
+                Some(ENGINE_IFACE),
+                "ProcessKeyEvent",
+                &(keyval, keycode, state),
+            )
+            .await
+            .unwrap();
+        let handled: bool = reply.body().deserialize().unwrap();
+        assert!(!handled, "key {keyval:#x} was swallowed");
+    }
+}

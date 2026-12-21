@@ -281,3 +281,114 @@ impl<W: Wire + 'static> Target for HeldTarget<W> {
         result
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use super::*;
+
+    /// What a backend was asked to do, and whether a commit of it costs the
+    /// lease its field.
+    #[derive(Default)]
+    struct Calls {
+        shown: u32,
+        hidden: u32,
+        handed_back: u32,
+        lose_on_commit: Option<(Arc<FieldState>, u64)>,
+    }
+
+    struct Rec(Arc<Mutex<Calls>>);
+
+    #[async_trait]
+    impl Wire for Rec {
+        async fn commit(&mut self, _text: &str) -> Result<Wrote, InjectError> {
+            if let Some((state, lease)) = &self.0.lock().unwrap().lose_on_commit {
+                state.lost(*lease);
+            }
+            Ok(Wrote::Yes)
+        }
+        async fn show_preedit(&mut self, _text: &str) -> bool {
+            self.0.lock().unwrap().shown += 1;
+            true
+        }
+        async fn hide_preedit(&mut self) {
+            self.0.lock().unwrap().hidden += 1;
+        }
+        async fn hand_back(&mut self, _retired: Retired) {
+            self.0.lock().unwrap().handed_back += 1;
+        }
+    }
+
+    fn target() -> (Box<dyn Target>, Arc<FieldState>, u64, Arc<Mutex<Calls>>) {
+        let state = Arc::new(FieldState::new());
+        let lease = state.mint();
+        let calls = Arc::new(Mutex::new(Calls::default()));
+        let target = HeldTarget::new(&state, lease, Rec(Arc::clone(&calls)));
+        (Box::new(target), state, lease, calls)
+    }
+
+    fn hidden(calls: &Arc<Mutex<Calls>>) -> u32 {
+        calls.lock().unwrap().hidden
+    }
+
+    #[tokio::test]
+    async fn a_commit_hides_the_preedit_it_replaces() {
+        let (mut target, _state, _lease, calls) = target();
+        target.set_preedit("hel").await;
+        target.commit("hello").await.unwrap();
+        assert_eq!(hidden(&calls), 1);
+    }
+
+    #[tokio::test]
+    async fn a_commit_with_no_preedit_up_hides_nothing() {
+        let (mut target, _state, _lease, calls) = target();
+        target.commit("hello").await.unwrap();
+        target.commit("").await.unwrap();
+        assert_eq!(hidden(&calls), 0);
+    }
+
+    #[tokio::test]
+    async fn a_preedit_is_not_hidden_in_a_field_that_is_no_longer_ours() {
+        let (mut target, state, lease, calls) = target();
+        target.set_preedit("hel").await;
+        calls.lock().unwrap().lose_on_commit = Some((state, lease));
+        target.commit("hello").await.unwrap();
+        assert_eq!(hidden(&calls), 0, "the field is another's now");
+    }
+
+    #[tokio::test]
+    async fn releasing_hides_a_preedit_that_is_up() {
+        let (mut target, _state, _lease, calls) = target();
+        target.set_preedit("hel").await;
+        target.release().await.unwrap();
+        let calls = calls.lock().unwrap();
+        assert_eq!((calls.hidden, calls.handed_back), (1, 1));
+    }
+
+    #[tokio::test]
+    async fn releasing_with_no_preedit_up_hides_nothing() {
+        let (target, _state, _lease, calls) = target();
+        target.release().await.unwrap();
+        assert_eq!(hidden(&calls), 0);
+        assert_eq!(calls.lock().unwrap().handed_back, 1);
+    }
+
+    #[tokio::test]
+    async fn releasing_a_lost_lease_leaves_its_preedit_alone() {
+        let (mut target, state, lease, calls) = target();
+        target.set_preedit("hel").await;
+        state.lost(lease);
+        target.release().await.unwrap();
+        assert_eq!(hidden(&calls), 0, "focus-out discarded it already");
+    }
+
+    #[tokio::test]
+    async fn releasing_a_superseded_lease_leaves_its_preedit_alone() {
+        let (mut target, state, _lease, calls) = target();
+        target.set_preedit("hel").await;
+        state.mint();
+        target.release().await.unwrap();
+        assert_eq!(hidden(&calls), 0, "the next lease's field is not ours");
+    }
+}
