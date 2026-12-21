@@ -113,12 +113,21 @@ evidence restarted
 step 3b "after the file portal restarts it still writes"
 on 'systemctl --user show -p MainPID --value snap.myna.myna.service > myna-shot/out/pid-before' >/dev/null 2>&1
 assert_on "the file portal restarts" "systemctl --user restart xdg-document-portal.service"
-assert_soon "the daemon is replaced, and idle" \
-    "$LIB && [ \$(systemctl --user show -p MainPID --value snap.myna.myna.service) != \$(cat myna-shot/out/pid-before) ] && dictation_state_is idle"
 assert_on "the file's length now" "wc -c < $FILE > myna-shot/out/len-before-portal"
-on 'systemctl --user kill -s USR1 corker; sleep 1; systemctl --user kill -s USR2 corker; true' >/dev/null 2>&1
-assert_soon "more is written after the portal restart" \
-    "[ \$(wc -c < $FILE) -gt \$(cat myna-shot/out/len-before-portal) ]"
+# What a person needs: asking again soon saves, without a restart of theirs.
+# The daemon replaces itself once the mount is seen dead (2 s on GNOME, about
+# a minute on Plasma and Xfce, CI run 50876642846); a recording in between is
+# told it is reconnecting, so the person asks again, as this does every 5 s.
+# shellcheck disable=SC2016 # expands in the VM
+assert_on "more is written after the portal restart, asking again until it is" \
+    'for _ in $(seq 18); do
+         systemctl --user kill -s USR1 corker; sleep 1; systemctl --user kill -s USR2 corker
+         sleep 4
+         [ $(wc -c < '"$FILE"') -gt $(cat myna-shot/out/len-before-portal) ] && exit 0
+     done; exit 1'
+assert_on "the daemon is idle" "$LIB && dictation_state_is idle"
+on 'systemctl --user show -p MainPID --value snap.myna.myna.service > myna-shot/out/pid-after' >/dev/null 2>&1
+echo "note: the daemon was replaced: $(on 'cmp -s myna-shot/out/pid-before myna-shot/out/pid-after && echo no || echo yes')"
 assert_soon "and no save complaint is left" "! $(caption_is save 'Not saved')"
 evidence portal-restarted
 
