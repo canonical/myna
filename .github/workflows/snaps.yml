@@ -373,7 +373,10 @@ jobs:
               models: [${{ matrix.model }}]
           EOF
           sudo python3 myna-bench.pyz run --config smoke.yaml --skip-env-check
-          python3 dev/check-smoke.py smoke.jsonl
+          python3 dev/check-smoke.py smoke.jsonl || {
+              sudo journalctl -u snap.${{ matrix.name }}.server --no-pager -n 80
+              exit 1
+          }
 
       # Released from the job that built it: no artifact round trip (a
       # download of the GB-sized models took 10 min). A build or smoke that
