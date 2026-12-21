@@ -261,14 +261,18 @@ mod tests {
             Vec<myna_control::domain::CommandResult>,
             myna_control::ports::SystemConfiguratorFailure,
         > {
-            NativeRuntime.switch_connection(plan, cancellation).await
+            NativeRuntime::read_only()
+                .switch_connection(plan, cancellation)
+                .await
         }
 
         async fn restart_daemon(
             &self,
             cancellation: CancellationToken,
         ) -> Result<(), myna_control::ports::SystemConfiguratorError> {
-            NativeRuntime.restart_daemon(cancellation).await
+            NativeRuntime::read_only()
+                .restart_daemon(cancellation)
+                .await
         }
 
         async fn configure_backend(
@@ -279,7 +283,9 @@ mod tests {
             Vec<myna_control::domain::CommandResult>,
             myna_control::ports::SystemConfiguratorFailure,
         > {
-            NativeRuntime.configure_backend(preview, cancellation).await
+            NativeRuntime::read_only()
+                .configure_backend(preview, cancellation)
+                .await
         }
 
         async fn set_up(
@@ -287,7 +293,7 @@ mod tests {
             plan: &myna_control::runtime::SetUpPlan,
             cancellation: CancellationToken,
         ) -> Result<(), myna_control::ports::SystemConfiguratorError> {
-            NativeRuntime.set_up(plan, cancellation).await
+            NativeRuntime::read_only().set_up(plan, cancellation).await
         }
 
         async fn install_provider(
@@ -295,7 +301,9 @@ mod tests {
             provider: &str,
             cancellation: CancellationToken,
         ) -> Result<Option<String>, myna_control::ports::SystemConfiguratorError> {
-            NativeRuntime.install_provider(provider, cancellation).await
+            NativeRuntime::read_only()
+                .install_provider(provider, cancellation)
+                .await
         }
 
         async fn activity(
@@ -303,7 +311,9 @@ mod tests {
             activity: &str,
             cancellation: CancellationToken,
         ) -> Result<myna_control::activity::Activity, String> {
-            NativeRuntime.activity(activity, cancellation).await
+            NativeRuntime::read_only()
+                .activity(activity, cancellation)
+                .await
         }
     }
 
@@ -328,6 +338,9 @@ mod tests {
 
     #[test]
     fn a_runtime_that_installs_nothing_asks_for_nothing_the_desktop_does_not() {
-        assert_eq!(read(&NativeRuntime), [ComponentId::StatusSurface]);
+        assert_eq!(
+            read(&NativeRuntime::read_only()),
+            [ComponentId::StatusSurface]
+        );
     }
 }

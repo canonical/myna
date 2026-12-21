@@ -26,6 +26,7 @@ serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 soup = { package = "soup3", version = "0.8" }
 thiserror.workspace = true
+toml_edit = "0.25"
 
 [package.metadata.cargo-machete]
 ignored = ["gettext-rs"]

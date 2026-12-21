@@ -22,7 +22,7 @@ pub fn runtime() -> Rc<dyn PackageRuntime> {
     // Settings reads one.
     #[cfg(debug_assertions)]
     if std::env::var("MYNA_CONFIG_RUNTIME").is_ok_and(|runtime| runtime == "native") {
-        return Rc::new(native::NativeRuntime);
+        return Rc::new(native::NativeRuntime::default());
     }
     let runner: Arc<dyn CommandRunner> = Arc::new(GioCommandRunner);
     Rc::new(snap::system_configurator::SnapRuntime::new(runner))

@@ -46,7 +46,7 @@ pub(super) fn test_ui_full(
                 )),
             )
         } else {
-            Rc::new(myna_control::adapters::native::NativeRuntime)
+            Rc::new(myna_control::adapters::native::NativeRuntime::read_only())
         },
     )
 }
