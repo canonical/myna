@@ -62,6 +62,8 @@ struct Fake {
     pace: Mutex<Duration>,
     /// What reads aloud, when a setup has a Read aloud output.
     speaker: Mutex<Option<Arc<dyn Speaker>>>,
+    /// The capture has heard no voice, only the room.
+    unvoiced: Mutex<bool>,
     /// Where the newest session's speaker turns come from.
     turns: Mutex<Option<mpsc::Sender<Vec<SpeakerTurn>>>>,
 }
@@ -187,7 +189,10 @@ impl CaptionSessions for Fake {
         let fault = Arc::clone(&self.fault);
         let on_stop = self.on_stop.lock().unwrap().clone();
         let pace = *self.pace.lock().unwrap();
-        let (level, stats) = watch::channel(myna_audio::AudioStats::default());
+        let (level, stats) = watch::channel(myna_audio::AudioStats {
+            last_voice: (!*self.unvoiced.lock().unwrap()).then(|| Duration::from_secs(1)),
+            ..myna_audio::AudioStats::default()
+        });
         *self.level.lock().unwrap() = Some(level);
         let run: crate::controller::SessionRun = Box::pin(async move {
             let _alive = alive;
@@ -380,6 +385,38 @@ async fn a_source_that_goes_stops_the_session_and_says_so_then_follows_the_next(
     let started = rig.fake.started.lock().unwrap().clone();
     assert_eq!(started.last().unwrap().1, Target::app("Firefox"));
     assert_eq!(rig.fake.live.load(Ordering::SeqCst), 1);
+}
+
+/// Noise in a browser tab: the model writes "Um" for it. With no voice
+/// heard that is not a caption; a real short answer, heard with a voice, is.
+#[tokio::test(start_paused = true)]
+async fn a_lone_interjection_with_no_voice_heard_is_no_caption() {
+    let rig = rig(vec![app(7, "Firefox")], firefox());
+    *rig.fake.unvoiced.lock().unwrap() = true;
+    *rig.fake.script.lock().unwrap() = vec![
+        OrchestratorEvent::Unstable("Um.".into()),
+        OrchestratorEvent::Final("\u{55ef}\u{3002}".into()),
+    ];
+    settle().await;
+    rig.nodes.send(vec![]).unwrap();
+    rig.nodes.send(vec![app(8, "Firefox")]).unwrap();
+    settle().await;
+    assert_eq!(status(&rig, "talk").unwrap().text, "");
+}
+
+#[tokio::test(start_paused = true)]
+async fn short_answers_heard_with_a_voice_are_captions() {
+    for answer in [
+        "Yes.",
+        "No.",
+        "\u{597d}\u{3002}",
+        "\u{306f}\u{3044}\u{3002}",
+    ] {
+        let rig = rig(vec![app(7, "Firefox")], firefox());
+        *rig.fake.script.lock().unwrap() = vec![OrchestratorEvent::Final(answer.into())];
+        settle().await;
+        assert_eq!(status(&rig, "talk").unwrap().text, answer);
+    }
 }
 
 /// The words of a playback that ended never show beside the next one.

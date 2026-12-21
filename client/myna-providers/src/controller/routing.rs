@@ -187,11 +187,7 @@ pub(super) async fn route_event(
     }
     // A lone interjection ("Mm.", "\u{55ef}\u{3002}") a model hears in the room
     // before any voice has been is not a draft.
-    let room_noise = |text: &str| {
-        unvoiced
-            && text.split_whitespace().count() < 2
-            && text.chars().filter(|c| c.is_alphanumeric()).count() <= 3
-    };
+    let room_noise = |text: &str| unvoiced && crate::noise::lone_interjection(text);
     if let OrchestratorEvent::Unstable(text) = &event
         && !room_noise(text)
     {

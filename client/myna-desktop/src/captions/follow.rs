@@ -428,6 +428,8 @@ impl Follow {
             self.sessions
                 .start_diarized(&self.graph, target.clone(), events, turns_tx);
         tokio::pin!(run);
+        // Only a capture that is tapped for voice can say none was heard.
+        let tapped = stats.is_some();
         let mut stats =
             stats.unwrap_or_else(|| watch::channel(myna_audio::AudioStats::default()).1);
         if let Some(steps) = &self.steps {
@@ -459,6 +461,7 @@ impl Follow {
                     None => turns_open = false,
                 },
                 event = heard.recv(), if open => match event {
+                    Some(event) if tapped && stats.borrow().last_voice.is_none() && room_noise(&event) => {}
                     Some(event) => {
                         if let Some(f) = self.on_session_event(&item, event, &target, opened, &mut ready) {
                             failure.get_or_insert(f);
@@ -814,6 +817,17 @@ pub(super) fn stream_of(nodes: &[AudioNode], target: &Target) -> String {
             .map(|n| n.media.clone())
             .unwrap_or_default(),
     }
+}
+
+/// Words a model heard in the room before any voice: not captions.
+fn room_noise(event: &OrchestratorEvent) -> bool {
+    let (OrchestratorEvent::Unstable(text)
+    | OrchestratorEvent::Final(text)
+    | OrchestratorEvent::Done(text)) = event
+    else {
+        return false;
+    };
+    myna_providers::noise::lone_interjection(text)
 }
 
 /// The code a session fails with when its capture does: for captions, the

@@ -25,6 +25,7 @@ pub mod files;
 pub mod hold;
 pub mod indicator;
 pub mod live;
+pub mod noise;
 pub mod pipeline;
 pub mod progress;
 pub mod tape;
