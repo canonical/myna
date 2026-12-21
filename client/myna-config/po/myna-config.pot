@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-21 18:00+0000\n"
+"POT-Creation-Date: 2026-12-21 23:33+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -229,7 +229,7 @@ msgstr ""
 msgid "translator-credits"
 msgstr ""
 
-#: src/app/mod.rs:170 src/graphs_ui/models.rs:449 src/processing_ui.rs:946
+#: src/app/mod.rs:170 src/graphs_ui/models.rs:452 src/processing_ui.rs:946
 msgid "Model Settings"
 msgstr ""
 
@@ -441,7 +441,7 @@ msgstr ""
 msgid "Remove {model}"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:558 src/graphs_ui/mod.rs:95
+#: src/backend_ui/catalog.rs:558 src/graphs_ui/mod.rs:100
 msgid ""
 "A model loads once, however many setups use it, and lets go of its memory "
 "after five minutes unused."
@@ -1336,7 +1336,7 @@ msgstr ""
 
 #: ../myna-control/src/diagnostics/render.rs:182
 #: ../myna-control/src/diagnostics/render.rs:303
-#: ../myna-control/src/diagnostics/render.rs:543 src/graphs_ui/mod.rs:78
+#: ../myna-control/src/diagnostics/render.rs:543 src/graphs_ui/mod.rs:83
 msgid "not running"
 msgstr ""
 
@@ -2116,31 +2116,31 @@ msgstr ""
 msgid "{item}, in use"
 msgstr ""
 
-#: src/graphs_ui/mod.rs:49 src/graphs_ui/models.rs:254
+#: src/graphs_ui/mod.rs:54 src/graphs_ui/models.rs:257
 msgid "No speech model"
 msgstr ""
 
-#: src/graphs_ui/mod.rs:57 src/kind_tabs.rs:130
+#: src/graphs_ui/mod.rs:62 src/kind_tabs.rs:130
 msgid "Choose File…"
 msgstr ""
 
 #. TRANSLATORS: the Choose File button read aloud; {setup} is the setup's name.
-#: src/graphs_ui/mod.rs:63
+#: src/graphs_ui/mod.rs:68
 msgid "Choose File to transcribe with {setup}"
 msgstr ""
 
-#: src/graphs_ui/mod.rs:86
+#: src/graphs_ui/mod.rs:91
 msgid "No speech model is connected."
 msgstr ""
 
 #. TRANSLATORS: {models} lists each speech model and its memory.
-#: src/graphs_ui/mod.rs:89
+#: src/graphs_ui/mod.rs:94
 msgid "Loaded: {models}."
 msgstr ""
 
 #. TRANSLATORS: the switch on a dictation setup's editor; {name} is the setup.
 #. TRANSLATORS: the switch on a graph's card; {name} is the graph.
-#: src/graphs_ui/mod.rs:118 src/captions_live.rs:151
+#: src/graphs_ui/mod.rs:123 src/captions_live.rs:151
 msgid "Use {name}"
 msgstr ""
 
@@ -2149,33 +2149,33 @@ msgstr ""
 msgid "{model}, speech model, choose another or open its settings"
 msgstr ""
 
-#: src/graphs_ui/models.rs:221
+#: src/graphs_ui/models.rs:224
 msgid "Back"
 msgstr ""
 
-#: src/graphs_ui/models.rs:242
+#: src/graphs_ui/models.rs:245
 msgid "Used by every setup that does not choose its own model"
 msgstr ""
 
 #. TRANSLATORS: A model menu row; {model} is the speech model that every setup without its own uses.
-#: src/graphs_ui/models.rs:256
+#: src/graphs_ui/models.rs:259
 msgid "Same as everyone ({model})"
 msgstr ""
 
-#: src/graphs_ui/models.rs:349
+#: src/graphs_ui/models.rs:352
 msgid "Changing model…"
 msgstr ""
 
 #. TRANSLATORS: Under a speech model a captions setup cannot use: it writes only once the speaker pauses.
-#: src/graphs_ui/models.rs:351
+#: src/graphs_ui/models.rs:354
 msgid "Writes only after a pause"
 msgstr ""
 
-#: src/graphs_ui/models.rs:402
+#: src/graphs_ui/models.rs:405
 msgid "Manage Speech Models"
 msgstr ""
 
-#: src/graphs_ui/models.rs:418
+#: src/graphs_ui/models.rs:421
 msgid "Change the Shared Model"
 msgstr ""
 
@@ -3763,19 +3763,19 @@ msgstr ""
 msgid "Myna cannot decode audio here: GStreamer is missing."
 msgstr ""
 
-#: src/transcribe_ui.rs:845
+#: src/transcribe_ui.rs:852
 msgid "Sending audio {done} of {total}"
 msgstr ""
 
-#: src/transcribe_ui.rs:848
+#: src/transcribe_ui.rs:855
 msgid "Transcribing…"
 msgstr ""
 
-#: src/transcribe_ui.rs:958
+#: src/transcribe_ui.rs:965
 msgid "Myna stopped before the text was saved."
 msgstr ""
 
-#: src/transcribe_ui.rs:1172
+#: src/transcribe_ui.rs:1179
 msgid "Allow Access to {folder}"
 msgstr ""
 

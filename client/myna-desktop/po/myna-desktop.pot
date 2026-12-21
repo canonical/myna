@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-21 21:27+0000\n"
+"POT-Creation-Date: 2026-12-21 23:33+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -36,42 +36,43 @@ msgid "Finishing"
 msgstr ""
 
 #: ../myna-providers/src/indicator.rs:81
+#, c-format
 msgid "Error: %s"
 msgstr ""
 
-#: src/indicator/notify.rs:136
+#: src/indicator/notify.rs:141
 msgid "🎤 Dictation: listening"
 msgstr ""
 
-#: src/indicator/notify.rs:137
+#: src/indicator/notify.rs:142
 msgid "Speak now. Press your shortcut again to stop."
 msgstr ""
 
-#: src/indicator/notify.rs:140
+#: src/indicator/notify.rs:145
 msgid "💬 Dictation: transcribing"
 msgstr ""
 
-#: src/indicator/notify.rs:141
+#: src/indicator/notify.rs:146
 msgid "Converting speech to text…"
 msgstr ""
 
-#: src/indicator/notify.rs:144
+#: src/indicator/notify.rs:149
 msgid "⏳ Dictation: finishing"
 msgstr ""
 
-#: src/indicator/notify.rs:145
+#: src/indicator/notify.rs:150
 msgid "Inserting the final text…"
 msgstr ""
 
-#: src/indicator/notify.rs:148
+#: src/indicator/notify.rs:153
 msgid "⚠️ Dictation error"
 msgstr ""
 
-#: ../myna-providers/src/controller/mod.rs:590
+#: ../myna-providers/src/controller/mod.rs:596
 msgid "Text field closed"
 msgstr ""
 
-#: ../myna-providers/src/controller/mod.rs:598
+#: ../myna-providers/src/controller/mod.rs:604
 msgid "Dictation cancelled"
 msgstr ""
 
@@ -131,14 +132,12 @@ msgstr ""
 
 #. TRANSLATORS: {file} is a file's name.
 #: ../myna-providers/src/deliver.rs:217
-#, rust-format
 msgid ""
 "Not saved: {file} was moved or deleted. Choose a file again in this setup"
 msgstr ""
 
 #. TRANSLATORS: {file} is a file's name.
 #: ../myna-providers/src/deliver.rs:220
-#, rust-format
 msgid ""
 "Not saved: Myna is not allowed to write to {file}. Choose it again in this "
 "setup"
@@ -154,12 +153,10 @@ msgstr ""
 
 #. TRANSLATORS: {file} is a file's name.
 #: ../myna-providers/src/deliver.rs:231
-#, rust-format
 msgid "Not saved: {file} could not be written"
 msgstr ""
 
 #: ../myna-providers/src/pipeline/mod.rs:527
-#, rust-format
 msgid ""
 "{step} needs {component} installed, so the words show as they were heard"
 msgstr ""
@@ -189,33 +186,28 @@ msgid "No speech found"
 msgstr ""
 
 #: ../myna-providers/src/activity.rs:130
-#, rust-format
 msgid "{n} hour"
 msgid_plural "{n} hours"
 msgstr[0] ""
 msgstr[1] ""
 
 #: ../myna-providers/src/activity.rs:133
-#, rust-format
 msgid "{n} minute"
 msgid_plural "{n} minutes"
 msgstr[0] ""
 msgstr[1] ""
 
 #: ../myna-providers/src/activity.rs:136
-#, rust-format
 msgid "{n} second"
 msgid_plural "{n} seconds"
 msgstr[0] ""
 msgstr[1] ""
 
 #: ../myna-providers/src/activity.rs:151
-#, rust-format
 msgid "Running {name}"
 msgstr ""
 
 #: ../myna-providers/src/activity.rs:152
-#, rust-format
 msgid "Delivering to {name}"
 msgstr ""
 
@@ -228,12 +220,10 @@ msgid "Press Escape twice to cancel."
 msgstr ""
 
 #: ../myna-providers/src/activity.rs:177 ../myna-providers/src/activity.rs:192
-#, rust-format
 msgid "Still running {name}"
 msgstr ""
 
 #: ../myna-providers/src/activity.rs:181 ../myna-providers/src/activity.rs:193
-#, rust-format
 msgid "Still delivering to {name}"
 msgstr ""
 
@@ -242,32 +232,26 @@ msgid "Still transcribing"
 msgstr ""
 
 #: ../myna-providers/src/activity.rs:202
-#, rust-format
 msgid "{n} percent"
 msgstr ""
 
 #: ../myna-providers/src/activity.rs:210
-#, rust-format
 msgid "{name} finished"
 msgstr ""
 
 #: ../myna-providers/src/activity.rs:211
-#, rust-format
 msgid "{name} did not finish"
 msgstr ""
 
 #: ../myna-providers/src/activity.rs:212
-#, rust-format
 msgid "{name} skipped"
 msgstr ""
 
 #: ../myna-providers/src/activity.rs:213
-#, rust-format
 msgid "Delivered to {name}"
 msgstr ""
 
 #: ../myna-providers/src/activity.rs:214
-#, rust-format
 msgid "Could not deliver to {name}"
 msgstr ""
 
@@ -279,24 +263,23 @@ msgstr ""
 msgid "Esc to skip"
 msgstr ""
 
-#: ../myna-providers/src/files.rs:374
+#: ../myna-providers/src/files.rs:412
 msgid "Speakers were not labelled: the speech model gives no word timings"
 msgstr ""
 
-#: ../myna-providers/src/files.rs:378
+#: ../myna-providers/src/files.rs:416
 msgid "Identifying speakers"
 msgstr ""
 
-#: ../myna-providers/src/files.rs:391
+#: ../myna-providers/src/files.rs:429
 msgid "Speakers were not labelled: speaker identification failed"
 msgstr ""
 
-#: ../myna-providers/src/files.rs:401
+#: ../myna-providers/src/files.rs:439
 msgid "Speakers were not labelled: speaker identification is not installed"
 msgstr ""
 
-#: ../myna-providers/src/files.rs:410 src/captions/follow.rs:827
-#, rust-format
+#: ../myna-providers/src/files.rs:448 src/captions/follow.rs:841
 msgid "This setup needs {model}, which is not connected."
 msgstr ""
 
@@ -325,7 +308,6 @@ msgid "Captions are off. Turn them on again in Myna Settings."
 msgstr ""
 
 #: src/captions/follow.rs:327
-#, rust-format
 msgid "Waiting for {source} to play."
 msgstr ""
 
