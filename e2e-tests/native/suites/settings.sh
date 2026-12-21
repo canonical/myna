@@ -1,20 +1,126 @@
 #!/usr/bin/env bash
 # opt-in
-# requires: E2E_NATIVE_SETTINGS
-# HOOK: Myna Settings on the installed, snapd-free machine, in the
-# NativeRuntime mode. It waits for config-native-runtime-adapter and
-# config-native-runtime-selection (task snapless-e2e-lane, Handoff), which
-# make Settings pick the native runtime when there is no snapd and show its
-# surfaces (models from `myna-models`, providers from systemd, no snap
-# install). Until then it is listed as not run, never as a pass; set
-# E2E_NATIVE_SETTINGS=1 to run it, and it fails: nothing is driven yet.
+# requires: E2E_NATIVE_CONFIG
+# Myna Settings on the installed, snapd-free machine: the native runtime. The
+# daemon is the installed unit, the providers are the installed sockets and
+# the settings of a backend are a file in ~/.config/myna/backends. The tree's
+# myna-config (E2E_NATIVE_CONFIG, built as the snap lanes' binary is) is
+# pushed over the installed one and finds out how Myna is installed from the
+# daemon, with no flag.
 #
-# To fill it in: push the tree's myna-config (the lane's /usr/local/bin one is
-# installed already), drive it with tools/shot.sh and shot-driver.py as the
-# screens-* suites do (suites/screens-dictation.sh), starting from the pages
-# the snap lanes cover: Dictation, Captions, Plugins (models), Diagnostics,
-# onboarding. Assert the native runtime's own surfaces and that no page offers
-# a snap install.
+#   1. no snapd, a native daemon, and a stand-in listening where snapd's
+#      socket would be, so that any call to it is counted
+#   2. Diagnostics renders: the report names the machine and the daemon and
+#      says nothing of snaps
+#   3. the model menu shows the model in use and offers no switch; Plugins
+#      has no Install, Remove or Connect
+#   4. Model Settings shows the backend's file and an edit lands in it
+#   5. Settings never reached for snapd, pkexec or modelctl
+# shellcheck disable=SC2016 # the assertions expand in the VM
 set -uo pipefail
-echo "FAIL: the Settings suites for the native runtime are not written yet (task config-native-runtime-selection)"
-exit 1
+# shellcheck source=e2e-tests/suites/lib.sh
+source "$(dirname "$0")/../../suites/lib.sh"
+
+S=shots/native-settings
+BACKENDS='$HOME/.config/myna/backends'
+FILE="$BACKENDS/myna-whisper.toml"
+REPORT=native-settings-report.txt
+ROW="Unload when idle (seconds)"
+step() { echo "-- $1. $2"; }
+# The Settings window, with the daemon's restart unit named as a package's
+# maintainer scripts would.
+nshot() {
+    on "MYNA_RESTART_UNIT=myna-desktop.service myna-shot/shot.sh --display $SHOT_DISPLAY $(printf '%q ' "$@")"
+}
+BUS='busctl --user get-property com.canonical.Myna.Dictation /com/canonical/Myna/Dictation com.canonical.Myna.Dictation'
+
+step 1 "no snapd, a native daemon, a counted stand-in for snapd's socket"
+on 'mkdir -p myna-shot/out' >/dev/null 2>&1
+assert_on "precondition: no snapd on the machine" '! command -v snap && [ ! -e /var/lib/snapd ]'
+assert_soon "the daemon runs as the installed unit" 'systemctl --user is-active myna-desktop.service'
+assert_soon "the daemon says it is a native install" "$BUS Packaging | grep -q native"
+lxc file push --uid 1000 --gid 1000 --mode 0755 "$E2E_NATIVE_CONFIG" "$VM/home/ubuntu/myna-shot/myna-config"
+TRAP=$(mktemp)
+cat > "$TRAP" <<'EOF'
+import os, socket, sys
+path, log = sys.argv[1], sys.argv[2]
+if os.path.exists(path):
+    os.unlink(path)
+server = socket.socket(socket.AF_UNIX)
+server.bind(path)
+os.chmod(path, 0o666)
+server.listen(8)
+while True:
+    conn, _ = server.accept()
+    with open(log, "a") as out:
+        out.write("connection\n")
+    conn.close()
+EOF
+lxc file push --uid 1000 --gid 1000 "$TRAP" "$VM/home/ubuntu/myna-shot/snapd-trap.py"
+rm -f "$TRAP"
+on ': > myna-shot/out/snapd-trap.log; sudo setsid -f python3 myna-shot/snapd-trap.py /run/snapd.socket /home/ubuntu/myna-shot/out/snapd-trap.log </dev/null >/dev/null 2>&1'
+assert_soon "something listens where snapd's socket would be" 'test -S /run/snapd.socket'
+# A backend file with two of the keys Settings shows, as a person or a
+# package leaves it.
+on "mkdir -p $BACKENDS && printf '# mine\nsleep-idle-seconds = 300\nstreaming = true\n' > $FILE"
+assert_on "an on-demand scan publishes what the providers say" \
+    'busctl --user call com.canonical.Myna.Dictation /com/canonical/Myna/Dictation com.canonical.Myna.Dictation ScanModelEngines'
+
+step 2 "Diagnostics renders, with nothing of snaps in it"
+nshot waitfor:"Add Setup" tab:Diagnostics "waittext:Diagnostic report=Machine" \
+    shot:$S/01-diagnostics.png "savetext:Diagnostic report=$REPORT" \
+    || { echo "FAIL: the Diagnostics tab"; FAILED=1; }
+assert_on "the report names Settings and the machine" \
+    "grep -q '^Myna Settings ' myna-shot/out/$REPORT && grep -q '^Machine:' myna-shot/out/$REPORT"
+assert_on "the report says nothing of snaps or snapd" "! grep -qi snap myna-shot/out/$REPORT"
+
+step 3 "the model menu offers no switch, Plugins no install"
+nshot waitfor:"Add Setup" "click:As spoken@list item" waitfor:"Delete Setup" \
+    "click:speech model, choose another or open its settings" \
+    "waitfor:Model Settings" "disabled:Same as everyone" shot:$S/02-model-menu.png \
+    || { echo "FAIL: the model menu"; FAILED=1; }
+MENU=$(nshot waitfor:"Add Setup" "click:As spoken@list item" waitfor:"Delete Setup" \
+    "click:speech model, choose another or open its settings" waitfor:"Model Settings" dump 2>&1)
+if printf '%s' "$MENU" | grep -q "Change the Shared Model"; then
+    echo "FAIL: the model menu offers to change the shared model"; FAILED=1
+else
+    echo "PASS: the model menu offers no change of the shared model"
+fi
+if printf '%s' "$MENU" | grep -q "Same as everyone" && printf '%s' "$MENU" | grep -q "Whisper" \
+    && ! printf '%s' "$MENU" | grep -qi "snap"; then
+    echo "PASS: the menu lists the model in use and names no snap"
+else
+    echo "FAIL: the menu lacks the model in use, or names a snap"; FAILED=1
+fi
+PLUGINS=$(nshot waitfor:"Add Setup" "click:Plugins@list item" waitfor:"Speech Models" dump 2>&1)
+if ! printf '%s' "$PLUGINS" | grep -q "In use"; then
+    echo "FAIL: Plugins shows no model in use"; FAILED=1
+elif printf '%s' "$PLUGINS" | grep -qE "\[(push )?button\] '(Install|Remove|Connect|Uninstall)"; then
+    echo "FAIL: Plugins offers Install, Remove or Connect"; FAILED=1
+    printf '%s\n' "$PLUGINS" | grep -E "\[(push )?button\] '(Install|Remove|Connect|Uninstall)"
+else
+    echo "PASS: Plugins offers no Install, Remove or Connect"
+fi
+if printf '%s' "$PLUGINS" | grep -qi "snap"; then
+    echo "FAIL: Plugins names a snap"; FAILED=1
+else
+    echo "PASS: Plugins names no snap"
+fi
+
+step 4 "Model Settings shows the backend's file, and an edit lands in it"
+# Model Settings loads from the daemon after it shows; its rows scroll.
+nshot waitfor:"Add Setup" "click:As spoken@list item" waitfor:"Delete Setup" \
+    "click:speech model, choose another or open its settings" "popclick:Model Settings" \
+    "waittext:$ROW@text=300" shot:$S/03-model-settings.png \
+    "click:$ROW@text" "key:ctrl+a" "type:450" key:Return \
+    "$(poll "grep -qx 'sleep-idle-seconds = 450' $FILE")" shot:$S/04-applied.png \
+    || { echo "FAIL: the Model Settings edit"; FAILED=1; }
+assert_on "the edit is in the backend's file" "grep -qx 'sleep-idle-seconds = 450' $FILE"
+assert_on "the file's comment and its other keys are kept" "grep -qx '# mine' $FILE && grep -qx 'streaming = true' $FILE"
+
+step 5 "Settings never reached for snapd, pkexec or modelctl"
+assert_on "nothing connected where snapd's socket would be" '[ ! -s myna-shot/out/snapd-trap.log ]'
+assert_on "Settings ran no pkexec, snap or modelctl" '! grep -qiE "pkexec|modelctl|snapd" myna-shot/out/app.log'
+assert_on "Settings logged no GTK critical" '! grep -q CRITICAL myna-shot/out/app.log'
+
+suite_status
