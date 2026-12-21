@@ -44,6 +44,16 @@ const COMMANDS: &[Command] = &[
         "list the providers discovered on this machine",
         models
     ),
+    command!(
+        "transcribe",
+        "transcribe an audio or video file, in this process",
+        transcribe
+    ),
+    command!(
+        "process",
+        "run text from stdin through a processing setup",
+        process
+    ),
 ];
 
 fn usage() -> String {
@@ -53,10 +63,10 @@ fn usage() -> String {
     for command in COMMANDS {
         push_line(
             &mut text,
-            format_args!("    {:<9} {}", command.name, command.summary),
+            format_args!("    {:<11} {}", command.name, command.summary),
         );
     }
-    text.push_str("    testbed   drive a provider from WAV clips, a corpus or the microphone\n");
+    text.push_str("    testbed     drive a provider from WAV clips, a corpus or the microphone\n");
     text.push_str(
         "\nEvery command takes --json (a versioned object, see the contract) and --help.\n    myna --version\n",
     );

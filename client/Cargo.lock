@@ -1545,10 +1545,13 @@ version = "0.0.0"
 dependencies = [
  "async-trait",
  "audioadapter-buffers",
+ "futures-util",
  "gio",
  "myna-audio",
  "myna-core",
+ "myna-graphs",
  "myna-orchestrator",
+ "myna-providers",
  "myna-settings",
  "rubato",
  "serde",
@@ -1556,6 +1559,7 @@ dependencies = [
  "sha2",
  "tempfile",
  "tokio",
+ "tokio-tungstenite",
  "zbus",
 ]
 

@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
-description = "The myna command line: config, status, toggle, devices, models and the testbed."
+description = "The myna command line: config, status, toggle, devices, models, transcribe, process and the testbed."
 
 [[bin]]
 name = "myna"
@@ -15,6 +15,8 @@ myna-core = { path = "../myna-core" }
 myna-audio = { path = "../myna-audio" }
 myna-orchestrator = { path = "../myna-orchestrator" }
 myna-settings = { path = "../myna-settings" }
+myna-graphs = { path = "../myna-graphs" }
+myna-providers = { path = "../myna-providers" }
 zbus = "5"
 serde = { workspace = true }
 gio.workspace = true
@@ -31,3 +33,5 @@ workspace = true
 [dev-dependencies]
 tempfile = "3"
 zbus = "5"
+tokio-tungstenite = { workspace = true }
+futures-util = { workspace = true }
