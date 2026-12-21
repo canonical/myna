@@ -130,12 +130,16 @@ pub fn history_path() -> Option<std::path::PathBuf> {
 
 /// Bytes of memory the services of `provider` use now, where it can be told.
 pub fn provider_memory(provider: &str) -> Option<u64> {
-    snap::usage::memory_in_use(provider)
+    (!is_native())
+        .then(|| snap::usage::memory_in_use(provider))
+        .flatten()
 }
 
 /// Bytes the files of `provider` take on disk, where it can be told.
 pub fn provider_disk(provider: &str) -> Option<u64> {
-    snap::usage::disk_in_use(provider)
+    (!is_native())
+        .then(|| snap::usage::disk_in_use(provider))
+        .flatten()
 }
 
 #[cfg(test)]

@@ -239,8 +239,8 @@ impl OfferedRow {
         let subtitle = if installed {
             let snap = self.family.provider_id();
             let resources = graphs_view::resources(
-                myna_control::adapters::provider_disk(snap),
-                myna_control::adapters::provider_memory(snap),
+                myna_control::usage::provider_disk(snap),
+                myna_control::usage::provider_memory(snap),
             );
             format!("{}\n{resources}", self.subtitles.1)
                 .trim()

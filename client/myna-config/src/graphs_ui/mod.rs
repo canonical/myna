@@ -74,7 +74,7 @@ pub(crate) fn memory(models: &[String]) -> gtk::Label {
     let parts: Vec<String> = models
         .iter()
         .map(|snap| {
-            let used = myna_control::adapters::provider_memory(snap);
+            let used = myna_control::usage::provider_memory(snap);
             let value = used.map_or_else(|| gettextrs::gettext("not running"), graphs_view::bytes);
             format!(
                 "{} {value}",

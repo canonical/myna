@@ -44,4 +44,5 @@ pub mod step_view;
 pub mod text_install;
 pub mod text_models;
 pub mod transcribe;
+pub mod usage;
 pub mod voices;
