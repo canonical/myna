@@ -285,6 +285,24 @@ mutate-server: ## mutmut over the Python package, scoped by MUTATE (mutant name 
 build-client: ## Build the Rust client workspace (release, on the host)
 	cd client && cargo build --release
 
+# One install for every packaging that is not a snap (install/install.sh holds
+# the layout and the manifest `uninstall` reads). SKIP_BUILD=1 installs what
+# client/target/release already holds, as a packaging that builds elsewhere
+# does; FAMILIES="" leaves out the Python environments.
+INSTALL_PACKAGES := -p myna-cli -p myna-desktop -p myna-hud -p myna-captions -p myna-config -p myna-text -p myna-piper -p myna-diarization
+
+.PHONY: install-build
+install-build: ## Build the release binaries `make install` installs
+	cd client && cargo build --release --locked $(INSTALL_PACKAGES)
+
+.PHONY: install
+install: $(if $(SKIP_BUILD),,install-build) ## Install the whole stack under PREFIX (/usr/local) and DESTDIR; models excluded
+	install/install.sh install
+
+.PHONY: uninstall
+uninstall: ## Remove exactly what `make install` installed, from its manifest
+	install/install.sh uninstall
+
 # Myna Settings ships as a deb (myna-config-deb/README.md), not in the snap.
 # The staged source and the built packages land in target/deb/<series>/, the
 # series SERIES names or else debian/changelog's.
