@@ -12,7 +12,7 @@ use adw::prelude::AnimationExt;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{gdk, glib, graphene, gsk, pango};
-use myna_settings::captions_look::{DEFAULT_FONT, Look, Rgb, WINDOW_OPACITY, WINDOW_TINT};
+use myna_settings::captions_look::{DEFAULT_FONT, Labels, Look, Rgb, WINDOW_OPACITY, WINDOW_TINT};
 
 /// A shadow behind the words: colour, offset and blur.
 pub(crate) type Shadow = (gdk::RGBA, f32, f32, f32);
@@ -157,6 +157,10 @@ mod imp {
         pub fade: RefCell<Option<adw::TimedAnimation>>,
         /// Fade the words after a quiet spell; off, they stay.
         pub fades: Cell<bool>,
+        /// The pointer is near, or a control has the keyboard: the words
+        /// stay while it is so, for the user is about to use a control.
+        pub near: Cell<bool>,
+        pub focused: Cell<bool>,
     }
 
     impl std::fmt::Debug for Caption {
@@ -178,6 +182,8 @@ mod imp {
                 changed: Cell::new(Instant::now()),
                 fade: RefCell::default(),
                 fades: Cell::new(true),
+                near: Cell::default(),
+                focused: Cell::default(),
             }
         }
     }
@@ -350,6 +356,7 @@ impl Caption {
             || self.scrolled()
             || self.opacity() < 1.0
             || imp.fade.borrow().is_some()
+            || self.held()
             || imp.changed.get().elapsed() < FADE_AFTER
         {
             return;
@@ -365,6 +372,22 @@ impl Caption {
         ));
         fade.play();
         imp.fade.replace(Some(fade));
+    }
+
+    /// Whether the pointer is near or a control has focus: the box then
+    /// neither fades nor goes.
+    pub fn held(&self) -> bool {
+        let imp = self.imp();
+        imp.near.get() || imp.focused.get()
+    }
+
+    fn hold(&self, near: Option<bool>, focused: Option<bool>) {
+        let imp = self.imp();
+        imp.near.set(near.unwrap_or(imp.near.get()));
+        imp.focused.set(focused.unwrap_or(imp.focused.get()));
+        if self.held() {
+            self.wake();
+        }
     }
 
     /// Restyle, and show the result: a caption faded for quiet would
@@ -543,9 +566,10 @@ const CSS: &str = "
 window.myna-captions { background: none; }
 window.myna-captions .chrome { opacity: 0; transition: opacity 200ms; }
 window.myna-captions.revealed .chrome { opacity: 1; }
-window.myna-captions .handle { padding: 2px 8px; border-radius: 6px; font-size: smaller; opacity: .45;
+window.myna-captions .handle { padding: 2px 8px; border-radius: 6px; font-size: smaller; opacity: .75;
   transition: opacity 200ms; }
 window.myna-captions.revealed .handle { opacity: 1; }
+window.myna-captions .turn-off { min-height: 0; padding: 0 8px; }
 window.myna-captions .grip { min-width: 18px; min-height: 18px; margin: 4px;
   border-right: 3px solid alpha(white, .7); border-bottom: 3px solid alpha(white, .7);
   border-bottom-right-radius: 8px; }
@@ -678,7 +702,8 @@ fn close_button(window: &gtk::Window) -> gtk::Button {
     let close = gtk::Button::builder()
         .icon_name("window-close-symbolic")
         .css_classes(["osd", "circular", "chrome"])
-        .tooltip_text("Stop captions")
+        .name("hide")
+        .tooltip_text(Labels::default().hide_tip)
         .halign(gtk::Align::End)
         .valign(gtk::Align::Start)
         .margin_top(HANDLE_STRIP + 6)
@@ -690,6 +715,55 @@ fn close_button(window: &gtk::Window) -> gtk::Button {
         move |_| window.close()
     ));
     close
+}
+
+/// The labelled button that switches the captions off for good, in the pill
+/// where it is always drawn and always takes clicks: the box may show one
+/// word and go before anyone can hunt for a control.
+fn turn_off_button(caption: &Caption) -> gtk::Button {
+    let labels = Labels::default();
+    let button = gtk::Button::builder()
+        .label(labels.turn_off)
+        .tooltip_text(labels.turn_off_tip)
+        .name("turn-off")
+        .css_classes(["turn-off"])
+        .build();
+    button.connect_has_focus_notify(glib::clone!(
+        #[weak]
+        caption,
+        move |button| caption.hold(None, Some(button.has_focus()))
+    ));
+    button
+}
+
+/// The Turn Off button in the pill `pill`.
+pub(crate) fn turn_off_in(pill: &gtk::Box) -> Option<gtk::Widget> {
+    all_below(pill.upcast_ref()).find(|w| w.widget_name() == "turn-off")
+}
+
+/// The control named `name` in `window`.
+fn control(window: &gtk::Window, name: &str) -> Option<gtk::Widget> {
+    window
+        .child()
+        .and_then(|root| all_below(&root).find(|w| w.widget_name() == name))
+}
+
+/// Say the controls' words in `labels`.
+pub(crate) fn set_labels(window: &gtk::Window, labels: &Labels) {
+    if let Some(button) = control(window, "turn-off").and_downcast::<gtk::Button>() {
+        button.set_label(&labels.turn_off);
+        button.set_tooltip_text(Some(&labels.turn_off_tip));
+    }
+    if let Some(hide) = control(window, "hide") {
+        hide.set_tooltip_text(Some(&labels.hide_tip));
+    }
+}
+
+/// Call `f` when Turn Off is pressed.
+pub(crate) fn on_turn_off(window: &gtk::Window, f: impl Fn() + 'static) {
+    if let Some(button) = control(window, "turn-off").and_downcast::<gtk::Button>() {
+        button.connect_clicked(move |_| f());
+    }
 }
 
 /// The overlay window around `caption`, and its handle: a pill naming the
@@ -716,6 +790,7 @@ pub(crate) fn window(
             .max_width_chars(24)
             .build(),
     );
+    source.append(&turn_off_button(caption));
     let window = gtk::Window::builder()
         .application(app)
         .title(format!("Captions – {title}"))
@@ -793,6 +868,11 @@ pub(crate) fn window(
     ));
     window.add_controller(escape);
     let reveal = Reveal::install(&window, source.upcast_ref());
+    reveal.connect(glib::clone!(
+        #[weak]
+        caption,
+        move |near| caption.hold(Some(near), None)
+    ));
     pass_clicks_through(&window, source.upcast_ref(), &reveal);
     // Its controllers hold it weakly: the window keeps it, until it goes.
     let kept = Rc::clone(&reveal);
@@ -1483,6 +1563,29 @@ pub(crate) mod tests {
             assert!(!quiet());
             rig.caption.to_latest();
             assert!(quiet(), "the newest words do");
+        });
+    }
+
+    #[test]
+    fn captions_with_the_pointer_near_or_a_control_focused_do_not_fade() {
+        on_gtk_thread(|| {
+            let rig = Rig::new();
+            rig.says("Um.");
+            let quiet = || {
+                let long_ago = Instant::now().checked_sub(FADE_AFTER * 2).unwrap();
+                rig.caption.imp().changed.set(long_ago);
+                rig.caption.fade_if_quiet();
+                let fading = rig.caption.imp().fade.borrow().is_some();
+                rig.caption.imp().fade.take();
+                rig.caption.set_opacity(1.0);
+                fading
+            };
+            rig.caption.hold(Some(true), None);
+            assert!(!quiet(), "the pointer is near");
+            rig.caption.hold(Some(false), Some(true));
+            assert!(!quiet(), "a control has focus");
+            rig.caption.hold(None, Some(false));
+            assert!(quiet(), "otherwise it does");
         });
     }
 

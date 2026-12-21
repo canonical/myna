@@ -8,7 +8,7 @@ mod host;
 mod model;
 mod overlay;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -16,7 +16,13 @@ use gio::prelude::*;
 use gtk::glib;
 use gtk::prelude::*;
 use myna_core::diarization::resolved_speaker_name;
-use myna_settings::captions_look::Look;
+use myna_settings::captions_look::{Labels, Look};
+
+/// How long the box says the captions are off before it goes.
+#[cfg(not(test))]
+const FAREWELL: std::time::Duration = std::time::Duration::from_secs(5);
+#[cfg(test)]
+const FAREWELL: std::time::Duration = std::time::Duration::from_millis(1200);
 
 const APP_ID: &str = "com.canonical.Myna.Captions";
 const BUS_NAME: &str = "com.canonical.Myna.Dictation";
@@ -191,6 +197,10 @@ fn title_parts(pill: &gtk::Widget) -> (Option<gtk::Label>, gtk::Box) {
     let chip_bar = gtk::Box::new(gtk::Orientation::Horizontal, 4);
     if let Some(pill) = pill.downcast_ref::<gtk::Box>() {
         pill.append(&chip_bar);
+        // Last, where the eye ends on the pill.
+        if let Some(turn_off) = overlay::turn_off_in(pill) {
+            pill.reorder_child_after(&turn_off, Some(&chip_bar));
+        }
     }
     (title, chip_bar)
 }
@@ -253,6 +263,107 @@ fn close_until_off(
     kept
 }
 
+/// Say the controls' words as the daemon words them, when they change.
+fn say_labels(window: &gtk::Window, labels: &Rc<RefCell<Labels>>) -> Rc<dyn Fn(&str)> {
+    let (window, labels) = (window.downgrade(), Rc::clone(labels));
+    Rc::new(move |wire: &str| {
+        let now = Labels::from_wire(wire);
+        if *labels.borrow() == now {
+            return;
+        }
+        if let Some(window) = window.upgrade() {
+            overlay::set_labels(&window, &now);
+        }
+        labels.replace(now);
+    })
+}
+
+/// `text` under the step's notice line, if there is one.
+fn with_notice(notice: Option<String>, text: String, stable: usize) -> (String, usize) {
+    match notice {
+        Some(note) => (format!("{note}{text}"), note.len() + stable),
+        None => (text, stable),
+    }
+}
+
+/// Show what was last published again every so often: words age, and the
+/// farewell ends, without the daemon saying anything.
+fn redraw_often(show: &Rc<dyn Fn(&str)>, last: &Rc<RefCell<String>>) {
+    let (show, last) = (Rc::clone(show), Rc::clone(last));
+    glib::timeout_add_local(std::time::Duration::from_millis(250), move || {
+        let json = last.borrow().clone();
+        show(&json);
+        glib::ControlFlow::Continue
+    });
+}
+
+/// Bring the window up if it is not.
+fn present(window: &gtk::Window) {
+    if !window.is_visible() {
+        window.present();
+    }
+}
+
+/// While the farewell lasts, the box says the captions are off and nothing
+/// else; true until it is over.
+fn say_farewell(
+    farewell: &Cell<Option<std::time::Instant>>,
+    labels: &Labels,
+    caption: &overlay::Caption,
+    window: &gtk::Window,
+) -> bool {
+    let Some(until) = farewell.get() else {
+        return false;
+    };
+    if std::time::Instant::now() >= until {
+        farewell.set(None);
+        return false;
+    }
+    caption.set_text(labels.off_notice.clone(), labels.off_notice.len());
+    present(window);
+    true
+}
+
+/// What Turn Off does: ask the daemon to switch the setup in `shown` off, the
+/// switch Settings shows, and say so in the box for a few seconds.
+fn turn_off(
+    proxy: &Rc<RefCell<Option<gio::DBusProxy>>>,
+    shown: &Rc<RefCell<String>>,
+    farewell: &Rc<Cell<Option<std::time::Instant>>>,
+    render: &RenderSlot,
+) -> impl Fn() + 'static {
+    let (proxy, shown, farewell, render) = (
+        Rc::clone(proxy),
+        Rc::clone(shown),
+        Rc::clone(farewell),
+        Rc::clone(render),
+    );
+    move || {
+        let id = shown.borrow().clone();
+        let Some(proxy) = proxy.borrow().clone().filter(|_| !id.is_empty()) else {
+            return;
+        };
+        farewell.set(Some(std::time::Instant::now() + FAREWELL));
+        let undone = Rc::clone(&farewell);
+        proxy.call(
+            "TurnOffCaptions",
+            Some(&(id,).to_variant()),
+            gio::DBusCallFlags::NO_AUTO_START,
+            2000,
+            gio::Cancellable::NONE,
+            move |reply| {
+                if let Err(e) = reply {
+                    myna_core::info_log!("captions", "cannot turn the captions off: {e}");
+                    undone.set(None);
+                }
+            },
+        );
+        if let Some(render) = render.borrow().as_ref() {
+            render("");
+        }
+    }
+}
+
 /// Ask the daemon for what the setup in `shown` said before.
 fn older_words(
     proxy: &gio::DBusProxy,
@@ -287,8 +398,10 @@ fn connect_dbus_proxy(
     look: &Rc<RefCell<Option<Look>>>,
     names: &Rc<RefCell<HashMap<u32, String>>>,
     shown: &Rc<RefCell<String>>,
+    proxy: &Rc<RefCell<Option<gio::DBusProxy>>>,
+    chrome: &Rc<dyn Fn(&str)>,
 ) {
-    let proxy: Rc<RefCell<Option<gio::DBusProxy>>> = Rc::default();
+    let proxy = Rc::clone(proxy);
     gio::DBusProxy::for_bus(
         gio::BusType::Session,
         gio::DBusProxyFlags::NONE,
@@ -310,6 +423,8 @@ fn connect_dbus_proxy(
             names,
             #[strong]
             shown,
+            #[strong]
+            chrome,
             move |made| {
                 let made = match made {
                     Ok(made) => made,
@@ -336,6 +451,7 @@ fn connect_dbus_proxy(
                             .and_then(|v| v.str().map(str::to_owned))
                             .unwrap_or_default();
                         follow_look(&caption, &look, &wire);
+                        chrome(&wire);
                     }
                 };
                 made.connect_local("g-properties-changed", false, {
@@ -371,20 +487,24 @@ fn activate(app: &adw::Application, host: Option<host::Kind>) {
     }
     let speaker_names: Rc<RefCell<HashMap<u32, String>>> = Rc::default();
     let chip_key: Rc<RefCell<String>> = Rc::default();
+    let (proxy, show_slot): (Rc<RefCell<Option<gio::DBusProxy>>>, RenderSlot) =
+        (Rc::default(), Rc::default());
     let preferred = preferred();
     let look: Rc<RefCell<Option<Look>>> = Rc::default();
     let last = Rc::new(RefCell::new(String::new()));
     // The setup whose words are up.
     let shown: Rc<RefCell<String>> = Rc::default();
     let closed = close_until_off(&window, &shown);
+    let (labels, farewell): (Rc<RefCell<Labels>>, Rc<Cell<Option<std::time::Instant>>>) =
+        (Rc::default(), Rc::default());
     let presence = Rc::new(RefCell::new(model::Presence::default()));
-    let show_slot: RenderSlot = Rc::default();
     let show: Rc<dyn Fn(&str)> = {
         let (window, caption, look) = (window.downgrade(), caption.clone(), Rc::clone(&look));
         let closed = Rc::clone(&closed);
         let (last, presence) = (Rc::clone(&last), Rc::clone(&presence));
         let (show_cell, shown) = (Rc::clone(&show_slot), Rc::clone(&shown));
         let speaker_names = Rc::clone(&speaker_names);
+        let (labels, farewell) = (Rc::clone(&labels), Rc::clone(&farewell));
         Rc::new(move |json: &str| {
             // Its toplevel list holds it; once destroyed it is not to be shown.
             let Some(window) = window.upgrade() else {
@@ -392,6 +512,9 @@ fn activate(app: &adw::Application, host: Option<host::Kind>) {
             };
             if *last.borrow() != json {
                 last.replace(json.to_owned());
+            }
+            if say_farewell(&farewell, &labels.borrow(), &caption, &window) {
+                return;
             }
             let mut captions = model::parse(json);
             closed
@@ -407,7 +530,10 @@ fn activate(app: &adw::Application, host: Option<host::Kind>) {
             caption.to_latest();
             let fade = look.borrow().as_ref().is_none_or(Look::fades);
             let now = std::time::Instant::now();
-            let up = presence.borrow_mut().visible(chosen, now, fade);
+            // A box the pointer is near, or a control holds, stays up: the
+            // user is reaching for Turn Off.
+            let up = presence.borrow_mut().visible(chosen, now, fade)
+                || (window.is_visible() && caption.held());
             let notice = presence.borrow().notice(now).map(|n| format!("{n}\n"));
             let names_snap = speaker_names.borrow().clone();
             match model::view_with_names(&captions, preferred.as_deref(), &names_snap)
@@ -426,33 +552,30 @@ fn activate(app: &adw::Application, host: Option<host::Kind>) {
                         &last,
                         &show_cell,
                     );
-                    let (text, stable) = match notice {
-                        Some(note) => (format!("{note}{}", view.text), note.len() + view.stable),
-                        None => (view.text, view.stable),
-                    };
+                    let (text, stable) = with_notice(notice, view.text, view.stable);
                     caption.set_text(text, stable);
                     if let Some(chosen) = chosen {
                         shown.borrow_mut().clone_from(&chosen.id);
                         caption.set_past(chosen.past);
                     }
-                    if !window.is_visible() {
-                        window.present();
-                    }
+                    present(&window);
                 }
                 None => window.set_visible(false),
             }
         })
     };
     show_slot.replace(Some(Rc::clone(&show)));
-    glib::timeout_add_local(std::time::Duration::from_millis(250), {
-        let (show, last) = (Rc::clone(&show), Rc::clone(&last));
-        move || {
-            let json = last.borrow().clone();
-            show(&json);
-            glib::ControlFlow::Continue
-        }
-    });
-    connect_dbus_proxy(&show, &caption, &look, &speaker_names, &shown);
+    redraw_often(&show, &last);
+    overlay::on_turn_off(&window, turn_off(&proxy, &shown, &farewell, &show_slot));
+    connect_dbus_proxy(
+        &show,
+        &caption,
+        &look,
+        &speaker_names,
+        &shown,
+        &proxy,
+        &say_labels(&window, &labels),
+    );
     // The application is held while the window is hidden for want of captions.
     std::mem::forget(app.hold());
 }
@@ -467,6 +590,7 @@ mod tests {
             <arg type="s" direction="in"/><arg type="t" direction="in"/>
             <arg type="s" direction="out"/>
         </method>
+        <method name="TurnOffCaptions"><arg type="s" direction="in"/></method>
         <property name="Captions" type="s" access="read"/>
         <property name="CaptionsLook" type="s" access="read"/>
     </interface></node>"#;
@@ -484,6 +608,9 @@ mod tests {
         bus: gio::DBusConnection,
         says: Rc<RefCell<String>>,
         asked: Rc<RefCell<Vec<(String, u64)>>>,
+        /// The setups the window asked to have turned off.
+        turned_off: Rc<RefCell<Vec<String>>>,
+        look: Rc<RefCell<String>>,
         served: Option<gio::RegistrationId>,
         name: Option<gio::OwnerId>,
     }
@@ -493,21 +620,30 @@ mod tests {
             let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).unwrap();
             let says = Rc::new(RefCell::new(says));
             let asked: Rc<RefCell<Vec<(String, u64)>>> = Rc::default();
+            let turned_off: Rc<RefCell<Vec<String>>> = Rc::default();
+            let look = Rc::new(RefCell::new(String::from("{}")));
             let node = gio::DBusNodeInfo::for_xml(DAEMON).unwrap();
             let served = bus
                 .register_object(OBJECT_PATH, &node.lookup_interface(BUS_NAME).unwrap())
                 .method_call({
-                    let asked = Rc::clone(&asked);
-                    move |_, _, _, _, _, args, call| {
+                    let (asked, turned_off) = (Rc::clone(&asked), Rc::clone(&turned_off));
+                    move |_, _, _, _, method, args, call| {
+                        if method == "TurnOffCaptions" {
+                            let (id,): (String,) = args.get().unwrap();
+                            turned_off.borrow_mut().push(id);
+                            call.return_value(None);
+                            return;
+                        }
                         asked.borrow_mut().push(args.get().unwrap());
                         let page = r#"{"said":[{"speaker":2,"text":"Before."}],"before":0}"#;
                         call.return_value(Some(&(page,).to_variant()));
                     }
                 })
                 .property({
-                    let says = Rc::clone(&says);
+                    let (says, look) = (Rc::clone(&says), Rc::clone(&look));
                     move |_, _, _, _, name| match name {
                         "Captions" => says.borrow().to_variant(),
+                        "CaptionsLook" => look.borrow().to_variant(),
                         _ => "".to_variant(),
                     }
                 })
@@ -524,9 +660,26 @@ mod tests {
                 bus,
                 says,
                 asked,
+                turned_off,
+                look,
                 served: Some(served),
                 name: Some(name),
             }
+        }
+
+        fn publish_look(&self, json: &str) {
+            self.look.replace(json.to_owned());
+            let changed = HashMap::from([("CaptionsLook", json.to_variant())]);
+            let args = (BUS_NAME, changed, Vec::<String>::new()).to_variant();
+            self.bus
+                .emit_signal(
+                    None,
+                    OBJECT_PATH,
+                    "org.freedesktop.DBus.Properties",
+                    "PropertiesChanged",
+                    Some(&args),
+                )
+                .unwrap();
         }
 
         fn publish(&self, json: &str) {
@@ -670,6 +823,80 @@ mod tests {
             until("it comes back with its setup", || {
                 window.is_visible() && caption.reads() == ["Again."]
             });
+            window.destroy();
+        });
+    }
+
+    fn turn_off_button(window: &gtk::Window) -> gtk::Button {
+        all(window.upcast_ref())
+            .into_iter()
+            .find_map(|w| {
+                w.downcast::<gtk::Button>()
+                    .ok()
+                    .filter(|b| b.widget_name() == "turn-off")
+            })
+            .expect("a Turn Off button")
+    }
+
+    #[test]
+    fn turn_off_switches_the_setup_off_says_so_and_goes() {
+        on_gtk_thread(|| {
+            let daemon = Daemon::new(captions("talk", "Um.", 0));
+            daemon.publish_look(
+                r#"{"labels":{"turn_off":"Apagar","off_notice":"Subtitulos apagados."}}"#,
+            );
+            let app = application();
+            activate(&app, None);
+            let window = app.windows().into_iter().next().expect("the window");
+            let caption = all(window.upcast_ref())
+                .into_iter()
+                .find_map(|w| w.downcast::<overlay::Caption>().ok())
+                .expect("the caption");
+            until("the words show", || caption.reads() == ["Um."]);
+            let button = turn_off_button(&window);
+            until("the daemon's words are on it", || {
+                button.label().as_deref() == Some("Apagar")
+            });
+            assert!(button.is_focusable(), "reachable by keyboard");
+
+            button.emit_clicked();
+            until("the daemon is asked", || {
+                *daemon.turned_off.borrow() == ["talk"]
+            });
+            daemon.publish(r#"{"captions":[]}"#);
+            until("the box says it is off", || {
+                caption.reads() == ["Subtitulos apagados."] && window.is_visible()
+            });
+            until("the box goes", || !window.is_visible());
+            window.destroy();
+        });
+    }
+
+    #[test]
+    fn a_box_the_pointer_is_near_does_not_go_when_its_source_stops() {
+        on_gtk_thread(|| {
+            let quiet = |playing: bool| {
+                format!(
+                    r#"{{"captions":[{{"id":"talk","name":"talk","status":"listening",
+                    "text":"Um.","stable":3,"playing":{playing}}}]}}"#
+                )
+            };
+            let daemon = Daemon::new(quiet(true));
+            let app = application();
+            activate(&app, None);
+            let window = app.windows().into_iter().next().expect("the window");
+            until("the window is up", || window.is_visible());
+            let button = turn_off_button(&window);
+            button.grab_focus();
+            until("the control has focus", || button.has_focus());
+            daemon.publish(&quiet(false));
+            let start = std::time::Instant::now();
+            until("well past the time a paused box keeps its words", || {
+                start.elapsed() > model::KEEP * 2
+            });
+            assert!(window.is_visible(), "the control has focus");
+            GtkWindowExt::set_focus(&window, gtk::Widget::NONE);
+            until("it goes once nothing holds it", || !window.is_visible());
             window.destroy();
         });
     }

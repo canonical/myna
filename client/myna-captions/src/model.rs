@@ -124,7 +124,10 @@ pub(crate) fn choose<'a>(captions: &'a [Caption], preferred: Option<&str>) -> Op
 }
 
 /// How long the last words stay after the source pauses, with fading on.
+#[cfg(not(test))]
 pub(crate) const KEEP: Duration = Duration::from_secs(5);
+#[cfg(test)]
+pub(crate) const KEEP: Duration = Duration::from_millis(600);
 
 /// Whether the window is up: only while sound flows, and for [`KEEP`] after
 /// a pause (for ever with fading off) once it has been. A daemon that does
@@ -364,17 +367,18 @@ mod tests {
     }
 
     #[test]
-    fn a_pause_keeps_the_words_five_seconds_then_the_window_goes_and_sound_brings_it_back() {
+    fn a_pause_keeps_the_words_a_while_then_the_window_goes_and_sound_brings_it_back() {
         let t = Instant::now();
         let mut presence = Presence::default();
         presence.visible(Some(&flowing(true, "Hi", "")), t, true);
         let paused = flowing(false, "Hi", "Waiting");
-        let at = |s| t + Duration::from_secs(s);
-        assert!(presence.visible(Some(&paused), at(1), true));
-        assert!(presence.visible(Some(&paused), at(5), true));
-        assert!(!presence.visible(Some(&paused), at(6), true));
-        assert!(presence.visible(Some(&flowing(true, "Hi", "")), at(30), true));
-        assert!(presence.visible(Some(&paused), at(31), true));
+        let at = |d: Duration| t + d;
+        let second = Duration::from_millis(100);
+        assert!(presence.visible(Some(&paused), at(second), true));
+        assert!(presence.visible(Some(&paused), at(KEEP), true));
+        assert!(!presence.visible(Some(&paused), at(KEEP + second), true));
+        assert!(presence.visible(Some(&flowing(true, "Hi", "")), at(KEEP * 6), true));
+        assert!(presence.visible(Some(&paused), at(KEEP * 6 + second), true));
     }
 
     #[test]
