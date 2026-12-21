@@ -154,7 +154,8 @@ install_text_data() {
 
 # One environment per family, from server/uv.lock, so the daemon-side wheels
 # match what the snaps ship. Entry-point scripts would carry DESTDIR in their
-# shebang, so none stays: units run `bin/python -m myna.server`.
+# shebang, so none stays: units run `bin/python -m myna.server`. uv caches a
+# directory source by its pyproject, so `myna` is always rebuilt from the tree.
 install_venvs() {
     local family venv
     for family in $FAMILIES; do
@@ -163,7 +164,8 @@ install_venvs() {
         local extra=(--extra "$family")
         [ "$family" != fake ] || extra=()
         UV_PROJECT_ENVIRONMENT=$(dest "$venv") "$UV" sync --project "$root/server" --frozen \
-            --no-dev --no-editable --no-managed-python --python "$PYTHON" "${extra[@]}" >&2
+            --no-dev --no-editable --no-managed-python --reinstall-package myna \
+            --python "$PYTHON" "${extra[@]}" >&2
         find "$(dest "$venv")/bin" -type f ! -name 'python*' -delete
         find "$(dest "$venv")" -name '*.pyc' -path '*__pycache__*' -delete 2>/dev/null || true
         echo "d $venv" >>"$records"
