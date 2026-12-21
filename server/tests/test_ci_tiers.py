@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -80,3 +81,38 @@ def test_a_push_runs_only_on_main_and_landing_branches() -> None:
             assert push, path.name
             assert "branches" in push or "tags" in push, path.name
             assert set(push.get("branches", [])) <= {"main", "auto/land-*"}, path.name
+
+
+def _bump_script() -> str:
+    steps = _workflow("bump-core-desktop.yml")["jobs"]["bump"]["steps"]
+    return "\n".join(step.get("run", "") for step in steps)
+
+
+def test_a_dispatched_run_is_a_candidate() -> None:
+    """A push made with GITHUB_TOKEN starts no run; a dispatch always does."""
+    ready = _workflow("ready.yml")
+    assert "workflow_dispatch" in ready[True]
+    jobs = ready["jobs"]
+    for name in ("e2e", "native", "spread", "deb"):
+        assert "github.event_name != 'pull_request'" in jobs[name]["if"]
+    assert "github.event_name != 'pull_request'" in jobs[REQUIRED]["name"]
+
+
+def test_the_core_desktop_bump_lands_through_a_branch_the_matrix_ran_on() -> None:
+    script = _bump_script()
+    assert "bump-core-desktop" in script
+    branches = set(re.findall(r"heads/(\S+?)(?:\s|\")", script))
+    assert branches == {"auto/land-bump-core-desktop", "main"}
+    assert "branch=auto/land-bump-core-desktop" in script
+    for workflow in ("ci.yml", "snaps.yml", "ready.yml"):
+        assert workflow in script
+    assert script.index("ready.yml") < script.index("heads/main")
+
+
+def test_the_core_desktop_bump_does_not_hide_a_failed_lock() -> None:
+    steps = _workflow("bump-core-desktop.yml")["jobs"]["bump"]["steps"]
+    for step in steps:
+        assert "continue-on-error" not in step
+    locks = [step["run"] for step in steps if "lock" in step.get("run", "") and "core-desktop-components.py" in step["run"]]
+    assert locks
+    assert not [run for run in locks if "|| true" in run or "||:" in run]

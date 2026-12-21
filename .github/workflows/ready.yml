@@ -3,7 +3,8 @@
 # candidate. A pull request's pushes run the fast tier (CI, one E2E desktop,
 # amd64 builds of the snaps it changes); this runs when it gets the `ready`
 # label, on the commit it has then. A push after that is a new candidate: take the label off and
-# put it on again. A landing branch (auto/land-*) is a candidate from its push.
+# put it on again. A landing branch (auto/land-*) is a candidate from its push, and any
+# dispatched run is one.
 #
 # `ready-result` is the check to require. GitHub counts a skipped check as
 # passed, so the job always runs, and bears that name only where the matrix
@@ -16,6 +17,9 @@ on:
     types: [labeled]
   push:
     branches: ["auto/land-*"]
+  # A push made with GITHUB_TOKEN starts no run, a dispatch does: the Core
+  # Desktop bump (bump-core-desktop.yml) lands this way.
+  workflow_dispatch:
 
 # Another label must not cancel the matrix in progress.
 concurrency:
@@ -27,7 +31,7 @@ permissions:
 
 jobs:
   e2e:
-    if: github.event_name == 'push' || (github.event.label.name == 'ready' && !github.event.pull_request.draft)
+    if: github.event_name != 'pull_request' || (github.event.label.name == 'ready' && !github.event.pull_request.draft)
     permissions:
       actions: read
       contents: read
@@ -40,29 +44,29 @@ jobs:
   # Myna installed with `make install` where there is no snapd, on every
   # desktop the E2E matrix runs (e2e-tests/native/).
   native:
-    if: github.event_name == 'push' || (github.event.label.name == 'ready' && !github.event.pull_request.draft)
+    if: github.event_name != 'pull_request' || (github.event.label.name == 'ready' && !github.event.pull_request.draft)
     permissions:
       contents: read
       packages: read
     uses: ./.github/workflows/native.yml
 
   spread:
-    if: github.event_name == 'push' || (github.event.label.name == 'ready' && !github.event.pull_request.draft)
+    if: github.event_name != 'pull_request' || (github.event.label.name == 'ready' && !github.event.pull_request.draft)
     uses: ./.github/workflows/spread.yml
 
   deb:
-    if: github.event_name == 'push' || (github.event.label.name == 'ready' && !github.event.pull_request.draft)
+    if: github.event_name != 'pull_request' || (github.event.label.name == 'ready' && !github.event.pull_request.draft)
     uses: ./.github/workflows/deb.yml
 
   ready-result:
     if: always()
     needs: [e2e, native, spread, deb]
-    name: ${{ (github.event_name == 'push' || (github.event.label.name == 'ready' && !github.event.pull_request.draft)) && 'ready-result' || 'not a candidate' }}
+    name: ${{ (github.event_name != 'pull_request' || (github.event.label.name == 'ready' && !github.event.pull_request.draft)) && 'ready-result' || 'not a candidate' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - env:
-          CANDIDATE: ${{ github.event_name == 'push' || (github.event.label.name == 'ready' && !github.event.pull_request.draft) }}
+          CANDIDATE: ${{ github.event_name != 'pull_request' || (github.event.label.name == 'ready' && !github.event.pull_request.draft) }}
           LABEL: ${{ github.event.label.name }}
           RESULTS: ${{ needs.e2e.result }} ${{ needs.native.result }} ${{ needs.spread.result }} ${{ needs.deb.result }}
         run: |

@@ -1,10 +1,13 @@
 # Advances the Core Desktop lane's pin (e2e-tests/core-desktop-components.json)
 # the way bump-pins.yml advances the apt snapshot: the component digests and
 # the ubuntu-core-desktop commit published now, plus the store revisions an
-# image built from them seeds. Committed to bump-core-desktop through the
-# contents API (signed); E2E is dispatched on it, and main fast-forwards to
-# the bump only when its core-desktop job passed. Red: the branch stays for a
-# human, with the job's artifacts, and the breakage is upstream's.
+# image built from them seeds. Committed through the
+# contents API (signed) as auto/land-bump-core-desktop. A push made with
+# GITHUB_TOKEN starts no workflow (GitHub starts runs for workflow_dispatch
+# only), so CI, the snaps and Ready, whose `ready-result` main requires, are
+# dispatched on the branch, and main fast-forwards to the bump only when all
+# three passed. Red: the branch stays for a human, and the job fails with the
+# verdicts in its summary.
 name: Bump Core Desktop pin
 
 on:
@@ -48,29 +51,40 @@ jobs:
           python3 -I e2e-tests/tools/core-desktop-components.py lock \
             --seed-manifest "$RUNNER_TEMP/core-desktop/seed.manifest"
 
-      - name: Commit the bump to bump-core-desktop
+      - name: Commit the bump to auto/land-bump-core-desktop
         id: bump
         run: |
           git diff --quiet -- "$LOCK" && exit 0
           refs=repos/${{ github.repository }}/git/refs
-          gh api "$refs" -f ref=refs/heads/bump-core-desktop -f sha="$GITHUB_SHA" >/dev/null ||
-            gh api -X PATCH "$refs/heads/bump-core-desktop" -f sha="$GITHUB_SHA" -F force=true >/dev/null
-          sha=$(gh api -X PUT "repos/${{ github.repository }}/contents/$LOCK" -f branch=bump-core-desktop \
+          gh api "$refs" -f ref=refs/heads/auto/land-bump-core-desktop -f sha="$GITHUB_SHA" >/dev/null ||
+            gh api -X PATCH "$refs/heads/auto/land-bump-core-desktop" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+          sha=$(gh api -X PUT "repos/${{ github.repository }}/contents/$LOCK" -f branch=auto/land-bump-core-desktop \
             -f message="test(e2e): bump the Core Desktop pin" \
             -f content="$(base64 -w0 "$LOCK")" -f sha="$(git rev-parse "HEAD:$LOCK")" -q .commit.sha)
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
-      - name: Run the lane on it, then fast-forward main
+      - name: Run the merge matrix on it, then fast-forward main
         if: steps.bump.outputs.sha
+        env:
+          BRANCH: auto/land-bump-core-desktop
+          SHA: ${{ steps.bump.outputs.sha }}
         run: |
-          gh workflow run e2e.yml --ref bump-core-desktop
-          until id=$(gh run list -w e2e.yml -c "${{ steps.bump.outputs.sha }}" \
-              -e workflow_dispatch --json databaseId -q '.[0].databaseId') && [ -n "$id" ]; do
-            sleep 10
+          for wf in ci.yml snaps.yml ready.yml; do
+            gh workflow run "$wf" --ref "$BRANCH"
           done
-          gh run watch "$id" >/dev/null || true
-          verdict=$(gh run view "$id" --json jobs -q '.jobs[] | select(.name == "core-desktop") | .conclusion')
-          echo "core-desktop: $verdict (run $id)"
-          [ "$verdict" = success ]
-          gh api -X PATCH "repos/${{ github.repository }}/git/refs/heads/main" \
-            -f sha="${{ steps.bump.outputs.sha }}" >/dev/null
+          failed=
+          for wf in ci.yml snaps.yml ready.yml; do
+            id=
+            for _ in $(seq 60); do
+              id=$(gh run list -w "$wf" -c "$SHA" -e workflow_dispatch --json databaseId -q '.[0].databaseId // empty')
+              [ -z "$id" ] || break
+              sleep 10
+            done
+            [ -n "$id" ] || { echo "::error::$wf did not start on $SHA"; failed=1; continue; }
+            gh run watch "$id" >/dev/null || true
+            verdict=$(gh run view "$id" --json conclusion -q .conclusion)
+            echo "$wf: $verdict (run $id)" | tee -a "$GITHUB_STEP_SUMMARY"
+            [ "$verdict" = success ] || { echo "::error::$wf $verdict on $SHA"; failed=1; }
+          done
+          [ -z "$failed" ]
+          gh api -X PATCH "repos/${{ github.repository }}/git/refs/heads/main" -f sha="$SHA" >/dev/null

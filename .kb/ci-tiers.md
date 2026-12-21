@@ -23,5 +23,6 @@ Nothing reaches main without the full matrix green on the exact commits, and the
 - GitHub counts a skipped check as passed. A job whose name is, or may become, a required check always runs, and takes that name only when it has something to say.
 - The `ready` label asks for the commit the pull request has at that moment. After another push, take it off and put it on again.
 - Commits on main are signed, so a pull request lands through a branch: cherry-pick with `-S` onto `origin/main`, push as `auto/land-<name>`, and fast-forward main to it once CI, snaps and `ready-result` are green.
+- A push made with `GITHUB_TOKEN` starts no workflow; only `workflow_dispatch` and `repository_dispatch` do. `bump-core-desktop.yml` (weekly) therefore commits the Core Desktop pin to `auto/land-bump-core-desktop`, dispatches CI, snaps and Ready on it, and fast-forwards main only when all three passed. Its main move starts no run either.
 - E2E takes a branch's own backends from the snaps run of its commit. To run E2E by hand on any other branch, dispatch `snaps.yml` on it first.
 - A called workflow sees its caller's `github.workflow`: its concurrency group starts with its own name, or the workflows of one run cancel each other. They also share one set of artifact names.
