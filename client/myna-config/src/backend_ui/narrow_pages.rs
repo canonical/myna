@@ -448,6 +448,18 @@ fn the_wizard_keeps_its_words_whole_and_its_status_above_next_at_large_text() {
         ));
         window.present();
         crate::processing_ui::tests::settle_layout(&window);
+        // The page scrolls to its status line from an idle, which can run
+        // after the layout has gone quiet; the status is read where it stays.
+        let scroller = page.child().and_downcast::<gtk::ScrolledWindow>().unwrap();
+        let adjustment = scroller.vadjustment();
+        let start = Instant::now();
+        while adjustment.upper() > adjustment.page_size()
+            && adjustment.value() < adjustment.upper() - adjustment.page_size() - 1.0
+            && start.elapsed() < std::time::Duration::from_secs(5)
+        {
+            crate::processing_ui::tests::pump(10);
+        }
+        crate::processing_ui::tests::settle_layout(&window);
         let mut found = ui::narrow::audit::broken_words(window.upcast_ref());
         let needs = crate::processing_ui::tests::min_width(&window.overlay());
         if needs > NARROW {
