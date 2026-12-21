@@ -14,6 +14,7 @@
 # Environment: PREFIX (/usr/local), DESTDIR, BIN_DIR (client/target/release,
 # already built), FAMILIES (speech families that get a venv; empty for none;
 # `fake` adds the scripted test double),
+# MYNA_VERSION (dev/version.sh's, for a tree with no git history),
 # SYSCONFDIR (/etc), PYTHON (python3), UV (uv), COMPILE_SCHEMAS (1; a packaging that merges
 # schemas compiles them itself). `install` records every path in
 # $PREFIX/share/myna/install-manifest; `uninstall` removes exactly those.
@@ -121,7 +122,7 @@ install_desktop() {
 install_extension() {
     local scratch uuid version
     scratch=$(mktemp -d)
-    version=$("$root/dev/version.sh")
+    version=${MYNA_VERSION:-$("$root/dev/version.sh")}
     uuid=$("$root/dev/stage-extension.sh" "$root/extensions/myna-shell" "$scratch" "$version")
     uuid=$(basename "$uuid")
     mkdir -p "$(dest "$DATADIR/gnome-shell/extensions")"
