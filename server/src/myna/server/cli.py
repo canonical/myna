@@ -19,6 +19,7 @@ import contextlib
 import logging
 import os
 import signal
+import socket
 import sys
 from collections.abc import Mapping
 from pathlib import Path
@@ -35,6 +36,17 @@ LATE_DEVICE_TIMEOUT_S = 30.0
 # EX_CONFIG: the units' RestartPreventExitStatus, so a server that cannot start
 # until the user fixes something (a missing model) is not restarted in a loop.
 EXIT_CONFIG = 78
+
+
+class ConfigExit(SystemExit):
+    """Exit EX_CONFIG after logging ``message``; the message stays readable."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(EXIT_CONFIG)
+        self.message = message
+
+    def __str__(self) -> str:
+        return self.message
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -482,6 +494,18 @@ def build_pool(args: argparse.Namespace) -> ModelPool:
     return ModelPool(entries, default=engine, log=log, version=resolve_version(args))
 
 
+def turn_away_pending(listener: socket.socket | None) -> None:
+    """Close the connections waiting on a socket systemd handed over. A server
+    that exits without accepting leaves them queued, and systemd starts it
+    again for each until its start limit takes the socket down."""
+    if listener is None:
+        return
+    listener.setblocking(False)
+    with contextlib.suppress(BlockingIOError):
+        while True:
+            listener.accept()[0].close()
+
+
 async def serve(args: argparse.Namespace) -> None:
     # Before anything slow, so a snap missing its identity fails at once.
     # Written from --socket under socket activation too: the path is the share.
@@ -498,8 +522,12 @@ async def serve(args: argparse.Namespace) -> None:
             f"missing dependency ({exc.name}) — install myna with the '{args.adapter}' extra"
         ) from exc
     except ValueError as exc:
-        log.error("invalid --adapter %s configuration: %s", args.adapter, exc)
-        raise SystemExit(EXIT_CONFIG) from exc
+        message = f"invalid --adapter {args.adapter} configuration: {exc}"
+        log.error("%s", message)
+        from myna.core import systemd_socket
+
+        turn_away_pending(systemd_socket())
+        raise ConfigExit(message) from exc
 
     from myna.core import serve_unix, systemd_socket
 

@@ -2,11 +2,19 @@
 
 from __future__ import annotations
 
+import socket
 from pathlib import Path
 
 import pytest
 
-from myna.server.cli import EXIT_CONFIG, build_adapter, build_parser, main, resolve_args
+from myna.server.cli import (
+    EXIT_CONFIG,
+    build_adapter,
+    build_parser,
+    main,
+    resolve_args,
+    turn_away_pending,
+)
 
 
 def resolved(*argv: str, environ: dict[str, str]):
@@ -131,3 +139,20 @@ def test_a_server_with_no_model_exits_so_systemd_does_not_restart_it(
 
     assert stopped.value.code == EXIT_CONFIG == 78
     assert "myna-models install model-tiny-ct2" in caplog.text
+
+
+def test_connections_queued_on_an_inherited_socket_are_closed_before_exiting(
+    tmp_path: Path,
+) -> None:
+    path = str(tmp_path / "s")
+    listener = socket.socket(socket.AF_UNIX)
+    listener.bind(path)
+    listener.listen()
+    client = socket.socket(socket.AF_UNIX)
+    client.connect(path)
+
+    turn_away_pending(listener)
+
+    assert client.recv(1) == b""
+    client.close()
+    listener.close()
