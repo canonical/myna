@@ -397,9 +397,13 @@ actions:
     # if the suite it enables is red.
     export GIO_USE_VFS=local
     export MYNA_CONFIG_GTK_TESTS=1 MYNA_HUD_GTK_TESTS=1
+    # A mutant that loops and allocates (`+=` to `-=` in address_path took
+    # 64 GB and OOMed the machine, 2026-12-16) ends as a failed test instead.
+    # Every process below inherits the cap.
+    ulimit -v $((12 * 1024 * 1024))
     cd /project/client
     exec /project/dev/gated-tests.sh \
-      xvfb-run -a -s "-screen 0 1024x768x24" cargo mutants "$@"
+      xvfb-run -a -s "-screen 0 1024x768x24" cargo mutants --timeout 120 "$@"
   # mutmut (server dev group; config in server/pyproject.toml [tool.mutmut]).
   # Scope with mutant-name globs, e.g. `myna.core.session*`. Copies the tree
   # into server/mutants/ (gitignored) and runs pytest there.

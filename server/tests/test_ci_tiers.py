@@ -13,6 +13,7 @@ import yaml
 pytestmark = pytest.mark.repo_tree
 
 WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
+WORKSHOP = Path(__file__).resolve().parents[2] / ".workshop"
 REQUIRED = "ready-result"
 
 
@@ -116,3 +117,13 @@ def test_the_core_desktop_bump_does_not_hide_a_failed_lock() -> None:
     locks = [step["run"] for step in steps if "lock" in step.get("run", "") and "core-desktop-components.py" in step["run"]]
     assert locks
     assert not [run for run in locks if "|| true" in run or "||:" in run]
+
+
+def test_the_mutants_action_caps_the_memory_of_every_mutant() -> None:
+    """One runaway mutant took 64 GB and a whole machine down."""
+    actions = yaml.safe_load((WORKSHOP / "myna.yaml").read_text())["actions"]
+    script = actions["mutants"]
+    cap = re.search(r"^\s*ulimit -v \$\(\((\d+) \* 1024 \* 1024\)\)$", script, re.M)
+    assert cap
+    assert int(cap.group(1)) <= 16
+    assert script.index("ulimit -v") < script.index("exec ")
