@@ -572,6 +572,44 @@ refuses tree reads from other snaps. Denials are checked from the
 moment the connections exist; `denials.allow` lists the tolerated ones,
 each with the task that removes it.
 
+## The native lane
+
+`native/` proves Myna with no snapd: `make install`, `myna-models` and the
+`myna` command line, on GNOME, Xubuntu and Kubuntu. `native/run.sh
+--release R --desktop D --bin DIR --models CACHE --uv PATH` boots a copy of
+the image's `rig` snapshot (the one every other lane starts from, no
+provisioning of its own), then `guest-install.sh` purges snapd, installs
+what the programs run that no Myna package brings yet (GStreamer's tools,
+plugins-base and plugins-good for `myna transcribe`; espeak-ng for
+`myna-piper`; gettext and uv for the install itself), runs
+`install/install.sh install` from the tree's `git archive` with the built
+binaries, and enables the units as a package's postinst would. `myna-models
+install` then fetches the models from a blob cache the host filled
+(`native/fetch-models.sh`, ids in `native/models`: Whisper tiny and a voice),
+so the VM downloads nothing; CI caches that directory by the registry's
+content. The stopped copy is snapshotted `prepared`, and each suite boots a
+copy-on-write copy of it (`E2E_NATIVE_PREP=NAME` keeps it between runs, for
+a suite under development). The binaries are built by `make install-build` in
+the `myna` workshop (the snaps' glibc floor), once per run.
+
+The suites are in `native/suites/`, not `suites/`, so `run-suite.sh` never
+sees them; they source `suites/lib.sh` and the guest helpers in `tools/`. The
+daemon's unit is `myna-desktop.service`: the runner writes it to
+`myna-shot/unit`, which `dictation-lib.sh` reads in place of the snap's.
+`cli` runs `install/live-check.sh` and every `myna` subcommand but `toggle`
+against the real models (speak into a file and transcribe it back, dictate and
+caption from the virtual microphone, a setup's Numbers step); `dictation`
+drives the installed daemon through IBus into the field app with the scripted
+`fake` provider (alone on its socket, as `myna models` would list it), then
+`myna toggle`, then on Xubuntu and Plasma the pill drawn by the host the
+install autostarts, then Whisper tiny. A suite that is not written yet is
+`# opt-in` with a `# requires:`, listed as not run, never passed: `settings`
+is the hook for Myna Settings in NativeRuntime mode (tasks
+`config-native-runtime-adapter` and `config-native-runtime-selection`).
+The snap lanes' AppArmor denial gate has nothing to read here; the native
+suites assert that nothing runs under snapd and that no unit failed.
+CI runs it per merge candidate (`native.yml`, called by `ready.yml`).
+
 ## Coverage
 
 `E2E_COVERAGE=1` (CI sets it) builds myna-config and myna-hud-host with

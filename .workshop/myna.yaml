@@ -363,7 +363,7 @@ actions:
       client/myna-config/build/*.sh \
       install/*.sh install/libexec/* \
       server/native/*/*.sh \
-      e2e-tests/*.sh e2e-tests/*/*.sh
+      e2e-tests/*.sh e2e-tests/*/*.sh e2e-tests/native/suites/*.sh
   workflow-lint: |
     cd /project && actionlint .github/workflows/*.yml
   # Translation templates. `i18n` regenerates the committed .pot files;
