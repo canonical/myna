@@ -271,3 +271,34 @@ def test_the_daemon_and_providers_import_no_network_client() -> None:
         )
     ]
     assert offenders == []
+
+
+def test_the_cli_lists_selects_and_stamps(capsys) -> None:
+    assert cli.main(["list", "--snap", "whisper", "--arch", "arm64", "--ids"]) == 0
+    assert capsys.readouterr().out.split() == [
+        "model-tiny-ct2",
+        "model-base-ct2",
+        "model-small-ct2",
+    ]
+    assert cli.main(["list", "--family", "diarization", "--json"]) == 0
+    assert '"model-nemotron-3-diarization-int8"' in capsys.readouterr().out
+    assert cli.main(["stamp", "model-parakeet-int8"]) == 0
+    assert capsys.readouterr().out.strip() == "murmure-model 1.2.0"
+    with pytest.raises(SystemExit, match="unknown artifact"):
+        cli.main(["stamp", "model-nope"])
+
+
+def test_the_cli_installs_verifies_and_adopts(server, tmp_path: Path, monkeypatch, capsys) -> None:
+    base, www = server
+    (www / "a.bin").write_bytes(b"data")
+    art = artifact(base, {"a.bin": b"data"})
+    monkeypatch.setattr(cli, "load", lambda: {art.id: art})
+    dest, cache = tmp_path / "d", tmp_path / "c"
+    assert cli.main(["install", art.id, "--dest", str(dest), "--cache", str(cache)]) == 0
+    assert cli.main(["verify", "--dest", str(dest)]) == 0
+    assert capsys.readouterr().out.endswith("model-x: ok\n")
+    (dest / art.id / "a.bin").write_bytes(b"flipped")
+    assert cli.main(["verify", art.id, "--dest", str(dest)]) == 1
+    assert cli.main(["verify", "--prefix", str(tmp_path / "none")]) == 0
+    assert cli.main(["adopt", str(dest), "--cache", str(tmp_path / "c2")]) == 0
+    assert "adopted 0 files" in capsys.readouterr().out
