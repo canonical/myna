@@ -20,10 +20,10 @@ fi
 lxc start "$BUILDER" </dev/null 2>/dev/null || true
 for _ in $(seq 60); do lxc exec "$BUILDER" -- true </dev/null 2>/dev/null && break; sleep 1; done
 # The build dependencies the workspace needs on noble; a no-op once there.
-lxc exec "$BUILDER" -- sh -c 'dpkg -s libadwaita-1-dev libpipewire-0.3-dev >/dev/null 2>&1 || {
+lxc exec "$BUILDER" -- sh -c 'dpkg -s libadwaita-1-dev blueprint-compiler >/dev/null 2>&1 || {
     apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq build-essential pkg-config clang \
         libpipewire-0.3-dev libasound2-dev libssl-dev libglib2.0-dev libgtk-4-dev libadwaita-1-dev \
-        libsoup-3.0-dev libdbus-1-dev libxkbcommon-dev libx11-dev libpulse-dev; }' </dev/null
+        libsoup-3.0-dev libdbus-1-dev libxkbcommon-dev libx11-dev libpulse-dev blueprint-compiler; }' </dev/null
 mkdir -p "$ROOT/run/$NAME/push-noble"
 lxc exec "$BUILDER" --user "$UID_" --group "$UID_" --env HOME="$HOME" --env PATH="$HOME/.cargo/bin:/usr/bin:/bin" \
     --env CARGO_TARGET_DIR="$ROOT/target-noble" --env TMPDIR="$ROOT/tmp" -- \
