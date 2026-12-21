@@ -30,7 +30,7 @@ polkit logs, the journal, burst frames) land in
 for Xubuntu and Kubuntu, whose VMs are `myna-e2e-<desktop>-<release>`).
 
 Screenshots at fixed checkpoints (`<suite>/<NN>-<checkpoint>.png`) are
-collected in `e2e-tests/.run/artifacts/screenshots/`. On Xubuntu they are of
+collected in `e2e-tests/.run/artifacts/screenshots-<tag>/` (`<tag>` as for the artifacts above, so desktops run from one checkout keep their own; CI's upload takes `screenshots/`). On Xubuntu they are of
 the real desktop, pill included; on GNOME of the app under Xvfb; on Kubuntu
 the app's under Xvfb and the pill's of the real desktop. CI compares
 the Xubuntu noble and Kubuntu resolute sets with the last approved nightly in a contact sheet

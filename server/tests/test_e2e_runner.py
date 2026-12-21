@@ -595,6 +595,51 @@ def test_an_empty_dictation_on_a_starved_guest_fails_once_with_the_numbers(rig: 
     assert "INCONCLUSIVE" not in summary
 
 
+def _shots(rig: Path) -> Path:
+    out = rig / "guest-out"
+    (out / "shots" / "plain").mkdir(parents=True)
+    (out / "shots" / "plain" / "01-first.png").write_text("png")
+    return out
+
+
+def test_each_desktop_keeps_its_own_screenshots_from_one_checkout(rig: Path) -> None:
+    out = _shots(rig)
+    for desktop in ("gnome", "xubuntu", "kde"):
+        rc, text, _ = _run(
+            rig,
+            "--release",
+            "noble",
+            "--desktop",
+            desktop,
+            "--binary",
+            str(rig / "myna-config"),
+            "plain",
+            FAKE_OUT=str(out),
+        )
+        assert rc == 0, text
+    artifacts = rig / "e2e-tests/.run/artifacts"
+    for kept in ("screenshots-noble", "screenshots-xubuntu-noble", "screenshots-kde-noble"):
+        assert (artifacts / kept / "plain/01-first.png").exists(), kept
+
+
+def test_ci_collects_screenshots_where_its_upload_looks(rig: Path) -> None:
+    rc, text, _ = _suites(rig, "plain", FAKE_OUT=str(_shots(rig)), GITHUB_ACTIONS="true")
+    assert rc == 0, text
+    assert (rig / "e2e-tests/.run/artifacts/screenshots/plain/01-first.png").exists()
+
+
+def test_screenshots_that_cannot_be_collected_do_not_stop_the_shard(rig: Path) -> None:
+    _suite(rig, "second")
+    blocked = rig / "blocked"
+    blocked.write_text("a file where the folder should be")
+    rc, text, _ = _suites(
+        rig, "plain", "second", FAKE_OUT=str(_shots(rig)), E2E_SHOTS_DIR=str(blocked)
+    )
+    assert rc == 0, text
+    assert "screenshots not collected" in text
+    assert "== second: done rc=0" in text
+
+
 def _header(suite: Path, key: str) -> list[str]:
     found = re.search(rf"^# {key}: (.*)$", suite.read_text(), re.M)
     return found.group(1).split() if found else []

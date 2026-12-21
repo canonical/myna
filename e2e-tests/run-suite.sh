@@ -71,16 +71,17 @@
 # myna-hud-host (the Xfce HUD supervisor, which the dictation suite starts the
 # way the deb's autostart entry does); it is pushed from beside --binary.
 # Screenshots a suite takes under shots/<suite>/<NN>-<checkpoint>.png are
-# collected in artifacts/screenshots/<suite>/ (artifacts/<tag>-<suite>/out/
-# keeps everything else). E2E_SHOTS_DIR=DIR collects them in DIR instead:
-# run-matrix.sh gives each target its own.
+# collected in artifacts/screenshots-<tag>/<suite>/ (artifacts/<tag>-<suite>/
+# out/ keeps everything else), so runs of other desktops from the same
+# checkout never share a folder. CI, one checkout a job, collects them in
+# artifacts/screenshots/, which its upload takes. E2E_SHOTS_DIR=DIR collects
+# them in DIR instead.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=e2e-tests/vm/lib.sh
 source "$HERE/vm/lib.sh"
 
-SHOTS_DIR=${E2E_SHOTS_DIR:-$RUN_DIR/artifacts/screenshots}
 REL='' BINARY='' BUILD_ONLY='' SHARD='' SUITES=() NAMED=''
 if [ -z "${E2E_CHARLIE_DIR:-}" ] && [ -z "${GITHUB_ACTIONS:-}" ]; then
     charlie=${MYNA_CHARLIE_EVALS:-$HOME/myna-charlie-evals}
@@ -122,6 +123,8 @@ if [ ${#SUITES[@]} = 0 ]; then
 fi
 # Artifacts of the GNOME runs keep their release-only names.
 TAG=$REL; [ "$E2E_DESKTOP" = gnome ] || TAG=$E2E_DESKTOP-$REL
+SHOTS_DIR=${E2E_SHOTS_DIR:-$RUN_DIR/artifacts/screenshots-$TAG}
+[ -z "${GITHUB_ACTIONS:-}" ] || SHOTS_DIR=${E2E_SHOTS_DIR:-$RUN_DIR/artifacts/screenshots}
 export E2E_SNAP_FLAVOUR=${E2E_SNAP_FLAVOUR:-edge}
 REPO=$(git -C "$HERE" rev-parse --show-toplevel)
 MYNA_CHANNEL=$(awk -v f="$E2E_SNAP_FLAVOUR" '$1 == f {print $2}' "$REPO/client/myna-control/data/snap-channels")
@@ -462,8 +465,8 @@ attempt() {
         done < "$ARTIFACTS/out/press-retries.log"
     fi
     if [ -d "$ARTIFACTS/out/shots/$SUITE" ]; then
-        mkdir -p "$SHOTS_DIR"
-        mv "$ARTIFACTS/out/shots/$SUITE" "$SHOTS_DIR/$SUITE"
+        { mkdir -p "$SHOTS_DIR" && mv "$ARTIFACTS/out/shots/$SUITE" "$SHOTS_DIR/$SUITE"; } \
+            || echo "note: $SUITE: screenshots not collected in $SHOTS_DIR" | stamp_lines "$ARTIFACTS/suite.log"
     fi
     lxc exec "$RUN" -- journalctl -b --no-pager -o short-precise > "$ARTIFACTS/journal.log" || true
     lxc delete --force "$RUN"
