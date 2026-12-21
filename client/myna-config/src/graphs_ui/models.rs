@@ -120,8 +120,10 @@ pub(super) fn model_menu(
     let fallback = (!shared && own.is_none() && !choices.iter().any(|c| c.in_use))
         .then(|| ui.models.borrow().first().cloned())
         .flatten();
-    // One switch at a time: the others wait until it is done.
-    let switching = choices.iter().any(|c| c.switching);
+    // One switch at a time: the others wait until it is done. A runtime that
+    // switches nothing shows the model in use and waits for nothing.
+    let switching =
+        choices.iter().any(|c| c.switching) || !crate::ui::capabilities::can_switch_connections();
     let context = ModelMenu {
         ui,
         id,
@@ -411,7 +413,7 @@ fn menu_actions(context: ModelMenu<'_>, list: &gtk::Box, hint: Option<String>) {
         }
     });
     list.append(&manage);
-    if !shared {
+    if !shared && crate::ui::capabilities::can_switch_connections() {
         let change = gtk::Button::builder()
             .label(gettextrs::gettext("Change the Shared Model"))
             .css_classes(["flat"])

@@ -912,6 +912,55 @@ mod tests {
         (ui, texts)
     }
 
+    /// The chip's menu: its radios, and whether "Change the Shared Model" is
+    /// offered, under `capabilities`.
+    fn chip_menu_under(
+        capabilities: myna_control::runtime::RuntimeCapabilities,
+    ) -> (Vec<(String, bool)>, bool) {
+        let _profile = ui::capabilities::scoped(capabilities);
+        let ui = general_ui(PARAKEET_CONNECTED_WHISPER_INSTALLED);
+        let (processing, _page) =
+            crate::processing_ui::tests::installed(&myna_graphs::graphs::Graphs::shipped());
+        let hub = Rc::downgrade(&ui);
+        processing.set_model_hub(hub);
+        let graph = myna_graphs::graphs::Graph::new("mine", "Mine", Vec::new());
+        let chip = crate::graphs_ui::model_chip_with(&processing, &graph, "Model", true);
+        let popover = chip.popover().expect("the chip's popover");
+        let widgets = descendants(popover.upcast_ref());
+        let radios = widgets
+            .iter()
+            .filter_map(|widget| widget.clone().downcast::<gtk::CheckButton>().ok())
+            .map(|radio| {
+                (
+                    radio.label().unwrap_or_default().to_string(),
+                    radio.is_sensitive(),
+                )
+            })
+            .collect();
+        let change = widgets
+            .iter()
+            .filter_map(|widget| widget.clone().downcast::<gtk::Button>().ok())
+            .any(|button| button.label().as_deref() == Some("Change the Shared Model"));
+        (radios, change)
+    }
+
+    #[test]
+    fn a_runtime_that_switches_nothing_shows_the_model_in_use_and_offers_no_switch() {
+        on_gtk_thread(|| {
+            let (radios, change) = chip_menu_under(myna_control::runtime::RuntimeCapabilities::ALL);
+            assert!(change, "the shared model can be changed");
+            assert!(radios.iter().any(|(_, sensitive)| *sensitive), "{radios:?}");
+            let (radios, change) =
+                chip_menu_under(myna_control::runtime::RuntimeCapabilities::READ_ONLY);
+            assert!(!change);
+            assert!(!radios.is_empty(), "the menu still lists the models");
+            assert!(
+                radios.iter().all(|(_, sensitive)| !*sensitive),
+                "{radios:?}"
+            );
+        });
+    }
+
     #[test]
     fn a_setup_on_whisper_opens_whispers_settings() {
         on_gtk_thread(|| {
