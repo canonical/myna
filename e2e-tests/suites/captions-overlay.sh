@@ -17,9 +17,9 @@
 #      empty line
 #   3. a second language installs while the captions run: the words show as
 #      heard with a notice saying a step is not answering, once
-#   4. the font changes under running captions: a burst of real session
-#      photographs, for a person to look at, none with a second copy of
-#      the words
+#   4. the font changes under running captions: each size photographed in
+#      the real session as it changes and once settled, for a person to look
+#      at, neither with a second copy of the words
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
 source "$(dirname "$0")/lib.sh"
@@ -135,7 +135,9 @@ evidence installed
 step 4 "the font changes under running captions"
 for font in "Ubuntu Sans Medium 32" "Ubuntu Sans Medium 20" "Ubuntu Sans Medium 26"; do
     on "$EDIT set captions-font \"'$font'\"" >/dev/null 2>&1
-    burst "font-${font##* }" 8
+    burst "font-${font##* }-changing" 1
+    sleep 3
+    burst "font-${font##* }-settled" 1
 done
 evidence final
 on 'systemctl --user stop corker; true' >/dev/null 2>&1
