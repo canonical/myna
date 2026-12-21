@@ -84,7 +84,7 @@ jobs:
             run=false
           elif [ -n "$PR" ]; then
             gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename' > files
-            grep -qE '^(client|[a-z]+-snap|myna-config-deb|extensions|e2e-tests|tests/lib|server/src)/|^server/(pyproject\.toml|uv\.lock)$|^dev/(parakeet/|nemotron/|indicconformer/|stage-|model-pin\.sh$|fetch_funasr_model\.py$)|^\.github/(workflows/(e2e|ready|snaps)\.yml$|actions/sbuild-chroot/)' files || run=false
+            grep -qE '^(client|[a-z]+-snap|myna-config-deb|extensions|e2e-tests|tests/lib|server/src)/|^server/(pyproject\.toml|uv\.lock)$|^dev/(parakeet/|nemotron/|indicconformer/|stage-|model-pin\.sh$|myna-models$)|^\.github/(workflows/(e2e|ready|snaps)\.yml$|actions/sbuild-chroot/)' files || run=false
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
 

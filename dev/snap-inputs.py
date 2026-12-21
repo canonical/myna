@@ -32,12 +32,13 @@ TEXT = ("text", "translation")
 DIARIZATION = "diarization"
 PIPER = "piper"
 # What a speech backend's model scripts read beyond its own directory.
+FETCHER = ["dev/myna-models", "server/src/myna/models"]
 MODEL_SCRIPTS = {
-    "whisper": ["dev/model-pin.sh"],
-    "parakeet": ["dev/model-pin.sh", "dev/parakeet"],
-    "funasr": ["dev/fetch_funasr_model.py"],
-    "nemotron": ["dev/model-pin.sh", "dev/nemotron"],
-    "indicconformer": ["dev/model-pin.sh", "dev/indicconformer"],
+    "whisper": FETCHER,
+    "parakeet": ["dev/model-pin.sh", "dev/parakeet", *FETCHER],
+    "funasr": FETCHER,
+    "nemotron": ["dev/model-pin.sh", "dev/nemotron", *FETCHER],
+    "indicconformer": ["dev/model-pin.sh", "dev/indicconformer", *FETCHER],
 }
 
 
@@ -82,6 +83,7 @@ def main() -> int:
             "client/Cargo.lock",
             "client/rust-toolchain.toml",
             "dev/stage-models.py",
+            *FETCHER,
             "dev/sync-components.py",
             "dev/gen-translation-models.py",
         ]
@@ -94,6 +96,7 @@ def main() -> int:
             "client/Cargo.lock",
             "client/rust-toolchain.toml",
             "dev/stage-onnxruntime.sh",
+            *FETCHER,
             "server/uv.lock",
         ]
     elif snap == DIARIZATION:
@@ -103,6 +106,7 @@ def main() -> int:
             "client/Cargo.lock",
             "client/rust-toolchain.toml",
             "dev/stage-onnxruntime.sh",
+            *FETCHER,
             "server/uv.lock",
         ]
     else:

@@ -127,7 +127,7 @@ jobs:
             reuse: true
           - snap: funasr
             name: myna-funasr
-            fetch: uv run --no-project --with 'modelscope>=1.34' python dev/fetch_funasr_model.py --target ./funasr-snap/components/model-sensevoice-onnx
+            fetch: cd funasr-snap && ./dev/download-models.sh
             model: sensevoice
             component: model-sensevoice
             reuse: true

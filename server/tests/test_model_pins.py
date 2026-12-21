@@ -1,17 +1,12 @@
-"""Every model fetcher pins the upstream revision it stages.
+"""Every model artifact is pinned in the registry, and nothing restates its pins.
 
-Unpinned, ``hf download <repo>`` and ``snapshot_download(<repo>)`` resolve that
-repo's current ``main`` at fetch time. Two machines, or one machine two months
-apart, then pack different weights into components labelled with the same snap
-version - and nothing says so, because the "already present" guards skip on a
-file existing rather than on identity. That is invisible to every other suite:
-the adapters pass their unit tests whatever weights they load, and the
-benchmark records a number without recording what produced it.
-
-So assert it where it is cheap: a fetcher is text, and the pin is either in it
-or it is not. Two revisions are duplicated across a bash/python pair (the same
-upstream artifact is staged both for the packed component and for non-snap
-adapter runs); the cross-checks below hold each pair together so a half-moved
+Unpinned, ``hf download <repo>`` resolves that repo's current ``main`` at fetch
+time, so two machines, or one machine two months apart, pack different weights
+into components labelled with the same snap version. The registry
+(``myna.models``, ``data/*.json``) pins every download by sha256 and every
+export by the checkpoint it is made from. The snaps' scripts read it and carry
+no URL or checksum of their own; the export tools keep the checkpoint pins
+they verify, and the tests below hold those to the registry's so a half-moved
 pin cannot land.
 """
 
@@ -22,131 +17,89 @@ from pathlib import Path
 
 import pytest
 
+from myna.models.registry import Artifact, load
+
 # Reads the repository outside server/ (see [tool.mutmut] in pyproject.toml).
 pytestmark = pytest.mark.repo_tree
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-
-# Fetcher -> the pattern proving it names a revision. Kept explicit rather than
-# globbed: a new fetcher should be a deliberate addition here, not something
-# that silently opts out of pinning.
-# Scripts staging several sizes hold a `declare -A REVISIONS=(...)` map. These
-# are checked entry by entry rather than with a search: one pinned entry
-# alongside a floating one would satisfy any "is there a SHA in here" test
-# while still packing an unreproducible weight.
-REVISION_MAPS = ("whisper-snap/dev/download-models.sh",)
-
-PINNED = {
-    # Single-model scripts.
-    "parakeet-snap/dev/download-models.sh": r'^rev="murmure-model [0-9.]+"$',
-    # Python fetchers.
-    "dev/fetch_funasr_model.py": r'^REVISION = "v[0-9.]+"$',
-    "dev/parakeet/fetch_parakeet_onnx.py": r'^RELEASE = "[0-9.]+"$',
-    # NVIDIA's checkpoint the float exports are made from: a commit, and the
-    # bytes, since the .nemo is re-exported rather than shipped.
-    "dev/parakeet/export_parakeet_onnx.py": r'^REVISION = "[0-9a-f]{40}"$',
-    # Nemotron's are exported too, two checkpoints: each pinned to a commit.
-    "nemotron-snap/dev/download-models.sh": r"^\s+\[[\w.]+\]=nvidia/[\w.-]+@[0-9a-f]{40}$",
-    "dev/nemotron/export_nemotron_onnx.py": r'^\s+revision="[0-9a-f]{40}",$',
-    # AI4Bharat's object store has no revisions: the checkpoint's bytes are
-    # the pin, in the export tool and the staging script alike.
-    "indicconformer-snap/dev/download-models.sh": r"^sha256=[0-9a-f]{64}$",
-}
+SCRIPTS = [
+    *sorted(
+        p.relative_to(REPO_ROOT).as_posix() for p in REPO_ROOT.glob("*-snap/dev/download-models.sh")
+    ),
+    "dev/stage-models.py",
+    "dev/parakeet/fetch_parakeet_onnx.py",
+]
 
 
 def _text(rel: str) -> str:
     return (REPO_ROOT / rel).read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("rel", REVISION_MAPS, ids=REVISION_MAPS)
-def test_every_revision_map_entry_is_a_commit(rel: str) -> None:
-    body = re.search(r"declare -A REVISIONS=\((.*?)\n\)", _text(rel), re.S)
-    assert body, f"{rel}: no `declare -A REVISIONS=(...)` map"
-    entries = re.findall(r"^\s*\[([\w.-]+)\]=(\S+)$", body.group(1), re.M)
-    assert entries, f"{rel}: REVISIONS map is empty"
-    floating = [k for k, v in entries if not re.fullmatch(r"[0-9a-f]{40}", v)]
-    assert not floating, (
-        f"{rel}: {floating} are not 40-char commits - a branch or tag can move "
-        "under the pin, which is the whole thing being prevented"
+def _registry() -> dict[str, Artifact]:
+    return load()
+
+
+@pytest.mark.parametrize("rel", SCRIPTS, ids=SCRIPTS)
+def test_scripts_carry_no_url_or_checksum(rel: str) -> None:
+    """The registry is the one place a model's URL or sha256 is written."""
+    text = _text(rel)
+    assert not re.search(r"https?://huggingface|https?://github|[0-9a-f]{64}", text), (
+        f"{rel} restates a URL or checksum: read it from the registry"
     )
+    assert not re.search(r"^\s*(sha256|url|pin|revision)=", text, re.M), f"{rel} declares a pin"
 
 
-@pytest.mark.parametrize("rel", sorted(PINNED), ids=sorted(PINNED))
-def test_fetcher_pins_a_revision(rel: str) -> None:
-    assert re.search(PINNED[rel], _text(rel), re.M), (
-        f"{rel} declares no pinned revision matching {PINNED[rel]!r} - an "
-        "unpinned fetcher resolves the repo's current main, so the weights a "
-        "build packs stop being reproducible"
-    )
+def test_every_download_is_pinned_by_sha256_over_https() -> None:
+    for artifact in _registry().values():
+        if artifact.kind != "download":
+            continue
+        assert artifact.files, artifact.id
+        for f in artifact.files:
+            assert re.fullmatch(r"[0-9a-f]{64}", f.sha256), (artifact.id, f.name)
+            url = artifact.url_of(f)
+            assert artifact.archive or (url and url.startswith("https://")), (artifact.id, f.name)
 
 
-HF_DOWNLOADERS = REVISION_MAPS
+def test_huggingface_downloads_name_a_commit() -> None:
+    """A branch or tag can move under the pin, which is the whole thing prevented."""
+    for artifact in _registry().values():
+        for f in artifact.files:
+            url = artifact.url_of(f) or ""
+            match = re.match(r"https://huggingface\.co/[^/]+/[^/]+/resolve/([^/]+)/", url)
+            if match:
+                assert re.fullmatch(r"[0-9a-f]{40}", match.group(1)), (artifact.id, url)
 
 
-@pytest.mark.parametrize("rel", HF_DOWNLOADERS, ids=HF_DOWNLOADERS)
-def test_hf_download_passes_the_revision(rel: str) -> None:
-    """A pin declared but not passed to `hf download` is decoration."""
-    calls = [ln for ln in _text(rel).splitlines() if ln.lstrip().startswith("hf download")]
-    assert calls, f"{rel}: no `hf download` invocation found"
-    for line in calls:
-        assert "--revision" in line, f"{rel}: `{line.strip()}` ignores the pin"
+def test_whisper_stamps_are_the_commits_they_download() -> None:
+    for artifact in _registry().values():
+        if artifact.snap == "whisper":
+            assert artifact.stamp
+            assert f"/resolve/{artifact.stamp}/" in (artifact.base_url or ""), artifact.id
 
 
-def test_parakeet_pins_agree() -> None:
-    """The component stamp names the release the python fetcher downloads."""
-    bash = re.search(
-        r'^rev="murmure-model ([0-9.]+)"$', _text("parakeet-snap/dev/download-models.sh"), re.M
-    )
-    py = re.search(r'^RELEASE = "([0-9.]+)"$', _text("dev/parakeet/fetch_parakeet_onnx.py"), re.M)
-    assert bash
-    assert py
-    assert bash.group(1) == py.group(1), (
-        "parakeet-snap/dev/download-models.sh stamps a different murmure-model "
-        "release than dev/parakeet/fetch_parakeet_onnx.py downloads - the stamp would "
-        "certify weights that were never staged"
-    )
+def test_parakeet_int8_stamp_names_the_release_it_downloads() -> None:
+    artifact = _registry()["model-parakeet-int8"]
+    assert artifact.archive
+    assert artifact.stamp == f"murmure-model {artifact.archive.url.split('/')[-2]}"
 
 
 def test_parakeet_export_pins_agree() -> None:
     """The float components' stamp names the checkpoint and recipe the export
     tool writes, and the tool verifies the checkpoint's bytes."""
     tool = _text("dev/parakeet/export_parakeet_onnx.py")
-    assert re.search(r'^SHA256 = "[0-9a-f]{64}"$', tool, re.M), (
-        "dev/parakeet/export_parakeet_onnx.py downloads the checkpoint without a sha256"
-    )
     repo = re.search(r'^REPO = "([^"]+)"$', tool, re.M)
     revision = re.search(r'^REVISION = "([0-9a-f]{40})"$', tool, re.M)
+    sha256 = re.search(r'^SHA256 = "([0-9a-f]{64})"$', tool, re.M)
     recipe = re.search(r"^RECIPE = ([0-9]+)$", tool, re.M)
-    stamp = re.search(r'^export_rev="(.+)"$', _text("parakeet-snap/dev/download-models.sh"), re.M)
     assert repo
     assert revision
+    assert sha256
     assert recipe
-    assert stamp
-    assert stamp.group(1) == f"{repo.group(1)}@{revision.group(1)} recipe {recipe.group(1)}", (
-        "parakeet-snap/dev/download-models.sh expects a different export than "
-        "dev/parakeet/export_parakeet_onnx.py writes - it would re-export forever, or "
-        "stage graphs made from another checkpoint"
-    )
-
-
-def test_parakeet_int8_component_stages_exactly_what_the_fetcher_writes() -> None:
-    """The staging script names the files it copies instead of globbing the
-    model cache, so the two lists have to agree: a file the fetcher adds would
-    never reach the component, and one it drops would fail the copy."""
-    staged = re.search(
-        r'^model_files="([^"]+)"$', _text("parakeet-snap/dev/download-models.sh"), re.M
-    )
-    assert staged, "parakeet-snap/dev/download-models.sh names no model_files"
-    fetched = re.search(
-        r"^MODEL_FILES = \(\n((?:\s+\"[^\"]+\",\n)+)\)$",
-        _text("dev/parakeet/fetch_parakeet_onnx.py"),
-        re.M,
-    )
-    assert fetched, "dev/parakeet/fetch_parakeet_onnx.py names no MODEL_FILES"
-    assert sorted(staged.group(1).split()) == sorted(re.findall(r'"([^"]+)"', fetched.group(1))), (
-        "parakeet-snap/dev/download-models.sh stages a different file set than "
-        "dev/parakeet/fetch_parakeet_onnx.py fetches"
-    )
+    artifact = _registry()["model-parakeet-fp32"]
+    assert artifact.stamp == f"{repo.group(1)}@{revision.group(1)} recipe {recipe.group(1)}"
+    assert artifact.inputs["sha256"] == sha256.group(1)
+    assert revision.group(1) in artifact.inputs["checkpoint"]
 
 
 def _nemotron_checkpoints() -> dict[str, tuple[str, str, str]]:
@@ -173,33 +126,30 @@ def test_nemotron_pins_agree() -> None:
     the export tool writes, or the staging script would re-export forever, or
     stage graphs made from another checkpoint."""
     tool = _text("dev/nemotron/export_nemotron_onnx.py")
-    script = _text("nemotron-snap/dev/download-models.sh")
     right = re.search(r"^RIGHT_CONTEXT = ([0-9]+)$", tool, re.M)
     recipe = re.search(r"^RECIPE = ([0-9]+)$", tool, re.M)
     assert right
     assert recipe
-    assert re.search(rf"^right_context={right.group(1)}$", script, re.M)
-    assert re.search(rf"^recipe={recipe.group(1)}$", script, re.M)
-    staged = dict(re.findall(r"^\s+\[([\w.]+)\]=(\S+@[0-9a-f]{40})$", script, re.M))
-    exported = {key: f"{repo}@{rev}" for key, (repo, rev, _sha) in _nemotron_checkpoints().items()}
-    assert staged == exported
-
-
-def _indicconformer_checkpoints() -> dict[str, tuple[str, str]]:
-    return dict(
-        (key, (url, sha256))
-        for key, url, sha256 in re.findall(
-            r'"(\w+)": Checkpoint\(\s*url=f?"([^"]+)",\s*sha256="([^"]*)"',
-            _text("dev/indicconformer/export_indicconformer_onnx.py"),
-        )
+    assert re.search(
+        rf"^right_context={right.group(1)}$", _text("nemotron-snap/dev/download-models.sh"), re.M
     )
+    components = {"en": "model-nemotron-en", "3.5": "model-nemotron-3-5"}
+    checkpoints = _nemotron_checkpoints()
+    assert set(checkpoints) == set(components)
+    registry = _registry()
+    for key, (repo, revision, sha256) in checkpoints.items():
+        artifact = registry[components[key]]
+        assert artifact.stamp == f"{repo}@{revision} rc {right.group(1)} recipe {recipe.group(1)}"
+        assert artifact.inputs["sha256"] == sha256
+        assert revision in artifact.inputs["checkpoint"]
 
 
 def test_indicconformer_export_verifies_every_checkpoint() -> None:
-    checkpoints = _indicconformer_checkpoints()
-    assert checkpoints, "dev/indicconformer/export_indicconformer_onnx.py names no Checkpoint"
-    for key, (_url, sha256) in checkpoints.items():
-        assert re.fullmatch(r"[0-9a-f]{64}", sha256), f"{key}: no sha256 for the checkpoint"
+    tool = _text("dev/indicconformer/export_indicconformer_onnx.py")
+    shas = re.findall(r'sha256="([^"]*)"', tool)
+    assert shas, "dev/indicconformer/export_indicconformer_onnx.py names no Checkpoint"
+    for sha256 in shas:
+        assert re.fullmatch(r"[0-9a-f]{64}", sha256), "no sha256 for a checkpoint"
 
 
 def test_indicconformer_pins_agree() -> None:
@@ -207,17 +157,15 @@ def test_indicconformer_pins_agree() -> None:
     writes, or the staging script would re-export forever, or stage graphs
     made from another checkpoint."""
     tool = _text("dev/indicconformer/export_indicconformer_onnx.py")
-    script = _text("indicconformer-snap/dev/download-models.sh")
-    recipe = re.search(r"^RECIPE = ([0-9]+)$", tool, re.M)
-    model = re.search(r"^model=(\w+)$", script, re.M)
-    url = re.search(r"^url=(\S+)$", script, re.M)
-    sha256 = re.search(r"^sha256=([0-9a-f]{64})$", script, re.M)
-    assert recipe
-    assert model
-    assert url
-    assert sha256
-    assert re.search(rf"^recipe={recipe.group(1)}$", script, re.M)
     base = re.search(r'^BASE = "([^"]+)"$', tool, re.M)
+    recipe = re.search(r"^RECIPE = ([0-9]+)$", tool, re.M)
+    large = re.search(r'"large": Checkpoint\(\s*url=f?"([^"]+)",\s*sha256="([^"]+)"', tool)
     assert base
-    tool_url, tool_sha = _indicconformer_checkpoints()[model.group(1)]
-    assert (tool_url.replace("{BASE}", base.group(1)), tool_sha) == (url.group(1), sha256.group(1))
+    assert recipe
+    assert large
+    url, sha256 = large.group(1).replace("{BASE}", base.group(1)), large.group(2)
+    artifact = _registry()["model-indicconformer-hi"]
+    assert artifact.inputs["checkpoint"] == url
+    assert artifact.inputs["sha256"] == sha256
+    assert artifact.stamp == f"{url} sha256:{sha256} hi recipe {recipe.group(1)}"
+    assert re.search(r"^model=large$", _text("indicconformer-snap/dev/download-models.sh"), re.M)

@@ -13,15 +13,16 @@ make snap-translation
 ```
 
 That fetches every pair's files from Mozilla's CDN (checked against the
-sha256 each manifest pins), builds `myna-bergamot` from a pinned
+sha256 the model registry pins), builds `myna-bergamot` from a pinned
 bergamot-translator commit with `USE_MKL=OFF` (the PyPI `bergamot` wheel
 embeds Intel MKL, which is proprietary), and packs. The snap carries no ONNX
 Runtime.
 
 ## Models
 
-`client/myna-text/data/translation/pairs.tsv` is the single source of the 114 components: one row per directed
-pair with its sha256 pins and CDN files. `dev/gen-translation-models.py` writes each
+`client/myna-text/data/translation/pairs.tsv` is the single source of the 114 components' labels: one row per directed
+pair. Its sha256 pins and CDN files are the model registry's
+(`server/src/myna/models/data/translation.json`). `dev/gen-translation-models.py` writes each
 `models/model-translate-<pair>/` (manifest, `config.yml`, NOTICE) from it;
 those directories are untracked. `dev/prepare.sh`, `dev/download-models.sh`
 and `make lint-snaps` run it first, so edit the table, never the output.

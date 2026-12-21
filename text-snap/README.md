@@ -25,7 +25,7 @@ MYNA_TAGGER_EN_SRC=<dir> make snap-text
 ```
 
 The tagger has no public home yet: its files are copied from
-`MYNA_TAGGER_EN_SRC` and checked against the sha256 its manifest pins.
+`MYNA_TAGGER_EN_SRC` and checked against the sha256 the model registry pins.
 ONNX Runtime is the library inside the `onnxruntime` wheel `server/uv.lock`
 pins, the same Microsoft build the speech snaps run.
 
@@ -48,8 +48,9 @@ Every manifest also ships in the snap base (`$SNAP/catalog/`), so the daemon
 lists the models a component would add before it is installed.
 
 `models/<component>/` is the single source of a component: its manifest
-(the capability the daemon declares, the kind's keys, licence, summary and
-each file's sha256 and url), its NOTICE and any config. `dev/stage-models.py`
+(the capability the daemon declares, the kind's keys, licence and summary),
+its NOTICE and any config; each file's sha256 and url are in the model
+registry (`server/src/myna/models/data/`). `dev/stage-models.py`
 stages the files, and `dev/sync-components.py` writes the component stanzas
 of `snap/snapcraft.yaml` (`make lint-snaps` fails when they drift).
 
@@ -76,8 +77,8 @@ The tagger has no public home: CI ships the component revision the store
 holds, which `dev/fetch-tagger.sh` pins by revision and sha3-384. A new
 model reaches the build in three steps:
 
-1. Pin its files' sha256 in `models/model-disfluency-en/` (manifest and
-   NOTICE); `dev/download-models.sh` then stages it for a local pack.
+1. Pin its files' sha256 in the model registry
+   (`server/src/myna/models/data/text.json`) and the NOTICE; `dev/download-models.sh` then stages it for a local pack.
 2. Pack the component and upload it with a `myna-text` revision:
    `snapcraft upload myna-text_<version>_amd64.snap --component
    model-disfluency-en=myna-text+model-disfluency-en.comp --release=edge`.

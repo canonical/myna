@@ -33,9 +33,7 @@ SNAPNAME_myna := myna
 $(foreach s,$(SNAPS),$(eval SNAPNAME_$(s) ?= myna-$(s)))
 
 # Model fetch is the snap's own dev/download-models.sh when it has one, and
-# nothing when it carries no weights (myna, fake). Exception: funasr is
-# fetched by a repo-level script.
-FETCH_funasr   := uv run ./dev/fetch_funasr_model.py --target ./funasr-snap/components/model-sensevoice-onnx
+# nothing when it carries no weights (myna, fake).
 $(foreach s,$(SNAPS),$(eval FETCH_$(s) ?= $(if $(wildcard $(s)-snap/dev/download-models.sh),cd $(s)-snap && ./dev/download-models.sh)))
 
 BRANCH := $(shell git branch --show-current)

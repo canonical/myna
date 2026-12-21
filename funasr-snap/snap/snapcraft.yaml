@@ -168,7 +168,7 @@ parts:
       "server.sh": bin/
 
   # Model weights as a component. Populate components/model-sensevoice-onnx/
-  # with dev/fetch_funasr_model.py before packing.
+  # with dev/download-models.sh before packing.
   model-components:
     plugin: dump
     source: components

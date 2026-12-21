@@ -1,5 +1,7 @@
 # shellcheck shell=bash
-# Model-pin helpers, shared by the per-snap dev/download-models.sh scripts.
+# Model-pin helpers, shared by the snaps whose weights are exported here
+# (parakeet fp32, nemotron, indicconformer); downloads are pinned by the model
+# registry (server/src/myna/models/data/) and need none of this.
 # Source it, don't execute it:  . "$repo_root/dev/model-pin.sh"
 #
 # Every fetcher pins the upstream revision it stages. Without a pin, `hf

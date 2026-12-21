@@ -5,7 +5,8 @@
 
 Each `pair` row of client/myna-text/data/translation/pairs.tsv becomes
 translation-snap/models/model-translate-<pair>/ with its NOTICE, config.yml
-and myna-text-model.json. Those directories are untracked; run this before
+and myna-text-model.json; the model files, their urls and sha256 come from the
+model registry's artifact of the same pair. Those directories are untracked; run this before
 anything that reads them (translation-snap/dev/prepare.sh,
 translation-snap/dev/download-models.sh, make lint-snaps). --check writes
 nothing and fails when a file differs.
@@ -18,10 +19,13 @@ import json
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "server" / "src"))
+
+from myna.models import registry
+
 ROOT = Path(__file__).resolve().parent.parent
 PAIRS = ROOT / "client/myna-text/data/translation/pairs.tsv"
 MODELS = ROOT / "translation-snap/models"
-CDN = "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/"
 LICENCE = "MPL-2.0"
 
 CONFIG = """\
@@ -84,18 +88,16 @@ def read_table(path: Path) -> tuple[dict[str, str], list[list[str]]]:
     return langs, pairs
 
 
-def render(langs: dict[str, str], row: list[str]) -> dict[str, str]:
-    pair, code, flavor, version, latency, quality, size, *cells = row
+def render(langs: dict[str, str], row: list[str], artifact: registry.Artifact) -> dict[str, str]:
+    pair, _code, flavor, version, latency, quality, size = row
     source, target = pair.rsplit("-", 1) if pair.count("-") == 1 else _split(pair, langs)
     pair_name = f"{langs[source]} to {langs[target]}"
     name = f"model-translate-{pair}"
     tier = "" if flavor == "mozilla" else f'"{flavor}" '
-    files = [(cells[i], cells[i + 1]) for i in range(0, len(cells), 2)]
-    names = [f"model.{code}.intgemm.alphas.bin", f"lex.50.50.{code}.s2t.bin"]
-    shared = len(files) == 3
-    names += [f"vocab.{code}.spm"] if shared else [f"srcvocab.{code}.spm", f"trgvocab.{code}.spm"]
+    files = artifact.files
+    names = [f.name for f in files]
     width = max(len(n) for n in names)
-    hashes = "\n".join(f"  {n:<{width}}  {sha}" for n, (sha, _) in zip(names, files, strict=True))
+    hashes = "\n".join(f"  {f.name:<{width}}  {f.sha256}" for f in files)
     release = f"version {version}" if flavor == "mozilla" else f"{flavor} {version}"
     label = "" if flavor == "mozilla" else f" {flavor}"
     manifest = {
@@ -116,10 +118,6 @@ def render(langs: dict[str, str], row: list[str]) -> dict[str, str]:
             f"Mozilla's Firefox Translations {pair_name} student model\n"
             f"({LICENCE}), run by bergamot-translator. About {size} MB."
         ),
-        "files": [
-            {"name": n, "sha256": sha, "url": CDN + path}
-            for n, (sha, path) in zip(names, files, strict=True)
-        ],
     }
     vocabs = [n for n in names if "vocab" in n]
     config = CONFIG.format(model=names[0], source=vocabs[0], target=vocabs[-1], shortlist=names[1])
@@ -145,10 +143,13 @@ def main() -> int:
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     langs, rows = read_table(PAIRS)
+    artifacts = registry.load()
     stale = []
     for row in rows:
         directory = MODELS / f"model-translate-{row[0]}"
-        for filename, text in render(langs, row).items():
+        if directory.name not in artifacts:
+            sys.exit(f"{directory.name}: no artifact of that id in the model registry")
+        for filename, text in render(langs, row, artifacts[directory.name]).items():
             path = directory / filename
             if path.is_file() and path.read_text(encoding="utf-8") == text:
                 continue

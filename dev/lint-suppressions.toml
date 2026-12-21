@@ -456,11 +456,6 @@ lint = "S607"
 why = "Tools are deliberately resolved from the operator-controlled PATH, including snap CLI wrappers."
 
 [[python.approved]]
-path = "dev/fetch_funasr_model.py"
-lint = "S603"
-why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
-
-[[python.approved]]
 path = "dev/patch_cov.py"
 lint = "S314"
 why = "Only locally generated coverage reports are parsed; no remote XML input."
@@ -737,11 +732,6 @@ why = "Download URLs are fixed HTTPS model or snap-store endpoints."
 
 [[python.approved]]
 path = "dev/parakeet/export_parakeet_onnx.py"
-lint = "S310"
-why = "Download URLs are fixed HTTPS model or snap-store endpoints."
-
-[[python.approved]]
-path = "dev/parakeet/fetch_parakeet_onnx.py"
 lint = "S310"
 why = "Download URLs are fixed HTTPS model or snap-store endpoints."
 

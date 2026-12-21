@@ -21,17 +21,16 @@ models="${XDG_CACHE_HOME:-$HOME/.cache}/myna/models"
 # components/. The adapter serves the CTC head by default.
 shipped="encoder-model.int8.onnx ctc-model.onnx mel-model.onnx vocab.txt config.json"
 
-# Keep in step with MODELS and RECIPE in
-# dev/indicconformer/export_indicconformer_onnx.py; test_model_pins.py holds
-# them together.
+# The registry (server/src/myna/models/data/speech.json) pins the checkpoint
+# and holds the stamp the exporter (dev/indicconformer/
+# export_indicconformer_onnx.py) must match; test_model_pins.py holds the two
+# together.
 model=large
-url=https://objectstore.e2enetworks.net/indicconformer/models/indicconformer_stt_hi_hybrid_rnnt_large.nemo
-sha256=7cad1308751a56aed1fda1f30c9078077b1906a2e04454f92128d327561d9008
-recipe=2
 
 stage() {
     local language="$1"
-    local rev="$url sha256:$sha256 $language recipe $recipe"
+    local rev
+    rev="$("$repo_root/dev/myna-models" stamp "model-indicconformer-$language")"
     local src="$models/indicconformer-$model-$language"
     local dst="$snap_dir/components/model-indicconformer-$language"
 

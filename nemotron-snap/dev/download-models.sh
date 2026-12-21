@@ -20,14 +20,10 @@ models="${XDG_CACHE_HOME:-$HOME/.cache}/myna/models"
 # the fp32 graphs, and craft packs whatever is in components/.
 shipped="encoder-model.int8.onnx decoder_joint-model.int8.onnx mel.onnx vocab.txt config.json"
 
-# Keep in step with MODELS, RIGHT_CONTEXT and RECIPE in
-# dev/nemotron/export_nemotron_onnx.py; test_model_pins.py holds them together.
-declare -A REVISIONS=(
-    [en]=nvidia/nemotron-speech-streaming-en-0.6b@7a9b763e6c5fb103da690219c049fac917aa50b1
-    [3.5]=nvidia/nemotron-3.5-asr-streaming-0.6b@ea30d66debe3740a08b573244286791d423d6b3e
-)
+# The registry (server/src/myna/models/data/speech.json) pins each checkpoint
+# and holds the stamp the exporter (dev/nemotron/export_nemotron_onnx.py) must
+# match; test_model_pins.py holds the two together.
 right_context=6
-recipe=1
 
 # model -> component id, extra files, license
 declare -A COMPONENT=([en]=model-nemotron-en [3.5]=model-nemotron-3-5)
@@ -36,7 +32,8 @@ declare -A LICENSE=([en]=NVIDIA-Open-Model-License.txt [3.5]=OpenMDW-1.1.txt)
 
 stage() {
     local model="$1"
-    local rev="${REVISIONS[$model]} rc $right_context recipe $recipe"
+    local rev
+    rev="$("$repo_root/dev/myna-models" stamp "${COMPONENT[$model]}")"
     local src="$models/nemotron-$model-rc$right_context"
     local dst="$snap_dir/components/${COMPONENT[$model]}"
 

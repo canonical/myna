@@ -183,7 +183,6 @@ select = ["E", "W", "F", "I", "UP", "B", "C90", "S", "SIM", "RET", "PT", "RUF", 
 "../dev/charlie_evals.py" = ["T201"]
 "../dev/check-smoke.py" = ["T201"]
 "../dev/coverage_populations.py" = ["T201"]
-"../dev/fetch_funasr_model.py" = ["T201"]
 "../dev/generate_fixtures.py" = ["T201"]
 "../dev/gjs_coverage.py" = ["T201"]
 "../dev/indicconformer/export_indicconformer_onnx.py" = ["T201"]

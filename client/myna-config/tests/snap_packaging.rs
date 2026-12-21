@@ -44,7 +44,8 @@ fn snap_build_keeps_the_native_ui_host_only() {
 fn every_voice_offer_is_a_component_of_the_voice_snap() {
     let root = repository_root();
     let manifest = std::fs::read_to_string(root.join("piper-snap/snap/snapcraft.yaml")).unwrap();
-    let pins = std::fs::read_to_string(root.join("client/myna-piper/data/voices.sha256")).unwrap();
+    let pins =
+        std::fs::read_to_string(root.join("server/src/myna/models/data/voice.json")).unwrap();
     let declared: Vec<&str> = manifest
         .lines()
         .skip_while(|line| *line != "components:")
@@ -60,7 +61,7 @@ fn every_voice_offer_is_a_component_of_the_voice_snap() {
     for offer in &myna_config::voices::OFFERS {
         let mention = format!("Piper voice {}", offer.id);
         assert!(manifest.contains(&mention), "{mention}");
-        let onnx = format!("  {}.onnx\n", offer.id);
+        let onnx = format!("\"{}.onnx\"", offer.id);
         assert!(pins.contains(&onnx), "{} is not pinned", offer.id);
     }
 }
