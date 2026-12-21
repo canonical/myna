@@ -613,7 +613,12 @@ fn a_stalled_or_failing_install_says_so_and_offers_a_way_on() {
         ),
     ];
     let mut red = Vec::new();
+    // INSTALL_FAULTS_ONLY=text runs the scenarios whose name has it, to repeat one.
+    let only = std::env::var("INSTALL_FAULTS_ONLY").unwrap_or_default();
     for (name, run) in scenarios {
+        if !name.contains(&only) {
+            continue;
+        }
         if let Err(panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)) {
             let message = panic
                 .downcast_ref::<String>()
