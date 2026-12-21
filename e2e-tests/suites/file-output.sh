@@ -113,8 +113,10 @@ evidence restarted
 step 3b "after the file portal restarts it still writes"
 on 'systemctl --user show -p MainPID --value snap.myna.myna.service > myna-shot/out/pid-before' >/dev/null 2>&1
 assert_on "the file portal restarts" "systemctl --user restart xdg-document-portal.service"
-assert_soon "the daemon is replaced, and idle" \
-    "$LIB && [ \$(systemctl --user show -p MainPID --value snap.myna.myna.service) != \$(cat myna-shot/out/pid-before) ] && dictation_state_is idle"
+# The mount is seen dead on the next look (2 s), not when the kernel's cache of
+# the portal's folder runs out, which took 30 to 48 s on Plasma and Xfce.
+assert_on "the daemon is replaced within 15 s, and idle" \
+    "for _ in \$(seq 75); do { $LIB && [ \$(systemctl --user show -p MainPID --value snap.myna.myna.service) != \$(cat myna-shot/out/pid-before) ] && dictation_state_is idle; } >/dev/null 2>&1 && exit 0; sleep 0.2; done; exit 1"
 assert_on "the file's length now" "wc -c < $FILE > myna-shot/out/len-before-portal"
 on 'systemctl --user kill -s USR1 corker; sleep 1; systemctl --user kill -s USR2 corker; true' >/dev/null 2>&1
 assert_soon "more is written after the portal restart" \
