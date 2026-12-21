@@ -36,6 +36,7 @@ The client pushes PCM to a backend; inference snaps never access the microphone.
 - `*-snap/` - Snap packaging for the client and each inference family.
 - `myna-config-deb/` - Debian packaging for Myna Settings, which ships outside the snap.
 - `extensions/` - GNOME Shell integration.
+- `install/` - The packaging-neutral `make install` layout script, the systemd user units it ships and the live check that proves them.
 - `dev/` - Development, packaging, benchmark, and quality-gate scripts.
 - `docs/` - Human-run system test plans and multilingual test passages.
 - `specs/` - Frozen feature-design artifacts retained for historical context.
@@ -52,6 +53,7 @@ The client pushes PCM to a backend; inference snaps never access the microphone.
 - `.kb/versioning.md` - The single version source, how each artifact receives it, and why the manifests say `0.0.0`.
 - `.kb/releasing.md` - Cutting a release: version choice, notes in the tag, what is published from it.
 - `.kb/plugin-evals.md` - Eval sets for text plugins: format, runner, recording, scoring and known misses.
+- `.kb/install.md` - What `make install` installs, the socket-activated units, and how they are proven.
 - `.kb/dev-core.md` - Running the tree's daemon, Settings and a backend without snaps (`make dev-up`), and the audit of where snaps differ from the raw core.
 - `.kb/ci-tiers.md` - What GitHub runs for a push, a pull request and a merge candidate, and the check that gates main.
 - `.kb/packaging-agnostic-core.md` - Settled decisions for the snap-free core: boundary gate, offline models, compat, CLI as proving consumer, install layout.

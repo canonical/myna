@@ -16,6 +16,9 @@ A snap should be a wrapper around a raw core. `dev/dev-up.sh` is that core, run 
 - Without a systemd user manager (`dev/nested-session.sh`, `dev/gated-tests.sh`) the same script starts plain background processes and `down` kills them by pid. `make dev-up-smoke` uses that to dictate a clip through the tree daemon and backend into a GTK field on a private bus, PipeWire graph and IBus.
 
 
+A raw install is the same core as units: `make install` ships socket-activated systemd user units for the daemon and every provider (`.kb/install.md`), and `install/live-check.sh` proves them in a user session without snapd.
+
+
 # Important
 
 - Never run `make dev-up` from an agent on Charles' live session: it stops his dictation daemon. Prove with `make dev-up-smoke` or on chug.
@@ -52,7 +55,7 @@ Where the snaps are more than a wrapper.
 16. `whisper-snap/engines/nvidia-gpu/server:34-46`, `parakeet-snap/engines/nvidia-gpu/server:29-46`: `--device cuda`, `--restart-if-late-device`, `--also-cpu`, `--cpu-model`. `whisper-snap/runtimes/faster-whisper-cuda/runtime.yaml:19` adds the component's cuBLAS to `LD_LIBRARY_PATH`. Needs for CUDA runs (`--device auto` picks CUDA and the CPU copy by itself; `--restart-if-late-device` stays the snap launchers' opt-in).
 17. `whisper-snap/engines/amd-npu/server:11-18`, `server/src/myna/server/npu_probe.py:257-264`: `MODEL_DIR`, `AMD_NPU_RUNTIME`, `--npu-runtime` from components. Needs.
 18. Resolved 2026-12-20: stream defaults 15 / 0.5 / 60 s and cadence 2.0 are the parakeet profile.
-19. `piper-snap/snap/snapcraft.yaml:51-60`, `text-snap/snap/snapcraft.yaml:54`, `diarization-snap/snap/snapcraft.yaml:42`: `ORT_DYLIB_PATH`, `ESPEAK_DATA_PATH`, `PULSE_CLIENTCONFIG=/dev/null`, `XDG_RUNTIME_DIR=/tmp`. Needs the ORT and espeak paths; the last two are confinement workarounds.
+19. `piper-snap/snap/snapcraft.yaml:51-60`, `text-snap/snap/snapcraft.yaml:54`, `diarization-snap/snap/snapcraft.yaml:42`: `ORT_DYLIB_PATH`, `ESPEAK_DATA_PATH`, `PULSE_CLIENTCONFIG=/dev/null`, `XDG_RUNTIME_DIR=/tmp`. Needs the ORT and espeak paths; the last two are confinement workarounds. Resolved 2026-12-21 for non-snap installs: `make install` ships the pinned ONNX Runtime and the units set `ORT_DYLIB_PATH` (`.kb/install.md`).
 
 ## Paths and the content share
 
@@ -61,7 +64,7 @@ Where the snaps are more than a wrapper.
 22. `server/src/myna/server/provider_env.py`, `server/src/myna/server/snap_adapter.py`, `client/myna-core/src/provider_env.rs`, `client/myna-{text,piper,diarization}/src/adapters/snap.rs`: `--share-provider` writes the neutral `provider.env` (`PROVIDER_ID`, `ROLE`, `UNIX_SOCKET`) with `--provider-id`, and needs no `SNAP_*`. Under a snap the python server also writes `SNAP_NAME`/`SNAP_INSTANCE_NAME` for released daemons (text, voice and diarization providers are unreleased and write none). Resolved 2026-12-20; dev-up writes the neutral file itself.
 23. `client/myna-orchestrator/src/backend/share.rs`: resolves `<dir>/*/provider.env` for every `--provider-dir` (`MYNA_PROVIDER_DIRS`, else `$XDG_RUNTIME_DIR/myna/providers` and `/run/myna/providers`), reads `PROVIDER_ID` with `SNAP_NAME` as the legacy id (`backend/adapters/snap.rs`), refuses a socket outside the share. Owns all four roles; `myna-providers/src/diarization.rs` no longer parses. Resolved 2026-12-20.
 24. `whisper-snap/snap/snapcraft.yaml:37`, `whisper-snap/runtimes/amd-npu-whisper/runtime.yaml:14`: `SNAP_COMPONENTS`; weights are components, `MODEL_DIR=$SNAP_COMPONENTS/<id>` (`whisper-snap/models/base/model.yaml:12`). Needs `--model <dir>`.
-25. `translation-snap/snap/snapcraft.yaml:43`, `text-snap/snap/snapcraft.yaml:51`, `piper-snap/snap/snapcraft.yaml:49`, `diarization-snap/snap/snapcraft.yaml`: hardcode `$SNAP/catalog`, `$SNAP/models`, `$SNAP_COMPONENTS` in the command line.
+25. `translation-snap/snap/snapcraft.yaml:43`, `text-snap/snap/snapcraft.yaml:51`, `piper-snap/snap/snapcraft.yaml:49`, `diarization-snap/snap/snapcraft.yaml`: hardcode `$SNAP/catalog`, `$SNAP/models`, `$SNAP_COMPONENTS` in the command line. Resolved 2026-12-21 for non-snap installs: the units pass the installed catalog and `MYNA_MODELS` (`.kb/install.md`).
 
 ## Confinement-only code paths
 

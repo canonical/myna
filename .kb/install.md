@@ -1,0 +1,39 @@
+# Preface
+
+The packaging-neutral install: what `make install` puts where, the systemd user units it ships and how a client reaching a provider's socket starts the provider. Read before changing `install/`, a unit, the Makefile's install targets or anything a non-snap packaging (Deb, Nix, source, the snapless e2e lane) consumes.
+
+Read the top-level `.kb/agents.md` file before continuing below.
+
+
+# Overview
+
+`make install PREFIX=/usr/local DESTDIR=...` runs `install/install.sh install`, the only install path for every packaging that is not a snap. It records each path in `$PREFIX/share/myna/install-manifest`; `make uninstall` reads that and removes exactly it. `SKIP_BUILD=1` installs the binaries already in `$CARGO_TARGET_DIR/release`; `FAMILIES="..."` picks the Python environments (`fake`, the scripted test double, is opt-in); `install/install.sh install PART...` installs only some of `binaries units schemas desktop extension onnxruntime text venvs`.
+
+- Binaries: `myna`, `myna-desktop`, `myna-hud`, `myna-captions`, `myna-config`, `myna-text`, `myna-piper`, `myna-diarization` in `bin/`; `myna-hud-host` in `libexec/myna-config/`. `myna-models` is installed when the build holds it.
+- `share/glib-2.0/schemas`: the XML and, unless `COMPILE_SCHEMAS=0`, `gschemas.compiled` beside it.
+- `lib/systemd/user`: the units below. Desktop files, icons, translations and AppStream metadata come from `client/myna-config/build/install-translations.sh`; the HUD host's autostart entry goes to `$SYSCONFDIR/xdg/autostart` (`/etc`).
+- `share/gnome-shell/extensions/<uuid>`: the Shell extension, staged by `dev/stage-extension.sh` with `dev/version.sh`'s version.
+- `lib/myna/<family>`: one venv per speech family from `server/uv.lock` (`uv sync --extra <family>`, no entry-point scripts, so a DESTDIR install stays relocatable). `lib/myna/libonnxruntime.so`: the wheel's library the lock pins, which the Rust providers load through `ORT_DYLIB_PATH`.
+- `share/myna/text/{catalog,models}`: the text provider's manifests and built-in models.
+- Models are not installed. `myna-models` fetches them under `$XDG_DATA_HOME/myna/models`; the units read that directory through `MYNA_MODELS` (default `%h/.local/share/myna/models`), which a drop-in overrides.
+
+
+# Architecture
+
+## Units
+
+`myna-desktop.service` runs from `default.target` with `Restart=on-failure`, as the snap daemon does, and finds providers per press. Each provider is a pair: `<id>.socket` listens on `$XDG_RUNTIME_DIR/myna/providers/<id>/<name>.sock`, `<id>.service` is started by the first connection. Ids and sockets: `myna-text` `text.sock`, `myna-piper` `voice.sock`, `myna-diarization` `diarization.sock`, and `myna-server@<family>.socket` with id `myna-<family>` `speech.sock`.
+
+- No supervisor process: systemd restarts failures and the socket outlives the service, so a restart or a crash loses no connection.
+- The socket unit publishes the neutral `provider.env` (`libexec/myna/myna-provider-env`) when it starts and withdraws it with the socket, because nothing runs yet when a client first looks. The provider rewrites the same three keys once it does, and `RemoveOnStop=yes` takes the socket file away.
+- The speech server runs with `--idle-action exit`: it exits after its profile's idle time and the next connection starts it. A socket handed in by systemd must outlive the server (`transport_ws.serve_unix`; Python 3.13 unlinks it otherwise).
+- The Rust providers adopt the socket through `myna_core::socket`, which clears `LISTEN_*`; they must call it before any thread starts (`myna-diarization` builds its runtime afterwards for this reason).
+- Units name no snap path and no `SNAP*`. `dev/test_install.py` pins that, that every command is an installed file, that each service serves the socket its unit listens on, and that systemd accepts the units.
+
+## Proof
+
+`install/live-check.sh` runs inside a user session against an install: sockets up, providers stopped, a connection starts each, the daemon takes its bus name, `daemon-reload` and a restart keep the socket file, an idle speech server exits and returns, and everything stops clean. Prove it on a throwaway clone of a provisioned e2e snapshot with snapd masked (`~/AGENTS.md` VM rules).
+
+## Not covered
+
+A user unit directory outside systemd's search path (a `PREFIX` other than `/usr` or `/usr/local`) needs `systemctl --user link`. GPU libraries and the NPU runtime are not installed. Settings still reasons about the snap install (`dev-core.md` audit 35, 32): switching backends from Settings on a native install belongs to the `PackageRuntime` port (`.kb/packaging-agnostic-core.md`).
