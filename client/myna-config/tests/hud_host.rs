@@ -266,7 +266,19 @@ impl Rig {
                 .env_remove("MYNA_HUD_BINARY")
                 .env("PATH", self.dir.join("bin"));
         }
-        command.stderr(Stdio::piped()).spawn().unwrap()
+        command.stderr(Stdio::piped());
+        // A copy written while another test thread forks stays open for
+        // writing in that child until it execs: ETXTBSY until then.
+        let mut tries = 0;
+        loop {
+            match command.spawn() {
+                Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy && tries < 50 => {
+                    tries += 1;
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                spawned => return spawned.unwrap(),
+            }
+        }
     }
 
     fn daemon_up(&self) {
