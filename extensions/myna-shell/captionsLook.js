@@ -112,8 +112,9 @@ export function stylesOf(look) {
         pill: `background-color: ${chrome}; border-radius: 14px; padding: 3px 10px; ` +
             `spacing: 6px; color: ${ink}; font-size: 10pt`,
         close: `background-color: ${chrome}; border-radius: 14px; color: ${ink}; padding: 0`,
-        turnOff: `background-color: ${chrome}; border-radius: 14px; padding: 3px 10px; color: ${ink}; ` +
-            'font-size: 10pt; font-weight: bold',
+        // A button on any desktop and any tint: fixed light fill, dark ink, dark edge.
+        turnOff: 'background-color: #f4f4f4; color: #111111; border: 1px solid rgba(0, 0, 0, 0.6); ' +
+            'border-radius: 16px; padding: 4px 16px; font-size: 13pt; font-weight: bold',
         bar: `background-color: ${rgba(rgb(ink), 0.7)}; border-radius: 2px`,
         guess: look.tentative ?? '#a9a9a9',
     };

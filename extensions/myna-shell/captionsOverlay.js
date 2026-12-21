@@ -63,6 +63,7 @@ class CaptionBox {
         this.strip = 0;
         this._dragging = null;
         this._revealed = false;
+        this._farewell = false;
         this._pollId = 0;
         this._lastNear = 0;
         // Session-only in-memory speaker renames; dropped on destroy, never written to disk.
@@ -236,6 +237,14 @@ class CaptionBox {
         this.turnOff.accessible_name = labels.turnOff;
         this.turnOff.accessible_description = labels.turnOffTip;
         this.close.accessible_name = labels.hideTip;
+    }
+
+    /** While the box says its captions are off there is nothing left to press. */
+    setFarewell(on) {
+        this._farewell = on;
+        this.turnOff.visible = !on && this.actor.visible;
+        if (on)
+            this.close.visible = false;
     }
 
     /** The pointer is near, or Turn Off has the keyboard: the box stays. */
@@ -624,9 +633,10 @@ class CaptionBox {
     moveTo(x, y) {
         this.rect = {x, y, width: this.actor.width, height: this.actor.height};
         this.actor.set_position(x, y);
-        this.pill.set_position(x + 10, y - this.strip);
+        const lift = Math.max(0, Math.round((this.turnOff.height - this.pill.height) / 2));
+        this.pill.set_position(x + 10, y - this.strip + lift);
         this.turnOff.set_position(x + STRIP_START + CHIP_GAP + this.pill.width, y - this.strip);
-        this.chipBar.set_position(this.turnOff.x + this.turnOff.width + CHIP_GAP, y - this.strip);
+        this.chipBar.set_position(this.turnOff.x + this.turnOff.width + CHIP_GAP, y - this.strip + lift);
         this._placeDrawer();
         this.close.set_position(x + this.rect.width - CLOSE - 6, y + 6);
         this.corner.set_position(x + this.rect.width - CORNER - 4, y + this.rect.height - CORNER - 4);
@@ -645,7 +655,7 @@ class CaptionBox {
         if (on === this._revealed)
             return;
         this._revealed = on;
-        this.close.visible = on;
+        this.close.visible = on && !this._farewell;
         this.corner.visible = on;
         this.pane.visible = on;
         this.grab.opacity = on ? 255 : DIM;
@@ -747,7 +757,7 @@ export class CaptionsOverlay {
         // Drawn, but clear and off screen: a hidden actor has no style yet.
         const probe = style => new St.Label({text: 'Ag', style, opacity: 0, x: -5000, reactive: false});
         this._probe = probe(this._styles.body);
-        this._pillProbe = new St.Label({text: 'Ag', style: 'font-size: 10pt; padding: 3px 10px',
+        this._pillProbe = new St.Label({text: 'Ag', style: 'font-size: 13pt; font-weight: bold; padding: 4px 16px',
             opacity: 0, x: -5000, reactive: false});
         Main.layoutManager.uiGroup.add_child(this._probe);
         Main.layoutManager.uiGroup.add_child(this._pillProbe);
@@ -940,6 +950,7 @@ export class CaptionsOverlay {
             if (!box.actor.visible)
                 box.show(true);
             box.set(c, body);
+            box.setFarewell(this._off.has(c.id));
             const layout = this._layouts[c.id];
             const monitor = this._monitor(layout ? layout.monitor : this._targetMonitor());
             const width = Math.round(clampWidth(layout?.width ?? DEFAULT_WIDTH) * monitor.width);

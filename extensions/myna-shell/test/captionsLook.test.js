@@ -32,8 +32,8 @@ const TODAY = {
         'padding: 3px 10px; spacing: 6px; color: #ffffff; font-size: 10pt',
     close: 'background-color: rgba(30, 30, 30, 0.92); border-radius: 14px; ' +
         'color: #ffffff; padding: 0',
-    turnOff: 'background-color: rgba(30, 30, 30, 0.92); border-radius: 14px; padding: 3px 10px; ' +
-        'color: #ffffff; font-size: 10pt; font-weight: bold',
+    turnOff: 'background-color: #f4f4f4; color: #111111; border: 1px solid rgba(0, 0, 0, 0.6); ' +
+        'border-radius: 16px; padding: 4px 16px; font-size: 13pt; font-weight: bold',
     bar: 'background-color: rgba(255, 255, 255, 0.7); border-radius: 2px',
     guess: '#a9a9a9',
 };
@@ -134,6 +134,12 @@ eq('a full opacity tint is opaque', styled({tint: '#000000', opacity: 1, ink: '#
 eq('the tint alone is at the overlay\'s own opacity',
     styled({tint: '#102030', ink: '#ffffff', tentative: '#aaaaaa', shadow: '#000000'}).box,
     'background-color: #102030; border-radius: 20px; color: #ffffff');
+
+eq('the daemon names the controls in the user\'s language',
+    parseLabels('{"labels":{"turn_off":"Apagar","off_notice":"Apagado."}}'),
+    {turnOff: 'Apagar', turnOffTip: ENGLISH.turnOffTip, hideTip: ENGLISH.hideTip, offNotice: 'Apagado.'});
+eq('an older daemon, or nonsense, leaves English', [parseLabels(''), parseLabels('x')], [parseLabels('{}'), parseLabels('{}')]);
+eq('Turn Off looks the same on any tint', stylesOf(parseLook('{"tint":"#e11d28"}')).turnOff, stylesOf(parseLook('')).turnOff);
 
 if (failures) {
     print(`${failures} failure(s)`);
