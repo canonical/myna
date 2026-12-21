@@ -12,7 +12,7 @@ A snap should be a wrapper around a raw core. `dev/dev-up.sh` is that core, run 
 - Backends are the shares the snap daemon is connected to, read from the providers' own `/var/snap/<snap>/common/share/provider` (the snap's bind mount is only visible inside its namespace; the sockets are world-connectable). The daemon resolves them per press from a scratch dir of symlinks.
 - `--backend ADAPTER [-- ARGS]` also runs `python -m myna.server` from `server/src` as unit `myna-dev-backend`, and then replaces the installed speech backends (text providers stay). `MYNA_DEV_PYTHON` names the interpreter: the host's `python3` already has `websockets` and `numpy`, enough for `fake`. A real adapter borrows an installed snap's venv, `MYNA_DEV_PYTHON=/snap/myna-whisper/current/bin/python3`, and still needs the flags that snap's `engines/*/server` passes (audit 1, 17, 18). It does not use `uv run` in `server/`: `server/.venv` is shared with the workshop (`python-venv-is-container-only`), and a private venv would reinstall every extra over a slow link.
 - The tree daemon binds the snap's control socket path (`$XDG_RUNTIME_DIR/snap.myna/myna-desktop.sock`), so a shortcut bound to `/snap/bin/myna.toggle` reaches it unchanged.
-- Settings use the snap's keyfile store (`~/snap/myna/common/.config/...`, passed to the tree daemon as `MYNA_CONFIG_DIR`; `myna_core::store`; the deb Settings finds it through `myna-config/src/adapters/snap/store.rs`) and the tree's schemas, copied with their XML into `$XDG_RUNTIME_DIR/myna-dev/schemas`.
+- Settings use the snap's keyfile store (`~/snap/myna/common/.config/...`, passed to the tree daemon as `MYNA_CONFIG_DIR`; `myna_core::store`; the deb Settings finds it through `myna-control/src/adapters/snap/store.rs`) and the tree's schemas, copied with their XML into `$XDG_RUNTIME_DIR/myna-dev/schemas`.
 - Without a systemd user manager (`dev/nested-session.sh`, `dev/gated-tests.sh`) the same script starts plain background processes and `down` kills them by pid. `make dev-up-smoke` uses that to dictate a clip through the tree daemon and backend into a GTK field on a private bus, PipeWire graph and IBus.
 
 
@@ -22,7 +22,7 @@ A raw install is the same core as units: `make install` ships socket-activated s
 # Important
 
 - Never run `make dev-up` from an agent on Charles' live session: it stops his dictation daemon. Prove with `make dev-up-smoke` or on chug.
-- While dev-up runs, do not switch backends or models in Settings: the host `myna-config` restarts `snap.myna.myna.service` (`client/myna-config/src/active_backend.rs:16`), which would start the snap daemon against the tree's bus name.
+- While dev-up runs, do not switch backends or models in Settings: the host `myna-config` restarts `snap.myna.myna.service` (`client/myna-control/src/adapters/snap/system_configurator/switch_plan.rs` (`MYNA_USER_UNIT`)), which would start the snap daemon against the tree's bus name.
 - Parity: a tree run and a snap run differ in the items below. A change to one side's column belongs in the other in the same commit.
 
 
@@ -74,10 +74,10 @@ Where the snaps are more than a wrapper.
 29. Fixed: the `myna-desktop status` hint that a `/var/snap` share is invisible unconfined comes from `client/myna-orchestrator/src/backend/adapters/snap.rs` (`BackendSocket::unreachable_hint`). The trust in text and voice providers is a `myna_core::provider_trust::ProviderTrust` per packaging (`client/myna-desktop/src/adapters/mod.rs`): a snap takes its curated ids, every other packaging any provider in its provider directories.
 30. `client/myna-desktop/src/bin/myna_desktop/daemon.rs`: `backend::lost` (snapd LP 2175592) runs only under `--watch-mounts`, so a tree daemon never retires; `RunEnd::Retired` exits non-zero so the unit restarts. Resolved 2026-12-20.
 31. `client/myna-desktop/src/shortcut/control.rs:33-36`: control socket is `$XDG_RUNTIME_DIR/myna-desktop.sock`, inside the snap `.../snap.myna/`. dev-up passes the snap's path.
-32. `client/myna-config/src/active_backend.rs:16`, `:106`: `MYNA_USER_UNIT = "snap.myna.myna.service"`; host Settings switches backends with `snap connect` and a restart of that unit. Differs: it never controls a tree daemon.
+32. `client/myna-control/src/adapters/snap/system_configurator/switch_plan.rs` (`MYNA_USER_UNIT`), `:106`: `MYNA_USER_UNIT = "snap.myna.myna.service"`; host Settings switches backends with `snap connect` and a restart of that unit. Differs: it never controls a tree daemon.
 33. Fixed: the caption window, like the HUD, is launched as the daemon's `Packaging` property says (`myna_core::packaging::Packaging::launch`; `MYNA_CAPTIONS_BINARY` overrides); a tree daemon is native, so `myna-captions` beside Settings or on `PATH`.
 34. Fixed: Settings grants under the `portal_app_id` the daemon publishes (`client/myna-config/src/file_grant.rs`); an unconfined daemon, a tree run included, opens the file where it is (`client/myna-desktop/src/process/deliver.rs`).
-35. `client/myna-config/src/adapters/snapd_client.rs`: Settings always reasons about the snap install, never a tree backend.
+35. `client/myna-control/src/adapters/snap/snapd_client/`: Settings always reasons about the snap install, never a tree backend.
 36. Resolved 2026-12-20: the cgroup memory-limit walk stops at its own scope only on `MYNA_CGROUP_OWN_SCOPE_ONLY` or under the snap adapter (`snap_adapter.own_scope_only`); a tree run walks the slices.
 37. `server/src/myna/server/cli.py:485-494`, `server/src/myna/server/late_device.py`: `--restart-if-late-device` (snap-confine's device cgroup, LP 2178218). Harmless raw.
 

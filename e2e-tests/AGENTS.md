@@ -54,7 +54,7 @@ fails, so no suite runs, rather than test older backends where the commit's
 should have published (`e2e-tests/ci-backends.sh`).
 
 Settings is built the way the edge PPA's is: flavour `edge`
-(`E2E_SNAP_FLAVOUR`, `client/myna-config/data/snap-channels`), so onboarding
+(`E2E_SNAP_FLAVOUR`, `client/myna-control/data/snap-channels`), so onboarding
 and every Install a suite makes through Settings take `latest/edge/main`,
 where main publishes the commit's snaps (on a pull request main's, with the
 branch's builds sideloaded as above). A release tag's run builds flavour

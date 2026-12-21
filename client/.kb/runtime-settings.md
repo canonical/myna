@@ -12,7 +12,7 @@ Client settings use GSettings schema `com.canonical.Myna.Dictation` with the key
 
 # Architecture
 
-The store is the keyfile at `$MYNA_CONFIG_DIR`, else `$XDG_CONFIG_HOME`, else `~/.config`, plus `glib-2.0/settings/keyfile` (`myna_core::store`; `history.jsonl` and `history-audio/` sit beside it). Nothing in `myna-core` or `myna-settings` knows about snaps: the snap sets `XDG_CONFIG_HOME=$SNAP_USER_COMMON/.config` per app, and the deb Settings finds the paired snap daemon's store in `myna-config/src/adapters/snap/store.rs`. Unpackaged dev needs `make install-schema`. `myna_core::Settings` is the shared access layer. Missing schema keys (when a binary is newer than the installed schema) return `None` from `Store` and fall back to `Settings::default()` rather than aborting GLib.
+The store is the keyfile at `$MYNA_CONFIG_DIR`, else `$XDG_CONFIG_HOME`, else `~/.config`, plus `glib-2.0/settings/keyfile` (`myna_core::store`; `history.jsonl` and `history-audio/` sit beside it). Nothing in `myna-core` or `myna-settings` knows about snaps: the snap sets `XDG_CONFIG_HOME=$SNAP_USER_COMMON/.config` per app, and the deb Settings finds the paired snap daemon's store in `myna-control/src/adapters/snap/store.rs`. Unpackaged dev needs `make install-schema`. `myna_core::Settings` is the shared access layer. Missing schema keys (when a binary is newer than the installed schema) return `None` from `Store` and fall back to `Settings::default()` rather than aborting GLib.
 
 ## Streaming mode
 
@@ -28,7 +28,7 @@ The store is the keyfile at `$MYNA_CONFIG_DIR`, else `$XDG_CONFIG_HOME`, else `~
 - `silence-timeout` (`u`, default 30, 0 = off) - Toggle-mode idle limit; read live at every stats tick.
 - `sounds` (`b`, default `true`) and `sound-set` (enum `myna` | `tine` [default] | `hum` | `marimba` | `drop` | `radio` | `koto`) - Read live at each cue; invalid enum values fall back to default.
 - `vocabulary` (`as`, default `[]`) - User word list (#1). Stored raw; callers normalize via `myna_core::normalize_keywords` (trim, drop empty, dedupe, cap at server limits) so drifted settings never break dictation. Edited in Settings via `list_editor_ui.rs` (which rejects invalid entries up front). Sent on IE115 only when the backend greeting advertises `keywords`.
-- Myna Settings generic rows support `i`, `u`, `b`, `s` (and enums), and `as` (`client/myna-config/src/adapters/client_settings.rs`); other types are omitted until supported.
+- Myna Settings generic rows support `i`, `u`, `b`, `s` (and enums), and `as` (`client/myna-control/src/adapters/client_settings.rs`); other types are omitted until supported.
 
 
 # Important

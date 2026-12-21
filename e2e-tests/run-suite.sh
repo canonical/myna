@@ -124,7 +124,7 @@ fi
 TAG=$REL; [ "$E2E_DESKTOP" = gnome ] || TAG=$E2E_DESKTOP-$REL
 export E2E_SNAP_FLAVOUR=${E2E_SNAP_FLAVOUR:-edge}
 REPO=$(git -C "$HERE" rev-parse --show-toplevel)
-MYNA_CHANNEL=$(awk -v f="$E2E_SNAP_FLAVOUR" '$1 == f {print $2}' "$REPO/client/myna-config/data/snap-channels")
+MYNA_CHANNEL=$(awk -v f="$E2E_SNAP_FLAVOUR" '$1 == f {print $2}' "$REPO/client/myna-control/data/snap-channels")
 [ -n "$MYNA_CHANNEL" ] || { echo "data/snap-channels has no $E2E_SNAP_FLAVOUR flavour" >&2; exit 2; }
 
 # However this ends, the suite's copy and the set-up snapshots go (a killed

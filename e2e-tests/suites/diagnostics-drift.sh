@@ -69,7 +69,7 @@ assert_on "the report names the missing speaker identification" \
 step 3 "the report names the channel and a snap that follows another"
 # The binary's flavour (run-suite.sh's E2E_SNAP_FLAVOUR) picks the channel.
 FLAVOUR=${E2E_SNAP_FLAVOUR:-edge}
-CHANNEL=$(awk -v f="$FLAVOUR" '$1 == f {print $2}' "$(dirname "$0")/../../client/myna-config/data/snap-channels")
+CHANNEL=$(awk -v f="$FLAVOUR" '$1 == f {print $2}' "$(dirname "$0")/../../client/myna-control/data/snap-channels")
 [ -n "$CHANNEL" ] || { echo "FAIL: data/snap-channels has no $FLAVOUR flavour"; FAILED=1; }
 assert_on "the report names $CHANNEL as the channel it installs from" \
     "grep -Eq '^ +Snap channel +$CHANNEL\$' myna-shot/out/$REPORT"

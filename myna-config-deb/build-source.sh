@@ -109,7 +109,7 @@ tar -C "$out" -cJf "$out/myna-config_$upstream.orig.tar.xz" \
     "myna-config-$upstream"
 
 cp -a "$here/debian" "$stage/debian"
-# Settings installs the snaps from the channel client/myna-config/data/
+# Settings installs the snaps from the channel client/myna-control/data/
 # snap-channels names for the PPA's flavour. In debian/, not the orig
 # tarball: the edge and release PPAs share an upstream version on a tag.
 flavour=${PPA_TAG:-ppa}
