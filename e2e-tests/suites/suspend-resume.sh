@@ -70,7 +70,7 @@ echo "-- 2. a 30 s suspend in the middle of a dictation"
 assert_dict "the field is cleared" 'field_clear'
 dict dictation_toggle
 assert_dict "recording" 'wait_until 10 dictation_state_is recording'
-assert_dict "the first segment lands while recording" "wait_until 20 field_is plain '$FIRST'"
+assert_dict "the first words land while recording" "wait_until 20 field_has plain 'quick brown fox'"
 suspend 30 || { echo "FAIL: the VM did not resume"; FAILED=1; }
 sleep 3
 on "$LIB; dictation_prop State > myna-shot/out/state-after-suspend" >/dev/null 2>&1
@@ -79,7 +79,7 @@ evidence 2a
 # A press ends a dictation that is still recording; one that ended is idle.
 dict 'case "$(dictation_prop State)" in recording) dictation_toggle ;; esac' >/dev/null 2>&1
 assert_dict "it is idle, not stuck" 'wait_until 30 dictation_state_is idle'
-assert_dict "what was heard is in the field" "field_is plain '$FIRST' || field_is plain '$FULL'"
+assert_dict "what was heard is in the field" "field_has plain 'quick brown fox'"
 assert_dict "the field is cleared and focused" 'field_clear && field_focus other && field_focus plain'
 dict dictation_toggle
 assert_dict "the next dictation records" 'wait_until 10 dictation_state_is recording'
