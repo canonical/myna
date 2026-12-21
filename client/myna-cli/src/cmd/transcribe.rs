@@ -63,8 +63,9 @@ pub(crate) async fn run(args: &mut Args) -> Outcome {
             .map(Into::into)
             .collect(),
     );
-    let [file] = <[String; 1]>::try_from(args.positionals()?)
-        .map_err(|_wrong| Failure::Usage(USAGE.into()))?;
+    let [file] = <[String; 1]>::try_from(args.positionals()?).map_err(|wrong| {
+        Failure::Usage(format!("expected one file, got {}\n\n{USAGE}", wrong.len()))
+    })?;
     let file = PathBuf::from(file);
     let setup = Setup::load(asked.as_deref())?;
     let language = language.or_else(|| setup.language());
@@ -170,9 +171,10 @@ async fn decode(file: &Path) -> Result<Vec<u8>, Failure> {
     let read = tokio::task::spawn_blocking(move || {
         let mut decoder = Decoder::open(&uri)?;
         let mut pcm = Vec::new();
-        decoder
-            .read_to_end(&mut pcm)
-            .map_err(|_unreadable| MediaError::Unreadable)?;
+        decoder.read_to_end(&mut pcm).map_err(|e| {
+            myna_core::info_log!("transcribe", "reading the decoded sound failed: {e}");
+            MediaError::Unreadable
+        })?;
         Ok::<_, MediaError>(pcm)
     })
     .await
