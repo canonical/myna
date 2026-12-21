@@ -13,6 +13,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import urllib.request
 import zipfile
 from collections.abc import Callable, Mapping
@@ -22,6 +23,8 @@ from myna.models.registry import Artifact, File
 
 STAMP_FILE = "UPSTREAM_REVISION"
 BLOCK = 1 << 20
+ATTEMPTS = 3
+RETRY_DELAY = 5.0
 
 
 class FetchError(Exception):
@@ -88,6 +91,15 @@ def ensure_blob(
     blob.unlink(missing_ok=True)
     if url is None:
         raise FetchError(f"{sha256} is not cached and has no url")
+    # A mirror now and then sends a short or wrong body; the pin catches it.
+    for attempt in range(1, ATTEMPTS):
+        try:
+            _download(url, sha256, blob, progress)
+        except FetchError as error:
+            progress(f"{error}; trying again")
+            time.sleep(RETRY_DELAY * attempt)
+        else:
+            return blob
     _download(url, sha256, blob, progress)
     return blob
 

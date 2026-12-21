@@ -40,6 +40,11 @@ def server(tmp_path: Path) -> Iterator[tuple[str, Path]]:
     httpd.shutdown()
 
 
+@pytest.fixture(autouse=True)
+def no_retry_delay(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(fetch, "RETRY_DELAY", 0)
+
+
 def artifact(base: str, files: dict[str, bytes], **extra: Any) -> Artifact:
     return Artifact(
         id="model-x",
@@ -87,6 +92,24 @@ def test_a_tampered_download_is_refused_and_nothing_is_exposed(server, tmp_path:
         fetch.install(art, dest, cache)
     assert list(dest.iterdir()) == []
     assert list(cache.iterdir()) == []
+    assert len(Quiet.hits) == fetch.ATTEMPTS
+
+
+def test_a_bad_response_is_tried_again(server, tmp_path: Path, monkeypatch) -> None:
+    base, www = server
+    (www / "a.bin").write_bytes(b"a mirror's bad day")
+    download = fetch._download
+
+    def then_heal(*args: Any) -> None:
+        try:
+            download(*args)
+        finally:
+            (www / "a.bin").write_bytes(b"pinned")
+
+    monkeypatch.setattr(fetch, "_download", then_heal)
+    path = fetch.install(artifact(base, {"a.bin": b"pinned"}), tmp_path / "d", tmp_path / "c")
+    assert (path / "a.bin").read_bytes() == b"pinned"
+    assert len(Quiet.hits) == 2
 
 
 def test_one_bad_file_exposes_none_of_the_artifact(server, tmp_path: Path) -> None:
