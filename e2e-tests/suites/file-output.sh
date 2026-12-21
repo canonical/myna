@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # snapshot: rig
-# desktops: gnome
 # shard: 2
 # requires: E2E_MYNA_DEB
 # A captions File output is granted by picking it, anywhere in the home
@@ -50,7 +49,7 @@ evidence() {
         true" >/dev/null 2>&1
 }
 
-step 0 "the rig: the deb, a fresh login on GNOME, a corked Firefox playing the clip"
+step 0 "the rig: the deb, a fresh GNOME login where there is a shell, a corked Firefox playing the clip"
 lxc file push "$E2E_MYNA_DEB" "$VM/root/myna-config.deb"
 PROXY=$(apt_proxy)
 assert_on "the myna-config deb installs with its dependencies" \

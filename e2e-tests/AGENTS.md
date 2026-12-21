@@ -41,7 +41,9 @@ It never reads as a pass. A suite whose `# requires:` variable is unset is
 SKIPPED and fails the run; a run in which no suite ran fails too. The two
 declared exceptions are listed in the job summary as not run: `# opt-in`
 (`soak`, `upgrade`; unless named) and `# desktops: gnome` (the suites that
-log GNOME in again). Name every input a suite cannot run without in its
+log GNOME in again for its shell extension; a suite that only needs it for a
+step guards `gnome_relogin` with `[ "$DESKTOP" = gnome ]` and runs everywhere,
+as `file-output` does). Name every input a suite cannot run without in its
 `# requires:` header, and never skip a case inside a suite because an input
 is missing (`server/tests/test_e2e_runner.py` holds both).
 
