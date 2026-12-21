@@ -598,3 +598,20 @@ This test plan explicitly does **not** cover:
   machine-assisted translations.
 - Formal, numeric latency SLOs (no ratified hardware-tier performance
   contract exists yet in this project).
+
+## 12. Automated counterparts
+
+What runs without a person, and what is still done by hand. A test case that
+names a pass line here is checked in CI or on the lab host; the rest need a
+tester.
+
+| Case | Automated counterpart | Left to a person |
+|---|---|---|
+| TC-01, TC-02 (long-form accuracy, batch and streaming) | `dev/accuracy.py` (`make accuracy`) gates word and character error rates per backend and language against `dev/accuracy-ceilings.yaml` on FLEURS clips; `e2e-tests/suites/charlie-evals.sh` (opt-in) plays a recorded voice through the product | Reading the passages aloud in this directory; commit behavior as heard |
+| TC-03, TC-04, TC-05 (commands, vocabulary, numbers and punctuation) | `charlie-evals.sh` cases; `step-settings.sh` and `choices-steps.sh` for Spoken punctuation and Numbers as digits | The passages in `test-samples-*.md` |
+| TC-06 (pangram) | `e2e-tests/suites/backends.sh` plays one sentence into the field app on every model | none |
+| TC-07 (language outside FunASR's list) | `server/tests/test_funasr_unit.py` for the adapter; the Estonian probe itself is not run in CI | The Estonian sentence on FunASR |
+| TC-08 (secure field) | `e2e-tests/suites/dictation.sh` step 3 (the password field stays empty) and the controller test `password_field_is_refused_at_acquire` | A real browser or terminal password prompt |
+| TC-09 (cross-app) | `dictation.sh` (GTK on GNOME and Xfce, Qt on Plasma), `fcitx5.sh` | Browser, terminal and Electron apps |
+| TC-10 (CPU against GPU) | `dev/bench.yaml` benchmarks on chug (no NVIDIA machine in the lab) | The GPU tier |
+| Sections 7 and 9 (performance, streaming) | `e2e-tests/suites/soak.sh` (opt-in) samples resources over one long dictation; `dictation.sh` step 10 covers the streaming draft | Judging latency by ear |
