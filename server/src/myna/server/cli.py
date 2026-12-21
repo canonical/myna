@@ -374,7 +374,7 @@ def build_adapter(args: argparse.Namespace) -> Adapter:
 def resolve_args(args: argparse.Namespace, environ: Mapping[str, str] | None = None) -> None:
     """Fill every setting a flag left open: the config file, then the family's
     profile, then ``--device auto``'s probes. Idempotent."""
-    from myna.server import config, hardware, profiles
+    from myna.server import config, hardware, installed_models, profiles
 
     environ = os.environ if environ is None else environ
     path = args.config
@@ -388,6 +388,7 @@ def resolve_args(args: argparse.Namespace, environ: Mapping[str, str] | None = N
         for attr, value in settings.items():
             if getattr(args, attr, None) is None:
                 setattr(args, attr, value)
+    args.model = installed_models.resolve(args.adapter, args.model, environ)
 
     profile = profiles.profile(args.adapter)
     if args.device == "auto":
