@@ -381,7 +381,7 @@ impl Caption {
         imp.near.get() || imp.focused.get()
     }
 
-    fn hold(&self, near: Option<bool>, focused: Option<bool>) {
+    pub(crate) fn hold(&self, near: Option<bool>, focused: Option<bool>) {
         let imp = self.imp();
         imp.near.set(near.unwrap_or(imp.near.get()));
         imp.focused.set(focused.unwrap_or(imp.focused.get()));
@@ -1565,6 +1565,7 @@ pub(crate) mod tests {
     fn captions_being_read_do_not_fade_away() {
         on_gtk_thread(|| {
             let rig = Rig::new();
+            rig.caption.hold(Some(false), Some(false));
             rig.says("a\nb\nc\nd");
             let quiet = || {
                 let long_ago = Instant::now().checked_sub(FADE_AFTER * 2).unwrap();
@@ -1583,6 +1584,7 @@ pub(crate) mod tests {
     fn captions_with_the_pointer_near_or_a_control_focused_do_not_fade() {
         on_gtk_thread(|| {
             let rig = Rig::new();
+            rig.caption.hold(Some(false), Some(false));
             rig.says("Um.");
             let quiet = || {
                 let long_ago = Instant::now().checked_sub(FADE_AFTER * 2).unwrap();

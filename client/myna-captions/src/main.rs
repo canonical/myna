@@ -809,6 +809,7 @@ mod tests {
                 .find_map(|w| w.downcast::<overlay::Caption>().ok())
                 .expect("the caption");
 
+            caption.hold(Some(false), Some(false));
             window.close();
             daemon.publish(&captions("talk", "Now. And more.", 0));
             let start = std::time::Instant::now();
@@ -897,16 +898,18 @@ mod tests {
             activate(&app, None);
             let window = app.windows().into_iter().next().expect("the window");
             until("the window is up", || window.is_visible());
-            let button = turn_off_button(&window);
-            button.grab_focus();
-            until("the control has focus", || button.has_focus());
+            let caption = all(window.upcast_ref())
+                .into_iter()
+                .find_map(|w| w.downcast::<overlay::Caption>().ok())
+                .expect("the caption");
+            caption.hold(Some(false), Some(true));
             daemon.publish(&quiet(false));
             let start = std::time::Instant::now();
             until("well past the time a paused box keeps its words", || {
                 start.elapsed() > model::KEEP * 2
             });
             assert!(window.is_visible(), "the control has focus");
-            GtkWindowExt::set_focus(&window, gtk::Widget::NONE);
+            caption.hold(Some(false), Some(false));
             until("it goes once nothing holds it", || !window.is_visible());
             window.destroy();
         });
