@@ -778,7 +778,7 @@ pub(super) mod tests {
         );
     }
 
-    struct ApplyMachine {
+    pub(in super::super) struct ApplyMachine {
         configuration: RefCell<BTreeMap<String, String>>,
         model: RefCell<String>,
         refusal: RefCell<Option<myna_control::ports::SystemConfiguratorError>>,
@@ -969,7 +969,7 @@ pub(super) mod tests {
     }
 
     /// Model Settings over [`ApplyMachine`], on screen with its page read.
-    fn applying_ui() -> (Rc<BackendUi>, Rc<ApplyMachine>, adw::Window) {
+    pub(in super::super) fn applying_ui() -> (Rc<BackendUi>, Rc<ApplyMachine>, adw::Window) {
         applying_ui_of_height(600)
     }
 
@@ -1460,6 +1460,47 @@ pub(super) mod tests {
                 details.contains("streaming: asked for false, read back true"),
                 "{details}"
             );
+            window.destroy();
+        });
+    }
+
+    fn labels(ui: &BackendUi) -> Vec<String> {
+        let page = ui.backend_slot.child().expect("the page");
+        descendants(&page)
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+            .map(|label| label.label().to_string())
+            .collect()
+    }
+
+    const READ_ONLY_NOTICE: &str =
+        "How Myna is installed sets these. They are shown as the model reports them.";
+
+    #[test]
+    fn a_runtime_that_configures_nothing_shows_the_settings_without_editing() {
+        on_gtk_thread(|| {
+            let _profile =
+                ui::capabilities::scoped(myna_control::runtime::RuntimeCapabilities::READ_ONLY);
+            let (ui, _machine, window) = applying_ui();
+
+            let streaming = setting::<adw::SwitchRow>(&ui, "streaming").expect("streaming row");
+            let idle = setting::<adw::EntryRow>(&ui, "sleep-idle-seconds").expect("idle row");
+            assert!(!streaming.is_sensitive() && !idle.is_sensitive());
+            assert!(labels(&ui).iter().any(|text| text == READ_ONLY_NOTICE));
+            window.destroy();
+        });
+    }
+
+    #[test]
+    fn a_runtime_that_configures_edits_the_settings_with_no_notice() {
+        on_gtk_thread(|| {
+            let _profile =
+                ui::capabilities::scoped(myna_control::runtime::RuntimeCapabilities::ALL);
+            let (ui, _machine, window) = applying_ui();
+
+            let streaming = setting::<adw::SwitchRow>(&ui, "streaming").expect("streaming row");
+            assert!(streaming.is_sensitive());
+            assert!(!labels(&ui).iter().any(|text| text == READ_ONLY_NOTICE));
             window.destroy();
         });
     }

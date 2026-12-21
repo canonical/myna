@@ -167,7 +167,7 @@ lint = "clippy::print_stdout"
 why = "CLI entrypoint prints --help, --version, and argument errors"
 
 [[rust.approved]]
-path = "client/myna-control/src/adapters/snap/install.rs"
+path = "client/myna-control/src/provider_install.rs"
 lint = "clippy::print_stderr"
 why = "emits STORE_ERROR_PREFIX lines verbatim to stderr for journal evidence"
 

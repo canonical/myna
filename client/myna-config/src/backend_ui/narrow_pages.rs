@@ -218,6 +218,53 @@ fn every_page_keeps_its_words_whole_in_a_narrow_window_at_large_text() {
     });
 }
 
+/// Model Settings, read as the model reports it.
+fn model_settings() -> Page {
+    let (ui, machine, window) = apply::tests::applying_ui();
+    let page = ui.backend_slot.child().expect("Model Settings' page");
+    ui.backend_slot.set_child(gtk::Widget::NONE);
+    (
+        Box::new((Rc::clone(&ui), machine, window)),
+        page.clone(),
+        page,
+    )
+}
+
+/// What a runtime may offer changes pages, never their fit: each of the
+/// pages it touches, in a 360 px window at 200% text, under both profiles.
+#[test]
+fn both_capability_profiles_keep_their_pages_whole_in_a_narrow_window() {
+    on_gtk_thread(|| {
+        let profiles = [
+            ("snap", myna_control::runtime::RuntimeCapabilities::ALL),
+            (
+                "native",
+                myna_control::runtime::RuntimeCapabilities::READ_ONLY,
+            ),
+        ];
+        let mut found = Vec::new();
+        for (profile, capabilities) in profiles {
+            let _profile = ui::capabilities::scoped(capabilities);
+            let pages: Vec<(&str, PageBuild)> = vec![
+                ("Model Settings", Box::new(model_settings)),
+                ("Speech Models", Box::new(speech_models)),
+                ("Diagnostics tab", Box::new(diagnostics)),
+                (
+                    "Plugins",
+                    Box::new(|| pushed_over_setups(|ui| crate::plugins_ui::open(ui, None))),
+                ),
+                ("Dictation tab", Box::new(dictation_tab)),
+            ];
+            for (name, build) in &pages {
+                let window = NarrowWindow::large_text();
+                let (_alive, place, measured) = build();
+                found.extend(window.problems(&format!("{name} ({profile})"), &place, &measured));
+            }
+        }
+        assert!(found.is_empty(), "{found:#?}");
+    });
+}
+
 /// Settings' own window, whose tab bar and banners libadwaita draws.
 #[test]
 fn the_window_and_its_tabs_keep_their_words_whole_at_large_text() {

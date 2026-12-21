@@ -55,6 +55,7 @@ src/captions_look_ui.rs
 src/kind_tabs.rs
 ../myna-control/src/graphs_view.rs
 src/diarization_row.rs
+src/ui/capabilities.rs
 src/voice_row.rs
 ../myna-control/src/sources.rs
 src/processing_ui.rs

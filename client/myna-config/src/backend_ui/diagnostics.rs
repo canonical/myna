@@ -240,7 +240,9 @@ impl BackendUi {
                 .cloned()
                 .chain(discovery_error.as_ref().map(problem_from_surface_error))
                 .collect(),
-            installed_snaps: snaps,
+            installed: snaps.iter().map(Into::into).collect(),
+            runtime: Some(self.runtime.kind()),
+            version_skew: self.runtime.capabilities().has_version_skew,
             uses,
             feeding,
         }

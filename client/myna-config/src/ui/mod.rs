@@ -5,6 +5,7 @@ use gtk4 as gtk;
 
 mod backend_page;
 mod balanced_label;
+pub mod capabilities;
 mod chip_flow;
 mod diagnostics_page;
 mod error_toast;

@@ -34,6 +34,8 @@ mod imp {
         pub status: TemplateChild<gtk::Box>,
         #[template_child]
         pub actions: TemplateChild<gtk::Box>,
+        /// What shows in place of Install where the runtime installs nothing.
+        pub not_installed: std::cell::OnceCell<gtk::Label>,
     }
 
     #[glib::object_subclass]
@@ -76,7 +78,17 @@ pub struct RowProgress {
 impl InstallControl {
     pub fn new() -> Self {
         super::register_resources();
-        glib::Object::builder().build()
+        let control: Self = glib::Object::builder().build();
+        // A runtime that installs nothing leaves the actions column empty.
+        let installs = super::capabilities::can_install_providers();
+        control.actions().set_visible(installs);
+        if !installs {
+            let label = super::capabilities::not_installed();
+            label.set_visible(false);
+            control.status().append(&label);
+            let _unset = control.imp().not_installed.set(label);
+        }
+        control
     }
 
     pub fn button(&self) -> gtk::Button {
@@ -142,6 +154,11 @@ impl InstallControl {
 
     fn show(&self, button: Option<&str>, busy: Option<&str>, installed: bool) {
         let imp = self.imp();
+        let offered = button.is_some();
+        let button = button.filter(|_| super::capabilities::can_install_providers());
+        if let Some(label) = imp.not_installed.get() {
+            label.set_visible(offered);
+        }
         imp.button.set_visible(button.is_some());
         if let Some(label) = button {
             imp.button.set_label(label);

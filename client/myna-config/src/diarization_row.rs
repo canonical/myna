@@ -124,6 +124,10 @@ pub(crate) fn row(ui: &Rc<ProcessingUi>) -> Option<adw::ActionRow> {
         crate::ui::narrow::stack_when_narrow(&row, &[button.upcast()], |_| {});
         return Some(row);
     }
+    if !crate::ui::capabilities::can_install_providers() {
+        row.add_suffix(&crate::ui::capabilities::not_installed());
+        return Some(row);
+    }
     let button = gtk::Button::builder()
         .label(gettextrs::gettext("Install"))
         .valign(gtk::Align::Center)

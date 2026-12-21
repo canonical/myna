@@ -7,7 +7,7 @@ use myna_platform::components::{Components, Purpose};
 
 use myna_control::command::CancellationToken;
 use myna_control::domain::BackendSurfaceError;
-use myna_control::onboarding::{Component, ComponentState, Machine, assess};
+use myna_control::onboarding::{Component, ComponentId, ComponentState, Machine, assess};
 use myna_control::ports::BackendRepository;
 use myna_control::runtime::{PackageRuntime, Prerequisite};
 
@@ -89,16 +89,26 @@ pub(super) async fn read_machine(
 ) -> Reading {
     let cancellation = CancellationToken::new();
     let mut problems = Vec::new();
+    let mut reported = None;
     let user_daemons = match runtime.prerequisites(cancellation.clone()).await {
-        Ok(states) => states
-            .iter()
-            .filter(|state| state.prerequisite == Prerequisite::UserServices)
-            .all(|state| state.met),
+        Ok(states) => {
+            reported = Some(
+                states
+                    .iter()
+                    .map(|state| state.prerequisite)
+                    .collect::<Vec<_>>(),
+            );
+            states
+                .iter()
+                .filter(|state| state.prerequisite == Prerequisite::UserServices)
+                .all(|state| state.met)
+        }
         Err(error) => {
             problems.push(error);
             false
         }
     };
+    let installs = runtime.capabilities().can_install_providers;
     let installed = repository
         .installed_snaps(cancellation.clone())
         .await
@@ -127,7 +137,18 @@ pub(super) async fn read_machine(
             Purpose::TextInput => machine.input_method = Some(status),
         }
     }
-    (assess(machine), problem)
+    let mut components = assess(machine);
+    // Only what the runtime asks for: a prerequisite it reports, the app and
+    // a model where it installs them, and what the desktop needs.
+    components.retain(|component| match component.id {
+        // A runtime that cannot be read still shows it, as missing.
+        ComponentId::UserDaemons => reported
+            .as_ref()
+            .is_none_or(|reported| reported.contains(&Prerequisite::UserServices)),
+        ComponentId::Myna | ComponentId::Model => installs,
+        ComponentId::InputMethod | ComponentId::StatusSurface => true,
+    });
+    (components, problem)
 }
 
 /// What snap said, which names the cause, over how it exited.
@@ -152,4 +173,161 @@ pub(super) fn describe(components: &[Component]) -> String {
         })
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use myna_control::adapters::native::NativeRuntime;
+    use myna_control::domain::{ActiveBackendState, BackendSnapshot, ConnectionSnapshot};
+    use myna_control::runtime::{PrerequisiteState, RuntimeCapabilities, RuntimeKind};
+    use myna_platform::components::{Component, ComponentError, ComponentStatus};
+
+    struct Nothing;
+
+    #[async_trait::async_trait(?Send)]
+    impl BackendRepository for Nothing {
+        async fn discover(
+            &self,
+            _cancellation: CancellationToken,
+        ) -> Result<ConnectionSnapshot, BackendSurfaceError> {
+            Ok(ConnectionSnapshot::new(
+                Vec::new(),
+                ActiveBackendState::Disconnected,
+            ))
+        }
+
+        async fn read_snapshot(
+            &self,
+            _backend: &myna_control::domain::BackendIdentity,
+            _cancellation: CancellationToken,
+        ) -> BackendSnapshot {
+            unreachable!("no backend is discovered")
+        }
+
+        async fn refresh(
+            &self,
+            cancellation: CancellationToken,
+        ) -> Result<ConnectionSnapshot, BackendSurfaceError> {
+            self.discover(cancellation).await
+        }
+    }
+
+    struct Desktop;
+
+    #[async_trait::async_trait(?Send)]
+    impl Components for Desktop {
+        fn required(&self) -> Vec<Component> {
+            Vec::new()
+        }
+
+        async fn status(&self, _id: &str) -> ComponentStatus {
+            ComponentStatus::Unavailable
+        }
+
+        async fn enable(&self, id: &str) -> Result<(), ComponentError> {
+            Err(ComponentError::Unknown(id.to_owned()))
+        }
+    }
+
+    /// A runtime that installs and asks for user services, as a snap does.
+    struct Installs;
+
+    #[async_trait::async_trait(?Send)]
+    impl PackageRuntime for Installs {
+        fn kind(&self) -> RuntimeKind {
+            RuntimeKind::Snap
+        }
+
+        fn capabilities(&self) -> RuntimeCapabilities {
+            RuntimeCapabilities::ALL
+        }
+
+        async fn prerequisites(
+            &self,
+            _cancellation: CancellationToken,
+        ) -> Result<Vec<PrerequisiteState>, String> {
+            Ok(vec![PrerequisiteState {
+                prerequisite: Prerequisite::UserServices,
+                met: false,
+            }])
+        }
+
+        async fn switch_connection(
+            &self,
+            plan: &myna_control::active_backend::SwitchPlan,
+            cancellation: CancellationToken,
+        ) -> Result<
+            Vec<myna_control::domain::CommandResult>,
+            myna_control::ports::SystemConfiguratorFailure,
+        > {
+            NativeRuntime.switch_connection(plan, cancellation).await
+        }
+
+        async fn restart_daemon(
+            &self,
+            cancellation: CancellationToken,
+        ) -> Result<(), myna_control::ports::SystemConfiguratorError> {
+            NativeRuntime.restart_daemon(cancellation).await
+        }
+
+        async fn configure_backend(
+            &self,
+            preview: &myna_control::backend_apply::ApplyPreview,
+            cancellation: CancellationToken,
+        ) -> Result<
+            Vec<myna_control::domain::CommandResult>,
+            myna_control::ports::SystemConfiguratorFailure,
+        > {
+            NativeRuntime.configure_backend(preview, cancellation).await
+        }
+
+        async fn set_up(
+            &self,
+            plan: &myna_control::runtime::SetUpPlan,
+            cancellation: CancellationToken,
+        ) -> Result<(), myna_control::ports::SystemConfiguratorError> {
+            NativeRuntime.set_up(plan, cancellation).await
+        }
+
+        async fn install_provider(
+            &self,
+            provider: &str,
+            cancellation: CancellationToken,
+        ) -> Result<Option<String>, myna_control::ports::SystemConfiguratorError> {
+            NativeRuntime.install_provider(provider, cancellation).await
+        }
+
+        async fn activity(
+            &self,
+            activity: &str,
+            cancellation: CancellationToken,
+        ) -> Result<myna_control::snap_changes::ChangeInProgress, String> {
+            NativeRuntime.activity(activity, cancellation).await
+        }
+    }
+
+    fn read(runtime: &dyn PackageRuntime) -> Vec<ComponentId> {
+        let context = glib::MainContext::new();
+        let (components, _problem) = context.block_on(read_machine(&Nothing, runtime, &Desktop));
+        components.iter().map(|component| component.id).collect()
+    }
+
+    #[test]
+    fn a_runtime_that_installs_asks_for_its_prerequisite_the_app_and_a_model() {
+        assert_eq!(
+            read(&Installs),
+            [
+                ComponentId::UserDaemons,
+                ComponentId::Myna,
+                ComponentId::Model,
+                ComponentId::StatusSurface
+            ]
+        );
+    }
+
+    #[test]
+    fn a_runtime_that_installs_nothing_asks_for_nothing_the_desktop_does_not() {
+        assert_eq!(read(&NativeRuntime), [ComponentId::StatusSurface]);
+    }
 }

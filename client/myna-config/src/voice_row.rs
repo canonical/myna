@@ -150,6 +150,14 @@ fn missing_row(ui: &Rc<ProcessingUi>, graph: &Graph, title: &str) -> adw::Action
     let Some((label, components)) = fix else {
         return row;
     };
+    let allowed = if components.is_empty() {
+        crate::ui::capabilities::can_switch_connections()
+    } else {
+        crate::ui::capabilities::can_install_providers()
+    };
+    if !allowed {
+        return row;
+    }
     let button = gtk::Button::builder()
         .label(&label)
         .valign(gtk::Align::Center)

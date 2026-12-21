@@ -325,6 +325,9 @@ fn populate_backend_page(page_widget: &ui::BackendPage, page: &BackendPage, ui: 
         .title(gettextrs::gettext("Active engine"))
         .subtitle(escape_markup(&match &short.active_engine {
             Some(engine) => engine.clone(),
+            None if !ui::capabilities::can_configure_backends() => {
+                gettextrs::gettext("None selected.")
+            }
             None => gettextrs::gettext("None selected. Choose one below."),
         }))
         .build();
@@ -441,6 +444,16 @@ fn configuration_groups(page: &BackendPage, ui: &Rc<BackendUi>) -> Vec<adw::Pref
     let applying = ui.apply_state_view(page.identity().provider());
     let mut groups: BTreeMap<myna_control::presentation::PresentationGroup, adw::PreferencesGroup> =
         BTreeMap::new();
+    let mut notice = Vec::new();
+    if !ui::capabilities::can_configure_backends() {
+        notice.push(
+            adw::PreferencesGroup::builder()
+                .description(gettextrs::gettext(
+                    "How Myna is installed sets these. They are shown as the model reports them.",
+                ))
+                .build(),
+        );
+    }
     for row in page.rows() {
         if row.metadata().diagnostics_only() {
             continue;
@@ -454,7 +467,8 @@ fn configuration_groups(page: &BackendPage, ui: &Rc<BackendUi>) -> Vec<adw::Pref
         });
         group.add(&build_row_widget(row, ui, page, applying.as_ref()));
     }
-    groups.into_values().collect()
+    notice.extend(groups.into_values());
+    notice
 }
 
 fn group_title(group: myna_control::presentation::PresentationGroup) -> String {
@@ -498,7 +512,7 @@ fn build_row_widget(
     let metadata = row.metadata();
     let title = metadata.title();
     let description = metadata.explanation();
-    let editable = applying.is_none();
+    let editable = applying.is_none() && ui::capabilities::can_configure_backends();
     // The row being changed shows the value it is changing to and what the
     // change is doing.
     let changing = applying.filter(|applying| applying.key == key);

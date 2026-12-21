@@ -332,6 +332,9 @@ pub(crate) fn install_widget(
     if ui.working_on(&install.snap) {
         return ui.status_for(&install.snap);
     }
+    if !crate::ui::capabilities::can_install_providers() {
+        return crate::ui::capabilities::not_installed().upcast();
+    }
     let button = gtk::Button::builder()
         .label(gettextrs::gettext("Install"))
         .valign(gtk::Align::Center)

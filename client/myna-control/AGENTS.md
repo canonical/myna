@@ -29,6 +29,8 @@ Plans carry intent, never commands: `SwitchPlan` names strays and whether to con
 - `src/adapters/snap/` - The snap runtime: `system_configurator/` (`SnapRuntime`), `snapd_client/`, `modelctl.rs`, `connections.rs`, `backend.rs`, `daemon.rs`, `install.rs`, `apply_plan.rs`.
 - `src/adapters/client_settings.rs` - GSettings client settings; `src/adapters/mod.rs` composes the runtime, repository and observer.
 - `src/runtime.rs` - `PackageRuntime`, `RuntimeCapabilities`, `Prerequisite`, `ComponentBuild`.
+- `src/adapters/native.rs` - `NativeRuntime`: the read-only runtime of a package-managed install.
+- `src/provider_install.rs` - Following an install or any activity to its end through the port.
 - `build/`, `data/` - The compile-time snap channel and the add-on catalog.
 - `tests/` - Integration suites and `fixtures/`.
 

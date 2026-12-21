@@ -3,15 +3,18 @@ use myna_control::diagnostics::{
     present_diagnostics,
 };
 
-fn installed(snaps: &[(&str, &str)]) -> Vec<InstalledSnap> {
-    snaps
-        .iter()
-        .map(|(name, version)| InstalledSnap {
-            name: (*name).to_owned(),
-            version: (*version).to_owned(),
-            ..InstalledSnap::default()
-        })
-        .collect()
+fn built(
+    snaps: impl IntoIterator<Item = InstalledSnap>,
+) -> Vec<myna_control::runtime::ComponentBuild> {
+    snaps.into_iter().map(|snap| (&snap).into()).collect()
+}
+
+fn installed(snaps: &[(&str, &str)]) -> Vec<myna_control::runtime::ComponentBuild> {
+    built(snaps.iter().map(|(name, version)| InstalledSnap {
+        name: (*name).to_owned(),
+        version: (*version).to_owned(),
+        ..InstalledSnap::default()
+    }))
 }
 
 /// Whether a field line labelled `label` has a value starting with `value`,
@@ -34,7 +37,7 @@ fn presenter_distinguishes_no_myna_and_no_backend_onboarding() {
     assert_eq!(no_myna.onboarding(), OnboardingState::NoMyna);
 
     let no_backend = present_diagnostics(DiagnosticInput {
-        installed_snaps: installed(&[("myna", "1.2.3")]),
+        installed: installed(&[("myna", "1.2.3")]),
         inventory_complete: true,
         ..DiagnosticInput::default()
     });
@@ -46,14 +49,14 @@ fn onboarding_uses_discovered_backend_identities_not_snap_name_prefixes() {
     let myna_and_unrelated = installed(&[("myna", "1.2.3"), ("myna-not-a-backend", "4.0")]);
 
     let no_backend = present_diagnostics(DiagnosticInput {
-        installed_snaps: myna_and_unrelated.clone(),
+        installed: myna_and_unrelated.clone(),
         inventory_complete: true,
         ..DiagnosticInput::default()
     });
     assert_eq!(no_backend.onboarding(), OnboardingState::NoBackend);
 
     let discovered_backend = present_diagnostics(DiagnosticInput {
-        installed_snaps: myna_and_unrelated,
+        installed: myna_and_unrelated,
         inventory_complete: true,
         backends: vec![BackendDiagnostic {
             snap_name: "community-asr".into(),
@@ -65,7 +68,7 @@ fn onboarding_uses_discovered_backend_identities_not_snap_name_prefixes() {
     assert_eq!(discovered_backend.onboarding(), OnboardingState::Ready);
 
     let missing_myna = present_diagnostics(DiagnosticInput {
-        installed_snaps: installed(&[("community-asr", "1.0")]),
+        installed: installed(&[("community-asr", "1.0")]),
         inventory_complete: true,
         backends: vec![BackendDiagnostic {
             snap_name: "community-asr".into(),
@@ -76,7 +79,7 @@ fn onboarding_uses_discovered_backend_identities_not_snap_name_prefixes() {
     assert_eq!(missing_myna.onboarding(), OnboardingState::NoMyna);
 
     let incomplete = present_diagnostics(DiagnosticInput {
-        installed_snaps: installed(&[("myna", "1.2.3")]),
+        installed: installed(&[("myna", "1.2.3")]),
         backends: vec![BackendDiagnostic {
             snap_name: "community-asr".into(),
             ..BackendDiagnostic::default()
@@ -89,7 +92,7 @@ fn onboarding_uses_discovered_backend_identities_not_snap_name_prefixes() {
 #[test]
 fn only_discovered_backends_are_reported() {
     let report = present_diagnostics(DiagnosticInput {
-        installed_snaps: installed(&[("myna", "1.2.3"), ("myna-unrelated", "4.0")]),
+        installed: installed(&[("myna", "1.2.3"), ("myna-unrelated", "4.0")]),
         inventory_complete: true,
         backends: vec![BackendDiagnostic {
             snap_name: "community-asr".into(),
@@ -116,7 +119,7 @@ fn inventory_error_does_not_claim_myna_is_absent() {
 #[test]
 fn diagnostics_status_values_are_translatable_user_facing_labels() {
     let report = present_diagnostics(DiagnosticInput {
-        installed_snaps: installed(&[("myna", "1.2.3")]),
+        installed: installed(&[("myna", "1.2.3")]),
         inventory_complete: true,
         backends: vec![BackendDiagnostic {
             snap_name: "community-asr".into(),
@@ -152,7 +155,7 @@ fn diagnostics_status_values_are_translatable_user_facing_labels() {
 #[test]
 fn failed_backend_discovery_does_not_claim_onboarding_is_complete() {
     let report = present_diagnostics(DiagnosticInput {
-        installed_snaps: installed(&[("myna", "1.2.3")]),
+        installed: installed(&[("myna", "1.2.3")]),
         inventory_complete: true,
         problems: vec!["Model connections: discovery failed".into()],
         ..DiagnosticInput::default()
@@ -161,7 +164,7 @@ fn failed_backend_discovery_does_not_claim_onboarding_is_complete() {
 }
 
 mod performance_warnings {
-    use super::has_field;
+    use super::{built, has_field};
     use myna_control::diagnostics::{DiagnosticInput, InstalledSnap, present_diagnostics};
     use myna_control::performance::{
         ClockClass, ClockFacts, PerformanceFacts, PowerFacts, Pressure,
@@ -181,11 +184,11 @@ mod performance_warnings {
     fn ready_input(performance: Option<PerformanceFacts>) -> DiagnosticInput {
         DiagnosticInput {
             inventory_complete: true,
-            installed_snaps: vec![InstalledSnap {
+            installed: built(vec![InstalledSnap {
                 name: "myna".into(),
                 version: "0.1.0".into(),
                 ..InstalledSnap::default()
-            }],
+            }]),
             performance,
             ..DiagnosticInput::default()
         }

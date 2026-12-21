@@ -115,6 +115,7 @@ fn build_window(application: &adw::Application) {
     glib::spawn_future_local(async move {
         let repository = myna_control::adapters::repository(None);
         let runtime = myna_control::adapters::runtime();
+        ui::capabilities::set(runtime.capabilities());
         let desktop = crate::platform::Platform::current().components();
         let components = crate::onboarding_ui::assess_machine(
             repository.as_ref(),
@@ -238,6 +239,7 @@ fn populate_settings_window(
 
     let snapd_observer = myna_control::adapters::observer();
     let runtime = myna_control::adapters::runtime();
+    ui::capabilities::set(runtime.capabilities());
 
     let general = myna_page.clone().downcast::<ui::MynaPage>().ok();
     let processing = general.as_ref().and_then(|general| {

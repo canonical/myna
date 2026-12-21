@@ -17,6 +17,8 @@ mod warnings;
 use std::fmt::Write as _;
 use std::time::Duration;
 
+use crate::runtime::{ComponentBuild, RuntimeKind};
+
 use myna_platform::components::{ComponentStatus, Purpose};
 
 use crate::machine::{DaemonReport, InputReport, MachineFacts, ProcessMemory, SystemFacts};
@@ -56,6 +58,18 @@ pub struct InstalledSnap {
     /// The channel it follows; empty for one installed from a file.
     #[serde(default, rename = "tracking-channel")]
     pub channel: String,
+}
+
+impl From<&InstalledSnap> for ComponentBuild {
+    fn from(snap: &InstalledSnap) -> Self {
+        Self {
+            name: snap.name.clone(),
+            packaging: RuntimeKind::Snap,
+            version: snap.version.clone(),
+            detail: (!snap.revision.is_empty()).then(|| format!("rev {}", snap.revision)),
+            channel: (!snap.channel.is_empty()).then(|| snap.channel.clone()),
+        }
+    }
 }
 
 impl InstalledSnap {
@@ -161,7 +175,11 @@ pub enum DiagnosticConnection {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DiagnosticInput {
     pub inventory_complete: bool,
-    pub installed_snaps: Vec<InstalledSnap>,
+    pub installed: Vec<ComponentBuild>,
+    /// The packaging the builds come from; `None` when not read.
+    pub runtime: Option<RuntimeKind>,
+    /// Settings and the daemon update apart, so both builds are named.
+    pub version_skew: bool,
     pub system: Option<SystemFacts>,
     pub machine: Option<MachineFacts>,
     pub daemon: Option<ProcessMemory>,

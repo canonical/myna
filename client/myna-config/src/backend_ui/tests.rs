@@ -38,11 +38,16 @@ pub(super) fn test_ui_full(
     test_ui_ports(
         controller,
         follows_model,
-        Rc::new(
-            myna_control::adapters::snap::system_configurator::SnapRuntime::new(Arc::new(
-                myna_control::command::GioCommandRunner,
-            )),
-        ),
+        // The runtime the profile in force describes.
+        if ui::capabilities::can_install_providers() {
+            Rc::new(
+                myna_control::adapters::snap::system_configurator::SnapRuntime::new(Arc::new(
+                    myna_control::command::GioCommandRunner,
+                )),
+            )
+        } else {
+            Rc::new(myna_control::adapters::native::NativeRuntime)
+        },
     )
 }
 

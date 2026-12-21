@@ -397,6 +397,10 @@ fn place_ends(row: &adw::ActionRow, end: &ui::InstallControl, pill: Option<&gtk:
 /// downloads, on a line of its own whether or not the store has said, so the
 /// list does not move when it does.
 pub(super) fn offer_subtitle(description: Option<&str>, offer: ModelOffer) -> String {
+    // Where nothing downloads, a size says nothing.
+    if !ui::capabilities::can_install_providers() {
+        return description.unwrap_or_default().to_owned();
+    }
     let size = crate::onboarding_ui::size_text(offer.size);
     description.map_or_else(|| size.clone(), |what| format!("{what}\n{size}"))
 }
@@ -2417,6 +2421,50 @@ pub(super) mod tests {
             assert!(selectable, "chosen like any other once installed");
             assert_eq!(install_hint(&ui), None);
             window.destroy();
+        });
+    }
+
+    #[test]
+    fn a_runtime_that_installs_nothing_lists_the_models_without_install_or_remove() {
+        on_gtk_thread(|| {
+            let _profile =
+                ui::capabilities::scoped(myna_control::runtime::RuntimeCapabilities::READ_ONLY);
+            let ui = general_ui(PARAKEET_CONNECTED);
+            let dialog = open_speech(&ui);
+
+            let states = offer_states(&dialog);
+            assert_ne!(states, []);
+            for (title, state) in &states {
+                assert!(
+                    !state.contains("Install") || state == "Installed",
+                    "{title} offers {state:?}"
+                );
+            }
+            for row in offered_rows(&dialog) {
+                let control = descendants(row.upcast_ref())
+                    .into_iter()
+                    .find_map(|widget| widget.downcast::<ui::InstallControl>().ok())
+                    .expect("an install control");
+                assert!(
+                    !control.actions().is_visible(),
+                    "{} has actions",
+                    row.title()
+                );
+            }
+        });
+    }
+
+    #[test]
+    fn a_runtime_that_installs_offers_install_on_the_models_not_installed() {
+        on_gtk_thread(|| {
+            let _profile =
+                ui::capabilities::scoped(myna_control::runtime::RuntimeCapabilities::ALL);
+            let ui = general_ui(PARAKEET_CONNECTED);
+            let states = offer_states(&open_speech(&ui));
+            assert!(
+                states.iter().any(|(_, state)| state == "Install"),
+                "{states:?}"
+            );
         });
     }
 }

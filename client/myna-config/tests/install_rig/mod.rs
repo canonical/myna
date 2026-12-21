@@ -111,6 +111,16 @@ impl Snapd {
 
 #[async_trait(?Send)]
 impl PackageRuntime for Snapd {
+    async fn prerequisites(
+        &self,
+        _cancellation: CancellationToken,
+    ) -> Result<Vec<myna_control::runtime::PrerequisiteState>, String> {
+        Ok(vec![myna_control::runtime::PrerequisiteState {
+            prerequisite: myna_control::runtime::Prerequisite::UserServices,
+            met: true,
+        }])
+    }
+
     fn kind(&self) -> myna_control::runtime::RuntimeKind {
         myna_control::runtime::RuntimeKind::Snap
     }

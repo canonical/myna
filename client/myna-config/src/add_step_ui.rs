@@ -172,6 +172,10 @@ fn offer_row(ui: &Rc<ProcessingUi>, graph: &str, offer: &Offer, world: &World) -
         row.add_suffix(&ui.status_for(&install.snap));
         return row;
     }
+    if !crate::ui::capabilities::can_install_providers() {
+        row.add_suffix(&crate::ui::capabilities::not_installed());
+        return row;
+    }
     let button = gtk::Button::builder()
         .label(gettextrs::gettext("Install"))
         .valign(gtk::Align::Center)

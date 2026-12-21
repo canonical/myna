@@ -78,13 +78,31 @@ pub struct PrerequisiteState {
 }
 
 /// One installed piece of Myna as the runtime knows it, for Diagnostics.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ComponentBuild {
     pub name: String,
     pub packaging: RuntimeKind,
     pub version: String,
-    /// What else the runtime says of it: a channel and revision, a store.
+    /// What else the runtime says of it, such as a revision.
     pub detail: Option<String>,
+    /// The channel it follows for updates, where the runtime has any.
+    pub channel: Option<String>,
+}
+
+impl ComponentBuild {
+    /// What a bug report names the build by: `0.3.2 (rev 30, latest/stable)`.
+    pub fn build(&self) -> String {
+        let detail: Vec<&str> = [self.detail.as_deref(), self.channel.as_deref()]
+            .into_iter()
+            .flatten()
+            .filter(|part| !part.is_empty())
+            .collect();
+        match (self.version.is_empty(), detail.is_empty()) {
+            (_, true) => self.version.clone(),
+            (true, false) => format!("({})", detail.join(", ")),
+            (false, false) => format!("{} ({})", self.version, detail.join(", ")),
+        }
+    }
 }
 
 /// The operations behind Settings' controls. A default body is an operation

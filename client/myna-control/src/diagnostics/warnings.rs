@@ -6,11 +6,12 @@ use crate::onboarding::input_method_holds;
 use crate::performance::{
     ClockVerdict, PerformanceFacts, PressureWarning, assess_clock, assess_pressure,
 };
+use crate::runtime::ComponentBuild;
 
 use super::render::is_provider;
 use super::{
-    BackendDiagnostic, DiagnosticConnection, DiagnosticInput, InstalledSnap, OnboardingState,
-    Warning, build, redact_text,
+    BackendDiagnostic, DiagnosticConnection, DiagnosticInput, OnboardingState, Warning, build,
+    redact_text,
 };
 
 const OFFSET_WARNING_DB: i32 = -40;
@@ -123,7 +124,7 @@ pub(super) fn drift_warnings(input: &DiagnosticInput) -> Vec<Warning> {
         }
     }
     let diarizer = input
-        .installed_snaps
+        .installed
         .iter()
         .find(|snap| myna_core::diarization::CURATED.contains(&snap.name.as_str()));
     let diarizer_installed = diarizer.is_some();
@@ -160,15 +161,20 @@ pub(super) fn drift_warnings(input: &DiagnosticInput) -> Vec<Warning> {
 pub(super) fn channel_warning(input: &DiagnosticInput) -> Option<Warning> {
     let channel = crate::adapters::snap::install::INSTALL_CHANNEL;
     let elsewhere: Vec<String> = input
-        .installed_snaps
+        .installed
         .iter()
         .filter(|snap| {
             snap.name == "myna"
                 || myna_core::language::ModelFamily::from_id(&snap.name).is_some()
                 || is_provider(&snap.name)
         })
-        .filter(|snap| !snap.channel.is_empty() && snap.channel != channel)
-        .map(|snap| format!("{} ({})", snap.name, redact_text(&snap.channel)))
+        .filter_map(|snap| {
+            let followed = snap
+                .channel
+                .as_deref()
+                .filter(|followed| !followed.is_empty())?;
+            (followed != channel).then(|| format!("{} ({})", snap.name, redact_text(followed)))
+        })
         .collect();
     let count = u32::try_from(elsewhere.len()).unwrap_or(u32::MAX);
     (count > 0).then(|| Warning {
@@ -198,9 +204,13 @@ pub(super) fn unconnected_warnings(input: &DiagnosticInput) -> Vec<Warning> {
     let Some(feeding) = &input.feeding else {
         return Vec::new();
     };
-    let cause = |name: &str, snap: Option<&InstalledSnap>| {
+    let cause = |name: &str, snap: Option<&ComponentBuild>| {
         let build = snap.map_or(String::new(), |snap| {
-            build(&snap.version, &snap.revision, "")
+            ComponentBuild {
+                channel: None,
+                ..snap.clone()
+            }
+            .build()
         });
         // TRANSLATORS: {component} is a snap and its build, such as "myna-diarization 0.1 (rev 3)".
         gettextrs::gettext("{component} is installed but not connected")
@@ -215,7 +225,7 @@ pub(super) fn unconnected_warnings(input: &DiagnosticInput) -> Vec<Warning> {
             .any(|setup| setup.model.as_deref() == Some(&backend.snap_name));
         if named && !feeding.contains(&backend.snap_name) {
             let snap = input
-                .installed_snaps
+                .installed
                 .iter()
                 .find(|snap| snap.name == backend.snap_name);
             warnings.push(Warning {
@@ -226,7 +236,7 @@ pub(super) fn unconnected_warnings(input: &DiagnosticInput) -> Vec<Warning> {
             });
         }
     }
-    for snap in &input.installed_snaps {
+    for snap in &input.installed {
         if !is_provider(&snap.name) || feeding.contains(&snap.name) {
             continue;
         }
@@ -371,7 +381,7 @@ pub(super) fn classify_onboarding(input: &DiagnosticInput) -> OnboardingState {
     if !input.inventory_complete || !input.problems.is_empty() {
         return OnboardingState::Unavailable;
     }
-    let has_myna = input.installed_snaps.iter().any(|snap| snap.name == "myna");
+    let has_myna = input.installed.iter().any(|snap| snap.name == "myna");
     if !has_myna {
         return OnboardingState::NoMyna;
     }

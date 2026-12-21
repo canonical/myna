@@ -6,10 +6,11 @@ use myna_platform::components::{Blocker, ComponentStatus, Purpose};
 use crate::machine::{AudioDrops, InputReport, LastError, ProcessMemory, bytes};
 use crate::onboarding::{ExtensionCopy, ExtensionReport};
 use crate::performance::ClockClass;
+use crate::runtime::{ComponentBuild, RuntimeKind};
 
 use super::warnings::{features, ghz, input_method_held, percent, speech_features};
 use super::{
-    DiagnosticConnection, DiagnosticInput, InstalledSnap, OnboardingState, Warning, build,
+    DiagnosticConnection, DiagnosticInput, OnboardingState, Warning, build,
     diagnostic_connection_label, onboarding_state_label, redact_text,
 };
 
@@ -34,11 +35,13 @@ fn render_header(out: &mut String, input: &DiagnosticInput, onboarding: Onboardi
     out.push(' ');
     out.push_str(env!("MYNA_VERSION"));
     out.push('\n');
-    field(
-        out,
-        &gettextrs::gettext("Snap channel"),
-        crate::adapters::snap::install::INSTALL_CHANNEL,
-    );
+    if input.runtime == Some(RuntimeKind::Snap) {
+        field(
+            out,
+            &gettextrs::gettext("Snap channel"),
+            crate::adapters::snap::install::INSTALL_CHANNEL,
+        );
+    }
     out.push_str(&gettextrs::gettext("Onboarding"));
     out.push_str(": ");
     out.push_str(&onboarding_state_label(onboarding));
@@ -144,13 +147,22 @@ fn render_daemon(out: &mut String, input: &DiagnosticInput) {
     out.push('\n');
     out.push_str(&gettextrs::gettext("Daemon"));
     out.push_str(":\n");
-    let myna = input
-        .installed_snaps
-        .iter()
-        .find(|snap| snap.name == "myna");
-    match (myna, input.daemon) {
-        (Some(snap), Some(memory)) => {
-            field(out, &gettextrs::gettext("Version"), &snap.build());
+    let myna = input.installed.iter().find(|snap| snap.name == "myna");
+    // Where Settings and the daemon update apart, the daemon's build is its
+    // own line; where they are one package, the header names both.
+    if input.version_skew {
+        field(
+            out,
+            &gettextrs::gettext("Version"),
+            &myna.map_or_else(
+                || gettextrs::gettext("not installed"),
+                ComponentBuild::build,
+            ),
+        );
+    }
+    let installed = !input.version_skew || myna.is_some();
+    match input.daemon.filter(|_| installed) {
+        Some(memory) => {
             field(out, &gettextrs::gettext("Memory"), &memory_summary(memory));
             let report = input.daemon_report.clone().unwrap_or_default();
             if let Some(drops) = report.drops {
@@ -165,19 +177,12 @@ fn render_daemon(out: &mut String, input: &DiagnosticInput) {
                 &last_error_summary(report.last_error.as_ref()),
             );
         }
-        (Some(snap), None) => {
-            field(out, &gettextrs::gettext("Version"), &snap.build());
-            field(
-                out,
-                &gettextrs::gettext("Process"),
-                &gettextrs::gettext("not running"),
-            );
-        }
-        (None, _) => field(
+        None if installed => field(
             out,
-            &gettextrs::gettext("Version"),
-            &gettextrs::gettext("not installed"),
+            &gettextrs::gettext("Process"),
+            &gettextrs::gettext("not running"),
         ),
+        None => {}
     }
     if let Some(extension) = &input.extension {
         field(
@@ -261,8 +266,8 @@ fn render_providers(out: &mut String, input: &DiagnosticInput) {
     out.push('\n');
     out.push_str(&gettextrs::gettext("Providers"));
     out.push_str(":\n");
-    let providers: Vec<&InstalledSnap> = input
-        .installed_snaps
+    let providers: Vec<&ComponentBuild> = input
+        .installed
         .iter()
         .filter(|snap| is_provider(&snap.name))
         .collect();
@@ -292,7 +297,7 @@ fn render_providers(out: &mut String, input: &DiagnosticInput) {
             &if features.diarization {
                 gettextrs::gettext("connected")
             } else if input
-                .installed_snaps
+                .installed
                 .iter()
                 .any(|snap| myna_core::diarization::CURATED.contains(&snap.name.as_str()))
             {

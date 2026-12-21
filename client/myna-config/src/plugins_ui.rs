@@ -250,7 +250,7 @@ fn add_plugin(
         return;
     }
     if !installed {
-        add_suffix(install_button(ui, addon, &name, Vec::new()).upcast_ref());
+        add_suffix(&install_button(ui, addon, &name, Vec::new()));
         return;
     }
     let remove = gtk::Button::builder()
@@ -265,7 +265,9 @@ fn add_plugin(
         let (ui, name) = (Rc::downgrade(ui), name.clone());
         move |_| ask(&ui, &addon.snap, None, &name)
     });
-    add_suffix(remove.upcast_ref());
+    if crate::ui::capabilities::can_install_providers() {
+        add_suffix(remove.upcast_ref());
+    }
     let Some(nest) = nest else { return };
     for (title, download, have) in downloads {
         nest.add_row(&model_row(ui, addon, &title, download, have));
@@ -292,6 +294,9 @@ fn model_row(
         .build();
     if !have {
         row.add_suffix(&install_button(ui, addon, title, vec![download.component]));
+        return row;
+    }
+    if !crate::ui::capabilities::can_install_providers() {
         return row;
     }
     let remove = gtk::Button::builder()
@@ -339,7 +344,7 @@ fn add_voices(ui: &Rc<ProcessingUi>, group: &adw::PreferencesGroup) {
     group.add(&row);
     if busy {
         crate::ui::narrow::stack_when_narrow(&row, &[ui.status_for(voices::SNAP)], |_| {});
-    } else if unconnected {
+    } else if unconnected && crate::ui::capabilities::can_switch_connections() {
         let connect = button(
             ui,
             &gettextrs::gettext("Connect"),
@@ -349,7 +354,7 @@ fn add_voices(ui: &Rc<ProcessingUi>, group: &adw::PreferencesGroup) {
         let what = gettextrs::gettext("Connect {name}").replace("{name}", &name);
         crate::processing_ui::name_button(&connect, &what);
         row.add_suffix(&connect);
-    } else if standing.installed {
+    } else if standing.installed && crate::ui::capabilities::can_install_providers() {
         let remove = button(ui, &gettextrs::gettext("Remove"), Action::Remove(None));
         remove.add_css_class("destructive-action");
         let what = gettextrs::gettext("Remove {name}").replace("{name}", &name);
@@ -369,7 +374,7 @@ fn add_voices(ui: &Rc<ProcessingUi>, group: &adw::PreferencesGroup) {
             row.set_subtitle(&gettextrs::gettext("Installed voice"));
         }
         group.add(&row);
-        if busy || unconnected {
+        if busy || unconnected || !crate::ui::capabilities::can_install_providers() {
             continue;
         }
         let component = offer.component.to_owned();
@@ -430,7 +435,10 @@ fn install_button(
     addon: &'static Addon,
     name: &str,
     components: Vec<String>,
-) -> gtk::Button {
+) -> gtk::Widget {
+    if !crate::ui::capabilities::can_install_providers() {
+        return crate::ui::capabilities::not_installed().upcast();
+    }
     let button = gtk::Button::builder()
         .label(gettextrs::gettext("Install"))
         .valign(gtk::Align::Center)
@@ -446,7 +454,7 @@ fn install_button(
             }
         }
     });
-    button
+    button.upcast()
 }
 
 /// "English → Français", or the step a model that keeps the language is
@@ -652,6 +660,66 @@ pub(crate) mod tests {
             assert!(line.contains("Whisper"), "{line}");
             assert!(line.contains("Parakeet"), "{line}");
             assert!(line.contains("A model loads once"), "{line}");
+        });
+    }
+
+    /// Every visible button the page draws, by label.
+    fn button_labels(ui: &ProcessingUi) -> Vec<String> {
+        widgets(ui)
+            .into_iter()
+            .filter_map(|w| w.downcast::<gtk::Button>().ok())
+            .filter(|button| {
+                let mut shown = true;
+                let mut widget = Some(button.clone().upcast::<gtk::Widget>());
+                while let Some(w) = widget {
+                    shown &= w.is_visible();
+                    widget = w.parent();
+                }
+                shown
+            })
+            .filter_map(|button| {
+                let row = button.ancestor(adw::ActionRow::static_type());
+                let title = row.and_downcast::<adw::ActionRow>().map(|row| row.title());
+                button.label().map(|label| match title {
+                    Some(title) if label == "Remove" => format!("{label} on {title}"),
+                    _ => label.to_string(),
+                })
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_runtime_that_installs_nothing_shows_the_plugins_with_no_install_or_remove() {
+        crate::ui::on_gtk_thread(|| {
+            let _profile = crate::ui::capabilities::scoped(
+                myna_control::runtime::RuntimeCapabilities::READ_ONLY,
+            );
+            let (ui, _hub) = with_hub();
+            voice_snap(&ui, true, true);
+            open(&ui, None);
+
+            let labels = button_labels(&ui);
+            assert!(
+                !labels
+                    .iter()
+                    // The hub's own list is the catalog's, covered there.
+                    .any(|label| ["Install", "Connect"].contains(&label.as_str())
+                        || (label.starts_with("Remove") && label != "Remove on Whisper")),
+                "{labels:?}"
+            );
+            assert_eq!(headings(&ui), ["Speech Models", "Text plugins", "Voices"]);
+        });
+    }
+
+    #[test]
+    fn a_runtime_that_installs_offers_install_on_the_plugins_not_installed() {
+        crate::ui::on_gtk_thread(|| {
+            let _profile =
+                crate::ui::capabilities::scoped(myna_control::runtime::RuntimeCapabilities::ALL);
+            let (ui, _hub) = with_hub();
+            open(&ui, None);
+
+            assert!(button_labels(&ui).contains(&"Install".to_owned()));
         });
     }
 
