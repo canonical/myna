@@ -114,7 +114,11 @@ def test_the_core_desktop_bump_does_not_hide_a_failed_lock() -> None:
     steps = _workflow("bump-core-desktop.yml")["jobs"]["bump"]["steps"]
     for step in steps:
         assert "continue-on-error" not in step
-    locks = [step["run"] for step in steps if "lock" in step.get("run", "") and "core-desktop-components.py" in step["run"]]
+    locks = [
+        step["run"]
+        for step in steps
+        if "lock" in step.get("run", "") and "core-desktop-components.py" in step["run"]
+    ]
     assert locks
     assert not [run for run in locks if "|| true" in run or "||:" in run]
 

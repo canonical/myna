@@ -1929,12 +1929,14 @@ def test_a_reusable_snap_digests_every_repository_file_its_recipe_runs(snap: str
     """snaps.yml reuses the store's revision while the digest holds: a script
     outside it can change without a rebuild."""
     spec = importlib.util.spec_from_file_location("snap_inputs", REPO_ROOT / "dev/snap-inputs.py")
-    assert spec and spec.loader
+    assert spec
+    assert spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     inputs = module.inputs(snap)
     missed = sorted(
-        ref for ref in _repo_paths_a_snap_runs(snap)
+        ref
+        for ref in _repo_paths_a_snap_runs(snap)
         if not any(ref == p or ref.startswith(p + "/") for p in inputs)
     )
     assert not missed, f"dev/snap-inputs.py leaves out {missed} for {snap}"
