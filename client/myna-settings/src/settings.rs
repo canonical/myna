@@ -794,6 +794,41 @@ mod tests {
         );
     }
 
+    /// Compat with the last release: the keyfile v0.3.3 wrote, as the
+    /// production backend lays it out, reads back key by key.
+    #[test]
+    fn the_keyfile_v0_3_3_wrote_still_reads() {
+        let path = std::env::temp_dir().join(format!("myna-v033-{}.ini", std::process::id()));
+        std::fs::write(
+            &path,
+            "[com/canonical/myna/dictation]\nsounds=false\nsound-set='hum'\n\
+             streaming-mode='batch'\nlanguage='pt'\nhud-style='bar'\n\
+             silence-timeout=uint32 45\nvocabulary=['Charles', 'Myna']\n",
+        )
+        .expect("write the released keyfile");
+        let backend = gio::functions::keyfile_settings_backend_new(
+            path.to_str().expect("utf-8 temp path"),
+            "/",
+            None,
+        );
+        let store = Store {
+            settings: gio::Settings::new_full(&test_schema(), Some(&backend), None),
+        };
+
+        let read = Settings::from_store(&store);
+        assert!(!read.sounds);
+        assert_eq!(
+            read.sound_set,
+            SoundSet::from_nick("hum").expect("released nick")
+        );
+        assert_eq!(read.streaming_mode, Some(StreamingMode::Batch));
+        assert_eq!(read.language.as_deref(), Some("pt"));
+        assert_eq!(read.hud_style.as_deref(), Some("bar"));
+        assert_eq!(read.silence_timeout, 45);
+        assert_eq!(read.vocabulary, ["Charles", "Myna"]);
+        drop(std::fs::remove_file(&path));
+    }
+
     /// The point of the watch: a value written by *another* holder of the same
     /// store reaches a running daemon, with no restart and no polling.
     #[test]

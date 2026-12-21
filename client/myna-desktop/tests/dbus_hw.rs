@@ -260,6 +260,58 @@ async fn the_published_activation_is_readable_on_the_bus() {
     assert_eq!(read(published), "control");
 }
 
+/// Compat with the last release: every property v0.3.3 served is still
+/// served, with its type, for the Settings and shell extension builds that
+/// read them.
+#[tokio::test]
+async fn every_property_v0_3_3_served_is_still_served() {
+    use myna_desktop::dbus::OBJECT_PATH;
+
+    const RELEASED: [(&str, &str); 14] = [
+        ("State", "s"),
+        ("AudioRms", "d"),
+        ("AudioPeak", "d"),
+        ("AudioDroppedNotActive", "t"),
+        ("InputOffset", "d"),
+        ("InputNoiseFloor", "d"),
+        ("InputSpeechLevel", "d"),
+        ("InputSnr", "d"),
+        ("StatusMessage", "s"),
+        ("Activation", "s"),
+        ("LastError", "s"),
+        ("LastErrorDetail", "s"),
+        ("LastErrorTime", "x"),
+        ("HudStyle", "s"),
+    ];
+    skip_unless_dbus!();
+    let _serial = exclusive().await;
+    name_is_free().await;
+    let _owner = ZbusBus::serve().await.expect("serve owns the name");
+    let conn = zbus::Connection::session().await.expect("session bus");
+    let properties = zbus::fdo::PropertiesProxy::builder(&conn)
+        .destination(BUS_NAME)
+        .unwrap()
+        .path(OBJECT_PATH)
+        .unwrap()
+        .build()
+        .await
+        .expect("properties proxy");
+    let all = properties
+        .get_all(zbus::names::InterfaceName::try_from(BUS_NAME).unwrap())
+        .await
+        .expect("GetAll");
+    for (name, signature) in RELEASED {
+        let value = all
+            .get(name)
+            .unwrap_or_else(|| panic!("v0.3.3 served {name}, this build does not"));
+        assert_eq!(
+            value.value_signature().to_string(),
+            signature,
+            "{name} changed type"
+        );
+    }
+}
+
 /// Settings, the HUD host and the shell extension read how the daemon is
 /// packaged off the bus; a daemon in no sandbox says native and unconfined.
 #[tokio::test]
