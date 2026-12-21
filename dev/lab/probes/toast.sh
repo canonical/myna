@@ -19,6 +19,7 @@ GTK_THEME=Adwaita python3 field-app.py --qt out/field.json >out/field.log 2>&1 &
 for _ in $(seq 50); do test -s out/field.json && break; sleep 0.2; done
 gdbus call --session --dest com.canonical.Myna.E2eField --object-path /com/canonical/Myna/E2eField --method org.freedesktop.Application.ActivateAction focus "[<\"plain\">]" "{}" >/dev/null
 sleep 2
+# shellcheck disable=SC2024
 python3 -c "import websockets, numpy" 2>/dev/null || sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q python3-websockets python3-numpy >out/apt.log 2>&1
 mkdir -p srv && tar -xf myna-server.tar -C srv
 PYTHONPATH=$PWD/srv python3 -m myna.server --adapter fake --transcript "hello there" --socket "$PWD/fake.sock" >out/server.log 2>&1 &
