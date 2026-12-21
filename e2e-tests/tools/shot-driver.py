@@ -233,15 +233,17 @@ INTERACTIVE = (
 
 
 def unnamed():
-    """The showing interactive widgets with no accessible name."""
+    """The showing interactive widgets with no accessible name. A widget the
+    app replaced since the walk found it answers nothing: it is gone, not
+    unnamed."""
     bad = []
     for n, depth in walk(app()):
         try:
             role = n.get_role_name()
+            if role in INTERACTIVE and not n.get_name() and not (n.get_description() or ""):
+                bad.append(f"[{role}] at depth {depth}")
         except Exception:
             continue
-        if role in INTERACTIVE and not name_of(n) and not (n.get_description() or ""):
-            bad.append(f"[{role}] at depth {depth}")
     return bad
 
 
@@ -348,6 +350,20 @@ def do_action(node):
     except Exception:
         pass
     return False
+
+
+def press(spec, attempts=3):
+    """Press the widget with that name. A page the app rebuilds between the
+    lookup and the press loses it, so a press that reports failure looks the
+    widget up again and presses once more (logged: a retry is no pass to
+    hide); one that reports success is never repeated."""
+    for attempt in range(attempts):
+        if do_action(wait_for(spec)):
+            return
+        with open(os.path.join(OUT_DIR, "press-retries.log"), "a", encoding="utf-8") as log:
+            log.write(f"activate:{spec} press {attempt + 1} of {attempts} failed\n")
+        time.sleep(0.3)
+    sys.exit(f"shot-driver: could not press {spec!r}")
 
 
 STAND_IN = None
@@ -466,7 +482,7 @@ def main(steps):
                 ),
             )
         elif verb == "activate":
-            do_action(wait_for(arg))
+            press(arg)
         elif verb == "waitfor":
             wait_for(arg)
         elif verb == "gone":

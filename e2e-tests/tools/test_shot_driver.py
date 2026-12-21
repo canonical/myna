@@ -110,5 +110,112 @@ class Pointer(unittest.TestCase):
         self.assertEqual(len(self.calls()), 2, "it stops at the step aside")
 
 
+class Node:
+    """An accessible stand-in; `alive` False answers like a widget the app
+    replaced."""
+
+    def __init__(self, role="push button", name="", description="", alive=True):
+        self.role, self.name, self.description, self.alive = role, name, description, alive
+        self.presses = 0
+
+    def _ask(self, value):
+        if not self.alive:
+            raise RuntimeError("object gone")
+        return value
+
+    def get_role_name(self):
+        return self._ask(self.role)
+
+    def get_name(self):
+        return self._ask(self.name)
+
+    def get_description(self):
+        return self._ask(self.description)
+
+    def get_n_actions(self):
+        return self._ask(1)
+
+    def get_action_name(self, _):
+        return self._ask("click")
+
+    def do_action(self, _):
+        self.presses += 1
+        return self._ask(True)
+
+
+class Patched(unittest.TestCase):
+    def patch(self, name, value):
+        saved = getattr(driver, name)
+        setattr(driver, name, value)
+        self.addCleanup(setattr, driver, name, saved)
+
+
+class Unnamed(Patched):
+    def check(self, *nodes):
+        self.patch("app", lambda: None)
+        self.patch("walk", lambda _: [(n, 3) for n in nodes])
+        return driver.unnamed()
+
+    def test_a_live_widget_without_a_name_is_reported(self):
+        self.assertEqual(self.check(Node("text")), ["[text] at depth 3"])
+
+    def test_a_widget_replaced_since_the_walk_is_not_unnamed(self):
+        self.assertEqual(self.check(Node("text", alive=False), Node("text", name="Report")), [])
+
+    def test_a_widget_replaced_between_its_role_and_its_name(self):
+        class Dies(Node):
+            def get_role_name(self):
+                self.alive = False
+                return "text"
+
+        self.assertEqual(self.check(Dies("text")), [])
+
+    def test_a_description_names_it(self):
+        self.assertEqual(self.check(Node("text", description="Search")), [])
+
+    def test_a_label_is_no_control(self):
+        self.assertEqual(self.check(Node("label")), [])
+
+
+class Press(Patched):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.patch("OUT_DIR", tmp.name)
+        self.patch("time", types.SimpleNamespace(sleep=lambda _: None, monotonic=lambda: 0.0))
+        self.log = Path(tmp.name, "press-retries.log")
+
+    def finds(self, *nodes):
+        found = iter(nodes)
+        self.looked = 0
+
+        def wait_for(_):
+            self.looked += 1
+            return next(found)
+
+        self.patch("wait_for", wait_for)
+
+    def test_a_press_that_worked_is_not_repeated(self):
+        live = Node()
+        self.finds(live)
+        driver.press("Remove Translation")
+        self.assertEqual((live.presses, self.looked), (1, 1))
+        self.assertFalse(self.log.exists())
+
+    def test_a_press_on_a_replaced_widget_finds_it_again(self):
+        dead, live = Node(alive=False), Node()
+        self.finds(dead, live)
+        driver.press("Remove Translation")
+        self.assertEqual((dead.presses, live.presses, self.looked), (0, 1, 2))
+        self.assertIn("activate:Remove Translation", self.log.read_text())
+
+    def test_a_widget_that_never_takes_the_press_fails_by_name(self):
+        self.finds(*[Node(alive=False) for _ in range(3)])
+        with self.assertRaises(SystemExit) as stop:
+            driver.press("Remove Translation")
+        self.assertIn("'Remove Translation'", str(stop.exception))
+        self.assertEqual(self.looked, 3)
+
+
 if __name__ == "__main__":
     unittest.main()
