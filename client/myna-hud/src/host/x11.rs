@@ -305,12 +305,15 @@ impl X11Host {
             while let Some(event) = self.conn.poll_for_event()? {
                 #[expect(
                     clippy::wildcard_enum_match_arm,
-                    reason = "only PropertyNotify and MapNotify are handled"
+                    reason = "only PropertyNotify, ConfigureNotify and MapNotify are handled"
                 )]
                 match event {
                     Event::PropertyNotify(e) => {
                         moved |= e.window == self.root && e.atom == self.atoms._NET_WORKAREA;
                     }
+                    // The server's size has caught up with GTK's: a placement
+                    // made for the size it lagged at is for the wrong height.
+                    Event::ConfigureNotify(e) if e.window == self.xid => moved = true,
                     // Managed now: the manager may have placed it after all.
                     Event::MapNotify(e) if e.window == self.xid => {
                         self.refuse_pointer()?;
