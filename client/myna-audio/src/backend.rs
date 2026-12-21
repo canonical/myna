@@ -562,7 +562,9 @@ mod tests {
         let speech = |t: f32| {
             -0.219
                 + if t > 0.5 {
-                    0.05 * (2.0 * std::f32::consts::PI * 300.0 * t).sin()
+                    // Syllables at 4 Hz, as speech moves.
+                    let swing = 0.55 + 0.45 * (2.0 * std::f32::consts::PI * 4.0 * t).sin();
+                    0.05 * swing * (2.0 * std::f32::consts::PI * 300.0 * t).sin()
                 } else {
                     0.0
                 }
