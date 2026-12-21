@@ -1,0 +1,30 @@
+#!/bin/sh
+# Publish or withdraw a provider's descriptor beside its socket-activated socket.
+#
+# A socket-activated provider is not running when a client first looks for
+# it, so its provider.env cannot wait for the process: the socket unit writes
+# it as soon as systemd has bound the socket, and removes it when the socket
+# goes away. The provider rewrites the same neutral keys when it starts.
+#
+#   myna-provider-env announce DIR ID ROLE SOCKET-NAME
+#   myna-provider-env withdraw DIR
+set -eu
+
+case "${1:-}" in
+announce)
+    [ $# -eq 5 ] || { echo "usage: $0 announce DIR ID ROLE SOCKET-NAME" >&2; exit 2; }
+    dir=$2
+    mkdir -p "$dir"
+    printf 'PROVIDER_ID=%s\nROLE=%s\nUNIX_SOCKET=%s\n' "$3" "$4" "$5" >"$dir/provider.env.tmp"
+    chmod 644 "$dir/provider.env.tmp"
+    mv "$dir/provider.env.tmp" "$dir/provider.env"
+    ;;
+withdraw)
+    [ $# -eq 2 ] || { echo "usage: $0 withdraw DIR" >&2; exit 2; }
+    rm -f "$2/provider.env" "$2/provider.env.tmp"
+    ;;
+*)
+    echo "usage: $0 announce|withdraw ..." >&2
+    exit 2
+    ;;
+esac

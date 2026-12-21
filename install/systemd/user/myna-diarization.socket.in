@@ -1,0 +1,13 @@
+[Unit]
+Description=Myna diarization provider socket
+
+[Socket]
+ListenStream=%t/myna/providers/myna-diarization/diarization.sock
+DirectoryMode=0700
+SocketMode=0600
+RemoveOnStop=yes
+ExecStartPost=@LIBEXECDIR@/myna/myna-provider-env announce %t/myna/providers/myna-diarization myna-diarization diarization diarization.sock
+ExecStopPost=@LIBEXECDIR@/myna/myna-provider-env withdraw %t/myna/providers/myna-diarization
+
+[Install]
+WantedBy=sockets.target

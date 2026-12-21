@@ -1,0 +1,13 @@
+[Unit]
+Description=Myna %i speech provider socket
+
+[Socket]
+ListenStream=%t/myna/providers/myna-%i/speech.sock
+DirectoryMode=0700
+SocketMode=0600
+RemoveOnStop=yes
+ExecStartPost=@LIBEXECDIR@/myna/myna-provider-env announce %t/myna/providers/myna-%i myna-%i speech speech.sock
+ExecStopPost=@LIBEXECDIR@/myna/myna-provider-env withdraw %t/myna/providers/myna-%i
+
+[Install]
+WantedBy=sockets.target

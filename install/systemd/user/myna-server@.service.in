@@ -1,0 +1,13 @@
+[Unit]
+Description=Myna %i speech provider
+Requires=myna-server@%i.socket
+After=myna-server@%i.socket
+
+[Service]
+Type=simple
+# The model, device and tuning come from $XDG_CONFIG_HOME/myna/backends/myna-%i.toml
+# and the family's profile; `--idle-action exit` hands an idle server back to
+# socket activation.
+ExecStart=@LIBDIR@/myna/%i/bin/python -m myna.server --adapter %i --socket %t/myna/providers/myna-%i/speech.sock --share-provider --provider-id myna-%i --idle-action exit
+Restart=on-failure
+RestartSec=1s

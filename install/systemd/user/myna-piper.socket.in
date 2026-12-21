@@ -1,0 +1,13 @@
+[Unit]
+Description=Myna voice provider socket
+
+[Socket]
+ListenStream=%t/myna/providers/myna-piper/voice.sock
+DirectoryMode=0700
+SocketMode=0600
+RemoveOnStop=yes
+ExecStartPost=@LIBEXECDIR@/myna/myna-provider-env announce %t/myna/providers/myna-piper myna-piper voice voice.sock
+ExecStopPost=@LIBEXECDIR@/myna/myna-provider-env withdraw %t/myna/providers/myna-piper
+
+[Install]
+WantedBy=sockets.target

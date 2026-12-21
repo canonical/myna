@@ -1,0 +1,13 @@
+[Unit]
+Description=Myna text-model provider socket
+
+[Socket]
+ListenStream=%t/myna/providers/myna-text/text.sock
+DirectoryMode=0700
+SocketMode=0600
+RemoveOnStop=yes
+ExecStartPost=@LIBEXECDIR@/myna/myna-provider-env announce %t/myna/providers/myna-text myna-text text text.sock
+ExecStopPost=@LIBEXECDIR@/myna/myna-provider-env withdraw %t/myna/providers/myna-text
+
+[Install]
+WantedBy=sockets.target

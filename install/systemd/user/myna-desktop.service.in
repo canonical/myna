@@ -1,0 +1,15 @@
+[Unit]
+Description=Myna dictation daemon
+Documentation=https://github.com/canonical/myna
+
+[Service]
+Type=simple
+Environment=GSETTINGS_SCHEMA_DIR=@DATADIR@/glib-2.0/schemas
+ExecStart=@BINDIR@/myna-desktop
+# The daemon exits non-zero when its session bus connection dies; a fresh one
+# serves the new bus. It finds providers per press, so it waits for none.
+Restart=on-failure
+RestartSec=1s
+
+[Install]
+WantedBy=default.target
