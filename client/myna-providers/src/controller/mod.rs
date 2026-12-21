@@ -312,6 +312,12 @@ impl DesktopController {
         }
     }
 
+    /// Hide what the indicator shows: for a daemon that is exiting while an
+    /// utterance may be under way, whose `run` was dropped half way.
+    pub async fn shut_down(&mut self) {
+        self.indicator.set_state(IndicatorState::Hidden).await;
+    }
+
     /// Run exactly one Press→(Release|terminal|focus-loss) utterance.
     async fn run_one_utterance(&mut self) {
         advance(&mut self.state, DictationState::Starting);

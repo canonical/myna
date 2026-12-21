@@ -357,14 +357,16 @@ pub(super) async fn run_controller(
 
     banner(&args, &resolved);
     let bus_lost = bus_lost.unwrap_or_else(|| futures_util::future::pending().boxed());
-    finish_controller(
+    let exit = finish_controller(
         controller.run(),
         &restart,
         bus_lost,
         shutdown_signal(),
         portal,
     )
-    .await
+    .await;
+    controller.shut_down().await;
+    exit
 }
 
 /// Wait for the controller to end or for one of the daemon's exit conditions,

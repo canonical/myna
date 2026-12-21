@@ -1777,3 +1777,33 @@ async fn a_gone_retire_sender_never_ends_the_controller() {
     tokio::time::sleep(A_MINUTE).await;
     assert!(!run.is_finished());
 }
+
+// ── Exiting mid-dictation ───────────────────────────────────────────────────
+
+/// A daemon stopped while listening used to leave its toast open: the run
+/// was dropped before the indicator heard anything.
+#[tokio::test(start_paused = true)]
+async fn a_daemon_stopped_mid_dictation_hides_its_indicator() {
+    let (edges, received) = mpsc::unbounded_channel();
+    let indicator = MockIndicator::new();
+    let log = indicator.log();
+    let session = |_: mpsc::Sender<OrchestratorEvent>| -> (SessionRun, StopHandle) {
+        (Box::pin(std::future::pending()), StopHandle::default())
+    };
+    let mut controller = DesktopController::builder()
+        .trigger(SentTrigger(received))
+        .injector(MockInjector::new())
+        .indicator(indicator)
+        .session(session)
+        .build();
+    edges.send(TriggerEdge::Press).unwrap();
+    assert!(
+        tokio::time::timeout(Duration::from_secs(5), controller.run())
+            .await
+            .is_err(),
+        "still listening"
+    );
+    assert_eq!(log.lock().unwrap().last(), Some(&IndicatorState::Recording));
+    controller.shut_down().await;
+    assert_eq!(log.lock().unwrap().last(), Some(&IndicatorState::Hidden));
+}
