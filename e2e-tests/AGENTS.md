@@ -223,6 +223,15 @@ area, that the field app stays active, that no Myna toast was sent (a
 `dbus-monitor` watch, with a positive control) and that the HUD's log has no
 GTK critical. The suite ends by logging out: the host and HUD must go.
 
+The `packaging-identity` suite (`# requires: E2E_MYNA_DEB`, all desktops) reads
+the confined daemon's `Packaging` property, runs `myna.toggle` against it,
+and has the desktop start the HUD (the deb's shell extension after a login
+on GNOME, `myna-hud-host` on Xubuntu and Plasma): the HUD must be the snap's
+own confined app (`/proc/PID/attr/current` says `snap.myna.hud`), exit when
+the daemon stops and return with it. `E2E_PACKAGING=released` with
+`E2E_MYNA_SNAP` naming the last tag's snap expects no property and the old
+`myna.toggle`: the compatibility check for the released daemon.
+
 The `hud-draft` suite (`# requires: E2E_TEXT_SNAP`, Xubuntu and Plasma only,
 since on GNOME the extension draws the draft) sideloads the
 tree's myna-text and makes a Numbers as digits setup active (no model
