@@ -28,7 +28,7 @@ a developer machine: the unshare chroot unpacks under `$TMPDIR` (default
 `--chroot-setup-commands='...'` is where a mirror or apt proxy for the chroot
 goes.
 
-`build-source.sh` reads HEAD, not the working tree. It stages an eight-crate
+`build-source.sh` reads HEAD, not the working tree. It stages a nine-crate
 workspace (`myna-core`, `myna-graphs`, `myna-settings`, `myna-platform`,
 `myna-platform-linux`, `myna-freedesktop`, `myna-audio`, `myna-control`, `myna-config`, `client/data`), vendors the crates.io
 dependencies for the Ubuntu build targets, and writes a reproducible

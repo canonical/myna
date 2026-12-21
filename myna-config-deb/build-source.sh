@@ -1,7 +1,7 @@
 #!/bin/sh
 # Stage the myna-config Debian source package from the committed tree.
 #
-# The deb builds an eight-crate workspace (myna-core, myna-graphs, myna-settings,
+# The deb builds a nine-crate workspace (myna-core, myna-graphs, myna-settings,
 # myna-platform, myna-platform-linux, myna-freedesktop, myna-audio, myna-control, myna-config) cut out of
 # client/, with its crates.io dependencies vendored into the orig tarball so
 # the build runs offline. Output, under target/deb/<series>/ by default, so
