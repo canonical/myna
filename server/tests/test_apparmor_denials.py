@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 import sys
 from pathlib import Path
 
@@ -221,3 +222,25 @@ def test_main_passes_on_a_clean_journal(tmp_path, capsys):
     journal.write_text("\n".join([FOREIGN_NAMESPACE, dbus("snap.myna.myna", "desktop-icons-ng")]))
     assert ad.main([str(journal)]) == 0
     assert "FAIL" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("name", "clean"),
+    [
+        ("/proc/1234723/environ", True),
+        ("/proc/1/environ", False),
+        ("/proc/1234723/cmdline", False),
+        ("/sys/fs/cgroup/system.slice/memory.high", False),
+    ],
+)
+def test_the_backends_suite_tolerates_what_the_gate_allows_and_no_more(name, clean):
+    """backends-lib.sh's check runs in the VM, where the gate is not."""
+    line = kernel("snap.myna-whisper.server", name)
+    script = (
+        f". {REPO_ROOT}/e2e-tests/tools/backends-lib.sh; "
+        f"sudo() {{ shift; printf '%s\\n' '{line}'; }}; no_apparmor_denial 0"
+    )
+    shell = subprocess.run(["bash", "-c", script], check=False)  # noqa: S603, S607 - trusted local argv; approval in lint-suppressions.toml
+    assert (shell.returncode == 0) == clean
+    unexpected, _ = ad.check([line])
+    assert (not unexpected) == (name == "/proc/1234723/environ")

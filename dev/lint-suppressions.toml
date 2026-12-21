@@ -677,6 +677,16 @@ lint = "S603"
 why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
 
 [[python.approved]]
+path = "server/tests/test_apparmor_denials.py"
+lint = "S603"
+why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
+
+[[python.approved]]
+path = "server/tests/test_apparmor_denials.py"
+lint = "S607"
+why = "Tools are deliberately resolved from the operator-controlled PATH."
+
+[[python.approved]]
 path = "server/tests/test_release_notes.py"
 lint = "S603"
 why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
