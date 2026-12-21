@@ -12,5 +12,6 @@ src/indicator/notify.rs
 ../myna-providers/src/activity.rs
 ../myna-providers/src/files.rs
 src/captions/mod.rs
+src/dbus/captions_view.rs
 src/captions/follow.rs
 src/captions_speech.rs

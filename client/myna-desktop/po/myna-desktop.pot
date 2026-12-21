@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-21 05:39+0000\n"
+"POT-Creation-Date: 2026-12-21 21:27+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -36,7 +36,6 @@ msgid "Finishing"
 msgstr ""
 
 #: ../myna-providers/src/indicator.rs:81
-#, c-format
 msgid "Error: %s"
 msgstr ""
 
@@ -68,11 +67,11 @@ msgstr ""
 msgid "⚠️ Dictation error"
 msgstr ""
 
-#: ../myna-providers/src/controller/mod.rs:588
+#: ../myna-providers/src/controller/mod.rs:590
 msgid "Text field closed"
 msgstr ""
 
-#: ../myna-providers/src/controller/mod.rs:596
+#: ../myna-providers/src/controller/mod.rs:598
 msgid "Dictation cancelled"
 msgstr ""
 
@@ -132,12 +131,14 @@ msgstr ""
 
 #. TRANSLATORS: {file} is a file's name.
 #: ../myna-providers/src/deliver.rs:217
+#, rust-format
 msgid ""
 "Not saved: {file} was moved or deleted. Choose a file again in this setup"
 msgstr ""
 
 #. TRANSLATORS: {file} is a file's name.
 #: ../myna-providers/src/deliver.rs:220
+#, rust-format
 msgid ""
 "Not saved: Myna is not allowed to write to {file}. Choose it again in this "
 "setup"
@@ -153,61 +154,68 @@ msgstr ""
 
 #. TRANSLATORS: {file} is a file's name.
 #: ../myna-providers/src/deliver.rs:231
+#, rust-format
 msgid "Not saved: {file} could not be written"
 msgstr ""
 
-#: ../myna-providers/src/pipeline/mod.rs:499
+#: ../myna-providers/src/pipeline/mod.rs:527
+#, rust-format
 msgid ""
 "{step} needs {component} installed, so the words show as they were heard"
 msgstr ""
 
-#: ../myna-providers/src/pipeline/mod.rs:507
+#: ../myna-providers/src/pipeline/mod.rs:535
 msgid "A step cannot run here, so the words show as they were heard"
 msgstr ""
 
-#: ../myna-providers/src/pipeline/mod.rs:511
+#: ../myna-providers/src/pipeline/mod.rs:539
 msgid "A step is not answering, so the words show as they were heard"
 msgstr ""
 
-#: ../myna-providers/src/pipeline/mod.rs:569
+#: ../myna-providers/src/pipeline/mod.rs:597
 msgid "Clipboard"
 msgstr ""
 
-#: ../myna-providers/src/pipeline/mod.rs:580
+#: ../myna-providers/src/pipeline/mod.rs:608
 msgid "Read aloud"
 msgstr ""
 
-#: ../myna-providers/src/pipeline/mod.rs:627
+#: ../myna-providers/src/pipeline/mod.rs:655
 msgid "Cancelled"
 msgstr ""
 
-#: ../myna-providers/src/pipeline/mod.rs:629
+#: ../myna-providers/src/pipeline/mod.rs:657
 msgid "No speech found"
 msgstr ""
 
 #: ../myna-providers/src/activity.rs:130
+#, rust-format
 msgid "{n} hour"
 msgid_plural "{n} hours"
 msgstr[0] ""
 msgstr[1] ""
 
 #: ../myna-providers/src/activity.rs:133
+#, rust-format
 msgid "{n} minute"
 msgid_plural "{n} minutes"
 msgstr[0] ""
 msgstr[1] ""
 
 #: ../myna-providers/src/activity.rs:136
+#, rust-format
 msgid "{n} second"
 msgid_plural "{n} seconds"
 msgstr[0] ""
 msgstr[1] ""
 
 #: ../myna-providers/src/activity.rs:151
+#, rust-format
 msgid "Running {name}"
 msgstr ""
 
 #: ../myna-providers/src/activity.rs:152
+#, rust-format
 msgid "Delivering to {name}"
 msgstr ""
 
@@ -220,10 +228,12 @@ msgid "Press Escape twice to cancel."
 msgstr ""
 
 #: ../myna-providers/src/activity.rs:177 ../myna-providers/src/activity.rs:192
+#, rust-format
 msgid "Still running {name}"
 msgstr ""
 
 #: ../myna-providers/src/activity.rs:181 ../myna-providers/src/activity.rs:193
+#, rust-format
 msgid "Still delivering to {name}"
 msgstr ""
 
@@ -232,26 +242,32 @@ msgid "Still transcribing"
 msgstr ""
 
 #: ../myna-providers/src/activity.rs:202
+#, rust-format
 msgid "{n} percent"
 msgstr ""
 
 #: ../myna-providers/src/activity.rs:210
+#, rust-format
 msgid "{name} finished"
 msgstr ""
 
 #: ../myna-providers/src/activity.rs:211
+#, rust-format
 msgid "{name} did not finish"
 msgstr ""
 
 #: ../myna-providers/src/activity.rs:212
+#, rust-format
 msgid "{name} skipped"
 msgstr ""
 
 #: ../myna-providers/src/activity.rs:213
+#, rust-format
 msgid "Delivered to {name}"
 msgstr ""
 
 #: ../myna-providers/src/activity.rs:214
+#, rust-format
 msgid "Could not deliver to {name}"
 msgstr ""
 
@@ -280,6 +296,7 @@ msgid "Speakers were not labelled: speaker identification is not installed"
 msgstr ""
 
 #: ../myna-providers/src/files.rs:410 src/captions/follow.rs:827
+#, rust-format
 msgid "This setup needs {model}, which is not connected."
 msgstr ""
 
@@ -291,7 +308,24 @@ msgstr ""
 msgid "A file is not something captions can follow."
 msgstr ""
 
+#: src/dbus/captions_view.rs:20
+msgid "Turn Off"
+msgstr ""
+
+#: src/dbus/captions_view.rs:21
+msgid "Turn these captions off, also in Myna Settings"
+msgstr ""
+
+#: src/dbus/captions_view.rs:22
+msgid "Hide until the next sound"
+msgstr ""
+
+#: src/dbus/captions_view.rs:23
+msgid "Captions are off. Turn them on again in Myna Settings."
+msgstr ""
+
 #: src/captions/follow.rs:327
+#, rust-format
 msgid "Waiting for {source} to play."
 msgstr ""
 

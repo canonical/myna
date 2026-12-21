@@ -414,6 +414,21 @@ impl DictationObject {
             .unwrap_or_default()
     }
 
+    /// `TurnOffCaptions`: switch the captions setup `id` off, the switch
+    /// Settings shows, from the caption window, which cannot write the
+    /// store. The other setups stay on; the daemon stops this one once it
+    /// has read the change back.
+    #[expect(
+        clippy::unused_self,
+        reason = "zbus interface method; the store is the state"
+    )]
+    fn turn_off_captions(&self, id: &str) -> zbus::fdo::Result<()> {
+        let store = myna_settings::settings::Store::open()
+            .ok_or_else(|| zbus::fdo::Error::Failed("no settings schema".into()))?;
+        myna_settings::graphs::turn_off_captions_in(store.gio(), id)
+            .map_err(zbus::fdo::Error::Failed)
+    }
+
     /// `ClipboardOwned`: whether the desktop now holds request `id`'s text.
     fn clipboard_owned(&self, id: &str, ok: bool) {
         if let Some(broker) = &self.clipboard {
