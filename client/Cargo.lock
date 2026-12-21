@@ -1527,13 +1527,16 @@ dependencies = [
 name = "myna-captions"
 version = "0.0.0"
 dependencies = [
+ "gdk4-x11",
  "gio",
  "gtk4",
+ "gtk4-layer-shell",
  "libadwaita",
  "myna-core",
  "myna-settings",
  "serde",
  "serde_json",
+ "x11rb",
 ]
 
 [[package]]
