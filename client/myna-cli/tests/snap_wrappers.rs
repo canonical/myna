@@ -74,6 +74,16 @@ impl TestSnap {
         for (key, value) in packaged_environment() {
             command.env(key, self.expand(&value));
         }
+        // A test copying its script while another forks leaves the copy's
+        // write fd open in that child until it execs (rust-lang/rust#114554).
+        for _ in 0..50 {
+            match command.output() {
+                Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy => {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                result => return result.unwrap(),
+            }
+        }
         command.output().unwrap()
     }
 
