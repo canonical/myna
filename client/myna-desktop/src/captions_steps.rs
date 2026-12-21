@@ -40,10 +40,12 @@ struct Done {
 #[derive(Default)]
 struct Shared {
     done: Mutex<VecDeque<Done>>,
-    /// The newest draft waiting to be run; an older one is replaced.
-    draft: Mutex<Option<(u64, String)>>,
-    /// The newest draft's input and what the steps made of it.
-    drafted: Mutex<Option<(String, String)>>,
+    /// The newest draft waiting to be run, and how many answers were
+    /// settled when it was asked for; an older one is replaced.
+    draft: Mutex<Option<(u64, String, u64)>>,
+    /// The newest draft's input, what the steps made of it, and how many
+    /// answers were settled when it was asked for.
+    drafted: Mutex<Option<(String, String, u64)>>,
     problem: Mutex<Option<String>>,
     /// A draft took longer than [`DRAFT_BUDGET`]: none are run after that.
     slow: AtomicBool,
@@ -160,8 +162,12 @@ pub struct Steps {
     floor: u64,
     /// The processed text, settled.
     shown: Transcript,
+    /// How many answers have been settled into `shown`.
+    settled: u64,
     /// The text last handed to the steps as a draft, and when.
     asked: (String, Option<Instant>),
+    /// How many answers were settled when `asked` was.
+    asked_settled: u64,
     /// Words up to the last clause end, and since when a new one ended.
     clause_words: usize,
     clause_since: Option<Instant>,
@@ -289,7 +295,7 @@ async fn run_worker(
     let mut epoch = 0;
     let mut over = 0;
     // The newest draft, shown as heard because a model was still loading.
-    let mut unloaded: Option<(u64, String)> = None;
+    let mut unloaded: Option<(u64, String, u64)> = None;
     loop {
         // Sentences first, then the newest draft: a draft never holds up a
         // commit.
@@ -323,7 +329,7 @@ async fn run_worker(
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .take();
-        if let Some((at, input)) = draft {
+        if let Some((at, input, settled)) = draft {
             if at != epoch {
                 epoch = at;
                 frozen.clear();
@@ -331,7 +337,9 @@ async fn run_worker(
             {
                 let started = Instant::now();
                 let out = draft_through(processor.as_mut(), &mut frozen, &input, lower_joins).await;
-                unloaded = processor.took_unloaded().then(|| (at, input.clone()));
+                unloaded = processor
+                    .took_unloaded()
+                    .then(|| (at, input.clone(), settled));
                 if unloaded.is_some() {
                     frozen.clear();
                 }
@@ -351,7 +359,8 @@ async fn run_worker(
                 *shared
                     .drafted
                     .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((input, out));
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) =
+                    Some((input, out, settled));
                 shared.ran.fetch_add(1, Ordering::Relaxed);
                 tick.send_modify(|n| *n += 1);
             }
@@ -376,7 +385,7 @@ async fn run_worker(
                 let shown = shared.drafted.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
                 let again = unloaded
                     .take()
-                    .filter(|(_, input)| shown.is_some_and(|(asked, _)| asked == *input));
+                    .filter(|(_, input, _)| shown.is_some_and(|(asked, _, _)| asked == *input));
                 let mut draft = shared.draft.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 if draft.is_none() {
                     *draft = again;
@@ -413,7 +422,9 @@ impl Steps {
             next: 0,
             floor: 0,
             shown: Transcript::default(),
+            settled: 0,
             asked: (String::new(), None),
+            asked_settled: 0,
             clause_words: 0,
             clause_since: None,
             unanswered: None,
@@ -526,6 +537,7 @@ impl Steps {
             self.waiting.retain(|(seq, _)| *seq != answer.seq);
             self.shown
                 .delta(&answer.seq.to_string(), &answer.text, false);
+            self.settled += 1;
         }
         self.shown.take_committed()
     }
@@ -603,7 +615,7 @@ impl Steps {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .as_ref()
-            .is_some_and(|(input, _)| *input == ahead);
+            .is_some_and(|(input, _, settled)| *input == ahead && *settled == self.settled);
         if same {
             return;
         }
@@ -612,12 +624,13 @@ impl Steps {
         // that often between commits. Words that only add to the last
         // draft wait longer, for a clause end or a few more words.
         let (last, since) = &self.asked;
-        if since.is_some_and(|t| t.elapsed() < DRAFT_GAP) {
+        let fresh = self.asked_settled != self.settled;
+        if !fresh && since.is_some_and(|t| t.elapsed() < DRAFT_GAP) {
             return;
         }
         if let Some(rest) = ahead
             .strip_prefix(last.as_str())
-            .filter(|_| !last.is_empty())
+            .filter(|_| !last.is_empty() && !fresh)
         {
             let clause = ahead.ends_with(CLAUSE);
             let grown = rest.split_whitespace().count();
@@ -630,12 +643,14 @@ impl Steps {
             self.probed = Some(Instant::now());
         }
         self.asked = (ahead.clone(), Some(Instant::now()));
+        self.asked_settled = self.settled;
         self.unanswered.get_or_insert_with(Instant::now);
         *self
             .shared
             .draft
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((self.next, ahead));
+            .unwrap_or_else(std::sync::PoisonError::into_inner) =
+            Some((self.next, ahead, self.settled));
         self.wake.notify_one();
     }
 
@@ -671,21 +686,24 @@ impl Steps {
         let dim = match made {
             _ if ahead.is_empty() => String::new(),
             _ if slow => ahead,
-            Some((input, out)) if input == ahead => out,
+            Some((input, out, settled)) if input == ahead && settled == self.settled => out,
             made => {
+                // A draft from before an answer settled still holds that
+                // answer's words: the caption already shows them.
+                let made = made.filter(|(_, _, settled)| *settled == self.settled);
                 // Newer words are waiting for their draft, either to be asked
                 // for or to be run, which takes milliseconds: the last draft
                 // stays on screen and not the words as heard, unless the
                 // steps are late with it.
                 let late = self.unanswered.is_some_and(|t| t.elapsed() > HOLD);
                 match made {
-                    Some((input, out)) if late && ahead.starts_with(&input) => {
+                    Some((input, out, _)) if late && ahead.starts_with(&input) => {
                         behind(&input, &out, &ahead)
                     }
                     None if late => ahead,
                     // The last draft stays until the next answers: a
                     // hypothesis that reworded it must not empty the box.
-                    Some((_, out)) => out,
+                    Some((_, out, _)) => out,
                     None => String::new(),
                 }
             }
@@ -847,6 +865,31 @@ mod tests {
         assert!(
             (alike("", "!!") - 1.0).abs() < 1e-9,
             "nothing against nothing"
+        );
+    }
+
+    /// Once a sentence's translation is settled, the draft that was made
+    /// while it waited is not shown after it: no phrase is on screen twice.
+    #[tokio::test(start_paused = true)]
+    async fn a_settled_sentence_is_not_followed_by_its_own_draft() {
+        let mut heard = Transcript::default();
+        let mut steps = Steps::spawn(Box::new(Mark(Vec::new())), false);
+        heard.delta("a", " First part here.", false);
+        steps.feed(&heard.take_committed(), false);
+        heard.delta("a", "next words", true);
+        steps.draft(&heard);
+        let mut updates = steps.updates();
+        while steps.shared.ran.load(Ordering::Relaxed) == 0
+            || steps.shared.done.lock().unwrap().is_empty()
+        {
+            updates.changed().await.unwrap();
+        }
+        steps.apply();
+        let (text, _) = steps.display(&heard);
+        assert_eq!(
+            text.matches("First part here").count(),
+            1,
+            "the sentence is shown once: {text:?}"
         );
     }
 
