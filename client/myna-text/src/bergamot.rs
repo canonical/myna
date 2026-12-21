@@ -20,6 +20,56 @@ use crate::provider::{Model, Output, Params, Refused};
 /// What a warm-up translates: the first sentence is the slow one.
 const WARM_TEXT: &str = "Hello.";
 
+/// The most words the model is given as one sentence. Past about thirty
+/// without a sentence end, as speech models write a looped or unpunctuated
+/// recording, it translates the start and then repeats the rest in the
+/// language it was given.
+const LONGEST: usize = 24;
+
+const STOPS: [char; 4] = ['.', '!', '?', '\u{2026}'];
+const PAUSES: [char; 3] = [',', ';', ':'];
+
+/// `text` as the lines to translate: itself, unless a run of more than
+/// [`LONGEST`] words has no sentence end, and then cut inside that run only,
+/// after a comma in its second half or else at a word. The translator splits
+/// sentences itself.
+fn pieces(text: &str) -> Vec<String> {
+    let mut words: Vec<(usize, &str)> = Vec::new();
+    let mut from = None;
+    for (at, c) in text.char_indices().chain([(text.len(), ' ')]) {
+        match (from, c.is_whitespace()) {
+            (None, false) => from = Some(at),
+            (Some(start), true) => {
+                words.push((start, text.get(start..at).unwrap_or_default()));
+                from = None;
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    let (mut start, mut run) = (0, 0);
+    for (i, (_, word)) in words.iter().enumerate() {
+        if word.ends_with(STOPS) {
+            run = i + 1;
+        } else if i + 1 - run > LONGEST {
+            let next = (run..=i)
+                .rev()
+                .find(|j| {
+                    j - run >= LONGEST / 2 && words.get(*j).is_some_and(|w| w.1.ends_with(PAUSES))
+                })
+                .map_or(i, |j| j + 1);
+            let at = words.get(next).map_or(text.len(), |w| w.0);
+            out.push(text.get(start..at).unwrap_or_default().trim().to_owned());
+            (start, run) = (at, next);
+        }
+    }
+    let rest = text.get(start..).unwrap_or_default().trim();
+    if !rest.is_empty() {
+        out.push(rest.to_owned());
+    }
+    out
+}
+
 #[derive(Debug)]
 struct Worker {
     child: Child,
@@ -172,7 +222,11 @@ impl Model for Bergamot {
         if text.trim().is_empty() {
             return Ok(Output::text(text.to_owned()));
         }
-        self.translate(text, deadline).map(Output::text)
+        let mut out = Vec::new();
+        for piece in pieces(text) {
+            out.push(self.translate(&piece, deadline)?);
+        }
+        Ok(Output::text(out.join(" ")))
     }
 }
 
@@ -214,6 +268,38 @@ mod tests {
     }
 
     #[test]
+    fn a_long_run_without_a_sentence_end_is_cut_for_the_model() {
+        let words = |n: usize| vec!["go"; n].join(" ");
+        assert_eq!(pieces(&words(LONGEST)), [words(LONGEST)]);
+        assert_eq!(pieces(&words(60)), [words(24), words(24), words(12)]);
+        let spoken = format!("{}, {}", words(14), words(30));
+        let cut = pieces(&spoken);
+        assert_eq!(cut[0], format!("{},", words(14)));
+        assert!(
+            cut.iter().all(|p| p.split(' ').count() <= LONGEST),
+            "{cut:?}"
+        );
+        assert_eq!(cut.join(" "), spoken);
+        let after = format!("Dr. Smith said so. {}", words(30));
+        assert_eq!(
+            pieces(&after),
+            [format!("Dr. Smith said so. {}", words(24)), words(6)]
+        );
+    }
+
+    #[test]
+    fn text_with_sentence_ends_goes_whole() {
+        for text in [
+            "Dr. Smith went home e.g. today",
+            "Hello there. How are you?",
+            "first line\nsecond line.",
+        ] {
+            assert_eq!(pieces(text), [text], "{text:?}");
+        }
+        assert_eq!(pieces("  "), Vec::<String>::new());
+    }
+
+    #[test]
     fn a_line_goes_in_and_a_line_comes_out_and_a_late_one_restarts_the_translator() {
         let _serial = one_at_a_time();
         let dir = std::env::temp_dir().join(format!("myna-bergamot-{}", std::process::id()));
@@ -240,6 +326,31 @@ mod tests {
         let mut broken = with_binary(dir.join("absent"), &dir, manifest("config.yml")).unwrap();
         let failed = broken.run("hi", &params, soon());
         assert_eq!(failed, Err(Refused("the translator did not start".into())));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A translator that answers each line with its number of words.
+    #[test]
+    fn a_long_unpunctuated_text_reaches_the_translator_in_lines_it_handles() {
+        let _serial = one_at_a_time();
+        let dir = std::env::temp_dir().join(format!("myna-bergamot-long-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("config.yml"), "").unwrap();
+        let path = dir.join("count-bergamot");
+        let script =
+            "#!/bin/sh\necho ready\nwhile read -r line; do\n  echo \"$line\" | wc -w\ndone\n";
+        std::fs::write(&path, script).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut model = with_binary(path, &dir, manifest("config.yml")).unwrap();
+        let text = vec!["leave the train"; 20].join(" ");
+        let out = model
+            .run(
+                &text,
+                &Params::new(),
+                Instant::now() + Duration::from_secs(5),
+            )
+            .unwrap();
+        assert_eq!(out.text, "24 24 12");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
