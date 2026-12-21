@@ -6,7 +6,7 @@
 //! `ENOTCONN` until the process is replaced.
 
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use tokio::sync::watch;
@@ -15,15 +15,10 @@ use tokio::time::MissedTickBehavior;
 /// How often the mount is looked at: one stat.
 const INTERVAL: Duration = Duration::from_secs(2);
 
-/// Where the portal is mounted for a snap, whose `$XDG_RUNTIME_DIR` is a
-/// folder in the user's. `None` unconfined: such a process sees the new mount.
+/// Where the portal is mounted for a process that keeps its first mount, as
+/// its packaging says. `None` unconfined: such a process sees the new mount.
 pub fn path() -> Option<PathBuf> {
-    std::env::var_os("SNAP")?;
-    beside(Path::new(&std::env::var_os("XDG_RUNTIME_DIR")?))
-}
-
-fn beside(runtime: &Path) -> Option<PathBuf> {
-    Some(runtime.parent()?.join("doc"))
+    crate::adapters::portal_mount(crate::adapters::current())
 }
 
 /// Whether the mount at `path` died under this process. Needs a tokio
@@ -94,14 +89,6 @@ mod tests {
         let mut mount = Mount::default();
         assert!(!mount.died(&dead()));
         assert!(!mount.died(&dead()));
-    }
-
-    #[test]
-    fn the_mount_is_beside_the_snaps_own_folder() {
-        assert_eq!(
-            beside(Path::new("/run/user/7/snap.myna")).as_deref(),
-            Some(Path::new("/run/user/7/doc"))
-        );
     }
 
     #[tokio::test(start_paused = true)]

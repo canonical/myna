@@ -28,6 +28,18 @@ pub fn trust(packaging: &Packaging) -> ProviderTrust {
     }
 }
 
+/// Where the document portal is mounted for a daemon packaged as
+/// `packaging` that keeps the mount it started with; `None` for one that
+/// sees a new mount itself.
+pub fn portal_mount(packaging: &Packaging) -> Option<std::path::PathBuf> {
+    match packaging.kind {
+        Kind::Snap => {
+            snap::portal_mount(std::path::Path::new(&std::env::var_os("XDG_RUNTIME_DIR")?))
+        }
+        Kind::Flatpak | Kind::Native => None,
+    }
+}
+
 /// [`detect`] for this process, read once.
 pub fn current() -> &'static Packaging {
     static CURRENT: OnceLock<Packaging> = OnceLock::new();

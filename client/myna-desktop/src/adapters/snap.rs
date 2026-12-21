@@ -2,6 +2,8 @@
 //! document portal as `snap.<instance>`, and its HUD and captions are the
 //! snap's own apps, run through `snap run`.
 
+use std::path::{Path, PathBuf};
+
 use myna_core::packaging::{Kind, Packaging};
 use myna_core::provider_trust::ProviderTrust;
 
@@ -9,6 +11,12 @@ use myna_core::provider_trust::ProviderTrust;
 /// provider role on the shared plug.
 pub const TRUST: ProviderTrust =
     ProviderTrust::curated(&myna_graphs::text::CURATED, &myna_core::voice_wire::CURATED);
+
+/// Where the document portal is mounted for a snap, whose `$XDG_RUNTIME_DIR`
+/// is a folder in the user's.
+pub fn portal_mount(runtime_dir: &Path) -> Option<PathBuf> {
+    Some(runtime_dir.parent()?.join("doc"))
+}
 
 /// The packaging of the snap instance named in the environment, if any.
 pub fn identify(getenv: impl Fn(&str) -> Option<String>) -> Option<Packaging> {
@@ -37,6 +45,14 @@ mod tests {
         assert_eq!(got.portal_app_id.as_deref(), Some("snap.myna"));
         assert_eq!(got.hud, ["snap", "run", "myna.hud"]);
         assert_eq!(got.captions, ["snap", "run", "myna.captions"]);
+    }
+
+    #[test]
+    fn the_portal_mount_is_beside_the_snaps_own_folder() {
+        assert_eq!(
+            portal_mount(Path::new("/run/user/7/snap.myna")).as_deref(),
+            Some(Path::new("/run/user/7/doc"))
+        );
     }
 
     #[test]
