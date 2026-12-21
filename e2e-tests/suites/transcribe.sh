@@ -40,6 +40,9 @@ SUITE_NAME=transcribe
 export SUITE_NAME
 PARAKEET='myna-parakeet:provider'
 DICTATIONS="snap connections myna | grep -q 'personal-files.*myna:dictations.*:personal-files'"
+PID='systemctl --user show -p MainPID --value snap.myna.myna.service'
+# shellcheck disable=SC2016 # expands in the VM
+REPLACED='[ "$('"$PID"')" != "$(cat myna-shot/out/pid-before)" ]'
 FILE_RESULT='gdbus call --session --dest com.canonical.Myna.Dictation --object-path /com/canonical/Myna/Dictation --method org.freedesktop.DBus.Properties.Get com.canonical.Myna.Dictation FileResult'
 
 dict() { on "$LIB; $1"; }
@@ -56,6 +59,7 @@ evidence() {
         ls -l $DOCS > docs-$1.txt 2>&1
         $FILE_RESULT > fileresult-$1.txt 2>&1
         journalctl --user -u snap.myna.myna.service --no-pager -o short-precise > daemon.log 2>&1
+        sudo journalctl -u snap.myna-parakeet.server.service --no-pager -o short-precise > backend.log 2>&1
         true" >/dev/null 2>&1
     return 0
 }
@@ -190,12 +194,13 @@ assert_on "the portal's file system is unmounted, the portal still answering" \
 says 10-portal-mount-gone "file sharing is not working" long.wav "the missing file sharing is told within 8 s of a 19 minute recording"
 assert_on "no text was left, and no transcription ran" "! test -e $DOCS/long.txt"
 daemon_idle
-# The daemon's own mount of the portal's file system is of the old one, so it
-# is restarted with the portal (a restarted portal in a live session leaves
-# the daemon unable to reach what it shares: ~/myna-nightrig/bugs/transcribe-portal-restart.md).
-assert_on "the portal comes back, its file system with it, and the daemon is restarted" \
-    'systemctl --user restart xdg-document-portal.service; for _ in $(seq 40); do test -d /run/user/$(id -u)/doc && break; sleep 0.5; done; test -d /run/user/$(id -u)/doc && systemctl --user restart snap.myna.myna.service'
-daemon_idle
+# The daemon's mount of the portal's file system is of the old one: it
+# replaces itself once idle, and nothing here restarts it. A recording given
+# in the seconds before it has, says it is reconnecting.
+assert_on "the daemon's process now" "$PID > myna-shot/out/pid-before"
+assert_on "the portal comes back, its file system with it" \
+    'systemctl --user restart xdg-document-portal.service; for _ in $(seq 40); do test -d /run/user/$(id -u)/doc && break; sleep 0.5; done; test -d /run/user/$(id -u)/doc'
+assert_soon "the daemon replaced itself, and is idle" "$LIB && $REPLACED && dictation_state_is idle"
 says 11-portal-back "Saved to ~/Documents/Myna/meeting 3.txt" meeting.wav "with the portal back the recording saves (the control)" 45
 daemon_idle
 evidence portalmount
@@ -205,9 +210,10 @@ assert_on "the portal is stopped and cannot start" \
     'systemctl --user mask --runtime xdg-document-portal.service && systemctl --user stop xdg-document-portal.service; fusermount3 -uz /run/user/$(id -u)/doc 2>/dev/null; true'
 says 12-no-portal "The file could not be opened|would not share it|file sharing is not working" long.wav "the dialog says the file could not be shared"
 assert_on "no text was left, and nothing transcribed" "! test -e $DOCS/long.txt"
+assert_on "the daemon's process now" "$PID > myna-shot/out/pid-before"
 assert_on "the portal is allowed to start again" \
-    'systemctl --user unmask --runtime xdg-document-portal.service && systemctl --user restart xdg-document-portal.service; for _ in $(seq 40); do test -d /run/user/$(id -u)/doc && break; sleep 0.5; done; test -d /run/user/$(id -u)/doc && systemctl --user restart snap.myna.myna.service'
-daemon_idle
+    'systemctl --user unmask --runtime xdg-document-portal.service && systemctl --user restart xdg-document-portal.service; for _ in $(seq 40); do test -d /run/user/$(id -u)/doc && break; sleep 0.5; done; test -d /run/user/$(id -u)/doc'
+assert_soon "the daemon replaced itself, and is idle" "$LIB && $REPLACED && dictation_state_is idle"
 
 step 5c "text that cannot be saved: a file output the daemon was never given"
 assert_on "a Files setup saving to a file nobody granted is stored" \
@@ -222,7 +228,7 @@ step 6 "Stop ends a running job and keeps only what was heard"
 # The heard audio drains after Stop (17 to 32 s on CI runners): the result
 # within 90 s of the click, as setups.sh times it. A job's start clears it.
 # shellcheck disable=SC2016 # expands in the VM
-STOP_RESULT="sh:s=\$(date +%s); until $FILE_RESULT | grep -q long; do [ \$((\$(date +%s) - s)) -lt 90 ] || exit 1; sleep 1; done; echo \$((\$(date +%s) - s)) > out/stop-seconds.txt"
+STOP_RESULT="sh:date +%s.%N > out/stop-clicked.txt; s=\$(date +%s); until $FILE_RESULT | grep -q long; do [ \$((\$(date +%s) - s)) -lt 90 ] || exit 1; sleep 1; done; echo \$((\$(date +%s) - s)) > out/stop-seconds.txt"
 shot waitfor:Diagnostics "tab:Transcribe" "$(open_with long.wav)" \
     "waitfor:long.wav" "waitfor:Stop@$BTN" wait:25 shot:$S/14-progress.png \
     "click:Stop@$BTN" "waitfor:Stopping" shot:$S/15-stopping.png "$STOP_RESULT" \
