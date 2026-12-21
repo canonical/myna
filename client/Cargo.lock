@@ -1587,8 +1587,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "soup3",
- "thiserror",
  "x11rb",
 ]
 
