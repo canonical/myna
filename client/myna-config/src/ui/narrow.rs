@@ -174,6 +174,12 @@ fn in_button(label: &gtk::Label) -> bool {
         .any(|widget| widget.is::<gtk::Button>())
 }
 
+/// Whether `label` is in a header bar: its title.
+fn in_title(label: &gtk::Label) -> bool {
+    std::iter::successors(label.parent(), WidgetExt::parent)
+        .any(|widget| widget.is::<adw::HeaderBar>())
+}
+
 fn keep_whole(label: &gtk::Label) {
     if is_verbatim(label) {
         if label.ellipsize() != pango::EllipsizeMode::None {
@@ -188,15 +194,15 @@ fn keep_whole(label: &gtk::Label) {
         label.set_ellipsize(pango::EllipsizeMode::None);
         label.set_wrap(true);
     }
-    if in_button(label) {
-        if !label.wraps() {
-            label.set_wrap(true);
-        }
-        // Wrap for want of room alone: by itself a wrapping label asks for
-        // its folded shape, and stays folded in a row with room to spare.
-        if label.natural_wrap_mode() != gtk::NaturalWrapMode::None {
-            label.set_natural_wrap_mode(gtk::NaturalWrapMode::None);
-        }
+    let in_button = in_button(label);
+    if in_button && !label.wraps() {
+        label.set_wrap(true);
+    }
+    // Wrap for want of room alone: by itself a wrapping label asks for its
+    // folded shape, and stays folded where there is room to spare, as in a
+    // button or a header bar's title.
+    if (in_button || in_title(label)) && label.natural_wrap_mode() != gtk::NaturalWrapMode::None {
+        label.set_natural_wrap_mode(gtk::NaturalWrapMode::None);
     }
     if label.wraps() && label.wrap_mode() != pango::WrapMode::Word {
         label.set_wrap_mode(pango::WrapMode::Word);
