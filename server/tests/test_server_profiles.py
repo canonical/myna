@@ -233,3 +233,39 @@ def test_config_keys_all_map_to_parser_attributes():
     args = build_parser().parse_args(["--socket", "/x"])
 
     assert all(hasattr(args, attr) for attr, _ in config.KEYS.values())
+
+
+def printed(*argv: str, environ: dict[str, str] | None = None) -> dict:
+    import json
+
+    from myna.server.cli import effective_settings
+
+    args = build_parser().parse_args(["--print-config", *argv])
+    return json.loads(json.dumps(effective_settings(args, environ or {})))
+
+
+def test_print_config_lists_every_setting_the_family_runs_with(tmp_path):
+    shown = printed("--adapter", "parakeet", "--provider-id", "myna-parakeet")
+
+    assert shown["streaming"] is True
+    assert shown["sleep-idle-seconds"] == 300.0
+    assert shown["stream-silence-cut-seconds"] == 0.5
+    assert set(shown) <= set(config.SHOWN)
+    assert "model" not in shown
+
+
+def test_print_config_prefers_the_file_over_the_profile(tmp_path):
+    base = tmp_path / "myna" / "backends"
+    base.mkdir(parents=True)
+    (base / "myna-whisper.toml").write_text("sleep-idle-seconds = 45\n")
+    environ = {"XDG_CONFIG_HOME": str(tmp_path)}
+
+    shown = printed("--provider-id", "myna-whisper", environ=environ)
+
+    assert shown["sleep-idle-seconds"] == 45
+    assert shown["streaming"] is False
+    assert shown["stream-cadence-seconds"] == 2.0
+
+
+def test_print_config_needs_no_socket():
+    assert build_parser().parse_args(["--print-config"]).socket is None

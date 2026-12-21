@@ -26,7 +26,7 @@ Plans carry intent, never commands: `SwitchPlan` names strays and whether to con
 
 # Directory
 
-- `src/adapters/native/` - The snapless runtime: `NativeRuntime`, `repository.rs` (backends and observer from the daemon's `Features` and `ModelEngines` properties and the provider directories), `config.rs` (backend TOML files), `providers.rs`, `daemon.rs`.
+- `src/adapters/native/` - The snapless runtime: `NativeRuntime`, `repository.rs` (backends and observer from the daemon's `Features` and `ModelEngines` properties and the provider directories), `config.rs` (backend TOML files), `defaults.rs` (a provider's effective settings from its server's `--print-config`), `providers.rs`, `daemon.rs`.
 - `src/adapters/snap/` - The snap runtime: `system_configurator/` (`SnapRuntime`), `snapd_client/`, `modelctl.rs`, `connections.rs`, `changes.rs`, `installed.rs`, `install_failure.rs`, `processes.rs`, `usage.rs`, `backend.rs`, `daemon.rs`, `install.rs`, `apply_plan.rs`.
 - `src/adapters/client_settings.rs` - GSettings client settings; `src/adapters/mod.rs` composes the runtime, repository and observer.
 - `src/runtime.rs` - `PackageRuntime`, `RuntimeCapabilities`, `Prerequisite`, `ComponentBuild`.

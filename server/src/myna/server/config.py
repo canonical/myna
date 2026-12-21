@@ -43,6 +43,10 @@ KEYS: dict[str, tuple[str, tuple[type, ...]]] = {
     "textnorm": ("funasr_textnorm", (str,)),
 }
 
+# The keys a settings page lists: the others (the model, the device and the
+# NPU paths) have pages of their own.
+SHOWN = tuple(key for key in KEYS if key not in ("model", "device", "npu-model", "npu-runtime"))
+
 
 class ConfigError(ValueError):
     pass

@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
+import json
 import logging
 import os
 import signal
@@ -51,7 +52,15 @@ class ConfigExit(SystemExit):
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="myna-server", description=__doc__)
-    parser.add_argument("--socket", required=True, type=Path, help="Unix socket path to serve on")
+    parser.add_argument(
+        "--socket", type=Path, default=None, help="Unix socket path to serve on (required to serve)"
+    )
+    parser.add_argument(
+        "--print-config",
+        action="store_true",
+        help="print, as JSON, every setting a settings page lists with the value this "
+        "provider would run with (file, else the family's profile), and exit",
+    )
     parser.add_argument(
         "--version",
         default=None,
@@ -456,6 +465,32 @@ def resolve_args(args: argparse.Namespace, environ: Mapping[str, str] | None = N
             args.batch_vad_filter = policy.batch_vad_filter
 
 
+def effective_settings(
+    args: argparse.Namespace, environ: Mapping[str, str] | None = None
+) -> dict[str, object]:
+    """What ``--print-config`` prints: each key of ``config.SHOWN`` the provider
+    would run with, as the config file spells it."""
+    from myna.server import config
+
+    resolve_args(args, environ)
+    if args.adapter == "whisper":
+        from myna.testbed import whisper
+
+        for attr, fallback in (
+            ("stream_cadence_s", whisper.STREAM_CADENCE_S),
+            ("stream_window_cap_s", whisper.STREAM_WINDOW_CAP_S),
+            ("stream_beam_size", whisper.STREAM_BEAM_SIZE),
+        ):
+            if getattr(args, attr) is None:
+                setattr(args, attr, fallback)
+    shown = {}
+    for key in config.SHOWN:
+        value = getattr(args, config.KEYS[key][0], None)
+        if value is not None:
+            shown[key] = value
+    return shown
+
+
 def resolve_version(args: argparse.Namespace) -> str | None:
     """The build that serves: ``--version``, ``$MYNA_VERSION``, then the
     packaging's. The pyproject version is a placeholder, so there is no
@@ -626,7 +661,13 @@ def _validate_streaming_args(args: argparse.Namespace) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.print_config:
+        sys.stdout.write(json.dumps(effective_settings(args)) + "\n")
+        return 0
+    if args.socket is None:
+        parser.error("--socket is required")
     resolve_args(args)
     _validate_streaming_args(args)
     if args.restart_if_late_device is not None:

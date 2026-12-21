@@ -12,8 +12,9 @@ use myna_core::provider_env::ROLE_SPEECH;
 
 use super::config::BackendFiles;
 use super::daemon::{self, DaemonReads, Served};
+use super::defaults;
 use super::providers::{self, ProviderDirs};
-use crate::command::CancellationToken;
+use crate::command::{CancellationToken, CommandRunner, GioCommandRunner};
 use crate::domain::{
     ActiveBackendState, BackendIdentity, BackendSnapshot, BackendStatus, BackendSurface,
     BackendSurfaceError, ConfigValue, ConnectionSnapshot, EngineOption, EngineOptions, ModelOption,
@@ -33,6 +34,8 @@ pub struct Sources {
     pub daemon: Arc<dyn DaemonReads>,
     pub dirs: ProviderDirs,
     pub files: BackendFiles,
+    /// Runs the provider's server for its defaults.
+    pub runner: Arc<dyn CommandRunner>,
 }
 
 impl std::fmt::Debug for Sources {
@@ -50,6 +53,7 @@ impl Sources {
             daemon: Arc::new(daemon::BusDaemon),
             dirs: ProviderDirs::from_env(),
             files: BackendFiles::from_env(),
+            runner: Arc::new(GioCommandRunner),
         }
     }
 
@@ -157,7 +161,7 @@ impl BackendRepository for NativeBackendRepository {
                 .with_config_handle(path.to_string_lossy().into_owned()),
         );
         match self.sources.files.read(provider) {
-            Ok(configuration) => {
+            Ok(mut configuration) => {
                 if let Some(ConfigValue::Text(model)) = configuration.get("model") {
                     snapshot.set_models(ModelOptions {
                         active: Some(model.clone()),
@@ -182,6 +186,12 @@ impl BackendRepository for NativeBackendRepository {
                             })
                             .collect(),
                     });
+                }
+                if let Some(defaults) = defaults::read(self.sources.runner.as_ref(), provider).await
+                {
+                    for (key, value) in defaults {
+                        configuration.values.entry(key).or_insert(value);
+                    }
                 }
                 snapshot.set_modelctl_config(configuration);
             }
@@ -330,6 +340,7 @@ mod tests {
 
     use super::super::daemon::fake::FakeDaemon;
     use super::*;
+    use crate::command::{CommandOutput, FakeCommandRunner};
 
     fn block_on<T>(future: impl Future<Output = T>) -> T {
         MainContext::new().block_on(future)
@@ -350,6 +361,7 @@ mod tests {
                 daemon: Arc::new(daemon),
                 dirs: ProviderDirs::new(vec![root.join("run")]),
                 files: BackendFiles::new(root.join("backends")),
+                runner: Arc::new(FakeCommandRunner::default()),
             };
             Self { root, sources }
         }
@@ -441,6 +453,41 @@ mod tests {
         )
         .unwrap();
         assert_eq!(snapshot.active_state(), ActiveBackendState::Disconnected);
+    }
+
+    #[test]
+    fn a_page_lists_the_servers_defaults_under_the_keys_the_file_holds() {
+        let mut rig = Rig::new("defaults", running(&["myna-whisper"]));
+        rig.sources.runner = Arc::new(FakeCommandRunner::scripted([
+            Ok(CommandOutput::new(Some(0), "{ path=/p/python ; }", "")),
+            Ok(CommandOutput::new(
+                Some(0),
+                r#"{"streaming": false, "sleep-idle-seconds": 300.0, "compute-type": "int8"}"#,
+                "",
+            )),
+        ]));
+        rig.sources
+            .files
+            .write(
+                "myna-whisper",
+                &[("sleep-idle-seconds".into(), ConfigValue::Integer(45))],
+            )
+            .unwrap();
+        let repository = NativeBackendRepository::new(rig.sources.clone());
+        let snapshot =
+            block_on(repository.read_snapshot(&identity("myna-whisper"), CancellationToken::new()));
+        assert_eq!(
+            snapshot.value("sleep-idle-seconds"),
+            Some(ConfigValue::Integer(45))
+        );
+        assert_eq!(
+            snapshot.value("streaming"),
+            Some(ConfigValue::Boolean(false))
+        );
+        assert_eq!(
+            snapshot.value("compute-type"),
+            Some(ConfigValue::Text("int8".into()))
+        );
     }
 
     #[test]

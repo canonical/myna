@@ -24,6 +24,7 @@ use crate::runtime::{PackageRuntime, RuntimeCapabilities, RuntimeKind, SetUpPlan
 
 pub mod config;
 pub mod daemon;
+pub mod defaults;
 pub mod providers;
 pub mod repository;
 
@@ -129,12 +130,14 @@ fn refused(operation: &str, why: impl Into<String>) -> SystemConfiguratorFailure
     )
 }
 
-/// The unit that runs `provider`'s server: `myna-whisper` is `whisper`.
+/// The server family of `provider`: `myna-whisper` is `whisper`.
+fn family(provider: &str) -> &str {
+    provider.strip_prefix("myna-").unwrap_or(provider)
+}
+
+/// The unit that runs `provider`'s server.
 fn provider_unit(provider: &str) -> String {
-    format!(
-        "myna-server@{}.service",
-        provider.strip_prefix("myna-").unwrap_or(provider)
-    )
+    format!("myna-server@{}.service", family(provider))
 }
 
 #[async_trait(?Send)]

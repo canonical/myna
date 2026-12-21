@@ -605,7 +605,13 @@ drives the installed daemon through IBus into the field app with the scripted
 install autostarts, then Whisper tiny. `settings` pushes the tree's
 myna-config (`E2E_NATIVE_CONFIG`, which `native.yml` sets to the built
 binary) and checks Settings picks the native runtime from the daemon and
-never calls snapd.
+never calls snapd, that a switch in the model menu writes `speech-model` and
+the daemon then wakes that provider alone (the radio is chosen with a click and
+Space: on X11 the pointer click only focuses a radio in a popover), and that
+Model Settings lists the
+server's defaults for keys the backend file does not hold. A prepared machine
+(`E2E_NATIVE_PREP`) carries the server it was installed with: delete it after
+a change under `server/` or `install/`.
 The snap lanes' AppArmor denial gate has nothing to read here; the native
 suites assert that nothing runs under snapd and that no unit failed.
 CI runs it per merge candidate (`native.yml`, called by `ready.yml`).

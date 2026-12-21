@@ -15,7 +15,8 @@
 #   3. the model menu offers "Change the Shared Model" and a switch writes
 #      the speech-model setting, which the daemon then follows; Plugins has no
 #      Install, Remove or Connect
-#   4. Model Settings shows the backend's file and an edit lands in it
+#   4. Model Settings shows the server's defaults beside the backend's file,
+#      and an edit of a key the file did not hold lands in it
 #   5. Settings never reached for snapd, pkexec or modelctl
 # shellcheck disable=SC2016 # the assertions expand in the VM
 set -uo pipefail
@@ -77,7 +78,7 @@ on ': > myna-shot/out/snapd-trap.log; sudo setsid -f python3 myna-shot/snapd-tra
 assert_soon "something listens where snapd's socket would be" 'test -S /run/snapd.socket'
 # A backend file with two of the keys Settings shows, as a person or a
 # package leaves it.
-on "mkdir -p $BACKENDS && printf '# mine\nsleep-idle-seconds = 300\nstreaming = true\n' > $FILE"
+on "mkdir -p $BACKENDS && printf '# mine\nstreaming = true\n' > $FILE"
 # A second speech provider, so there is a model to switch to.
 assert_on "a second provider listens" 'systemctl --user start myna-server@fake.socket'
 assert_on "an on-demand scan publishes what the providers say" \
@@ -150,6 +151,9 @@ else
 fi
 
 step 4 "Model Settings shows the backend's file, and an edit lands in it"
+# The file holds no sleep-idle-seconds: the row shows the server's default,
+# and an edit adds the key.
+assert_on "the file does not hold the key the page is about to show" "! grep -q sleep-idle-seconds $FILE"
 # Model Settings loads from the daemon after it shows; its rows scroll.
 nshot waitfor:"Add Setup" "click:As spoken@list item" waitfor:"Delete Setup" \
     "click:speech model, choose another or open its settings" "popclick:Model Settings" \
