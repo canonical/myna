@@ -43,6 +43,9 @@
 # run. Connections stay; a plug the build adds gets what the store grants.
 # E2E_WHISPER_, E2E_FUNASR_, E2E_NEMOTRON_ and E2E_INDICCONFORMER_SNAP/COMP do
 # the same for those, when the VM has them (CI: a pull request's own builds).
+# Without E2E_PARAKEET_SNAP, setup installs myna-parakeet+model-parakeet-int8
+# when the VM has myna-parakeet: the install hook only selects the engine,
+# so the model is the harness's own setup step.
 # E2E_FUNASR_SNAP=PATH (and E2E_FUNASR_COMP=PATH for its model-sensevoice
 # component) is what `backend-switch-connected` sideloads beside the models
 # the snapshot has; the suite is skipped without it.
@@ -363,6 +366,17 @@ setup_copy() {
     fi
     if [ -n "${E2E_BACKEND_CHANNEL:-}" ] && [ -z "$store" ]; then
         refresh_backends "$vm" "$E2E_BACKEND_CHANNEL"
+    fi
+    # The parakeet install hook selects the engine but installs no component:
+    # the image seeds the snap without +model-parakeet-int8 and the server
+    # installs it on user request through the model RPC/polkit, not at
+    # startup. The suites need the model before the daemon starts, so install
+    # it from the channel the snap tracks, as the test's own setup step. A
+    # sideloaded parakeet replaces it below and needs E2E_PARAKEET_COMP for
+    # the component.
+    if [ -z "${E2E_PARAKEET_SNAP:-}" ] && [ -z "$store" ] \
+        && lxc exec "$vm" -- snap list myna-parakeet >/dev/null 2>&1; then
+        lxc exec "$vm" -- snap install myna-parakeet+model-parakeet-int8
     fi
     for b in parakeet whisper funasr nemotron indicconformer; do
         snapvar=E2E_${b^^}_SNAP compvar=E2E_${b^^}_COMP

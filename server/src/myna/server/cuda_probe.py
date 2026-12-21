@@ -2,10 +2,13 @@
 exits 0 when the host driver's libcuda.so.1 loads, initialises, sees a device
 and supports CUDA 13.0 or newer, and 1 with the reason otherwise.
 
-modelctl matches a GPU engine on the vendor id alone. Without this check a
-machine whose driver the snap cannot use (none installed, a kernel module that
-did not build, one older than the runtime) gets the GPU engine, downloads its
-components, and serves on the CPU (#49). The install hooks run it first.
+modelctl matches a GPU engine on compute capability and memory, but cannot
+read the driver's CUDA version. Without this check a machine whose driver the
+snap cannot use (none installed, a kernel module that did not build, one older
+than the runtime) gets the GPU engine, downloads its components, and serves on
+the CPU (#49). Parakeet's hooks no longer run it: they select `cpu` without
+probing so seeding installs no components; hooks that select an engine
+(whisper) run it first.
 """
 
 from __future__ import annotations
@@ -15,7 +18,7 @@ import sys
 from collections.abc import Callable, Sequence
 from typing import Any
 
-# snapd exposes the host driver here through the opengl interface; the hooks'
+# snapd exposes the host driver here through the opengl interface; a hook's
 # LD_LIBRARY_PATH may not name it.
 _LIBCUDA = ("libcuda.so.1", "/var/lib/snapd/lib/gl/libcuda.so.1")
 
