@@ -33,6 +33,23 @@ pub(super) const HINT_MULTILINE: u32 = 1 << 14;
 /// `IBusInputHints::HIDDEN_TEXT`.
 pub(super) const HINT_HIDDEN_TEXT: u32 = 1 << 12;
 
+/// Where the user lets processing steps' line breaks through.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Breaks {
+    pub(super) chat: bool,
+    pub(super) terminal: bool,
+}
+
+impl Default for Breaks {
+    /// The schema's defaults.
+    fn default() -> Self {
+        Self {
+            chat: true,
+            terminal: false,
+        }
+    }
+}
+
 /// A field's `(purpose, hints)` as the daemon writes it to the engine.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct ContentType {
@@ -48,17 +65,26 @@ impl ContentType {
         self.purpose == PURPOSE_FREE_FORM && self.hints & HINT_MULTILINE == 0
     }
 
-    /// Fold processing steps' breaks before injection: terminals always
-    /// suppress controls; chat-like fields suppress line breaks only when
-    /// the user turns them off. Ordinary documents keep their layout.
-    pub(super) fn fold(self, text: &str, chat_newlines: bool) -> std::borrow::Cow<'_, str> {
-        if self.purpose == PURPOSE_TERMINAL && text.contains(char::is_control) {
-            text.replace(char::is_control, " ").into()
-        } else if self.chat_like() && !chat_newlines && text.contains(['\n', '\r']) {
-            text.replace(['\n', '\r'], " ").into()
-        } else {
-            text.into()
+    /// Fold processing steps' breaks before injection: control characters
+    /// become spaces in terminals, except the line breaks the user allowed
+    /// there; chat-like fields lose line breaks only when the user turns
+    /// them off. Ordinary documents keep their layout.
+    pub(super) fn fold(self, text: &str, breaks: Breaks) -> std::borrow::Cow<'_, str> {
+        if self.purpose == PURPOSE_TERMINAL {
+            let kept = |c: char| breaks.terminal && c == '\n';
+            if text.contains(|c: char| c.is_control() && !kept(c)) {
+                return text
+                    .replace(|c: char| c.is_control() && !kept(c), " ")
+                    .into();
+            }
+        } else if self.chat_like() && !breaks.chat && text.contains(['\n', '\r']) {
+            return text.replace(['\n', '\r'], " ").into();
         }
+        text.into()
+    }
+
+    pub(super) fn is_terminal(self) -> bool {
+        self.purpose == PURPOSE_TERMINAL
     }
 
     /// Whether this is a secure field we refuse to inject into.

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-21 17:46+0000\n"
+"POT-Creation-Date: 2026-12-21 18:00+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -452,7 +452,7 @@ msgid "Removing…"
 msgstr ""
 
 #: src/backend_ui/catalog.rs:683 src/diarization_row.rs:132
-#: src/voice_row.rs:123 src/voice_row.rs:131 src/step_list_view.rs:339
+#: src/voice_row/mod.rs:123 src/voice_row/mod.rs:131 src/step_list_view.rs:339
 #: src/add_step_ui.rs:180 src/plugins_ui.rs:400 src/plugins_ui.rs:450
 msgid "Install"
 msgstr ""
@@ -595,7 +595,7 @@ msgid ""
 "setup's model menu."
 msgstr ""
 
-#: src/backend_ui/page.rs:241 ../myna-control/src/step_view.rs:504
+#: src/backend_ui/page.rs:241 ../myna-control/src/step_view.rs:535
 msgid "Language"
 msgstr ""
 
@@ -1763,56 +1763,56 @@ msgstr ""
 msgid "The list holds at most {limit} words. Remove one to add another."
 msgstr ""
 
-#: ../myna-control/src/myna_settings.rs:201
+#: ../myna-control/src/myna_settings.rs:202
 msgid "As you speak"
 msgstr ""
 
-#: ../myna-control/src/myna_settings.rs:202
+#: ../myna-control/src/myna_settings.rs:203
 msgid "When you stop"
 msgstr ""
 
-#: ../myna-control/src/myna_settings.rs:203
+#: ../myna-control/src/myna_settings.rs:204
 msgid "Ribbon"
 msgstr ""
 
-#: ../myna-control/src/myna_settings.rs:204
+#: ../myna-control/src/myna_settings.rs:205
 msgid "VU meter"
 msgstr ""
 
-#: ../myna-control/src/myna_settings.rs:205
+#: ../myna-control/src/myna_settings.rs:206
 msgid "Default"
 msgstr ""
 
-#: ../myna-control/src/myna_settings.rs:206
+#: ../myna-control/src/myna_settings.rs:207
 msgid "Bird"
 msgstr ""
 
-#: ../myna-control/src/myna_settings.rs:207
+#: ../myna-control/src/myna_settings.rs:208
 msgid "Chime"
 msgstr ""
 
-#: ../myna-control/src/myna_settings.rs:208 src/voice_row.rs:80
+#: ../myna-control/src/myna_settings.rs:209 src/voice_row/mod.rs:80
 msgid "Voice"
 msgstr ""
 
-#: ../myna-control/src/myna_settings.rs:209
+#: ../myna-control/src/myna_settings.rs:210
 msgid "Marimba"
 msgstr ""
 
-#: ../myna-control/src/myna_settings.rs:210
+#: ../myna-control/src/myna_settings.rs:211
 msgid "Water"
 msgstr ""
 
-#: ../myna-control/src/myna_settings.rs:211
+#: ../myna-control/src/myna_settings.rs:212
 msgid "Radio"
 msgstr ""
 
-#: ../myna-control/src/myna_settings.rs:212
+#: ../myna-control/src/myna_settings.rs:213
 msgid "Strings"
 msgstr ""
 
 #. TRANSLATORS: Under "When to transcribe" set to "As you speak", for a speech model that cannot write while the user talks.
-#: ../myna-control/src/myna_settings.rs:588
+#: ../myna-control/src/myna_settings.rs:589
 msgid "Your speech model writes only when you stop"
 msgstr ""
 
@@ -2018,28 +2018,28 @@ msgstr ""
 msgid "Installing {percent}%"
 msgstr ""
 
-#: ../myna-control/src/step_view.rs:501
+#: ../myna-control/src/step_view.rs:532
 msgid "Clean Up"
 msgstr ""
 
-#: ../myna-control/src/step_view.rs:502
+#: ../myna-control/src/step_view.rs:533
 msgid "Formatting"
 msgstr ""
 
-#: ../myna-control/src/step_view.rs:503
+#: ../myna-control/src/step_view.rs:534
 msgid "Spoken Commands"
 msgstr ""
 
-#: ../myna-control/src/step_view.rs:505
+#: ../myna-control/src/step_view.rs:536
 msgid "Rewriting"
 msgstr ""
 
-#: ../myna-control/src/step_view.rs:506
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:248
+#: ../myna-control/src/step_view.rs:537
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:258
 msgid "Vocabulary"
 msgstr ""
 
-#: ../myna-control/src/step_view.rs:507
+#: ../myna-control/src/step_view.rs:538
 msgid "Other"
 msgstr ""
 
@@ -2316,44 +2316,44 @@ msgstr ""
 msgid "Could not save the change"
 msgstr ""
 
-#: src/captions_audio_ui.rs:43 src/captions_audio_ui.rs:45
+#: src/captions_audio_ui/mod.rs:43 src/captions_audio_ui/mod.rs:45
 msgid "Save Audio"
 msgstr ""
 
-#: src/captions_audio_ui.rs:47
+#: src/captions_audio_ui/mod.rs:47
 msgid ""
 "Keeps everything the captions hear, about 115 MB an hour. Nothing is deleted "
 "for you."
 msgstr ""
 
-#: src/captions_audio_ui.rs:57
+#: src/captions_audio_ui/mod.rs:57
 msgid "Audio Folder…"
 msgstr ""
 
-#: src/captions_audio_ui.rs:90
+#: src/captions_audio_ui/mod.rs:90
 msgid "For Developers"
 msgstr ""
 
-#: src/captions_audio_ui.rs:132
+#: src/captions_audio_ui/mod.rs:132
 msgid "Not chosen yet"
 msgstr ""
 
 #. TRANSLATORS: {folder} is a folder's path.
-#: src/captions_audio_ui.rs:135
+#: src/captions_audio_ui/mod.rs:135
 msgid "{folder} is gone. Choose another"
 msgstr ""
 
-#: src/captions_audio_ui.rs:167
+#: src/captions_audio_ui/mod.rs:167
 msgid "Folder for Captions Audio"
 msgstr ""
 
-#: src/captions_audio_ui.rs:168
+#: src/captions_audio_ui/mod.rs:168
 msgid "Save Audio Here"
 msgstr ""
 
 #. TRANSLATORS: {folder} is a folder's name; {reason} is a
 #. sentence saying why.
-#: src/captions_audio_ui.rs:214
+#: src/captions_audio_ui/mod.rs:214
 msgid "Myna cannot save to {folder}. {reason}"
 msgstr ""
 
@@ -2619,27 +2619,27 @@ msgstr ""
 msgid "Not installed"
 msgstr ""
 
-#: src/voice_row.rs:54
+#: src/voice_row/mod.rs:54
 msgid "Automatic"
 msgstr ""
 
-#: src/voice_row.rs:122
+#: src/voice_row/mod.rs:122
 msgid "No voice is installed"
 msgstr ""
 
-#: src/voice_row.rs:126
+#: src/voice_row/mod.rs:126
 msgid "Voices are installed, but Myna is not connected to them"
 msgstr ""
 
-#: src/voice_row.rs:127 src/plugins_ui.rs:357
+#: src/voice_row/mod.rs:127 src/plugins_ui.rs:357
 msgid "Connect"
 msgstr ""
 
-#: src/voice_row.rs:130
+#: src/voice_row/mod.rs:130
 msgid "No voice for this language is installed"
 msgstr ""
 
-#: src/voice_row.rs:136
+#: src/voice_row/mod.rs:136
 msgid "No voice reads this language yet"
 msgstr ""
 
@@ -3562,73 +3562,85 @@ msgstr ""
 msgid ""
 "Keep line breaks inserted by commands such as “new paragraph” in chat-like "
 "fields. On by default; turn off if a line break sends the message. Terminals "
-"always replace line breaks with spaces."
+"have their own switch, terminal-newlines."
 msgstr ""
 
 #: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:188
-msgid "Sounds on start, stop and error"
+msgid "Allow line breaks in terminals"
 msgstr ""
 
 #: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:189
+msgid ""
+"Type the line breaks that commands such as “new line” make into terminals. "
+"Off by default: a terminal runs the line when it gets a line break, and Myna "
+"cannot tell a shell from an editor in it. Other control characters are "
+"always replaced with spaces."
+msgstr ""
+
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:198
+msgid "Sounds on start, stop and error"
+msgstr ""
+
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:199
 msgid ""
 "Play a short sound when dictation starts listening, when it stops, and when "
 "it fails."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:197
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:207
 msgid "Sound style"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:198
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:208
 msgid ""
 "Which sounds play: Chime is a struck bar, Bird whistled chirps, Voice the "
 "hums people make while listening, Marimba a rising fifth, Water falling "
 "drops, Radio a walkie-talkie and Strings a plucked koto."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:207
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:217
 msgid "When to transcribe"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:208
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:218
 msgid ""
 "As you speak shows partial text in the field while you talk; When you stop "
 "injects the whole transcript once the utterance ends."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:216
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:226
 msgid "Spoken language"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:217
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:227
 msgid ""
 "A BCP-47-ish code (en, fr, zh) for the language you dictate in. The model "
 "skips language detection and decodes in this language; a code that does not "
 "match what is spoken degrades the transcript. Empty lets the model decide."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:227
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:237
 msgid "Indicator style"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:228
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:238
 msgid ""
 "All three render the same calibrated audio envelope: Default is a level bar "
 "in the accent colour, Ribbon a flowing GPU wave, VU meter a segmented meter."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:238
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:248
 msgid "Stop after silence (seconds)"
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:239
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:249
 msgid ""
 "With tap-to-start activation, end the dictation session on its own after "
 "this many seconds without speech. 0 keeps it running until the next tap. "
 "Hold-to-talk always ends with the key."
 msgstr ""
 
-#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:249
+#: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:259
 msgid ""
 "Names and terms you use that speech recognition might get wrong, such as a "
 "colleague's name, a product or a term from your field: \"Nguyen\", "
@@ -3760,117 +3772,118 @@ msgid "Allow Access to {folder}"
 msgstr ""
 
 #. TRANSLATORS: a chip standing for a line break a command types.
-#: ../myna-control/src/step_options.rs:158
+#: ../myna-control/src/step_options/mod.rs:158
 msgid "New line"
 msgstr ""
 
 #. TRANSLATORS: the name of a chip for a blank line between paragraphs.
-#: ../myna-control/src/step_options.rs:160
+#: ../myna-control/src/step_options/mod.rs:160
 msgid "New paragraph"
 msgstr ""
 
-#: ../myna-control/src/step_options.rs:161
+#: ../myna-control/src/step_options/mod.rs:161
 msgid "Tab"
 msgstr ""
 
 #. TRANSLATORS: a chip: what a command types has no space before it.
-#: ../myna-control/src/step_options.rs:163
+#: ../myna-control/src/step_options/mod.rs:163
 msgid "No space before"
 msgstr ""
 
 #. TRANSLATORS: a chip: what a command types has no space after it.
-#: ../myna-control/src/step_options.rs:165
+#: ../myna-control/src/step_options/mod.rs:165
 msgid "No space after"
 msgstr ""
 
 #. TRANSLATORS: a chip: the word after a command starts with a capital.
-#: ../myna-control/src/step_options.rs:167
+#: ../myna-control/src/step_options/mod.rs:167
 msgid "Aa"
 msgstr ""
 
-#: ../myna-control/src/step_options.rs:167
+#: ../myna-control/src/step_options/mod.rs:167
 msgid "Capitalise next word"
 msgstr ""
 
-#: ../myna-control/src/step_options.rs:222 src/step_options_ui/renderer.rs:37
+#: ../myna-control/src/step_options/mod.rs:222
+#: src/step_options_ui/renderer.rs:37
 msgid "Changed"
 msgstr ""
 
-#: ../myna-control/src/step_options.rs:223
-#: ../myna-control/src/step_options.rs:593
+#: ../myna-control/src/step_options/mod.rs:223
+#: ../myna-control/src/step_options/mod.rs:593
 msgid "Yours"
 msgstr ""
 
-#: ../myna-control/src/step_options.rs:224
+#: ../myna-control/src/step_options/mod.rs:224
 msgid "Deleted"
 msgstr ""
 
-#: ../myna-control/src/step_options.rs:275
+#: ../myna-control/src/step_options/mod.rs:275
 msgid "This is needed"
 msgstr ""
 
-#: ../myna-control/src/step_options.rs:276
+#: ../myna-control/src/step_options/mod.rs:276
 msgid "Choose one of the offered values"
 msgstr ""
 
-#: ../myna-control/src/step_options.rs:277
-#: ../myna-control/src/step_options.rs:286
+#: ../myna-control/src/step_options/mod.rs:277
+#: ../myna-control/src/step_options/mod.rs:286
 msgid "Enter a number"
 msgstr ""
 
-#: ../myna-control/src/step_options.rs:281
+#: ../myna-control/src/step_options/mod.rs:281
 msgid "Between {min} and {max}"
 msgstr ""
 
-#: ../myna-control/src/step_options.rs:284
+#: ../myna-control/src/step_options/mod.rs:284
 msgid "At least {min}"
 msgstr ""
 
-#: ../myna-control/src/step_options.rs:285
+#: ../myna-control/src/step_options/mod.rs:285
 msgid "At most {max}"
 msgstr ""
 
-#: ../myna-control/src/step_options.rs:289
+#: ../myna-control/src/step_options/mod.rs:289
 msgid "Enter a web address"
 msgstr ""
 
 #. TRANSLATORS: {why} is what is wrong with a regular expression, in English.
-#: ../myna-control/src/step_options.rs:292
+#: ../myna-control/src/step_options/mod.rs:292
 msgid "Not a valid regular expression: {why}"
 msgstr ""
 
-#: ../myna-control/src/step_options.rs:294
-#: ../myna-control/src/step_options.rs:297
+#: ../myna-control/src/step_options/mod.rs:294
+#: ../myna-control/src/step_options/mod.rs:297
 msgid "This is not accepted"
 msgstr ""
 
-#: ../myna-control/src/step_options.rs:296
+#: ../myna-control/src/step_options/mod.rs:296
 msgid "Already a row"
 msgstr ""
 
-#: ../myna-control/src/step_options.rs:460
+#: ../myna-control/src/step_options/mod.rs:460
 msgid "None installed"
 msgstr ""
 
-#: ../myna-control/src/step_options.rs:651
+#: ../myna-control/src/step_options/mod.rs:651
 msgid "Add Row"
 msgstr ""
 
 #. TRANSLATORS: announced after a setting is reset; {setting} is its name.
-#: ../myna-control/src/step_options.rs:717
+#: ../myna-control/src/step_options/mod.rs:717
 msgid "{setting} reset"
 msgstr ""
 
-#: ../myna-control/src/step_options.rs:724
+#: ../myna-control/src/step_options/mod.rs:724
 msgid "All settings reset"
 msgstr ""
 
 #. TRANSLATORS: announced after a row is deleted; {row} is what it said.
-#: ../myna-control/src/step_options.rs:814
+#: ../myna-control/src/step_options/mod.rs:814
 msgid "{row} deleted"
 msgstr ""
 
-#: ../myna-control/src/step_options.rs:819
+#: ../myna-control/src/step_options/mod.rs:819
 msgid "{row} reset"
 msgstr ""
 

@@ -180,7 +180,17 @@
       <description>
         Keep line breaks inserted by commands such as “new paragraph” in
         chat-like fields. On by default; turn off if a line break sends the
-        message. Terminals always replace line breaks with spaces.
+        message. Terminals have their own switch, terminal-newlines.
+      </description>
+    </key>
+    <key name="terminal-newlines" type="b">
+      <default>false</default>
+      <summary>Allow line breaks in terminals</summary>
+      <description>
+        Type the line breaks that commands such as “new line” make into
+        terminals. Off by default: a terminal runs the line when it gets
+        a line break, and Myna cannot tell a shell from an editor in it.
+        Other control characters are always replaced with spaces.
       </description>
     </key>
     <key name="sounds" type="b">

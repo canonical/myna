@@ -9,7 +9,7 @@ use async_trait::async_trait;
 use futures_util::stream::BoxStream;
 
 use super::field::FieldState;
-use super::lease::{Retired, Standing};
+use super::lease::{Breaks, Retired, Standing};
 use super::{FocusEvent, InjectError, Target};
 
 /// How a write the backend delivered went.
@@ -166,12 +166,28 @@ impl<W: Wire> HeldTarget<W> {
         // Read at delivery, not acquisition: the Settings switch applies
         // even to a running dictation and to text held through a focus blip.
         // Ordinary streaming commits need no keyfile I/O or file monitor.
-        let chat_newlines = !content_type.chat_like()
-            || !text.contains(['\n', '\r'])
-            || myna_settings::settings::Store::open()
-                .and_then(|store| store.flag(myna_settings::settings::KEY_CHAT_NEWLINES))
-                .unwrap_or(true);
-        let folded = content_type.fold(text, chat_newlines);
+        let breaks = if text.contains(['\n', '\r'])
+            && (content_type.chat_like() || content_type.is_terminal())
+        {
+            let store = myna_settings::settings::Store::open();
+            let flag = |key, default| {
+                store
+                    .as_ref()
+                    .and_then(|store| store.flag(key))
+                    .unwrap_or(default)
+            };
+            let defaults = Breaks::default();
+            Breaks {
+                chat: flag(myna_settings::settings::KEY_CHAT_NEWLINES, defaults.chat),
+                terminal: flag(
+                    myna_settings::settings::KEY_TERMINAL_NEWLINES,
+                    defaults.terminal,
+                ),
+            }
+        } else {
+            Breaks::default()
+        };
+        let folded = content_type.fold(text, breaks);
         match self.wire.commit(&folded).await {
             Ok(Wrote::Yes) => {}
             Err(InjectError::SecureField) => {

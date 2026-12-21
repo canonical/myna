@@ -7,7 +7,8 @@
 //! Layout commands always produce their breaks, independent of the focused
 //! field: the same result can feed files, captions or speech. The typing
 //! boundary keeps them by default, folds them for chat-like fields when
-//! the user turns them off, and always folds controls for terminals.
+//! the user turns them off, and folds controls for terminals, line breaks
+//! too unless the user turns `terminal-newlines` on.
 
 use std::collections::BTreeMap;
 use std::path::Path;

@@ -1223,10 +1223,23 @@ async fn loss_is_reported_to_a_stream_taken_afterwards() {
 /// I5/FR-021: which content types `acquire`, `commit` and `set_preedit`
 /// refuse.
 #[test]
-fn a_terminal_is_never_given_a_line_break() {
+fn a_terminal_is_given_a_line_break_only_when_the_user_allows_it() {
     let ct = |purpose| ContentType { purpose, hints: 0 };
-    assert_eq!(ct(10).fold("ls\n\nrm\t-r\r", false), "ls  rm -r ");
-    assert_eq!(ct(1).fold("Hi\n\nthere", false), "Hi\n\nthere");
+    let breaks = |chat, terminal| Breaks { chat, terminal };
+    assert_eq!(
+        ct(10).fold("ls\n\nrm\t-r\r", Breaks::default()),
+        "ls  rm -r "
+    );
+    assert_eq!(
+        ct(10).fold("ls\n\nrm\t-r\r", breaks(false, false)),
+        "ls  rm -r "
+    );
+    assert_eq!(
+        ct(10).fold("ls\n\nrm\t-r\r", breaks(true, true)),
+        "ls\n\nrm -r "
+    );
+    assert_eq!(ct(10).fold("ls -l", breaks(false, true)), "ls -l");
+    assert_eq!(ct(1).fold("Hi\n\nthere", Breaks::default()), "Hi\n\nthere");
 }
 
 #[test]
@@ -1244,22 +1257,34 @@ fn chat_fields_keep_command_breaks_by_default_and_fold_when_disabled() {
     }; // IBus ALPHA
     assert!(!alpha.chat_like());
     for answer in ["\n", "\n\n", "Hello\n\nthere", "Hello\r\nthere"] {
-        assert_eq!(chat.fold(answer, false), answer.replace(['\n', '\r'], " "));
-        assert_eq!(chat.fold(answer, true), answer);
-        assert_eq!(
-            chat.fold(
-                answer,
-                myna_settings::settings::Settings::default().chat_newlines
-            ),
-            answer
+        let (off, on) = (
+            Breaks {
+                chat: false,
+                terminal: false,
+            },
+            Breaks {
+                chat: true,
+                terminal: false,
+            },
         );
-        assert_eq!(document.fold(answer, false), answer);
+        assert_eq!(chat.fold(answer, off), answer.replace(['\n', '\r'], " "));
+        assert_eq!(chat.fold(answer, on), answer);
+        let schema = myna_settings::settings::Settings::default();
+        assert_eq!(
+            Breaks::default(),
+            Breaks {
+                chat: schema.chat_newlines,
+                terminal: false
+            }
+        );
+        assert_eq!(chat.fold(answer, Breaks::default()), answer);
+        assert_eq!(document.fold(answer, off), answer);
         assert_eq!(
             ContentType {
                 purpose: 10,
                 hints: 0
             }
-            .fold(answer, true),
+            .fold(answer, on),
             answer.replace(char::is_control, " ")
         );
     }

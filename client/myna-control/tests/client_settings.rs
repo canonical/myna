@@ -486,7 +486,7 @@ fn headless_widget_smoke_covers_every_real_schema_key() {
 
     let plans: Vec<_> = adapter.list().unwrap().iter().map(widget_plan).collect();
 
-    assert_eq!(plans.len(), 8);
+    assert_eq!(plans.len(), 9);
     assert!(plans.iter().any(|plan| plan.kind == WidgetKind::Choice));
     let vocabulary = plans
         .iter()
@@ -519,6 +519,12 @@ fn headless_widget_smoke_covers_every_real_schema_key() {
         myna_control::myna_settings::Placement::Dictation
     );
     assert_eq!(chat.title, "Allow line breaks in chat fields");
+    let terminal = plans
+        .iter()
+        .find(|plan| plan.key == "terminal-newlines")
+        .expect("terminal-newlines is listed");
+    assert_eq!(terminal.kind, WidgetKind::Switch);
+    assert_eq!(terminal.title, "Allow line breaks in terminals");
     assert_eq!(switch.title, "Sounds on start, stop and error");
     assert!(plans.iter().any(|plan| plan.kind == WidgetKind::Text));
     let number = plans
@@ -582,6 +588,23 @@ fn chat_newlines_are_a_switch_that_persists_immediately() {
     assert_eq!(
         open_adapter(&files).get("chat-newlines").unwrap(),
         ClientSettingValue::Boolean(false)
+    );
+}
+
+#[test]
+fn terminal_newlines_are_a_switch_that_starts_off_and_persists() {
+    let files = TestFiles::new("terminal-newlines");
+    let adapter = open_adapter(&files);
+    assert_eq!(
+        adapter.get("terminal-newlines").unwrap(),
+        ClientSettingValue::Boolean(false)
+    );
+    adapter
+        .set("terminal-newlines", ClientSettingValue::Boolean(true))
+        .unwrap();
+    assert_eq!(
+        open_adapter(&files).get("terminal-newlines").unwrap(),
+        ClientSettingValue::Boolean(true)
     );
 }
 

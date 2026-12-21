@@ -53,6 +53,10 @@ pub const KEY_SOUNDS: &str = "sounds";
 /// users can turn this off where a break sends the message.
 pub const KEY_CHAT_NEWLINES: &str = "chat-newlines";
 
+/// Allow command-generated line breaks in terminals. Off by default: a
+/// terminal runs the line it gets a break after.
+pub const KEY_TERMINAL_NEWLINES: &str = "terminal-newlines";
+
 /// The schema default for [`KEY_SOUNDS`], and what a machine with no schema
 /// installed gets.
 pub const DEFAULT_SOUNDS: bool = true;

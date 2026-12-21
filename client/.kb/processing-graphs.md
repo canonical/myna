@@ -8,7 +8,7 @@ Read the top-level `.kb/agents.md` file before continuing below.
 # Important
 
 - The client knows no step by name: a step is a task string resolved from provider `capabilities` over `myna-text-v1`. Adding a step or model is a provider change; only a new `Class` is a client change.
-- Model outputs are validated by `Class`, never trusted: `edit` (`ConservativeEdit`: only drops, recases, repunctuates; never drops a lone negation or >50% of words), `format` (digits, symbols, newlines, never new words; terminals get spaces for newlines), `translate`/`transcode` (plausible length). Failed, late, or rejected steps pass their input through unchanged: processing never loses text.
+- Model outputs are validated by `Class`, never trusted: `edit` (`ConservativeEdit`: only drops, recases, repunctuates; never drops a lone negation or >50% of words), `format` (digits, symbols, newlines, never new words; terminals get spaces for newlines unless the user turned on `terminal-newlines` (off by default; control characters other than a line feed stay spaces)), `translate`/`transcode` (plausible length). Failed, late, or rejected steps pass their input through unchanged: processing never loses text.
 - Never log dictated text or model answers (counts and kinds only; provider refusals may quote text and are not logged).
 - `DraftText` and `DraftTail` are the only bus properties that carry dictated text, and only while a graph holds it back.
 
