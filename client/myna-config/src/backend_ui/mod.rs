@@ -94,7 +94,7 @@ pub struct BackendUi {
     /// Groups built with General's rows and shown on Model Settings while the
     /// active backend's family takes them: the spoken language.
     follows_model: Vec<FollowsModel>,
-    /// General's settings, told what the active backend does by default so
+    /// General's settings, told what the model dictation runs on does so
     /// "When to transcribe" can show it.
     client_settings: Option<Rc<myna_control::myna_settings::MynaSettingsController>>,
     /// The user's languages, most preferred first, once read off the main

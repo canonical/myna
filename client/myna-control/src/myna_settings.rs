@@ -562,7 +562,7 @@ impl MynaSettingsController {
     }
 
     /// What the row shows: the stored value, except that `streaming-mode`
-    /// without a user value shows what the active backend does by default,
+    /// without a user value shows what the model dictation runs on does,
     /// resolved as the daemon resolves it.
     pub fn shown_value(&self, key: &str) -> Option<ClientSettingValue> {
         let row = self.row(key)?;
@@ -576,8 +576,21 @@ impl MynaSettingsController {
         Some(ClientSettingValue::Choice(nick.to_owned()))
     }
 
-    /// Whether the active backend streams by default, `None` when there is
-    /// no single active backend.
+    /// Why a row will not do what it shows: "As you speak" was chosen and the
+    /// model dictation runs on writes only at the end.
+    pub fn note(&self, key: &str) -> Option<String> {
+        let chosen = self.shown_value(key)?;
+        (key == KEY_STREAMING_MODE
+            && chosen.as_str() == Some("streaming")
+            && self.backend_streams.get() == Some(false))
+        .then(|| {
+            // TRANSLATORS: Under "When to transcribe" set to "As you speak", for a speech model that cannot write while the user talks.
+            gettextrs::gettext("Your speech model writes only when you stop")
+        })
+    }
+
+    /// Whether the model dictation runs on writes while the user speaks,
+    /// `None` when that is not known.
     pub fn set_backend_streams(&self, streams: Option<bool>) {
         if self.backend_streams.replace(streams) == streams {
             return;

@@ -179,12 +179,35 @@ impl BackendUi {
         let Some(settings) = &self.client_settings else {
             return;
         };
-        settings.set_backend_streams(match self.active_backend.snapshot().active_state() {
-            ActiveBackendState::Connected(identity) => {
-                Some(myna_core::streams_by_default(identity.provider()))
-            }
-            ActiveBackendState::Disconnected | ActiveBackendState::MultiplyConnected(_) => None,
+        settings.set_backend_streams(self.dictation_model().map(|model| self.streams(&model)));
+    }
+
+    /// The model the dictation key runs on: its setup's own, else Myna's.
+    fn dictation_model(&self) -> Option<String> {
+        let own = self.store.borrow().as_ref().and_then(|store| {
+            let setups = myna_settings::graphs::read(store);
+            setups.active()?.model.provider.clone()
         });
+        own.or_else(|| match self.active_backend.snapshot().active_state() {
+            ActiveBackendState::Connected(identity) => Some(identity.provider().to_owned()),
+            ActiveBackendState::Disconnected | ActiveBackendState::MultiplyConnected(_) => None,
+        })
+    }
+
+    /// What `model` told the daemon, since one family's engines differ
+    /// (Whisper on an NPU cannot stream); its family's default until it has.
+    fn streams(&self, model: &str) -> bool {
+        let features = self.features.borrow();
+        let said = if let super::LiveFeatures::Followed(Some(features)) = &*features {
+            features
+                .speech
+                .iter()
+                .find(|speech| speech.provider == model)
+                .and_then(|speech| speech.streaming)
+        } else {
+            None
+        };
+        said.unwrap_or_else(|| myna_core::streams_by_default(model))
     }
 }
 
@@ -396,6 +419,7 @@ impl crate::processing_ui::ModelHub for BackendUi {
             return;
         }
         *self.features.borrow_mut() = features;
+        self.sync_backend_streams();
         if let Some(ui) = self.this.upgrade() {
             ui.rebuild_diagnostics_page();
         }
@@ -403,6 +427,15 @@ impl crate::processing_ui::ModelHub for BackendUi {
 
     fn use_store(&self, store: &gio::Settings) {
         *self.store.borrow_mut() = Some(store.clone());
+        myna_settings::graphs::on_change_event(store, {
+            let ui = std::rc::Weak::clone(&self.this);
+            move |_| {
+                if let Some(ui) = ui.upgrade() {
+                    ui.sync_backend_streams();
+                }
+            }
+        });
+        self.sync_backend_streams();
     }
 
     fn show_model(&self, snap: Option<&str>, shared: Option<String>) {
@@ -801,6 +834,14 @@ mod tests {
         snapd_store: gio::Settings,
         ui_store: gio::Settings,
     ) -> (Rc<BackendUi>, Rc<SideBySide>) {
+        side_by_side_with(snapd_store, ui_store, None)
+    }
+
+    fn side_by_side_with(
+        snapd_store: gio::Settings,
+        ui_store: gio::Settings,
+        general: Option<Rc<myna_control::myna_settings::MynaSettingsController>>,
+    ) -> (Rc<BackendUi>, Rc<SideBySide>) {
         let machine = Rc::new(SideBySide {
             connected: RefCell::new(vec!["myna-parakeet"]),
             store: snapd_store,
@@ -809,7 +850,7 @@ mod tests {
         let repo = Rc::clone(&machine);
         let runtime = Rc::clone(&machine);
         let controller = BackendController::new(repo);
-        let TestUi { ui, .. } = test_ui_ports(controller, Vec::new(), runtime);
+        let TestUi { ui, .. } = test_ui_ports_settings(controller, Vec::new(), runtime, general);
         *ui.store.borrow_mut() = Some(ui_store);
         ui.controller.observe({
             let ui = Rc::downgrade(&ui);
@@ -876,6 +917,61 @@ mod tests {
                     .collect::<Vec<_>>(),
                 ["myna-parakeet"]
             );
+        });
+    }
+
+    /// "When to transcribe" is about the model the dictation key runs on: a
+    /// setup's own before Myna's, and what its engine says over what its
+    /// family does.
+    #[test]
+    fn when_to_transcribe_follows_the_model_dictation_runs_on() {
+        on_gtk_thread(|| {
+            use myna_graphs::features::{Features, SpeechFeatures};
+
+            let general = myna_control::myna_settings::MynaSettingsController::load(Rc::new(
+                myna_control::adapters::client_settings::GioClientSettings::open_with_backend(
+                    &crate::processing_ui::tests::schema_source(),
+                    &gio::functions::memory_settings_backend_new(),
+                )
+                .unwrap(),
+            ));
+            let shown = || {
+                let value = general
+                    .shown_value(myna_settings::settings::KEY_STREAMING_MODE)
+                    .unwrap();
+                value.as_str().unwrap().to_owned()
+            };
+            let mut setups = myna_graphs::graphs::Graphs::shipped();
+            let store = crate::processing_ui::tests::store(&setups);
+            let (ui, _machine) =
+                side_by_side_with(store.clone(), store.clone(), Some(Rc::clone(&general)));
+            ModelHub::use_store(ui.as_ref(), &store);
+            assert_eq!(shown(), "streaming", "Parakeet, Myna's model");
+
+            let active = setups.active.clone().unwrap();
+            setups.graph_mut(&active).unwrap().model.provider = Some("myna-whisper".into());
+            myna_settings::graphs::write(&setups, &store).unwrap();
+            settle(|| shown() == "batch");
+            assert_eq!(shown(), "batch", "the setup's own model, Whisper");
+
+            let says = |streaming| {
+                let whisper = SpeechFeatures {
+                    provider: "myna-whisper".into(),
+                    answered: true,
+                    streaming,
+                    ..SpeechFeatures::default()
+                };
+                ui.set_features(Some(Features {
+                    speech: vec![whisper],
+                    diarization: false,
+                }));
+            };
+            says(Some(true));
+            assert_eq!(shown(), "streaming", "an engine that streams");
+            says(Some(false));
+            assert_eq!(shown(), "batch", "one that cannot, as on an NPU");
+            says(None);
+            assert_eq!(shown(), "batch", "an older model: its family's default");
         });
     }
 

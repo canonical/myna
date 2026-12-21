@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-21 05:39+0000\n"
+"POT-Creation-Date: 2026-12-21 14:31+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -265,15 +265,15 @@ msgstr ""
 msgid "The installed schema does not declare any settings."
 msgstr ""
 
-#: src/app/settings_page.rs:581
+#: src/app/settings_page.rs:594
 msgid "Could not save the setting"
 msgstr ""
 
-#: src/app/settings_page.rs:607
+#: src/app/settings_page.rs:620
 msgid "Preview"
 msgstr ""
 
-#: src/app/settings_page.rs:612
+#: src/app/settings_page.rs:625
 msgid "Preview sound style"
 msgstr ""
 
@@ -340,7 +340,7 @@ msgid "The model rejected the value."
 msgstr ""
 
 #: src/backend_ui/apply.rs:414 src/backend_ui/apply.rs:435
-#: src/backend_ui/switch.rs:228
+#: src/backend_ui/switch.rs:249
 msgid "The change could not be made."
 msgstr ""
 
@@ -360,12 +360,12 @@ msgstr ""
 msgid "Completed operations:\n"
 msgstr ""
 
-#: src/backend_ui/apply.rs:473 src/backend_ui/switch.rs:314
+#: src/backend_ui/apply.rs:473 src/backend_ui/switch.rs:335
 #: ../myna-control/src/failure.rs:40
 msgid "Exit status:"
 msgstr ""
 
-#: src/backend_ui/apply.rs:482 src/backend_ui/switch.rs:323
+#: src/backend_ui/apply.rs:482 src/backend_ui/switch.rs:344
 #: ../myna-control/src/failure.rs:48
 msgid "Standard error:"
 msgstr ""
@@ -720,65 +720,65 @@ msgstr ""
 msgid "Changing to {model} could not be confirmed"
 msgstr ""
 
-#: src/backend_ui/switch.rs:226
+#: src/backend_ui/switch.rs:247
 msgid "Error:\n"
 msgstr ""
 
-#: src/backend_ui/switch.rs:235
+#: src/backend_ui/switch.rs:256
 msgid "snapd is still working on:\n"
 msgstr ""
 
-#: src/backend_ui/switch.rs:238
+#: src/backend_ui/switch.rs:259
 msgid ""
 "The system is still installing or updating this model or Myna. Try again "
 "once it is done."
 msgstr ""
 
-#: src/backend_ui/switch.rs:247
+#: src/backend_ui/switch.rs:268
 msgid "The change ran, but the connections do not match it."
 msgstr ""
 
-#: src/backend_ui/switch.rs:251
+#: src/backend_ui/switch.rs:272
 msgid "The connections changed before the change could start. Try again."
 msgstr ""
 
-#: src/backend_ui/switch.rs:255
+#: src/backend_ui/switch.rs:276
 msgid "Discovery error:\n"
 msgstr ""
 
-#: src/backend_ui/switch.rs:257
+#: src/backend_ui/switch.rs:278
 msgid "The change ran, but the connections could not be read back."
 msgstr ""
 
-#: src/backend_ui/switch.rs:277
+#: src/backend_ui/switch.rs:298
 msgid "Final connections:"
 msgstr ""
 
-#: src/backend_ui/switch.rs:285
+#: src/backend_ui/switch.rs:306
 msgid "Final connections could not be verified:"
 msgstr ""
 
-#: src/backend_ui/switch.rs:290
+#: src/backend_ui/switch.rs:311
 msgid "Final connections could not be verified.\n"
 msgstr ""
 
-#: src/backend_ui/switch.rs:299
+#: src/backend_ui/switch.rs:320
 msgid "No snapd operations completed.\n"
 msgstr ""
 
-#: src/backend_ui/switch.rs:303
+#: src/backend_ui/switch.rs:324
 msgid "Completed snapd operations:\n"
 msgstr ""
 
-#: src/backend_ui/switch.rs:333
+#: src/backend_ui/switch.rs:354
 msgid "no model connected"
 msgstr ""
 
-#: src/backend_ui/switch.rs:337 ../myna-control/src/diagnostics/render.rs:297
+#: src/backend_ui/switch.rs:358 ../myna-control/src/diagnostics/render.rs:297
 msgid "connected"
 msgstr ""
 
-#: src/backend_ui/switch.rs:347
+#: src/backend_ui/switch.rs:368
 msgid "several models"
 msgstr ""
 
@@ -1803,6 +1803,11 @@ msgstr ""
 
 #: ../myna-control/src/myna_settings.rs:212
 msgid "Strings"
+msgstr ""
+
+#. TRANSLATORS: Under "When to transcribe" set to "As you speak", for a speech model that cannot write while the user talks.
+#: ../myna-control/src/myna_settings.rs:588
+msgid "Your speech model writes only when you stop"
 msgstr ""
 
 #. TRANSLATORS: separates language names in a list, as in "English, Deutsch".

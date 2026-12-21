@@ -337,6 +337,7 @@ fn build_choice_row(
     {
         row.set_selected(u32::try_from(index).unwrap_or(u32::MAX));
     }
+    show_note(&row, controller.note(&plan.key));
     let updating = Rc::new(Cell::new(false));
     row.connect_selected_notify({
         let controller = Rc::clone(controller);
@@ -365,6 +366,13 @@ fn build_choice_row(
         },
         widget,
     )
+}
+
+/// The line under a choice that will not do what it says.
+fn show_note(row: &adw::ComboRow, note: Option<String>) {
+    row.set_subtitle(&myna_control::markup::escape_markup(
+        &note.unwrap_or_default(),
+    ));
 }
 
 fn build_number_row(
@@ -572,6 +580,11 @@ fn observe_settings(
                 } => {
                     if let Some(binding) = bindings.borrow().get(&key) {
                         binding.apply(&value, pending);
+                        if let RowBinding::Choice { row, .. } = binding
+                            && let Some(controller) = observed_controller.upgrade()
+                        {
+                            show_note(row, controller.note(&key));
+                        }
                     }
                 }
                 SettingsEvent::SaveFailed { key, detail } => {

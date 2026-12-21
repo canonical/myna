@@ -680,6 +680,23 @@ fn a_stored_choice_is_shown_whatever_the_backend() {
 }
 
 #[test]
+fn live_text_a_model_cannot_write_is_noted_under_the_choice() {
+    let fake = FakeSettings::with_user_values(rows(), &["streaming-mode"]);
+    let controller = MynaSettingsController::load(fake);
+    assert_eq!(controller.note("streaming-mode"), None, "not known yet");
+    controller.set_backend_streams(Some(false));
+    assert!(controller.note("streaming-mode").is_some());
+    assert_eq!(controller.note("language"), None);
+    controller.set_backend_streams(Some(true));
+    assert_eq!(controller.note("streaming-mode"), None);
+
+    // Unset, the row already reads "When you stop".
+    let controller = load_controller(&FakeSettings::with_rows(rows()));
+    controller.set_backend_streams(Some(false));
+    assert_eq!(controller.note("streaming-mode"), None);
+}
+
+#[test]
 fn choosing_writes_a_value_that_outlives_a_backend_switch() {
     let fake = FakeSettings::with_rows(rows());
     let controller = load_controller(&fake);
