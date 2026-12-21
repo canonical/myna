@@ -494,9 +494,10 @@ impl NotificationServer {
         drop((app_icon, body, actions));
         let urgency = u8::try_from(&hints["urgency"]).unwrap();
         let transient = bool::try_from(&hints["transient"]).unwrap();
+        let entry = String::try_from(hints["desktop-entry"].try_clone().unwrap()).unwrap();
         self.0.lock().unwrap().push(format!(
             "{app_name} {replaces_id} {summary} urgency={urgency} transient={transient} \
-             expire={expire_timeout}"
+             entry={entry} expire={expire_timeout}"
         ));
         7
     }
@@ -535,8 +536,8 @@ async fn the_toast_is_replaced_in_place_and_closed_by_id() {
     assert_eq!(
         *calls.lock().unwrap(),
         [
-            "Myna 0 🎤 Dictation: listening urgency=1 transient=true expire=0",
-            "Myna 7 ⚠️ Dictation error urgency=2 transient=true expire=0",
+            "Myna 0 🎤 Dictation: listening urgency=1 transient=true entry=com.canonical.Myna.Config expire=0",
+            "Myna 7 ⚠️ Dictation error urgency=2 transient=true entry=com.canonical.Myna.Config expire=0",
             "close 7",
         ]
     );

@@ -24,6 +24,9 @@ use super::{Indicator, IndicatorState};
 /// App name shown on every toast (`appname` field, not the `summary`).
 const APP_NAME: &str = "Myna";
 
+/// The desktop entry whose icon a toast wears, Settings' own.
+const DESKTOP_ENTRY: &str = "com.canonical.Myna.Config";
+
 #[zbus::proxy(
     interface = "org.freedesktop.Notifications",
     default_service = "org.freedesktop.Notifications",
@@ -87,6 +90,8 @@ impl Toasts for SessionToasts {
             ("urgency", Value::U8(if critical { 2 } else { 1 })),
             // Keep dictation liveness out of the notification history.
             ("transient", Value::Bool(true)),
+            // Plasma draws a toast's icon from its desktop entry.
+            ("desktop-entry", Value::Str(DESKTOP_ENTRY.into())),
         ]);
         // `expire_timeout` 0 is never: servers do not reliably honour one, so
         // notices are closed by `schedule_auto_hide`.
