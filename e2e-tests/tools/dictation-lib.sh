@@ -8,6 +8,9 @@ FIELD=com.canonical.Myna.E2eField
 FIELD_PATH=/com/canonical/Myna/E2eField
 FIELD_STATE=$HOME/myna-shot/out/field.json
 MIC_SINK=myna-e2e-speaker
+# The daemon's unit: the snap's, or the installed one (the native lane writes
+# myna-shot/unit).
+MYNA_UNIT=$(cat "$HOME/myna-shot/unit" 2>/dev/null || echo snap.myna.myna.service)
 
 # Take the graphical session's own environment (display server, input method
 # modules), as a desktop launch hands it to an application. `lxc exec` shells
@@ -190,7 +193,7 @@ kglobalaccel_registers() {
 JOURNAL_MARK=$HOME/myna-shot/journal.mark
 journal_mark() { date +%s.%N > "$JOURNAL_MARK"; }
 journal_count() {
-    journalctl --user -u snap.myna.myna.service --no-pager --since "@$(cat "$JOURNAL_MARK")" \
+    journalctl --user -u "$MYNA_UNIT" --no-pager --since "@$(cat "$JOURNAL_MARK")" \
         | grep -c -- "$1"
 }
 # Restart the session's ibus-daemon and wait for it to serve again, so the
@@ -255,7 +258,7 @@ for (const w of workspace.windowList()) {
 keys_report() {
     echo "note: daemon state $(dictation_prop State), field $(cat "$FIELD_STATE" 2>/dev/null)"
     echo "note: launches since the press: $(journalctl --user --since "@$1" --no-pager -o cat 2>/dev/null \
-        | grep -cE 'Started app-com\.canonical\.Myna\.Toggle'), daemon: $(journalctl --user -u snap.myna.myna.service \
+        | grep -cE 'Started app-com\.canonical\.Myna\.Toggle'), daemon: $(journalctl --user -u "$MYNA_UNIT" \
         --since "@$1" --no-pager -o cat 2>/dev/null | grep -E 'ctrl: ' | tail -n 3 | tr '\n' '|')"
     if plasma; then
         session_env
@@ -329,10 +332,10 @@ no_myna_toast_since_mark() {
 # Restart the daemon the way the service manager does, and return once the
 # new one owns its bus name.
 daemon_restart() {
-    systemctl --user restart snap.myna.myna.service
+    systemctl --user restart "$MYNA_UNIT"
     wait_until 30 dictation_state_is idle
 }
-daemon_pid() { systemctl --user show -p MainPID --value snap.myna.myna.service; }
+daemon_pid() { systemctl --user show -p MainPID --value "$MYNA_UNIT"; }
 daemon_pid_moved() { local p; p=$(daemon_pid); [ -n "$p" ] && [ "$p" != 0 ] && [ "$p" != "$1" ]; }
 # daemon_replaced OLD_PID: a disconnected model makes the daemon exit 3-8 s
 # later (lost.rs) and systemd start a new one; wait for that one to be idle.
@@ -344,14 +347,14 @@ heard_report() {
     local history=$HOME/snap/myna/common/.config/glib-2.0/settings/history.jsonl entries
     entries=$(jq -c --argjson t "$1" 'select(.time >= $t) | {heard, typed, outcome, model}' "$history" 2>/dev/null)
     echo "heard: ${entries:-no record entry since the press (Keep a Record off, or nothing heard)}"
-    echo "daemon since the press: $(journalctl --user -u snap.myna.myna.service --since "@$1" --no-pager -o cat \
+    echo "daemon since the press: $(journalctl --user -u "$MYNA_UNIT" --since "@$1" --no-pager -o cat \
         | grep -E 'inject: final|ctrl: (release|capture|error)|backend' | tail -n 8 | tr '\n' '|')"
 }
 
 # The daemon with MYNA_DEBUG on or off (a service drop-in), restarted: the
 # preedit it sends is logged only at that tier.
 daemon_debug() {
-    local dropin=$HOME/.config/systemd/user/snap.myna.myna.service.d
+    local dropin=$HOME/.config/systemd/user/${MYNA_UNIT}.d
     case $1 in
         on) mkdir -p "$dropin" && printf '[Service]\nEnvironment=MYNA_DEBUG=1\n' > "$dropin/debug.conf" ;;
         off) rm -f "$dropin/debug.conf" ;;
@@ -531,6 +534,8 @@ field_action() { # NAME [FIELD]
 }
 field_get() { jq -r ".$1" "$FIELD_STATE"; }
 field_is() { [ "$(field_get "$1")" = "$2" ]; }
+# Whether a field's text has PATTERN in it, whatever its case.
+field_has() { field_get "$1" | grep -qiE -- "$2"; }
 # Focus a field and wait until the toolkit confirms the window is the active
 # one and the field holds the focus.
 field_focus() {
