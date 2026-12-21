@@ -1,12 +1,12 @@
-//! Where an install stands, from the snapd change that carries it: one
+//! Where an install stands, from the the runtime change that carries it: one
 //! position that never goes back, and whether the store has gone quiet.
 
 use std::time::{Duration, Instant};
 
-use crate::snap_changes::ChangeInProgress;
+use crate::activity::Activity;
 
 /// How long no byte may arrive, while a download is due, before the page
-/// says it is waiting for the store. snapd reports bytes every second or so,
+/// says it is waiting for the store. the runtime reports bytes every second or so,
 /// even on a slow link; the store was seen to leave a component at 0 bytes
 /// for 2.5 minutes (2026-12-12), and a few seconds is its normal start.
 pub const STALL: Duration = Duration::from_secs(10);
@@ -19,7 +19,7 @@ pub const STUCK_AFTER: u32 = 12;
 /// What an install is doing now.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Phase {
-    /// No download has been planned yet: the prompt, or snapd preparing.
+    /// No download has been planned yet: the prompt, or the runtime preparing.
     #[default]
     Starting,
     /// Bytes are arriving, or are about to.
@@ -28,7 +28,7 @@ pub enum Phase {
     Waiting { component: bool },
     /// No byte for [`STUCK_AFTER`] stalls.
     Stuck { component: bool },
-    /// snapd does not answer reads of its changes, so nothing is known: it
+    /// the runtime does not answer reads of its changes, so nothing is known: it
     /// is restarting, or gone.
     Silent,
     /// The downloads are done; mounting and hooks remain.
@@ -71,7 +71,7 @@ impl Tracker {
     }
 
     /// A read of the change failed at `now`: after a stall of failed reads
-    /// snapd is silent, and the page must not go on showing a download as
+    /// the runtime is silent, and the page must not go on showing a download as
     /// moving. The position holds.
     pub fn unreadable(&mut self, now: Instant) -> Progress {
         let read = *self.read.get_or_insert(now);
@@ -85,7 +85,7 @@ impl Tracker {
     }
 
     /// Fold in one read of the change, taken at `now`.
-    pub fn observe(&mut self, change: &ChangeInProgress, now: Instant) -> Progress {
+    pub fn observe(&mut self, change: &Activity, now: Instant) -> Progress {
         let downloads = change.downloads();
         let moved = match self.moved {
             Some(moved) if downloads.done == self.bytes => moved,
@@ -119,18 +119,18 @@ impl Tracker {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::snap_changes::parse_change;
+    use crate::adapters::snap::changes::parse_change;
 
     const SNAP: u64 = 46_194_688;
     const MODEL: u64 = 729_399_296;
     const EXPECTED: u64 = 775_593_984;
 
-    fn change(snap: (&str, u64), model: Option<(&str, u64, u64)>) -> ChangeInProgress {
+    fn change(provider: (&str, u64), model: Option<(&str, u64, u64)>) -> Activity {
         let task = |kind: &str, status: &str, done: u64, total: u64| {
             serde_json::json!({"kind": kind, "status": status,
                 "progress": {"label": "", "done": done, "total": total}})
         };
-        let mut tasks = vec![task("download-snap", snap.0, snap.1, SNAP)];
+        let mut tasks = vec![task("download-snap", provider.0, provider.1, SNAP)];
         if let Some((status, done, total)) = model {
             tasks.push(task("download-component", status, done, total));
         }

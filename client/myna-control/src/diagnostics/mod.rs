@@ -47,55 +47,6 @@ pub struct DesktopDiagnostics {
 /// refresh path.
 pub const BACKEND_REFRESH_PROCESS_BUDGET: usize = 9;
 
-/// One installed snap as `GET /v2/snaps` lists it.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize)]
-pub struct InstalledSnap {
-    pub name: String,
-    pub version: String,
-    /// `x1` and up for one installed from a file.
-    #[serde(default)]
-    pub revision: String,
-    /// The channel it follows; empty for one installed from a file.
-    #[serde(default, rename = "tracking-channel")]
-    pub channel: String,
-}
-
-impl From<&InstalledSnap> for ComponentBuild {
-    fn from(snap: &InstalledSnap) -> Self {
-        Self {
-            name: snap.name.clone(),
-            packaging: RuntimeKind::Snap,
-            version: snap.version.clone(),
-            detail: (!snap.revision.is_empty()).then(|| format!("rev {}", snap.revision)),
-            channel: (!snap.channel.is_empty()).then(|| snap.channel.clone()),
-        }
-    }
-}
-
-impl InstalledSnap {
-    /// What a bug report needs to name the build: `0.3.2 (rev 30,
-    /// latest/stable)`.
-    pub fn build(&self) -> String {
-        build(&self.version, &self.revision, &self.channel)
-    }
-}
-
-/// `version (rev N, channel)`, leaving out what is unknown.
-pub(super) fn build(version: &str, revision: &str, channel: &str) -> String {
-    let mut detail = Vec::new();
-    if !revision.is_empty() {
-        detail.push(format!("rev {revision}"));
-    }
-    if !channel.is_empty() {
-        detail.push(channel.to_owned());
-    }
-    match (version.is_empty(), detail.is_empty()) {
-        (_, true) => version.to_owned(),
-        (true, false) => format!("({})", detail.join(", ")),
-        (false, false) => format!("{version} ({})", detail.join(", ")),
-    }
-}
-
 /// What the user's setups need of the models: whether, never what. No
 /// setup name, model choice the user typed or vocabulary word is kept.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -108,7 +59,7 @@ pub struct Uses {
 /// One setup, as far as drift is concerned.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SetupUse {
-    /// The model snap it runs on; `None` for Myna's own, the one used for
+    /// The model provider it runs on; `None` for Myna's own, the one used for
     /// dictation.
     pub model: Option<String>,
     /// A dictation setup: the only kind that sends the vocabulary.
@@ -139,7 +90,7 @@ impl Uses {
     /// The setups that run on `backend`.
     fn on<'a>(&'a self, backend: &'a BackendDiagnostic) -> impl Iterator<Item = &'a SetupUse> {
         self.setups.iter().filter(move |setup| match &setup.model {
-            Some(model) => *model == backend.snap_name,
+            Some(model) => *model == backend.provider,
             None => backend.used_for_dictation,
         })
     }
@@ -148,10 +99,9 @@ impl Uses {
 /// Per-backend diagnostic summary.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BackendDiagnostic {
-    pub snap_name: String,
-    pub version: String,
-    pub revision: String,
-    pub channel: String,
+    pub provider: String,
+    /// The provider's installed build.
+    pub build: ComponentBuild,
     pub connection: DiagnosticConnection,
     /// Connected, and the model dictation uses.
     pub used_for_dictation: bool,
@@ -178,6 +128,8 @@ pub struct DiagnosticInput {
     pub installed: Vec<ComponentBuild>,
     /// The packaging the builds come from; `None` when not read.
     pub runtime: Option<RuntimeKind>,
+    /// The channel the runtime's builds follow for updates, where it has any.
+    pub update_channel: Option<String>,
     /// Settings and the daemon update apart, so both builds are named.
     pub version_skew: bool,
     pub system: Option<SystemFacts>,
@@ -196,7 +148,7 @@ pub struct DiagnosticInput {
     pub problems: Vec<String>,
     /// What the setups need of the models, for naming one that lacks it.
     pub uses: Uses,
-    /// The snaps `myna:backend` is connected to, as snapd says; `None` when
+    /// The providers `myna:backend` is connected to, as the runtime says; `None` when
     /// it was not read.
     pub feeding: Option<std::collections::BTreeSet<String>>,
 }
@@ -204,9 +156,9 @@ pub struct DiagnosticInput {
 /// Which onboarding state the About/Diagnostics page should surface.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OnboardingState {
-    /// The Myna snap itself is not installed.
+    /// The Myna provider itself is not installed.
     NoMyna,
-    /// The Myna snap is installed but no backend snap has been seen.
+    /// The Myna provider is installed but no backend provider has been seen.
     NoBackend,
     /// A model is installed but none is connected to `myna:backend`, so
     /// dictation fails with "Model not connected".

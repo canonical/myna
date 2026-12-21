@@ -18,14 +18,15 @@ use std::time::Duration;
 use async_trait::async_trait;
 use gio::glib::MainContext;
 use myna_control::active_backend::SwitchPlan;
-use myna_control::adapters::snap::install::install_request;
+use myna_control::activity::Activity;
+use myna_control::adapters::snap::changes::parse_change;
+use myna_control::adapters::snap::install::{install_request, store_error};
 use myna_control::backend_apply::ApplyPreview;
 use myna_control::command::CancellationToken;
 use myna_control::domain::CommandResult;
 use myna_control::ports::{FailedStep, SystemConfiguratorError, SystemConfiguratorFailure};
 use myna_control::provider_install::{ChangeFailure, Follow, follow_change, install};
 use myna_control::runtime::PackageRuntime;
-use myna_control::snap_changes::{ChangeInProgress, parse_change};
 use myna_control::text_install::{self, Standing};
 
 type Started = Result<Option<String>, SystemConfiguratorError>;
@@ -34,7 +35,7 @@ type Started = Result<Option<String>, SystemConfiguratorError>;
 struct Snapd {
     started: Rc<RefCell<VecDeque<Started>>>,
     installs: Rc<RefCell<Vec<String>>>,
-    reads: Rc<RefCell<VecDeque<Result<ChangeInProgress, String>>>>,
+    reads: Rc<RefCell<VecDeque<Result<Activity, String>>>>,
     restarts: Rc<RefCell<usize>>,
 }
 
@@ -118,6 +119,24 @@ impl PackageRuntime for Snapd {
         unreachable!("an install sets nothing up")
     }
 
+    fn install_request(&self, provider: &str) -> String {
+        install_request(provider)
+    }
+
+    fn activity_request(&self, id: &str) -> String {
+        format!("GET /v2/changes/{id}")
+    }
+
+    fn failure_evidence(
+        &self,
+        error: &SystemConfiguratorError,
+        provider: &str,
+        retrying: bool,
+    ) -> Option<String> {
+        let error = store_error(&Err(error.clone()))?;
+        (!retrying || error.transient()).then(|| error.evidence(provider, retrying))
+    }
+
     async fn install_provider(
         &self,
         snap: &str,
@@ -134,7 +153,7 @@ impl PackageRuntime for Snapd {
         &self,
         change_id: &str,
         _cancellation: CancellationToken,
-    ) -> Result<ChangeInProgress, String> {
+    ) -> Result<Activity, String> {
         assert_eq!(change_id, "12");
         self.reads
             .borrow_mut()

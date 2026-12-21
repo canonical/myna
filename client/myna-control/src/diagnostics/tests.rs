@@ -3,12 +3,13 @@ use myna_platform::components::{Blocker, ComponentStatus, Purpose};
 
 use super::redact::{scrub_home, scrub_user};
 use super::*;
+use crate::adapters::snap::installed::InstalledSnap;
 use crate::machine::{AudioDrops, InputLevels, LastError};
 use crate::onboarding::ExtensionCopy;
 use crate::runtime::{ComponentBuild, RuntimeKind};
 
 /// The channel this build installs from, which the fixtures follow.
-const ON: &str = crate::adapters::snap::install::INSTALL_CHANNEL;
+const ON: &str = "latest/edge/main";
 
 /// The value of the field labelled `label`, or `None` when the report
 /// has no such line.
@@ -232,7 +233,7 @@ fn a_disconnected_model_is_not_ready() {
             ..InstalledSnap::default()
         }]),
         backends: vec![BackendDiagnostic {
-            snap_name: "myna-parakeet".into(),
+            provider: "myna-parakeet".into(),
             connection,
             ..BackendDiagnostic::default()
         }],
@@ -274,7 +275,7 @@ fn a_missing_input_method_is_a_problem_and_not_ready() {
             ..InstalledSnap::default()
         }]),
         backends: vec![BackendDiagnostic {
-            snap_name: "myna-parakeet".into(),
+            provider: "myna-parakeet".into(),
             connection: DiagnosticConnection::Connected,
             ..BackendDiagnostic::default()
         }],
@@ -346,6 +347,7 @@ fn the_report_names_the_machine_and_what_each_process_costs() {
         inventory_complete: true,
         system: None,
         runtime: Some(RuntimeKind::Snap),
+        update_channel: Some(ON.into()),
         version_skew: true,
         installed: built(vec![InstalledSnap {
             name: "myna".into(),
@@ -384,8 +386,11 @@ fn the_report_names_the_machine_and_what_each_process_costs() {
         desktop: Vec::new(),
         performance: None,
         backends: vec![BackendDiagnostic {
-            snap_name: "myna-parakeet".into(),
-            version: "0.1.0".into(),
+            provider: "myna-parakeet".into(),
+            build: ComponentBuild {
+                version: "0.1.0".into(),
+                ..ComponentBuild::default()
+            },
             connection: DiagnosticConnection::Connected,
             used_for_dictation: false,
             engine: Some("cpu".into()),
@@ -397,7 +402,6 @@ fn the_report_names_the_machine_and_what_each_process_costs() {
                 peak: 1500 * 1024 * 1024,
             }),
             problems: Vec::new(),
-            ..BackendDiagnostic::default()
         }],
         problems: Vec::new(),
         uses: Uses::default(),
@@ -436,6 +440,7 @@ fn the_report_names_the_machine_and_what_each_process_costs() {
 fn running_daemon(last_error: Option<LastError>) -> DiagnosticInput {
     DiagnosticInput {
         runtime: Some(RuntimeKind::Snap),
+        update_channel: Some(ON.into()),
         version_skew: true,
         installed: built(vec![InstalledSnap {
             name: "myna".into(),
@@ -645,11 +650,16 @@ fn no_last_error_reads_as_none() {
     assert!(report.copy_text().contains("Problems:\n  (none)"));
 }
 
-fn built(snaps: impl IntoIterator<Item = InstalledSnap>) -> Vec<crate::runtime::ComponentBuild> {
-    snaps.into_iter().map(|snap| (&snap).into()).collect()
+fn built(
+    providers: impl IntoIterator<Item = InstalledSnap>,
+) -> Vec<crate::runtime::ComponentBuild> {
+    providers
+        .into_iter()
+        .map(|provider| (&provider).into())
+        .collect()
 }
 
-fn snap(name: &str, version: &str, revision: &str, channel: &str) -> InstalledSnap {
+fn provider(name: &str, version: &str, revision: &str, channel: &str) -> InstalledSnap {
     InstalledSnap {
         name: name.into(),
         version: version.into(),
@@ -661,14 +671,12 @@ fn snap(name: &str, version: &str, revision: &str, channel: &str) -> InstalledSn
 fn parakeet(features: Option<SpeechFeatures>) -> DiagnosticInput {
     let mut input = running_daemon(None);
     input.installed = built(vec![
-        snap("myna", "0.3.4", "120", ON),
-        snap("myna-parakeet", "0.3.2", "30", ON),
+        provider("myna", "0.3.4", "120", ON),
+        provider("myna-parakeet", "0.3.2", "30", ON),
     ]);
     input.backends = vec![BackendDiagnostic {
-        snap_name: "myna-parakeet".into(),
-        version: "0.3.2".into(),
-        revision: "30".into(),
-        channel: ON.into(),
+        provider: "myna-parakeet".into(),
+        build: (&provider("myna-parakeet", "0.3.2", "30", ON)).into(),
         connection: DiagnosticConnection::Connected,
         used_for_dictation: true,
         engine: Some("cpu".into()),
@@ -711,10 +719,10 @@ fn components_name_version_revision_and_channel() {
     let mut input = parakeet(Some(says(Some(true), true)));
     input
         .installed
-        .push((&snap("myna-text", "0.3.3", "7", ON)).into());
+        .push((&provider("myna-text", "0.3.3", "7", ON)).into());
     input
         .installed
-        .push((&snap("myna-diarization", "0.1", "x2", "")).into());
+        .push((&provider("myna-diarization", "0.1", "x2", "")).into());
     let text = present_diagnostics(input).copy_text();
     assert_eq!(
         field_value(&text, "Version"),
@@ -745,7 +753,7 @@ fn components_name_version_revision_and_channel() {
 }
 
 /// A model refreshed but not restarted serves another build than the
-/// one snapd lists: the report says which serves.
+/// one the runtime lists: the report says which serves.
 #[test]
 fn a_model_serving_another_build_says_which() {
     let mut features = says(Some(true), true);
@@ -836,7 +844,7 @@ fn speaker_identification_installed_but_not_answering_is_not_running() {
         .diarization = false;
     input
         .installed
-        .push((&snap("myna-diarization", "0.1", "x2", "")).into());
+        .push((&provider("myna-diarization", "0.1", "x2", "")).into());
     let report = present_diagnostics(input);
     assert_eq!(report.warnings().len(), 1, "{:?}", report.warnings());
     let warning = &report.warnings()[0];
@@ -946,7 +954,7 @@ fn outside_text_is_redacted_everywhere() {
     input.problems = vec![format!("Installed snaps: {home}/y token=abc")];
     input.daemon_report.as_mut().unwrap().backend_warning = Some(format!("{home}/z token=abc"));
     input.backends = vec![BackendDiagnostic {
-        snap_name: "myna-parakeet".into(),
+        provider: "myna-parakeet".into(),
         problems: vec![format!("Model status: {home}/w token=abc")],
         ..BackendDiagnostic::default()
     }];
@@ -968,8 +976,11 @@ fn what_components_say_of_themselves_is_redacted() {
         at: String::new(),
     }));
     input.backends = vec![BackendDiagnostic {
-        snap_name: "myna-parakeet".into(),
-        version: "0.3.2".into(),
+        provider: "myna-parakeet".into(),
+        build: ComponentBuild {
+            version: "0.3.2".into(),
+            ..ComponentBuild::default()
+        },
         connection: DiagnosticConnection::Connected,
         engine: Some(hostile("engine")),
         model: Some(hostile("model")),
@@ -1011,14 +1022,13 @@ fn an_installed_but_unconnected_component_is_named() {
         .diarization = false;
     input
         .installed
-        .push((&snap("myna-diarization", "0.1", "3", ON)).into());
+        .push((&provider("myna-diarization", "0.1", "3", ON)).into());
     input
         .installed
-        .push((&snap("myna-whisper", "0.3.2", "40", ON)).into());
+        .push((&provider("myna-whisper", "0.3.2", "40", ON)).into());
     input.backends.push(BackendDiagnostic {
-        snap_name: "myna-whisper".into(),
-        version: "0.3.2".into(),
-        revision: "40".into(),
+        provider: "myna-whisper".into(),
+        build: (&provider("myna-whisper", "0.3.2", "40", "")).into(),
         connection: DiagnosticConnection::NotConnected,
         ..BackendDiagnostic::default()
     });
@@ -1050,17 +1060,17 @@ fn an_installed_but_unconnected_component_is_named() {
 }
 
 /// A provider exists only to serve Myna, so one not connected is named
-/// whatever the setups; one snapd lists as connected is not. A model
+/// whatever the setups; one the runtime lists as connected is not. A model
 /// not connected is named only where a setup names it (above).
 #[test]
 fn an_unconnected_provider_is_named_and_a_connected_one_is_not() {
     let mut input = parakeet(Some(says(Some(true), true)));
     input
         .installed
-        .push((&snap("myna-text", "0.3.3", "7", ON)).into());
+        .push((&provider("myna-text", "0.3.3", "7", ON)).into());
     input
         .installed
-        .push((&snap("myna-diarization", "0.1", "3", ON)).into());
+        .push((&provider("myna-diarization", "0.1", "3", ON)).into());
     input.feeding = Some(["myna-parakeet".to_owned(), "myna-diarization".to_owned()].into());
     let report = present_diagnostics(input);
     let causes: Vec<&str> = report.warnings().iter().map(|w| w.cause.as_str()).collect();
@@ -1077,12 +1087,13 @@ fn an_unconnected_provider_is_named_and_a_connected_one_is_not() {
     );
 }
 
-/// Settings names the channel its deb installs Myna's snaps from, the
+/// Settings names the channel its deb installs Myna's providers from, the
 /// one a mismatch below is judged against.
 #[test]
 fn the_report_names_the_channel_settings_installs_from() {
     let text = present_diagnostics(DiagnosticInput {
         runtime: Some(RuntimeKind::Snap),
+        update_channel: Some(ON.into()),
         ..DiagnosticInput::default()
     })
     .copy_text();
@@ -1101,25 +1112,25 @@ fn elsewhere() -> &'static str {
     }
 }
 
-/// A Myna snap following another channel is another build than this
+/// A Myna provider following another channel is another build than this
 /// Settings was made with: one warning names each, with its channel.
 #[test]
-fn mynas_snaps_on_another_channel_are_named_with_it() {
+fn mynas_providers_on_another_channel_are_named_with_it() {
     let mut input = parakeet(Some(says(Some(true), true)));
     input.installed[0].channel = Some(elsewhere().into());
     input.installed[1].channel = Some("latest/edge/other".into());
     input
         .installed
-        .push((&snap("myna-text", "0.3.3", "7", elsewhere())).into());
+        .push((&provider("myna-text", "0.3.3", "7", elsewhere())).into());
     input
         .installed
-        .push((&snap("myna-diarization", "0.1", "x2", "")).into());
+        .push((&provider("myna-diarization", "0.1", "x2", "")).into());
     input
         .installed
-        .push((&snap("firefox", "140", "9", "latest/beta")).into());
+        .push((&provider("firefox", "140", "9", "latest/beta")).into());
     input
         .installed
-        .push((&snap("myna-whisper", "0.3.3", "40", ON)).into());
+        .push((&provider("myna-whisper", "0.3.3", "40", ON)).into());
     let report = present_diagnostics(input);
     let warnings: Vec<&Warning> = report
         .warnings()
@@ -1142,7 +1153,7 @@ fn mynas_snaps_on_another_channel_are_named_with_it() {
 }
 
 #[test]
-fn one_snap_on_another_channel_is_named_alone() {
+fn one_provider_on_another_channel_is_named_alone() {
     let mut input = parakeet(Some(says(Some(true), true)));
     input.installed[1].channel = Some(elsewhere().into());
     let report = present_diagnostics(input);
@@ -1157,20 +1168,20 @@ fn one_snap_on_another_channel_is_named_alone() {
     );
 }
 
-/// Installed from a file, a snap follows no channel: it is no drift.
+/// Installed from a file, a provider follows no channel: it is no drift.
 #[test]
-fn snaps_on_the_channel_or_on_none_are_not_named() {
+fn providers_on_the_channel_or_on_none_are_not_named() {
     let mut input = parakeet(Some(says(Some(true), true)));
     input.installed[1].channel = None;
     let report = present_diagnostics(input);
     assert!(report.warnings().is_empty(), "{:?}", report.warnings());
 }
 
-/// A runtime that is not a snap names its builds without snap words: no
+/// A runtime that is not a provider names its builds without provider words: no
 /// channel line, and one version where Settings and the daemon are one
 /// package.
 #[test]
-fn a_native_runtime_report_has_no_snap_terms_and_one_version() {
+fn a_native_runtime_report_has_no_provider_terms_and_one_version() {
     let mut input = running_daemon(None);
     input.runtime = Some(RuntimeKind::Native);
     input.version_skew = false;

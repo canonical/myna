@@ -412,9 +412,9 @@ impl ProcessingUi {
         let ui = Rc::downgrade(self);
         glib::spawn_future_local(async move {
             let token = CancellationToken::new();
-            let installed = snapd.installed_snaps(token.clone()).await;
-            let connections = snapd.content_connections(token.clone()).await;
-            let network = match snapd.network_snaps(token).await {
+            let installed = snapd.installed_components(token.clone()).await;
+            let connections = snapd.provider_standing(token.clone()).await;
+            let network = match snapd.network_providers(token).await {
                 Ok(names) => names,
                 Err(err) => {
                     glib::g_warning!(crate::LOG_DOMAIN, "failed to read network snaps: {err}");
@@ -573,7 +573,7 @@ impl ProcessingUi {
     }
 
     pub fn run_install(self: &Rc<Self>, install: myna_control::graph_edit::Install) {
-        self.change_addon(&install.snap, Action::Install(install.components));
+        self.change_addon(&install.provider, Action::Install(install.components));
     }
 
     /// Install or remove part of the add-on `snap`. One prompt; a

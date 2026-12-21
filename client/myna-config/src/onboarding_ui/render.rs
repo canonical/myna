@@ -7,13 +7,13 @@ use libadwaita::prelude::*;
 use crate::shortcut_ui::set_class;
 use crate::ui;
 use myna_control::active_backend::SetupStage;
+use myna_control::activity::ApplyProgress;
 use myna_control::downloads::DownloadSize;
 use myna_control::install_progress::{Phase, Progress};
 use myna_control::onboarding::{
     Component, ComponentId, InstallView, Step, Unavailable, Waiting, can_advance, forward_leads,
     input_method_blocker, install_view, needs_onboarding, polls, remaining_download,
 };
-use myna_control::snap_changes::ApplyProgress;
 
 use super::{Install, OnboardingUi};
 
@@ -209,8 +209,8 @@ impl OnboardingUi {
 /// says it beside the spinner, and as a screen reader hears it.
 fn component_step_name(id: ComponentId) -> String {
     match id {
-        ComponentId::UserDaemons => gettextrs::gettext("Enabling user daemons support"),
-        ComponentId::Myna => gettextrs::gettext("Installing Dictation app"),
+        ComponentId::UserServices => gettextrs::gettext("Enabling user daemons support"),
+        ComponentId::Client => gettextrs::gettext("Installing Dictation app"),
         ComponentId::Model => gettextrs::gettext("Installing speech-to-text model"),
         ComponentId::InputMethod => gettextrs::gettext("Setting up the input method"),
         ComponentId::StatusSurface => gettextrs::gettext("Setting up the dictation indicator"),
@@ -239,10 +239,10 @@ fn step_text(id: ComponentId, progress: Progress, bytes: u64) -> String {
         (ComponentId::Model, Phase::Waiting { .. }) => {
             gettextrs::gettext("Waiting for the store to send the speech-to-text model")
         }
-        (ComponentId::Myna, Phase::Waiting { .. }) => {
+        (ComponentId::Client, Phase::Waiting { .. }) => {
             gettextrs::gettext("Waiting for the store to send the Dictation app")
         }
-        (ComponentId::Model | ComponentId::Myna, Phase::Stuck { .. }) => gettextrs::gettext(
+        (ComponentId::Model | ComponentId::Client, Phase::Stuck { .. }) => gettextrs::gettext(
             "Still waiting for the store. Check your internet connection: the install resumes when it answers.",
         ),
         (_, Phase::Silent) => {
@@ -258,8 +258,8 @@ fn step_text(id: ComponentId, progress: Progress, bytes: u64) -> String {
 /// The toast's heading when a step of the run fails.
 pub(super) fn install_failed(id: ComponentId) -> String {
     match id {
-        ComponentId::UserDaemons => gettextrs::gettext("Could not let Myna run in the background"),
-        ComponentId::Myna => gettextrs::gettext("Installing the Dictation app failed"),
+        ComponentId::UserServices => gettextrs::gettext("Could not let Myna run in the background"),
+        ComponentId::Client => gettextrs::gettext("Installing the Dictation app failed"),
         ComponentId::Model => gettextrs::gettext("Installing the speech-to-text model failed"),
         ComponentId::InputMethod => gettextrs::gettext("Setting up the input method failed"),
         ComponentId::StatusSurface => {

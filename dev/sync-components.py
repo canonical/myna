@@ -99,7 +99,7 @@ def catalog(snap_dirs: list[Path]) -> str:
             models.append(model)
         addons.append(
             {
-                "snap": f"myna-{snap_dir.name.removesuffix('-snap')}",
+                "provider": f"myna-{snap_dir.name.removesuffix('-snap')}",
                 **read_json(snap_dir / "models" / "addon.json"),
                 "tasks": read_json(data_dir(snap_dir) / "tasks.json"),
                 "models": models,

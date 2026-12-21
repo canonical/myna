@@ -329,8 +329,8 @@ pub(crate) fn install_widget(
     setup: Option<&str>,
     install: Install,
 ) -> gtk::Widget {
-    if ui.working_on(&install.snap) {
-        return ui.status_for(&install.snap);
+    if ui.working_on(&install.provider) {
+        return ui.status_for(&install.provider);
     }
     if !crate::ui::capabilities::can_install_providers() {
         return crate::ui::capabilities::not_installed().upcast();

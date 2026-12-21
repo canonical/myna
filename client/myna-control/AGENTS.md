@@ -18,7 +18,7 @@ Plans carry intent, never commands: `SwitchPlan` names strays and whether to con
 
 # Important
 
-- Snap knowledge lives only in `src/adapters/snap/`: snapd's REST client, `modelctl`, the `pkexec` executor and its allowlist (`apply_plan.rs`), `MYNA_SNAP_CHANNEL`, `experimental.user-daemons` and `snap.myna.myna.service`. Nothing outside that directory runs `snap` or names a snap's service. Vocabulary still left in presenters (`InstalledSnap`, `ContentConnections`, `snap_changes`, onboarding's `ComponentId`) is tracked in `~/myna-plan`.
+- Snap knowledge lives only in `src/adapters/snap/`: snapd's REST client, `modelctl`, the `pkexec` executor and its allowlist (`apply_plan.rs`), `MYNA_SNAP_CHANNEL`, `experimental.user-daemons` and `snap.myna.myna.service`. Nothing outside that directory runs `snap` or names a snap's service. Everything that crosses the ports is neutral: `ComponentBuild` (installed pieces), `ProviderStanding` (which providers feed the daemon), `Activity` (what a runtime is doing, `activity.rs`) and a provider id for what snapd calls a snap; the adapter converts (`installed.rs`, `connections.rs`, `changes.rs`). What only a snap needs to know of a failed set-up, the update channel, request names and process lookups are `PackageRuntime`/`RuntimeObserver` methods. The few `snap` words left outside the adapter are msgids (kept stable for translators), fixtures and the composition root in `adapters/mod.rs`.
 - The polkit single-prompt and allowlist trust rules in `client/myna-config/AGENTS.md` stay in force: the executor accepts only the shapes `switch_requests` and `modelctl::apply_requests` produce, and `validate_switch_requests` keeps the order and name checks.
 - `myna-config/data/com.canonical.Myna.Config.policy` is read by `apply_plan.rs` at build time; the deb stages this crate with `myna-config` (`myna-config-deb/build-source.sh`).
 - Fixtures other crates share sit behind the `testing` feature.
@@ -26,7 +26,7 @@ Plans carry intent, never commands: `SwitchPlan` names strays and whether to con
 
 # Directory
 
-- `src/adapters/snap/` - The snap runtime: `system_configurator/` (`SnapRuntime`), `snapd_client/`, `modelctl.rs`, `connections.rs`, `backend.rs`, `daemon.rs`, `install.rs`, `apply_plan.rs`.
+- `src/adapters/snap/` - The snap runtime: `system_configurator/` (`SnapRuntime`), `snapd_client/`, `modelctl.rs`, `connections.rs`, `changes.rs`, `installed.rs`, `install_failure.rs`, `processes.rs`, `usage.rs`, `backend.rs`, `daemon.rs`, `install.rs`, `apply_plan.rs`.
 - `src/adapters/client_settings.rs` - GSettings client settings; `src/adapters/mod.rs` composes the runtime, repository and observer.
 - `src/runtime.rs` - `PackageRuntime`, `RuntimeCapabilities`, `Prerequisite`, `ComponentBuild`.
 - `src/adapters/native.rs` - `NativeRuntime`: the read-only runtime of a package-managed install.

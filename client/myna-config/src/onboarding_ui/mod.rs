@@ -546,7 +546,7 @@ impl OnboardingUi {
         let ui = Rc::downgrade(self);
         let repository = Rc::clone(&self.repository);
         let runtime = Rc::clone(&self.runtime);
-        let preferred = self.offer().map(|offer| offer.snap());
+        let preferred = self.offer().map(|offer| offer.provider());
         let interval = self.poll_interval.get();
         let previous_owner = self.shortcut.owner();
         glib::spawn_future_local(async move {

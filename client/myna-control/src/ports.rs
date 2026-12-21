@@ -3,11 +3,12 @@ use thiserror::Error;
 use async_trait::async_trait;
 
 use crate::command::CancellationToken;
-use crate::diagnostics::InstalledSnap;
 use crate::domain::{
     BackendIdentity, BackendSnapshot, BackendSurfaceError, ClientSetting, ClientSettingMetadata,
-    ClientSettingValue, CommandResult, ConnectionSnapshot,
+    ClientSettingValue, CommandResult, ConnectionSnapshot, ProviderStanding,
 };
+use crate::machine::ProcessMemory;
+use crate::runtime::ComponentBuild;
 
 pub type ClientSettingsCallback = Box<dyn Fn(ClientSetting) + 'static>;
 
@@ -58,10 +59,10 @@ pub trait ClientSettings {
 
 #[async_trait(?Send)]
 pub trait BackendRepository {
-    async fn installed_snaps(
+    async fn installed_components(
         &self,
         _cancellation: CancellationToken,
-    ) -> Result<Vec<InstalledSnap>, BackendSurfaceError> {
+    ) -> Result<Vec<ComponentBuild>, BackendSurfaceError> {
         Ok(Vec::new())
     }
 
@@ -134,7 +135,7 @@ pub enum FailedStep {
         stderr: String,
     },
     /// A request to the packaging's service made as the user, such as
-    /// `POST /v2/snaps/myna (install, latest/edge/main)`; no status when it
+    /// `POST /v2/providers/myna (install, latest/edge/main)`; no status when it
     /// never answered.
     Request {
         request: String,
@@ -269,28 +270,39 @@ impl SystemConfiguratorError {
     }
 }
 
-/// Read-only view of snapd's installed snaps and content connections for UI
-/// modules that need provider standings or diagnostics without naming a
-/// concrete snapd adapter.
+/// Read-only view of what is installed and which providers feed the daemon,
+/// for UI modules that need provider standings or diagnostics without naming
+/// a concrete adapter.
 #[async_trait(?Send)]
 pub trait RuntimeObserver: Send + Sync {
-    async fn installed_snaps(
+    async fn installed_components(
         &self,
         cancellation: CancellationToken,
-    ) -> Result<Vec<InstalledSnap>, String>;
+    ) -> Result<Vec<ComponentBuild>, String>;
 
-    async fn content_connections(
+    async fn provider_standing(
         &self,
         cancellation: CancellationToken,
-    ) -> Result<crate::domain::ContentConnections, String>;
+    ) -> Result<ProviderStanding, String>;
 
-    async fn network_snaps(
+    /// The providers allowed to use the network.
+    async fn network_providers(
         &self,
         cancellation: CancellationToken,
     ) -> Result<std::collections::BTreeSet<String>, String>;
 
-    /// Blocking read of content connections for the Diagnostics blocking pool.
-    fn content_connections_blocking(&self) -> Result<crate::domain::ContentConnections, String>;
+    /// The heaviest live process of `provider`, for Diagnostics.
+    fn provider_process(&self, _provider: &str) -> Option<ProcessMemory> {
+        None
+    }
+
+    /// The dictation daemon's process, for Diagnostics.
+    fn daemon_process(&self) -> Option<ProcessMemory> {
+        None
+    }
+
+    /// Blocking read of the standing for the Diagnostics blocking pool.
+    fn provider_standing_blocking(&self) -> Result<ProviderStanding, String>;
 }
 
 /// A failed command whose message is its stderr, or `fallback` when it

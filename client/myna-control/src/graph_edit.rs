@@ -144,14 +144,14 @@ pub fn retarget(graph: &mut Graph, to: Source) {
 /// add-on alone.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Install {
-    pub snap: String,
+    pub provider: String,
     pub components: Vec<String>,
 }
 
-fn downloads(snap: &str, needed: &[Component]) -> Vec<String> {
+fn downloads(provider: &str, needed: &[Component]) -> Vec<String> {
     needed
         .iter()
-        .filter(|c| c.snap == snap && !c.component.is_empty())
+        .filter(|c| c.provider == provider && !c.component.is_empty())
         .map(|c| c.component.clone())
         .collect()
 }
@@ -191,9 +191,12 @@ fn step_install(state: &State) -> Option<Install> {
     let State::Needs(needed) = state else {
         return None;
     };
-    let snap = needed.first()?.snap.clone();
-    let components = downloads(&snap, needed);
-    Some(Install { snap, components })
+    let provider = needed.first()?.provider.clone();
+    let components = downloads(&provider, needed);
+    Some(Install {
+        provider,
+        components,
+    })
 }
 
 /// What an offered step needs before it can be added: the first add-on of
@@ -203,13 +206,20 @@ pub fn offer_install(offer: &Placement, has_addon: impl Fn(&str) -> bool) -> Opt
     let State::Needs(needed) = &offer.line.state else {
         return None;
     };
-    let snap = needed.iter().find(|c| !has_addon(&c.snap))?.snap.clone();
+    let provider = needed
+        .iter()
+        .find(|c| !has_addon(&c.provider))?
+        .provider
+        .clone();
     let components = if offer.step.params.contains_key("to") {
         Vec::new()
     } else {
-        downloads(&snap, needed)
+        downloads(&provider, needed)
     };
-    Some(Install { snap, components })
+    Some(Install {
+        provider,
+        components,
+    })
 }
 
 /// The languages a step can be set to, and the one it is set to.
@@ -288,7 +298,7 @@ pub struct ShownStep {
 }
 
 /// Each step of `graph` as it stands, `networked` saying whether any of a
-/// route's snaps can reach the internet.
+/// route's providers can reach the internet.
 pub fn steps(
     graph: &Graph,
     dictated: impl Into<step_view::Hearing>,
@@ -307,7 +317,7 @@ pub fn steps(
         if settings_changed {
             status = format!("{status} \u{b7} {}", gettextrs::gettext("Settings changed"));
         }
-        if networked(&line.snaps) {
+        if networked(&line.providers) {
             status = format!(
                 "{status} · {}",
                 gettextrs::gettext("Can reach the internet")
@@ -602,7 +612,7 @@ mod tests {
         assert_eq!(shown[0].status, "Needs a download · Can reach the internet");
         assert_eq!(shown[0].targets, None);
         let install = Install {
-            snap: "myna-translation".into(),
+            provider: "myna-translation".into(),
             components: vec!["tagger".into()],
         };
         assert_eq!(shown[0].install, Some(install));

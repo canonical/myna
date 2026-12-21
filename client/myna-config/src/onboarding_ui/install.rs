@@ -8,18 +8,18 @@ use gtk4 as gtk;
 use myna_platform::components::Purpose;
 
 use crate::ui;
+use myna_control::activity::{Activity, failed_install, pending_install};
+use myna_control::adapters::snap::install_failure;
 use myna_control::command::CancellationToken;
 use myna_control::downloads::DownloadSize;
-use myna_control::install_failure;
 use myna_control::install_progress::{Progress, Tracker};
 use myna_control::onboarding::{
-    ComponentId, ComponentState, ModelOffer, Step, download, failed_set_up_step, flag_enabled,
-    installs, next_install, set_up_plan, set_up_steps, settled,
+    ComponentId, ComponentState, ModelOffer, Step, download, flag_enabled, installs, next_install,
+    set_up_plan, set_up_steps, settled,
 };
 use myna_control::ports::SystemConfiguratorError;
 use myna_control::provider_install::{ChangeFailure, Follow, follow_change_observed};
 use myna_control::runtime::PackageRuntime;
-use myna_control::snap_changes::{ChangeInProgress, failed_install, pending_install};
 
 use super::render::install_failed;
 use super::{Install, OnboardingUi, read_machine};
@@ -168,10 +168,10 @@ impl OnboardingUi {
             self.log(&format!(
                 "install: change {} ended {}",
                 change.id(),
-                change.status()
+                change.state()
             ));
             let report = change.err().map_or_else(
-                || format!("snapd ended the change as {}", change.status()),
+                || format!("the change ended as {}", change.state()),
                 str::to_owned,
             );
             self.note_failed_follow(*id, &ChangeFailure::Failed(report));
@@ -372,7 +372,7 @@ fn purpose_of(id: ComponentId) -> Option<Purpose> {
     match id {
         ComponentId::InputMethod => Some(Purpose::TextInput),
         ComponentId::StatusSurface => Some(Purpose::StatusSurface),
-        ComponentId::UserDaemons | ComponentId::Myna | ComponentId::Model => None,
+        ComponentId::UserServices | ComponentId::Client | ComponentId::Model => None,
     }
 }
 
@@ -418,7 +418,7 @@ fn show_set_up(
     ui: &Rc<OnboardingUi>,
     snaps: &[(ComponentId, &'static str, u64)],
     trackers: &mut BTreeMap<ComponentId, Tracker>,
-    changes: Option<&[ChangeInProgress]>,
+    changes: Option<&[Activity]>,
     stall: std::time::Duration,
 ) -> Vec<String> {
     let mut to_stop = Vec::new();
@@ -463,7 +463,10 @@ async fn set_up_step(
     steps: &[ComponentId],
     offer: ModelOffer,
 ) -> Result<(), (ComponentId, SystemConfiguratorError)> {
-    let cancelled = (ComponentId::UserDaemons, SystemConfiguratorError::Cancelled);
+    let cancelled = (
+        ComponentId::UserServices,
+        SystemConfiguratorError::Cancelled,
+    );
     let Some(strong) = ui.upgrade() else {
         return Err(cancelled);
     };
@@ -513,7 +516,7 @@ async fn set_up_step(
     };
 
     let Some(ui) = ui.upgrade() else {
-        return outcome.map_err(|error| (ComponentId::UserDaemons, error));
+        return outcome.map_err(|error| (ComponentId::UserServices, error));
     };
     ui.epoch.set(ui.epoch.get() + 1);
     let mut installs = ui.installs.borrow_mut();
@@ -525,7 +528,7 @@ async fn set_up_step(
     }
     drop(installs);
     outcome.map_err(|error| {
-        let failed = failed_set_up_step(error.step());
+        let failed = runtime.failed_set_up_step(error.step());
         if matches!(error, SystemConfiguratorError::Cancelled) {
             ui.log("set-up: the prompt was dismissed");
         } else {

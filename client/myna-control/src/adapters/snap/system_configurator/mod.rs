@@ -11,20 +11,22 @@ use async_trait::async_trait;
 use myna_core::speech_models::ModelFamily;
 
 use crate::active_backend::SwitchPlan;
+use crate::activity::Activity;
 use crate::adapters::snap::apply_plan::PlanKind;
-use crate::adapters::snap::install::{INSTALL_FLAG, abort_request, install_request};
+use crate::adapters::snap::install::{
+    INSTALL_CHANNEL, INSTALL_FLAG, MYNA_SNAP, abort_request, install_request, store_error,
+};
 use crate::adapters::snap::modelctl::apply_requests;
 use crate::adapters::snap::snapd_client::{INTERFACES, SnapdClient, UnixSocketSnapdClient};
 use crate::backend_apply::ApplyPreview;
 use crate::command::{CancellationToken, CommandRequest, CommandRunner};
 use crate::domain::CommandResult;
 use crate::downloads::StoreSizes;
-use crate::onboarding::MYNA_SNAP;
-use crate::ports::{SystemConfiguratorError, SystemConfiguratorFailure};
+use crate::onboarding::ComponentId;
+use crate::ports::{FailedStep, SystemConfiguratorError, SystemConfiguratorFailure};
 use crate::runtime::{
     PackageRuntime, Prerequisite, PrerequisiteState, RuntimeCapabilities, RuntimeKind, SetUpPlan,
 };
-use crate::snap_changes::ChangeInProgress;
 
 pub use self::errors::snapd_error_to_system_error;
 use self::errors::{execute_plan, map_command_error};
@@ -93,8 +95,43 @@ impl PackageRuntime for SnapRuntime {
         RuntimeCapabilities::ALL
     }
 
+    fn update_channel(&self) -> Option<String> {
+        Some(INSTALL_CHANNEL.to_owned())
+    }
+
+    fn install_request(&self, provider: &str) -> String {
+        install_request(provider)
+    }
+
+    fn activity_request(&self, id: &str) -> String {
+        format!("GET /v2/changes/{id}")
+    }
+
+    fn failure_evidence(
+        &self,
+        error: &SystemConfiguratorError,
+        provider: &str,
+        retrying: bool,
+    ) -> Option<String> {
+        let error = store_error(&Err(error.clone()))?;
+        (!retrying || error.transient()).then(|| error.evidence(provider, retrying))
+    }
+
+    fn failed_set_up_step(&self, step: Option<&FailedStep>) -> ComponentId {
+        let Some(FailedStep::Command { arguments, .. }) = step else {
+            return ComponentId::UserServices;
+        };
+        match arguments.first().map(String::as_str) {
+            Some("install") if arguments.last().map(String::as_str) == Some(MYNA_SNAP) => {
+                ComponentId::Client
+            }
+            Some("install" | "connect") => ComponentId::Model,
+            _ => ComponentId::UserServices,
+        }
+    }
+
     async fn download_sizes(&self) -> Result<StoreSizes, String> {
-        let models = ModelFamily::all().iter().map(|family| family.snap_name());
+        let models = ModelFamily::all().iter().map(|family| family.provider_id());
         let snaps: Vec<&str> = [MYNA_SNAP].into_iter().chain(models).collect();
         crate::adapters::snap::store_sizes::sizes(&snaps).await
     }
@@ -198,7 +235,7 @@ impl PackageRuntime for SnapRuntime {
     async fn activity_in_progress(
         &self,
         cancellation: CancellationToken,
-    ) -> Result<Vec<ChangeInProgress>, String> {
+    ) -> Result<Vec<Activity>, String> {
         self.snapd
             .changes_in_progress(cancellation)
             .await
@@ -208,7 +245,7 @@ impl PackageRuntime for SnapRuntime {
     async fn finished_activity(
         &self,
         cancellation: CancellationToken,
-    ) -> Result<Vec<ChangeInProgress>, String> {
+    ) -> Result<Vec<Activity>, String> {
         self.snapd
             .all_changes(cancellation)
             .await
@@ -332,7 +369,7 @@ impl PackageRuntime for SnapRuntime {
         &self,
         change_id: &str,
         cancellation: CancellationToken,
-    ) -> Result<ChangeInProgress, String> {
+    ) -> Result<Activity, String> {
         self.snapd
             .change(change_id, cancellation)
             .await

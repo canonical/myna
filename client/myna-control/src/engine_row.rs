@@ -7,11 +7,11 @@ use myna_graphs::graphs::Graph;
 
 use crate::graphs_view::{bytes, name};
 
-/// The engines of the model `snap`, when it offers a choice; none otherwise,
+/// The engines of the model `provider`, when it offers a choice; none otherwise,
 /// and then nothing about engines is shown.
-pub fn offered<'a>(all: &'a [ModelEngines], snap: Option<&str>) -> Option<&'a ModelEngines> {
-    let snap = snap?;
-    all.iter().find(|e| e.provider == snap)
+pub fn offered<'a>(all: &'a [ModelEngines], provider: Option<&str>) -> Option<&'a ModelEngines> {
+    let provider = provider?;
+    all.iter().find(|e| e.provider == provider)
 }
 
 /// What the daemon's `ModelEngines` holds, or nothing when it is absent or
@@ -36,14 +36,14 @@ pub fn engine_label(engine: &str) -> String {
 pub fn sharers(
     graphs: &[Graph],
     this: &Graph,
-    snap_of: &dyn Fn(&Graph) -> Option<String>,
+    provider_of: &dyn Fn(&Graph) -> Option<String>,
     engines: &ModelEngines,
 ) -> Vec<String> {
     let engine_of = |graph: &Graph| engines.effective(graph.model.engine.as_deref());
-    let mine = (snap_of(this), engine_of(this));
+    let mine = (provider_of(this), engine_of(this));
     graphs
         .iter()
-        .filter(|g| g.id != this.id && (snap_of(g), engine_of(g)) == mine)
+        .filter(|g| g.id != this.id && (provider_of(g), engine_of(g)) == mine)
         .map(name)
         .collect()
 }
@@ -158,16 +158,16 @@ mod tests {
     #[test]
     fn setups_on_the_same_engine_share_a_copy_whether_it_is_chosen_or_the_default() {
         let all = engines();
-        let snap = |g: &Graph| g.model.provider.clone();
+        let provider = |g: &Graph| g.model.provider.clone();
         let (a, b, c) = (
             setup("a", None),
             setup("b", Some("gpu")),
             setup("c", Some("cpu")),
         );
         let graphs = [a.clone(), b, c];
-        assert_eq!(sharers(&graphs, &a, &snap, &all), ["b"]);
+        assert_eq!(sharers(&graphs, &a, &provider, &all), ["b"]);
         assert_eq!(
-            sharers(&graphs, &graphs[2], &snap, &all),
+            sharers(&graphs, &graphs[2], &provider, &all),
             Vec::<String>::new()
         );
     }

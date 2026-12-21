@@ -193,7 +193,7 @@ impl BackendUi {
 /// cancelled.
 fn switch_failure_log(outcome: &SwitchOutcome) -> Option<String> {
     let why = match outcome {
-        SwitchOutcome::Busy { change, .. } => format!("snapd is still busy with \"{change}\""),
+        SwitchOutcome::Busy { change, .. } => format!("still busy with \"{change}\""),
         SwitchOutcome::Failed { error, .. } => error.to_string(),
         SwitchOutcome::Disagreed { .. } => "the connections do not match it".to_owned(),
         SwitchOutcome::StaleDiscovery { .. } => "the connections changed first".to_owned(),
@@ -574,7 +574,7 @@ mod tests {
                     change: "Install \"myna-whisper\" snap".to_owned(),
                     final_snapshot: snapshot.clone(),
                 },
-                Some("snapd is still busy with \"Install \"myna-whisper\" snap\""),
+                Some("still busy with \"Install \"myna-whisper\" snap\""),
             ),
             (
                 SwitchOutcome::Failed {
@@ -743,7 +743,7 @@ mod tests {
             &self,
             _change_id: &str,
             _cancellation: CancellationToken,
-        ) -> Result<myna_control::snap_changes::ChangeInProgress, String> {
+        ) -> Result<myna_control::activity::Activity, String> {
             unreachable!("connecting a model follows no install")
         }
 

@@ -1,6 +1,5 @@
 //! Model catalog rows, language recommendations, and Speech Models installs.
 
-use std::path::Path;
 use std::rc::Rc;
 
 use gtk::{gio, glib};
@@ -207,7 +206,7 @@ impl InstallOffer {
     /// The subtitle of `family` while it is offered.
     fn subtitle(&self, family: myna_core::language::ModelFamily) -> String {
         offer_subtitle(
-            model_family(family.snap_name()).description.as_deref(),
+            model_family(family.provider_id()).description.as_deref(),
             family_offer(family, &self.downloads, self.spoken_language.as_deref()),
         )
     }
@@ -238,10 +237,10 @@ impl OfferedRow {
     /// while it is not.
     fn describe(&self, installed: bool) {
         let subtitle = if installed {
-            let snap = self.family.snap_name();
+            let snap = self.family.provider_id();
             let resources = graphs_view::resources(
-                graphs_view::disk_in_use(Path::new(SNAP_FILES), snap),
-                graphs_view::memory_in_use(Path::new(crate::graphs_ui::CGROUPS), snap),
+                myna_control::adapters::provider_disk(snap),
+                myna_control::adapters::provider_memory(snap),
             );
             format!("{}\n{resources}", self.subtitles.1)
                 .trim()
@@ -259,9 +258,6 @@ impl OfferedRow {
         }
     }
 }
-
-/// Where snapd keeps every revision of its snaps and components.
-const SNAP_FILES: &str = "/var/lib/snapd/snaps";
 
 /// The Speech Models list while a Plugins page shows it.
 pub(super) struct OpenSpeechModels {
@@ -308,7 +304,7 @@ fn offer_install(
     let statuses = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
     let actions = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
     for &family in families {
-        let shown = model_family(family.snap_name());
+        let shown = model_family(family.provider_id());
         let row = adw::ActionRow::builder()
             .title(&shown.name)
             .use_markup(false)
@@ -510,7 +506,7 @@ impl BackendUi {
                 })
             };
             match ask {
-                Some(ask) => ask(family.snap_name(), ui.takes_over(family), confirmed),
+                Some(ask) => ask(family.provider_id(), ui.takes_over(family), confirmed),
                 None => confirmed(),
             }
         })
@@ -529,7 +525,7 @@ impl BackendUi {
     fn in_use(&self, family: myna_core::language::ModelFamily) -> bool {
         self.active_backend
             .chosen()
-            .is_some_and(|backend| backend.provider() == family.snap_name())
+            .is_some_and(|backend| backend.provider() == family.provider_id())
     }
 
     /// The model to run on without `family`: the one recommended among the
@@ -541,7 +537,7 @@ impl BackendUi {
             .backends()
             .iter()
             .filter(|backend| {
-                backend.provider() != family.snap_name() && self.installing(backend).is_none()
+                backend.provider() != family.provider_id() && self.installing(backend).is_none()
             })
             .cloned()
             .collect();
@@ -666,7 +662,7 @@ impl BackendUi {
             let backend = snapshot
                 .backends()
                 .iter()
-                .find(|backend| backend.provider() == offered.family.snap_name());
+                .find(|backend| backend.provider() == offered.family.provider_id());
             let removable = backend.is_some() && !switching && !removing && install.is_none();
             offered.describe(backend.is_some());
             offered.remove.set_visible(removable);
@@ -682,7 +678,7 @@ impl BackendUi {
                 }
                 None if backend.is_some() => offered.control.show_installed(),
                 None => {
-                    let name = model_family(offered.family.snap_name()).name;
+                    let name = model_family(offered.family.provider_id()).name;
                     offered.control.show_offer(
                         &gettextrs::gettext("Install"),
                         // TRANSLATORS: the Install button's name to assistive technology; {model} is a model family, such as "Whisper".
@@ -715,7 +711,7 @@ impl BackendUi {
     /// Remove `family` through snapd as the user: one prompt, and dismissing
     /// it changes nothing.
     fn remove_snap(self: &Rc<Self>, family: myna_core::language::ModelFamily) {
-        let snap = family.snap_name();
+        let snap = family.provider_id();
         self.model_removals.borrow_mut().insert(family);
         self.render_installs();
         let (ui, runtime) = (Rc::downgrade(self), Rc::clone(&self.runtime));
@@ -817,7 +813,7 @@ impl BackendUi {
                     continue;
                 }
                 let Some(change) =
-                    myna_control::snap_changes::pending_install(&changes, family.snap_name())
+                    myna_control::activity::pending_install(&changes, family.provider_id())
                 else {
                     continue;
                 };
@@ -891,13 +887,13 @@ impl BackendUi {
             let Some(ui) = ui.upgrade() else {
                 return;
             };
-            let name = model_family(family.snap_name()).name;
+            let name = model_family(family.provider_id()).name;
             match outcome {
                 Ok(()) => {
                     glib::g_message!(
                         crate::LOG_DOMAIN,
                         "install: {} installed",
-                        family.snap_name()
+                        family.provider_id()
                     );
                     ui.model_installs
                         .borrow_mut()
@@ -911,7 +907,7 @@ impl BackendUi {
                     glib::g_message!(
                         crate::LOG_DOMAIN,
                         "install: {} failed: {}",
-                        family.snap_name(),
+                        family.provider_id(),
                         error
                     );
                     ui.model_installs.borrow_mut().remove(&family);
@@ -1518,7 +1514,7 @@ pub(super) mod tests {
             &self,
             change_id: &str,
             _cancellation: CancellationToken,
-        ) -> Result<myna_control::snap_changes::ChangeInProgress, String> {
+        ) -> Result<myna_control::activity::Activity, String> {
             if let Some(snap) = change_id.strip_prefix("change-remove-") {
                 let mut machine = self.repository.machine.borrow_mut();
                 *machine = match (snap, *machine) {
@@ -1526,7 +1522,7 @@ pub(super) mod tests {
                     ("myna-parakeet", _) => (&["myna-whisper"], &["myna-whisper"]),
                     _ => PARAKEET_CONNECTED,
                 };
-                return myna_control::snap_changes::parse_change(
+                return myna_control::adapters::snap::changes::parse_change(
                     serde_json::json!({"id": change_id, "kind": "remove-snap",
                         "ready": true, "status": "Done", "summary": format!("Remove \"{snap}\" snap")}),
                 );
@@ -1543,14 +1539,14 @@ pub(super) mod tests {
                 serde_json::json!({"id": change_id, "kind": "install-snap",
                     "ready": true, "status": "Done", "summary": format!("Install \"{snap}\" snap")})
             };
-            myna_control::snap_changes::parse_change(change)
+            myna_control::adapters::snap::changes::parse_change(change)
         }
 
         async fn activity_in_progress(
             &self,
             _cancellation: CancellationToken,
-        ) -> Result<Vec<myna_control::snap_changes::ChangeInProgress>, String> {
-            myna_control::snap_changes::parse_changes(serde_json::Value::Array(
+        ) -> Result<Vec<myna_control::activity::Activity>, String> {
+            myna_control::adapters::snap::changes::parse_changes(serde_json::Value::Array(
                 self.pending
                     .borrow()
                     .iter()

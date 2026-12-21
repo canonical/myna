@@ -12,7 +12,7 @@ pub fn system_error_details(error: &crate::ports::SystemConfiguratorError) -> St
     failure_details(error.step(), message)
 }
 
-/// Name the failed step as what it was, a command, a snapd request or a
+/// Name the failed step as what it was, a command, a the runtime request or a
 /// D-Bus call, then the message. Every field but the request and the call
 /// flows through [`crate::diagnostics::redact_text`].
 pub fn failure_details(step: Option<&crate::ports::FailedStep>, message: &str) -> String {
@@ -57,7 +57,7 @@ pub fn failure_details(step: Option<&crate::ports::FailedStep>, message: &str) -
         }) => {
             out.push_str(&gettextrs::gettext("Request:"));
             out.push(' ');
-            // Built from API paths and snap names: nothing private.
+            // Built from API paths and provider names: nothing private.
             out.push_str(request);
             out.push('\n');
             if let Some(status) = http_status {

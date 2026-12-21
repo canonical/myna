@@ -1,10 +1,10 @@
 //! Installing what a processing step or a reading aloud needs, GTK-free: a
-//! text model or voice component of a curated provider snap, or the snap
-//! itself. A snap that is
+//! text model or voice component of a curated provider provider, or the provider
+//! itself. A provider that is
 //! installed and connected takes one request as the user; anything else one
 //! root set-up that installs and connects it. Either way costs one prompt,
 //! and the daemon then restarts, unless it is dictating: only a daemon
-//! started after a connection mounts it, and snapd setting a provider's
+//! started after a connection mounts it, and the runtime setting a provider's
 //! security profiles up again, as a component install does, can unmount
 //! every share from a running one
 //! (<https://bugs.launchpad.net/snapd/+bug/2175592>). The daemon notices
@@ -15,16 +15,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
+use crate::activity::Activity;
 use crate::adapters::snap::install::components_request;
-use crate::diagnostics::InstalledSnap;
-use crate::domain::ContentConnections;
+use crate::domain::ProviderStanding;
 use crate::install_progress::{STALL, Tracker};
 use crate::ports::SystemConfiguratorError;
 use crate::provider_install::{ChangeFailure, Follow, follow_change};
-use crate::runtime::{PackageRuntime, SetUpPlan};
-use crate::snap_changes::ChangeInProgress;
+use crate::runtime::{ComponentBuild, PackageRuntime, SetUpPlan};
 
-/// Where a curated provider snap stands on this machine.
+/// Where a curated provider provider stands on this machine.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Standing {
     pub installed: bool,
@@ -34,24 +33,24 @@ pub struct Standing {
     pub network: bool,
 }
 
-/// Each curated provider snap's standing: text model, voice and speaker
-/// identification snaps alike.
+/// Each curated provider provider's standing: text model, voice and speaker
+/// identification providers alike.
 pub fn standings(
-    installed: &[InstalledSnap],
-    connections: &ContentConnections,
+    installed: &[ComponentBuild],
+    standing: &ProviderStanding,
     network: &BTreeSet<String>,
 ) -> BTreeMap<String, Standing> {
     myna_graphs::text::CURATED
         .iter()
         .chain(&myna_core::voice_wire::CURATED)
         .chain(&myna_core::diarization::CURATED)
-        .map(|&snap| {
+        .map(|&provider| {
             let standing = Standing {
-                installed: installed.iter().any(|s| s.name == snap),
-                connected: connections.feeds_myna(snap),
-                network: network.contains(snap),
+                installed: installed.iter().any(|s| s.name == provider),
+                connected: standing.feeds_myna(provider),
+                network: network.contains(provider),
             };
-            (snap.to_owned(), standing)
+            (provider.to_owned(), standing)
         })
         .collect()
 }
@@ -64,7 +63,7 @@ pub fn dictating(state: &str) -> bool {
     )
 }
 
-/// What the page shows of the install of one snap: how much of its
+/// What the page shows of the install of one provider: how much of its
 /// downloads has arrived, held across the gap between one download and the
 /// next as onboarding's [`Tracker`] holds it. None until a download shows.
 #[derive(Debug)]
@@ -87,22 +86,17 @@ impl Meter {
         }
     }
 
-    /// Fold in one read of snapd's changes at `now`: the unfinished change
-    /// on `snap` that downloads, if one is listed. `read` is None when
-    /// snapd could not be read, which leaves the position where it was.
-    pub fn read(
-        &mut self,
-        read: Option<&[ChangeInProgress]>,
-        snap: &str,
-        now: Instant,
-    ) -> Option<u8> {
+    /// Fold in one read of the runtime's changes at `now`: the unfinished change
+    /// on `provider` that downloads, if one is listed. `read` is None when
+    /// the runtime could not be read, which leaves the position where it was.
+    pub fn read(&mut self, read: Option<&[Activity]>, provider: &str, now: Instant) -> Option<u8> {
         let Some(changes) = read else {
             self.tracker.unreadable(now);
             return self.percent;
         };
         let download = changes
             .iter()
-            .find(|change| change.concerns(&[snap]) && change.downloads().any);
+            .find(|change| change.concerns(&[provider]) && change.downloads().any);
         if let Some(change) = download {
             let progress = self.tracker.observe(change, now);
             // Never a whole download while the change is listed: the next
@@ -113,25 +107,28 @@ impl Meter {
     }
 }
 
-/// The root set-up that installs `components` of `snap`, or with none the
-/// snap alone, and connects it when it is not.
-pub fn set_up_plan(snap: &str, components: &[String], standing: Standing) -> SetUpPlan {
-    let mut installs: Vec<String> = components.iter().map(|c| format!("{snap}+{c}")).collect();
+/// The root set-up that installs `components` of `provider`, or with none the
+/// provider alone, and connects it when it is not.
+pub fn set_up_plan(provider: &str, components: &[String], standing: Standing) -> SetUpPlan {
+    let mut installs: Vec<String> = components
+        .iter()
+        .map(|c| format!("{provider}+{c}"))
+        .collect();
     if installs.is_empty() && !standing.installed {
-        installs.push(snap.to_owned());
+        installs.push(provider.to_owned());
     }
     SetUpPlan {
         prerequisites: false,
         installs,
-        connect: (!standing.connected).then(|| snap.to_owned()),
+        connect: (!standing.connected).then(|| provider.to_owned()),
     }
 }
 
-/// Install `components` of `snap`, or with none the snap alone, and restart
+/// Install `components` of `provider`, or with none the provider alone, and restart
 /// the daemon unless `dictating` says it is busy.
 pub async fn install(
     runtime: &dyn PackageRuntime,
-    snap: &str,
+    provider: &str,
     components: &[String],
     standing: Standing,
     follow: &Follow<'_>,
@@ -140,13 +137,13 @@ pub async fn install(
     let cancellation = follow.cancellation.clone();
     if standing.installed && standing.connected && !components.is_empty() {
         let started = runtime
-            .install_components(snap, components, cancellation.clone())
+            .install_components(provider, components, cancellation.clone())
             .await?;
         if let Some(change) = started {
-            finish(runtime, snap, &change, follow).await?;
+            finish(runtime, provider, &change, follow).await?;
         }
     } else {
-        let plan = set_up_plan(snap, components, standing);
+        let plan = set_up_plan(provider, components, standing);
         runtime.set_up(&plan, cancellation.clone()).await?;
     }
     if dictating.await {
@@ -155,52 +152,52 @@ pub async fn install(
     runtime.restart_daemon(cancellation).await
 }
 
-/// Start the stopped service of the add-on `snap` again.
+/// Start the stopped service of the add-on `provider` again.
 pub async fn restart(
     runtime: &dyn PackageRuntime,
-    snap: &str,
+    provider: &str,
     cancellation: crate::command::CancellationToken,
 ) -> Result<(), SystemConfiguratorError> {
-    runtime.restart_provider(snap, cancellation).await
+    runtime.restart_provider(provider, cancellation).await
 }
 
-/// Remove the add-on `snap`, or only its `component`, then restart the
+/// Remove the add-on `provider`, or only its `component`, then restart the
 /// daemon unless `dictating`, as after an install.
 pub async fn remove(
     runtime: &dyn PackageRuntime,
-    snap: &str,
+    provider: &str,
     component: Option<&str>,
     follow: &Follow<'_>,
     dictating: impl Future<Output = bool>,
 ) -> Result<(), SystemConfiguratorError> {
-    remove_only(runtime, snap, component, follow).await?;
+    remove_only(runtime, provider, component, follow).await?;
     if dictating.await {
         return Ok(());
     }
     runtime.restart_daemon(follow.cancellation.clone()).await
 }
 
-/// Remove `snap`, or only its `component`, and leave the daemon be: for a
-/// snap it does not run on.
+/// Remove `provider`, or only its `component`, and leave the daemon be: for a
+/// provider it does not run on.
 pub async fn remove_only(
     runtime: &dyn PackageRuntime,
-    snap: &str,
+    provider: &str,
     component: Option<&str>,
     follow: &Follow<'_>,
 ) -> Result<(), SystemConfiguratorError> {
     let started = runtime
-        .remove_provider(snap, component, follow.cancellation.clone())
+        .remove_provider(provider, component, follow.cancellation.clone())
         .await?;
     match started {
-        Some(change) => finish(runtime, snap, &change, follow).await,
+        Some(change) => finish(runtime, provider, &change, follow).await,
         None => Ok(()),
     }
 }
 
-/// Follow snapd's `change` on `snap` to its end.
+/// Follow the runtime's `change` on `provider` to its end.
 async fn finish(
     runtime: &dyn PackageRuntime,
-    snap: &str,
+    provider: &str,
     change: &str,
     follow: &Follow<'_>,
 ) -> Result<(), SystemConfiguratorError> {
@@ -209,7 +206,11 @@ async fn finish(
         .map_err(|failure| match failure {
             ChangeFailure::Cancelled => SystemConfiguratorError::Cancelled,
             ChangeFailure::Failed(message) | ChangeFailure::Unreadable(message) => {
-                SystemConfiguratorError::request_execution(components_request(snap), None, message)
+                SystemConfiguratorError::request_execution(
+                    components_request(provider),
+                    None,
+                    message,
+                )
             }
         })
 }
@@ -217,21 +218,28 @@ async fn finish(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::adapters::snap::connections::ContentConnections;
 
-    /// Change 3184's install of a snap and its model (2026-12-12), read
-    /// once a second: the snap downloads, the component sits at 1/1, then
+    /// Change 3184's install of a provider and its model (2026-12-12), read
+    /// once a second: the provider downloads, the component sits at 1/1, then
     /// bytes arrive.
-    fn frame(snap: (&str, u64, u64), model: Option<(&str, u64, u64)>) -> Vec<ChangeInProgress> {
+    fn frame(provider: (&str, u64, u64), model: Option<(&str, u64, u64)>) -> Vec<Activity> {
         let task = |kind: &str, status: &str, label: &str, done, total| {
             serde_json::json!({"kind": kind, "status": status,
                 "progress": {"label": label, "done": done, "total": total}})
         };
-        let mut tasks = vec![task("download-snap", snap.0, "myna-text", snap.1, snap.2)];
+        let mut tasks = vec![task(
+            "download-snap",
+            provider.0,
+            "myna-text",
+            provider.1,
+            provider.2,
+        )];
         if let Some((status, done, total)) = model {
             let label = if total > 1 { "myna-text+model-x" } else { "" };
             tasks.push(task("download-component", status, label, done, total));
         }
-        crate::snap_changes::parse_changes(serde_json::json!([{"id": "1",
+        crate::adapters::snap::changes::parse_changes(serde_json::json!([{"id": "1",
             "kind": "install-snap", "ready": false, "status": "Doing",
             "summary": "Install \"myna-text\" snap with component", "tasks": tasks}]))
         .unwrap()
@@ -266,7 +274,7 @@ mod tests {
     }
 
     #[test]
-    fn the_percentage_stays_when_snapd_cannot_be_read_and_when_the_change_is_gone() {
+    fn the_percentage_stays_when_providerd_cannot_be_read_and_when_the_change_is_gone() {
         let mut meter = Meter::new();
         let start = Instant::now();
         let moving = frame(("Done", 9, 9), Some(("Doing", 5_000, 10_000)));
@@ -278,7 +286,7 @@ mod tests {
     }
 
     #[test]
-    fn another_snaps_change_is_not_this_ones() {
+    fn another_providers_change_is_not_this_ones() {
         let mut meter = Meter::new();
         let other = frame(("Doing", 5, 10), None);
         assert_eq!(
@@ -319,18 +327,18 @@ mod tests {
     }
 
     #[test]
-    fn the_voice_snap_stands_beside_the_text_providers() {
+    fn the_voice_provider_stands_beside_the_text_providers() {
         let connections: ContentConnections = serde_json::from_value(serde_json::json!({
             "slots": [{"snap": "myna-piper", "slot": "provider",
                 "connections": [{"snap": "myna", "plug": "backend"}]}]
         }))
         .unwrap();
-        let installed = [InstalledSnap {
+        let installed = [ComponentBuild {
             name: "myna-piper".into(),
             version: "1".into(),
-            ..InstalledSnap::default()
+            ..ComponentBuild::default()
         }];
-        let standings = standings(&installed, &connections, &BTreeSet::new());
+        let standings = standings(&installed, &connections.standing(), &BTreeSet::new());
         let piper = standings["myna-piper"];
         assert!(piper.installed && piper.connected && !piper.network);
         assert!(!standings["myna-text"].installed);

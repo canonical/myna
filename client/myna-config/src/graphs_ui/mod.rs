@@ -2,7 +2,6 @@
 //! audio source, speech model, trigger, outputs, file chooser, dictation
 //! switch, and the memory each speech model uses now.
 
-use std::path::Path;
 use std::rc::Rc;
 
 use gtk4 as gtk;
@@ -28,8 +27,6 @@ pub(crate) use models::pick_model;
 pub(crate) use outputs::sink_menu;
 pub(crate) use sources::source_chip_with;
 pub(crate) use start::trigger_chip_with;
-
-pub(crate) const CGROUPS: &str = "/sys/fs/cgroup/system.slice";
 
 /// The graph's own model snap, or else the one Myna is connected to.
 pub(crate) fn model_snap(ui: &ProcessingUi, graph: &Graph, models: &[String]) -> Option<String> {
@@ -77,7 +74,7 @@ pub(crate) fn memory(models: &[String]) -> gtk::Label {
     let parts: Vec<String> = models
         .iter()
         .map(|snap| {
-            let used = graphs_view::memory_in_use(Path::new(CGROUPS), snap);
+            let used = myna_control::adapters::provider_memory(snap);
             let value = used.map_or_else(|| gettextrs::gettext("not running"), graphs_view::bytes);
             format!(
                 "{} {value}",

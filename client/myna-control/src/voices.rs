@@ -1,13 +1,13 @@
 //! The voices Settings offers to install, GTK-free, and what a setup that
 //! reads aloud lacks when no installed voice reads its language.
 //!
-//! Voices come from the `myna-piper` snap, one component per voice. The
-//! daemon only sees a voice snap Myna is connected to, so whether one is
-//! installed at all is snapd's to say (`text_install::standings`).
+//! Voices come from the `myna-piper` provider, one component per voice. The
+//! daemon only sees a voice provider Myna is connected to, so whether one is
+//! installed at all is the runtime's to say (`text_install::standings`).
 
 use crate::text_install::Standing;
 
-/// The voice snap Settings installs.
+/// The voice provider Settings installs.
 pub const SNAP: &str = "myna-piper";
 
 /// A voice of [`SNAP`] that can be installed.
@@ -30,7 +30,7 @@ impl Offer {
     }
 }
 
-/// The components of the voice snap, in the order
+/// The components of the voice provider, in the order
 /// a language's first is offered.
 pub const OFFERS: [Offer; 8] = [
     Offer {
@@ -94,13 +94,13 @@ pub fn offer_for(language: Option<&str>) -> Option<&'static Offer> {
 /// offers.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Missing {
-    /// No voice snap is installed: install it with `offer`, when there is
+    /// No voice provider is installed: install it with `offer`, when there is
     /// a voice for the language.
     NoSnap(Option<&'static Offer>),
-    /// The voice snap is installed but Myna is not connected to it: connect
+    /// The voice provider is installed but Myna is not connected to it: connect
     /// it.
     NotConnected,
-    /// Myna is connected to the voice snap, which has no voice for the
+    /// Myna is connected to the voice provider, which has no voice for the
     /// language: install `offer`, when there is one.
     NoVoice(Option<&'static Offer>),
 }
@@ -128,7 +128,7 @@ mod tests {
     }
 
     #[test]
-    fn without_the_snap_the_voice_for_the_language_is_offered_with_it() {
+    fn without_the_provider_the_voice_for_the_language_is_offered_with_it() {
         let lacking = missing(standing(false, false), Some("es"));
         assert_eq!(lacking, Missing::NoSnap(Some(&OFFERS[2])));
         assert_eq!(
@@ -143,13 +143,13 @@ mod tests {
     }
 
     #[test]
-    fn an_installed_snap_myna_is_not_connected_to_is_connected_first() {
+    fn an_installed_provider_myna_is_not_connected_to_is_connected_first() {
         let lacking = missing(standing(true, false), Some("en"));
         assert_eq!(lacking, Missing::NotConnected);
     }
 
     #[test]
-    fn a_connected_snap_lacking_the_language_offers_its_voice() {
+    fn a_connected_provider_lacking_the_language_offers_its_voice() {
         let lacking = missing(standing(true, true), Some("en"));
         assert_eq!(lacking, Missing::NoVoice(Some(&OFFERS[0])));
         let lacking = missing(standing(true, true), Some("ja"));

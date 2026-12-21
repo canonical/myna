@@ -1,18 +1,18 @@
 //! The rules the wizard is built on: what opens it, how each component is
 //! installed, and what it must not claim.
 
-use myna_control::diagnostics::InstalledSnap;
 use myna_control::onboarding::{
-    ComponentId, MYNA_SNAP, Machine, Step, assess, can_advance, completes, install_plan,
+    CLIENT_COMPONENT, ComponentId, Machine, Step, assess, can_advance, completes, install_plan,
     needs_onboarding,
 };
+use myna_control::runtime::ComponentBuild;
 use myna_platform::components::ComponentStatus;
 
-fn snap(name: &str) -> InstalledSnap {
-    InstalledSnap {
+fn snap(name: &str) -> ComponentBuild {
+    ComponentBuild {
         name: name.to_owned(),
         version: "1".to_owned(),
-        ..InstalledSnap::default()
+        ..ComponentBuild::default()
     }
 }
 
@@ -23,15 +23,15 @@ fn a_machine_with_no_myna_opens_the_wizard() {
     assert!(
         components
             .iter()
-            .any(|component| component.id == ComponentId::Myna && !component.satisfied())
+            .any(|component| component.id == ComponentId::Client && !component.satisfied())
     );
 }
 
 #[test]
 fn a_ready_machine_never_opens_the_wizard() {
     let machine = Machine {
-        user_daemons: true,
-        ..Machine::new(&[snap(MYNA_SNAP)], 1)
+        user_services: true,
+        ..Machine::new(&[snap(CLIENT_COMPONENT)], 1)
     };
     assert!(!needs_onboarding(&assess(machine)));
 }
@@ -41,10 +41,10 @@ fn a_ready_machine_never_opens_the_wizard() {
 #[test]
 fn every_missing_snap_is_installed_by_the_button() {
     let plan = install_plan(&assess(Machine {
-        user_daemons: true,
+        user_services: true,
         ..Machine::default()
     }));
-    assert!(plan.contains(&ComponentId::Myna));
+    assert!(plan.contains(&ComponentId::Client));
     assert!(plan.contains(&ComponentId::Model));
 }
 
@@ -59,8 +59,8 @@ fn the_wizard_assesses_the_flag_both_snaps_and_the_extension() {
     assert_eq!(
         ids,
         [
-            ComponentId::UserDaemons,
-            ComponentId::Myna,
+            ComponentId::UserServices,
+            ComponentId::Client,
             ComponentId::Model,
             ComponentId::StatusSurface
         ]
@@ -74,9 +74,9 @@ fn the_wizard_assesses_the_flag_both_snaps_and_the_extension() {
 fn the_extension_is_optional_but_completes_the_step() {
     let ready = |extension| {
         assess(Machine {
-            user_daemons: true,
+            user_services: true,
             status_surface: extension,
-            ..Machine::new(&[snap(MYNA_SNAP)], 1)
+            ..Machine::new(&[snap(CLIENT_COMPONENT)], 1)
         })
     };
     let without = ready(ComponentStatus::Unavailable);

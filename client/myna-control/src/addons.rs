@@ -12,13 +12,13 @@ use serde::Deserialize;
 
 use crate::step_view::{self, State, World};
 
-/// The curated diarization snap, whose service the set-up executor may restart.
+/// The curated diarization provider, whose service the set-up executor may restart.
 pub const DIARIZATION_SNAP: &str = myna_core::diarization::CURATED[0];
 
-/// One add-on of the catalog: a snap and what it would serve.
+/// One add-on of the catalog: a provider and what it would serve.
 #[derive(Debug, Deserialize)]
 pub struct Addon {
-    pub snap: String,
+    pub provider: String,
     /// In English; translated through the template.
     pub name: String,
     pub summary: String,
@@ -44,8 +44,8 @@ pub fn catalog() -> &'static [Addon] {
     &CATALOG
 }
 
-pub fn addon(snap: &str) -> Option<&'static Addon> {
-    catalog().iter().find(|addon| addon.snap == snap)
+pub fn addon(provider: &str) -> Option<&'static Addon> {
+    catalog().iter().find(|addon| addon.provider == provider)
 }
 
 /// The add-on of the catalog that declares `task`.
@@ -70,22 +70,22 @@ pub fn model_label(id: &str) -> String {
 }
 
 /// An add-on Settings installs and removes: a curated text model provider,
-/// voice snap or speaker identification snap.
-pub fn is_addon(snap: &str) -> bool {
-    myna_graphs::text::CURATED.contains(&snap)
-        || myna_core::voice_wire::CURATED.contains(&snap)
-        || myna_core::diarization::CURATED.contains(&snap)
+/// voice provider or speaker identification provider.
+pub fn is_addon(provider: &str) -> bool {
+    myna_graphs::text::CURATED.contains(&provider)
+        || myna_core::voice_wire::CURATED.contains(&provider)
+        || myna_core::diarization::CURATED.contains(&provider)
 }
 
-/// A download of the add-on `snap`: `model-` and a slug for a text model
-/// provider or speaker identification snap, `voice-` and a slug for a voice
-/// snap.
-pub fn is_addon_component(snap: &str, name: &str) -> bool {
-    let prefix = if myna_graphs::text::CURATED.contains(&snap)
-        || myna_core::diarization::CURATED.contains(&snap)
+/// A download of the add-on `provider`: `model-` and a slug for a text model
+/// provider or speaker identification provider, `voice-` and a slug for a voice
+/// provider.
+pub fn is_addon_component(provider: &str, name: &str) -> bool {
+    let prefix = if myna_graphs::text::CURATED.contains(&provider)
+        || myna_core::diarization::CURATED.contains(&provider)
     {
         "model-"
-    } else if myna_core::voice_wire::CURATED.contains(&snap) {
+    } else if myna_core::voice_wire::CURATED.contains(&provider) {
         "voice-"
     } else {
         return false;
@@ -188,7 +188,7 @@ pub fn language_request_url(
 
 /// What can be offered: what each provider serves, then the catalog's
 /// add-ons that none serves, every model of theirs to install (one that
-/// ships in the snap itself names no component). A served task that
+/// ships in the provider itself names no component). A served task that
 /// declares no heading or example takes the catalog's.
 pub fn merged(served: &[Served]) -> Vec<Served> {
     let mut all = served.to_vec();
@@ -206,10 +206,10 @@ pub fn merged(served: &[Served]) -> Vec<Served> {
     }
     let missing = catalog()
         .iter()
-        .filter(|addon| !served.iter().any(|s| s.provider == addon.snap));
+        .filter(|addon| !served.iter().any(|s| s.provider == addon.provider));
     all.extend(missing.map(|addon| {
         Served {
-            provider: addon.snap.clone(),
+            provider: addon.provider.clone(),
             tasks: addon.tasks.clone(),
             models: addon
                 .models
@@ -235,13 +235,13 @@ pub struct Download {
     pub to: Option<String>,
 }
 
-/// The downloaded models of `snap`: those it serves as installed that the
+/// The downloaded models of `provider`: those it serves as installed that the
 /// catalog says come as a component.
-pub fn downloads(snap: &str, served: &[Served]) -> Vec<Download> {
-    let Some(addon) = addon(snap) else {
+pub fn downloads(provider: &str, served: &[Served]) -> Vec<Download> {
+    let Some(addon) = addon(provider) else {
         return Vec::new();
     };
-    let here = served.iter().filter(|s| s.provider == snap);
+    let here = served.iter().filter(|s| s.provider == provider);
     here.flat_map(|s| &s.models)
         .filter(|model| model.install.is_none())
         .filter_map(|model| {
@@ -257,13 +257,15 @@ pub fn downloads(snap: &str, served: &[Served]) -> Vec<Download> {
         .collect()
 }
 
-/// The models `snap`, which is serving, lacks for a step that only one
+/// The models `provider`, which is serving, lacks for a step that only one
 /// model gives: without it the step does nothing, and there is no choice of
 /// which to install. A step with a model per language is chosen where the
 /// languages are, in a setup.
-pub fn missing(snap: &str, served: &[Served]) -> Vec<Download> {
-    let (Some(addon), Some(here)) = (addon(snap), served.iter().find(|s| s.provider == snap))
-    else {
+pub fn missing(provider: &str, served: &[Served]) -> Vec<Download> {
+    let (Some(addon), Some(here)) = (
+        addon(provider),
+        served.iter().find(|s| s.provider == provider),
+    ) else {
         return Vec::new();
     };
     let has = |id: &str| {
@@ -296,31 +298,31 @@ fn download(listed: &Capability) -> Option<Download> {
 }
 
 /// The names of the graphs with a step that runs now and would not once
-/// `component` of `snap`, or with none the whole snap, is gone.
+/// `component` of `provider`, or with none the whole provider, is gone.
 pub fn used_by(
     processing: &Graphs,
     dictated: &Tongue,
     served: &[Served],
-    snap: &str,
+    provider: &str,
     component: Option<&str>,
 ) -> Vec<String> {
     let mut left = served.to_vec();
     match component {
-        None => left.retain(|s| s.provider != snap),
+        None => left.retain(|s| s.provider != provider),
         Some(component) => {
-            let gone: Vec<String> = downloads(snap, served)
+            let gone: Vec<String> = downloads(provider, served)
                 .into_iter()
                 .filter(|d| d.component == component)
                 .map(|d| d.component)
                 .collect();
-            let listed = addon(snap).into_iter().flat_map(|a| &a.models);
+            let listed = addon(provider).into_iter().flat_map(|a| &a.models);
             let ids: Vec<&str> = listed
                 .filter(|m| m.install.as_ref().is_some_and(|c| gone.contains(c)))
                 .map(|m| m.id.as_str())
                 .collect();
             for model in left
                 .iter_mut()
-                .filter(|s| s.provider == snap)
+                .filter(|s| s.provider == provider)
                 .flat_map(|s| &mut s.models)
             {
                 if ids.contains(&model.id.as_str()) {
@@ -356,7 +358,7 @@ mod tests {
             "myna-diarization",
             "model-nemotron-3-diarization-int8"
         ));
-        for (snap, component) in [
+        for (provider, component) in [
             ("myna-piper", "model-x"),
             ("myna-text", "voice-en-us-norman"),
             ("myna-piper", "voice-"),
@@ -367,7 +369,10 @@ mod tests {
             ("myna-diarization", "model-"),
             ("myna-diarization", "model-../x"),
         ] {
-            assert!(!is_addon_component(snap, component), "{snap}+{component}");
+            assert!(
+                !is_addon_component(provider, component),
+                "{provider}+{component}"
+            );
         }
     }
 
@@ -381,9 +386,9 @@ mod tests {
     }
     use myna_graphs::graphs::{Graph, GraphStep};
 
-    /// `snap` serving its whole catalog with the `installed` components in.
-    fn serving(snap: &str, installed: &[&str]) -> Served {
-        let addon = addon(snap).expect("in the catalog");
+    /// `provider` serving its whole catalog with the `installed` components in.
+    fn serving(provider: &str, installed: &[&str]) -> Served {
+        let addon = addon(provider).expect("in the catalog");
         let models = addon.models.iter().map(|model| {
             let mut model = model.clone();
             if model
@@ -396,7 +401,7 @@ mod tests {
             model
         });
         Served {
-            provider: snap.into(),
+            provider: provider.into(),
             models: models.collect(),
             tasks: addon.tasks.clone(),
         }

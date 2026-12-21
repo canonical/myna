@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 
 use gio::glib::MainContext;
 use myna_control::active_backend::SwitchPlan;
+use myna_control::activity::{Activity, ApplyProgress};
 use myna_control::adapters::snap::connections::connection_snapshot;
 use myna_control::adapters::snap::install::{INSTALL_CHANNEL, install_request};
 use myna_control::adapters::snap::snapd_client::{
@@ -32,7 +33,6 @@ use myna_control::command::{CancellationToken, CommandOutput, FakeCommandRunner}
 use myna_control::domain::{ActiveBackendState, BackendIdentity};
 use myna_control::ports::SystemConfiguratorError;
 use myna_control::runtime::PackageRuntime;
-use myna_control::snap_changes::{ApplyProgress, ChangeInProgress};
 
 fn block_on<T>(future: impl Future<Output = T>) -> T {
     MainContext::new().block_on(future)
@@ -880,7 +880,10 @@ fn the_installed_snaps_are_read_as_json() {
     assert_eq!(names, ["myna-parakeet", "myna-whisper", "myna", "snapd"]);
     assert_eq!(snaps[2].version, "0.2.1");
     // Diagnostics names the build: the revision and the channel it follows.
-    assert_eq!(snaps[2].build(), "0.2.1 (rev 16, latest/edge)");
+    assert_eq!(
+        myna_control::runtime::ComponentBuild::from(&snaps[2]).build(),
+        "0.2.1 (rev 16, latest/edge)"
+    );
     let calls = fake.calls.lock().unwrap().clone();
     assert_eq!(calls.len(), 1);
     assert!(calls[0].starts_with("GET /v2/snaps HTTP/1.1\r\n"));
@@ -904,7 +907,11 @@ fn every_content_slot_is_read_with_its_connections() {
     assert_eq!(snapshot.backends().len(), 2);
     // Diagnostics names an installed component that is not among these.
     assert_eq!(
-        connections.feeding_myna().into_iter().collect::<Vec<_>>(),
+        connections
+            .standing()
+            .feeding_myna()
+            .into_iter()
+            .collect::<Vec<_>>(),
         ["myna-parakeet"]
     );
     let calls = fake.calls.lock().unwrap().clone();
@@ -1386,7 +1393,7 @@ fn a_speech_model_is_removed_whole_and_no_other_snap_is() {
     );
 }
 
-fn change_answered(response: String) -> Result<ChangeInProgress, SnapdError> {
+fn change_answered(response: String) -> Result<Activity, SnapdError> {
     let fake = FakeSnapd::start(vec![step("GET /v2/changes/12 ", response, None)]);
     block_on(fake.client().change("12", CancellationToken::new()))
 }

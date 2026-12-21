@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use gtk4::prelude::*;
 
-use myna_control::snap_changes::ChangeInProgress;
+use myna_control::activity::Activity;
 
 mod install_rig;
 use install_rig::{MODEL, SNAP, Shown, change, downloading, gated, open, settle};
@@ -24,7 +24,7 @@ fn the_page_keeps_its_place_while_the_store_has_not_started_the_model() {
 
     let mut points: Vec<(&str, Shown)> = Vec::new();
     let mut shots = 0;
-    let mut at = |name: &'static str, frame: Vec<ChangeInProgress>, wait: u64| {
+    let mut at = |name: &'static str, frame: Vec<Activity>, wait: u64| {
         let point = rig.at(&mut shots, name, frame, wait);
         points.push((name, point));
     };

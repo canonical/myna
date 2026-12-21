@@ -4,10 +4,8 @@
     reason = "integration test helpers"
 )]
 
-use myna_control::snap_changes::{
-    ApplyProgress, apply_progress, failed_install, parse_change, parse_changes, parse_history,
-    pending_install,
-};
+use myna_control::activity::{ApplyProgress, apply_progress, failed_install, pending_install};
+use myna_control::adapters::snap::changes::{parse_change, parse_changes, parse_history};
 
 #[test]
 fn a_change_concerns_the_snaps_its_summary_names() {
@@ -222,12 +220,11 @@ fn a_running_install_of_the_snap_is_found() {
     .unwrap();
 
     assert_eq!(
-        pending_install(&changes, "myna").map(myna_control::snap_changes::ChangeInProgress::id),
+        pending_install(&changes, "myna").map(myna_control::activity::Activity::id),
         Some("7")
     );
     assert_eq!(
-        pending_install(&changes, "myna-parakeet")
-            .map(myna_control::snap_changes::ChangeInProgress::id),
+        pending_install(&changes, "myna-parakeet").map(myna_control::activity::Activity::id),
         Some("324")
     );
 }
@@ -249,7 +246,7 @@ fn only_an_unfinished_install_of_that_snap_counts() {
     .unwrap();
 
     assert_eq!(
-        pending_install(&changes, "myna").map(myna_control::snap_changes::ChangeInProgress::id),
+        pending_install(&changes, "myna").map(myna_control::activity::Activity::id),
         None
     );
 }
@@ -302,8 +299,7 @@ fn a_failed_install_is_found_only_while_it_is_the_last() {
         install("3", "myna", "Done"),
     ]);
     assert_eq!(
-        failed_install(&failed, "myna-parakeet")
-            .map(myna_control::snap_changes::ChangeInProgress::id),
+        failed_install(&failed, "myna-parakeet").map(myna_control::activity::Activity::id),
         Some("2")
     );
     assert!(failed_install(&failed, "myna").is_none());

@@ -1,4 +1,4 @@
-//! What Settings calls each model family Myna knows, keyed by backend snap,
+//! What Settings calls each model family Myna knows, keyed by backend provider,
 //! and how the recommendation for the user's language orders them.
 
 use std::ops::Range;
@@ -16,14 +16,14 @@ pub struct ModelFamily {
     pub description: Option<String>,
 }
 
-pub fn model_family(snap_name: &str) -> ModelFamily {
-    match Family::from_id(snap_name) {
+pub fn model_family(provider: &str) -> ModelFamily {
+    match Family::from_id(provider) {
         Some(family) => ModelFamily {
             name: family.name.to_owned(),
             description: Some(gettextrs::gettext(family.description)),
         },
         None => ModelFamily {
-            name: title_from_snap(snap_name),
+            name: title_from_provider(provider),
             description: None,
         },
     }
@@ -271,9 +271,9 @@ pub fn recommendation_label(family: Family, user_language: Option<&str>) -> Name
 
 /// What a model's row says when its family does not transcribe `language`,
 /// the setup rows' "Cannot run on <language>"; none when it does, or when
-/// `snap_name` is of no known family.
-pub fn cannot_run_on(snap_name: &str, language: &str) -> Option<String> {
-    let family = Family::from_id(snap_name)?;
+/// `provider` is of no known family.
+pub fn cannot_run_on(provider: &str, language: &str) -> Option<String> {
+    let family = Family::from_id(provider)?;
     let language = myna_graphs::text::Tongue::parse(language).language;
     if family.languages().contains(&language.as_str()) {
         return None;
@@ -297,9 +297,9 @@ pub fn better_model_hint(family: Family, user_language: Option<&str>) -> Named {
 }
 
 /// What Manage Speech Models says while `family` installs from its dialog,
-/// with snapd's download `percent` once known.
+/// with the runtime's download `percent` once known.
 pub fn installing_hint(family: Family, percent: Option<u8>) -> Named {
-    let name = model_family(family.snap_name()).name;
+    let name = model_family(family.provider_id()).name;
     let text = match percent {
         // TRANSLATORS: Shown under "Manage Speech Models" while a model installs. {model} is a model family, such as "Whisper", and {percent} how much of its download has arrived, a number from 0 to 100.
         Some(percent) => gettextrs::gettext("Installing {model} {percent}%")
@@ -336,8 +336,8 @@ fn is_latin(c: char) -> bool {
 }
 
 /// `myna-fake-backend` reads as "Fake Backend".
-fn title_from_snap(snap_name: &str) -> String {
-    let stripped = snap_name.strip_prefix("myna-").unwrap_or(snap_name);
+fn title_from_provider(provider: &str) -> String {
+    let stripped = provider.strip_prefix("myna-").unwrap_or(provider);
     let mut title = String::with_capacity(stripped.len());
     let mut capitalize = true;
     for ch in stripped.chars() {
@@ -362,8 +362,8 @@ mod tests {
         Family::from_id(&format!("myna-{name}")).unwrap()
     }
 
-    fn described(snap: &str) -> (String, Option<String>) {
-        let family = model_family(snap);
+    fn described(provider: &str) -> (String, Option<String>) {
+        let family = model_family(provider);
         (family.name, family.description)
     }
 
@@ -393,7 +393,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_backend_is_named_after_its_snap_without_a_description() {
+    fn an_unknown_backend_is_named_after_its_provider_without_a_description() {
         assert_eq!(
             described("myna-fake-backend"),
             ("Fake Backend".to_owned(), None)
@@ -406,10 +406,10 @@ mod tests {
         assert_eq!(described("myna-éclair"), ("Éclair".to_owned(), None));
     }
 
-    fn installed(snaps: &[&str]) -> Vec<BackendIdentity> {
-        snaps
+    fn installed(providers: &[&str]) -> Vec<BackendIdentity> {
+        providers
             .iter()
-            .map(|snap| BackendIdentity::new(*snap, "provider"))
+            .map(|provider| BackendIdentity::new(*provider, "provider"))
             .collect()
     }
 
@@ -428,7 +428,7 @@ mod tests {
         );
     }
 
-    fn snaps(backends: &[BackendIdentity]) -> Vec<&str> {
+    fn providers(backends: &[BackendIdentity]) -> Vec<&str> {
         backends.iter().map(BackendIdentity::provider).collect()
     }
 
@@ -436,24 +436,24 @@ mod tests {
     fn the_recommended_model_sorts_first_and_the_rest_keep_their_order() {
         let backends = installed(&["myna-fake-backend", "myna-parakeet", "myna-whisper"]);
         assert_eq!(
-            snaps(&recommended_first(&backends, Some(family("whisper")))),
+            providers(&recommended_first(&backends, Some(family("whisper")))),
             ["myna-whisper", "myna-fake-backend", "myna-parakeet"]
         );
         assert_eq!(
-            snaps(&recommended_first(&backends, Some(family("parakeet")))),
+            providers(&recommended_first(&backends, Some(family("parakeet")))),
             ["myna-parakeet", "myna-fake-backend", "myna-whisper"]
         );
         assert_eq!(
-            snaps(&recommended_first(&backends, Some(family("funasr")))),
+            providers(&recommended_first(&backends, Some(family("funasr")))),
             ["myna-fake-backend", "myna-parakeet", "myna-whisper"]
         );
         assert_eq!(
-            snaps(&recommended_first(&backends, None)),
+            providers(&recommended_first(&backends, None)),
             ["myna-fake-backend", "myna-parakeet", "myna-whisper"]
         );
         let unknown_later = installed(&["myna-parakeet", "myna-fake-backend", "myna-whisper"]);
         assert_eq!(
-            snaps(&recommended_first(&unknown_later, None)),
+            providers(&recommended_first(&unknown_later, None)),
             ["myna-parakeet", "myna-fake-backend", "myna-whisper"],
             "no recommendation leaves the order alone"
         );
@@ -636,8 +636,9 @@ mod tests {
 
     #[test]
     fn the_pill_goes_to_the_best_installed_family_and_a_better_one_is_hinted() {
-        let recommend = |languages: &[&str], snaps: &[&str]| {
-            let Recommendation { installed, better } = recommendation(languages, &installed(snaps));
+        let recommend = |languages: &[&str], providers: &[&str]| {
+            let Recommendation { installed, better } =
+                recommendation(languages, &installed(providers));
             (installed, better)
         };
         let whisper_and_parakeet = ["myna-fake-backend", "myna-parakeet", "myna-whisper"];

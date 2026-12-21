@@ -90,7 +90,7 @@ pub(super) async fn read_machine(
     let cancellation = CancellationToken::new();
     let mut problems = Vec::new();
     let mut reported = None;
-    let user_daemons = match runtime.prerequisites(cancellation.clone()).await {
+    let user_services = match runtime.prerequisites(cancellation.clone()).await {
         Ok(states) => {
             reported = Some(
                 states
@@ -110,7 +110,7 @@ pub(super) async fn read_machine(
     };
     let installs = runtime.capabilities().can_install_providers;
     let installed = repository
-        .installed_snaps(cancellation.clone())
+        .installed_components(cancellation.clone())
         .await
         .unwrap_or_else(|error| {
             problems.push(reason(&error));
@@ -127,7 +127,7 @@ pub(super) async fn read_machine(
     // snapd's own words, for the log; the step shows a plain sentence.
     let problem = (!problems.is_empty()).then(|| problems.join("; "));
     let mut machine = Machine {
-        user_daemons,
+        user_services,
         ..Machine::new(&installed, backends)
     };
     for component in desktop.required() {
@@ -142,10 +142,10 @@ pub(super) async fn read_machine(
     // a model where it installs them, and what the desktop needs.
     components.retain(|component| match component.id {
         // A runtime that cannot be read still shows it, as missing.
-        ComponentId::UserDaemons => reported
+        ComponentId::UserServices => reported
             .as_ref()
             .is_none_or(|reported| reported.contains(&Prerequisite::UserServices)),
-        ComponentId::Myna | ComponentId::Model => installs,
+        ComponentId::Client | ComponentId::Model => installs,
         ComponentId::InputMethod | ComponentId::StatusSurface => true,
     });
     (components, problem)
@@ -302,7 +302,7 @@ mod tests {
             &self,
             activity: &str,
             cancellation: CancellationToken,
-        ) -> Result<myna_control::snap_changes::ChangeInProgress, String> {
+        ) -> Result<myna_control::activity::Activity, String> {
             NativeRuntime.activity(activity, cancellation).await
         }
     }
@@ -318,8 +318,8 @@ mod tests {
         assert_eq!(
             read(&Installs),
             [
-                ComponentId::UserDaemons,
-                ComponentId::Myna,
+                ComponentId::UserServices,
+                ComponentId::Client,
                 ComponentId::Model,
                 ComponentId::StatusSurface
             ]

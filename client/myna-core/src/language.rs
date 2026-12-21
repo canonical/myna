@@ -507,11 +507,14 @@ mod tests {
         assert_eq!(ModelFamily::from_id("myna-fake-backend"), None);
         assert_eq!(ModelFamily::from_id("parakeet"), Some(family("parakeet")));
         assert_eq!(family("nemotron").id(), "nemotron");
-        assert_eq!(family("parakeet").snap_name(), "myna-parakeet");
-        assert_eq!(family("funasr").snap_name(), "myna-funasr");
-        assert_eq!(family("whisper").snap_name(), "myna-whisper");
-        assert_eq!(family("indicconformer").snap_name(), "myna-indicconformer");
-        assert_eq!(family("nemotron").snap_name(), "myna-nemotron");
+        assert_eq!(family("parakeet").provider_id(), "myna-parakeet");
+        assert_eq!(family("funasr").provider_id(), "myna-funasr");
+        assert_eq!(family("whisper").provider_id(), "myna-whisper");
+        assert_eq!(
+            family("indicconformer").provider_id(),
+            "myna-indicconformer"
+        );
+        assert_eq!(family("nemotron").provider_id(), "myna-nemotron");
     }
 
     #[test]

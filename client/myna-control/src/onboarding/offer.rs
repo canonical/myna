@@ -2,7 +2,7 @@ use myna_core::speech_models::ModelFamily;
 
 use crate::downloads::{DownloadSize, Downloads};
 
-/// A model to install and what that downloads. Its snap's install hook picks
+/// A model to install and what that downloads. Its provider's install hook picks
 /// an engine and fetches that engine's model, so a plain install is a
 /// working backend.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -10,28 +10,28 @@ pub struct ModelOffer {
     pub family: ModelFamily,
     /// None until the store has said.
     pub size: Option<DownloadSize>,
-    /// A component to install with the snap, which its hook then uses
+    /// A component to install with the provider, which its hook then uses
     /// instead of fetching its own.
     pub component: Option<&'static str>,
 }
 
 impl ModelOffer {
-    pub fn snap(&self) -> &'static str {
-        self.family.snap_name()
+    pub fn provider(&self) -> &'static str {
+        self.family.provider_id()
     }
 
-    /// `snap install`'s target, also accepted by the snapd adapter.
+    /// The install target: the provider, with its component when it has one.
     pub fn install_target(&self) -> String {
         match self.component {
-            Some(component) => format!("{}+{component}", self.snap()),
-            None => self.snap().to_owned(),
+            Some(component) => format!("{}+{component}", self.provider()),
+            None => self.provider().to_owned(),
         }
     }
 }
 
-/// Whether the catalog has Settings install `component` with `snap`.
-pub fn is_model_component(snap: &str, component: &str) -> bool {
-    ModelFamily::from_id(snap).is_some_and(|family| {
+/// Whether the catalog has Settings install `component` with `provider`.
+pub fn is_model_component(provider: &str, component: &str) -> bool {
+    ModelFamily::from_id(provider).is_some_and(|family| {
         let mut named = family.component_for_language.values();
         named.any(|named| *named == component)
     })

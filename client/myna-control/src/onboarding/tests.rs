@@ -4,20 +4,19 @@ use crate::downloads::testing::{plain, with_nvidia};
 use crate::downloads::{DownloadSize, Downloads};
 
 use super::*;
-use crate::adapters::snap::install::INSTALL_FLAG;
 
-fn snap(name: &str) -> InstalledSnap {
-    InstalledSnap {
+fn provider(name: &str) -> ComponentBuild {
+    ComponentBuild {
         name: name.to_owned(),
         version: "1".to_owned(),
-        ..InstalledSnap::default()
+        ..ComponentBuild::default()
     }
 }
 
 fn ready() -> Machine {
     Machine {
-        user_daemons: true,
-        ..Machine::new(&[snap("myna")], 1)
+        user_services: true,
+        ..Machine::new(&[provider("myna")], 1)
     }
 }
 
@@ -88,10 +87,10 @@ fn a_bare_machine_needs_onboarding() {
 }
 
 #[test]
-fn an_installed_backend_snap_is_not_a_discovered_backend() {
-    // The snap being on disk says nothing about it publishing the socket
+fn an_installed_backend_provider_is_not_a_discovered_backend() {
+    // The provider being on disk says nothing about it publishing the socket
     // interface; discovery is the only source for that.
-    let machine = Machine::new(&[snap("myna"), snap("myna-parakeet")], 0);
+    let machine = Machine::new(&[provider("myna"), provider("myna-parakeet")], 0);
     assert!(!machine.backend_discovered);
     assert!(needs_onboarding(&assess(machine)));
 }
@@ -127,7 +126,7 @@ fn only_the_desktops_pieces_are_optional() {
 }
 
 #[test]
-fn an_input_method_the_wizard_can_set_up_is_run_after_the_snaps() {
+fn an_input_method_the_wizard_can_set_up_is_run_after_the_providers() {
     let machine = |input_method| Machine {
         input_method: Some(input_method),
         ..Machine::new(&[], 0)
@@ -136,15 +135,15 @@ fn an_input_method_the_wizard_can_set_up_is_run_after_the_snaps() {
     assert_eq!(
         plan,
         [
-            ComponentId::UserDaemons,
-            ComponentId::Myna,
+            ComponentId::UserServices,
+            ComponentId::Client,
             ComponentId::Model,
             ComponentId::InputMethod
         ]
     );
     let components = assess(Machine {
-        user_daemons: true,
-        ..Machine::new(&[snap("myna")], 1)
+        user_services: true,
+        ..Machine::new(&[provider("myna")], 1)
     });
     assert_eq!(
         set_up_steps(&components, &[]),
@@ -272,10 +271,10 @@ fn an_input_method_not_set_up_opens_the_wizard_to_turn_it_on() {
 
 #[test]
 fn the_flag_is_required_even_with_myna_installed() {
-    // An installed Myna keeps running with the flag unset, but snapd then
+    // An installed Myna keeps running with the flag unset, but the runtime then
     // refuses its refreshes (measured on Noble).
     let machine = Machine {
-        user_daemons: false,
+        user_services: false,
         ..ready()
     };
     assert!(needs_onboarding(&assess(machine)));
@@ -311,7 +310,7 @@ fn the_component_step_gates_on_the_required_components_only() {
     });
     assert!(!can_advance(Step::Components, &model_missing));
     let flag_missing = assess(Machine {
-        user_daemons: false,
+        user_services: false,
         ..ready()
     });
     assert!(!can_advance(Step::Components, &flag_missing));
@@ -538,16 +537,16 @@ fn the_button_installs_what_is_missing_flag_first() {
     assert_eq!(
         install_plan(&bare),
         [
-            ComponentId::UserDaemons,
-            ComponentId::Myna,
+            ComponentId::UserServices,
+            ComponentId::Client,
             ComponentId::Model,
             ComponentId::StatusSurface
         ]
     );
     let myna_only = assess(Machine {
-        user_daemons: true,
+        user_services: true,
         status_surface: ComponentStatus::Active,
-        ..Machine::new(&[snap("myna")], 0)
+        ..Machine::new(&[provider("myna")], 0)
     });
     assert_eq!(install_plan(&myna_only), [ComponentId::Model]);
     assert_eq!(
@@ -580,7 +579,7 @@ fn an_extension_out_of_reach_is_skipped_silently() {
 }
 
 #[test]
-fn the_size_covers_only_the_snaps_still_missing() {
+fn the_size_covers_only_the_providers_still_missing() {
     let remaining = |components: &[Component], downloads: &Downloads| {
         remaining_download(components, &model_offer(&["en"], downloads), downloads)
     };
@@ -588,8 +587,8 @@ fn the_size_covers_only_the_snaps_still_missing() {
     let bare = assess(Machine::default());
     assert_eq!(remaining(&bare, &plain()), exact(760));
     let myna_only = assess(Machine {
-        user_daemons: true,
-        ..Machine::new(&[snap("myna")], 0)
+        user_services: true,
+        ..Machine::new(&[provider("myna")], 0)
     });
     assert_eq!(remaining(&myna_only, &plain()), exact(750));
     let model_only = assess(Machine::new(&[], 1));
@@ -616,8 +615,8 @@ fn the_button_offers_installs_or_says_installed() {
     let bare = assess(Machine::default());
     assert_eq!(install_view(&bare, None), InstallView::Offer);
     assert_eq!(
-        install_view(&bare, Some(ComponentId::Myna)),
-        InstallView::Installing(ComponentId::Myna)
+        install_view(&bare, Some(ComponentId::Client)),
+        InstallView::Installing(ComponentId::Client)
     );
     let complete = with_extension(ComponentStatus::Active);
     assert_eq!(install_view(&complete, None), InstallView::Installed);
@@ -631,18 +630,18 @@ fn the_button_offers_installs_or_says_installed() {
 #[test]
 fn a_run_takes_each_missing_component_once() {
     let bare = assess(Machine::default());
-    assert_eq!(next_install(&bare, &[]), Some(ComponentId::UserDaemons));
+    assert_eq!(next_install(&bare, &[]), Some(ComponentId::UserServices));
     // A step that succeeded but a read does not show yet is not retried.
     assert_eq!(
-        next_install(&bare, &[ComponentId::UserDaemons]),
-        Some(ComponentId::Myna)
+        next_install(&bare, &[ComponentId::UserServices]),
+        Some(ComponentId::Client)
     );
     assert_eq!(
         next_install(
             &bare,
             &[
-                ComponentId::UserDaemons,
-                ComponentId::Myna,
+                ComponentId::UserServices,
+                ComponentId::Client,
                 ComponentId::Model
             ]
         ),
@@ -655,7 +654,7 @@ fn a_run_takes_each_missing_component_once() {
 }
 
 #[test]
-fn one_set_up_takes_the_flag_and_the_missing_snaps_together() {
+fn one_set_up_takes_the_flag_and_the_missing_providers_together() {
     let bare = assess(Machine {
         status_surface: ComponentStatus::Inactive,
         ..Machine::default()
@@ -663,22 +662,22 @@ fn one_set_up_takes_the_flag_and_the_missing_snaps_together() {
     assert_eq!(
         set_up_steps(&bare, &[]),
         [
-            ComponentId::UserDaemons,
-            ComponentId::Myna,
+            ComponentId::UserServices,
+            ComponentId::Client,
             ComponentId::Model
         ]
     );
-    // The snaps still missing after the flag stay one set-up.
+    // The providers still missing after the flag stay one set-up.
     assert_eq!(
-        set_up_steps(&bare, &[ComponentId::UserDaemons]),
-        [ComponentId::Myna, ComponentId::Model]
+        set_up_steps(&bare, &[ComponentId::UserServices]),
+        [ComponentId::Client, ComponentId::Model]
     );
     assert_eq!(
         set_up_steps(
             &bare,
             &[
-                ComponentId::UserDaemons,
-                ComponentId::Myna,
+                ComponentId::UserServices,
+                ComponentId::Client,
                 ComponentId::Model
             ]
         ),
@@ -686,18 +685,18 @@ fn one_set_up_takes_the_flag_and_the_missing_snaps_together() {
     );
     // The flag alone, with Myna and a model installed.
     let flag_only = assess(Machine {
-        myna_installed: true,
+        client_installed: true,
         backend_discovered: true,
         ..Machine::default()
     });
-    assert_eq!(set_up_steps(&flag_only, &[]), [ComponentId::UserDaemons]);
+    assert_eq!(set_up_steps(&flag_only, &[]), [ComponentId::UserServices]);
     let flagged = assess(Machine {
-        user_daemons: true,
+        user_services: true,
         ..Machine::default()
     });
     assert_eq!(
         set_up_steps(&flagged, &[]),
-        [ComponentId::Myna, ComponentId::Model]
+        [ComponentId::Client, ComponentId::Model]
     );
 }
 
@@ -707,73 +706,27 @@ fn a_set_up_connects_the_model_it_installs() {
     assert_eq!(
         set_up_plan(
             &[
-                ComponentId::UserDaemons,
-                ComponentId::Myna,
+                ComponentId::UserServices,
+                ComponentId::Client,
                 ComponentId::Model
             ],
             &offer
         ),
         crate::runtime::SetUpPlan {
             prerequisites: true,
-            installs: vec![MYNA_SNAP.to_owned(), "myna-parakeet".to_owned()],
+            installs: vec![CLIENT_COMPONENT.to_owned(), "myna-parakeet".to_owned()],
             connect: Some("myna-parakeet".to_owned()),
         }
     );
     // A model installed already is left to the setup after the run.
     assert_eq!(
-        set_up_plan(&[ComponentId::Myna], &offer),
+        set_up_plan(&[ComponentId::Client], &offer),
         crate::runtime::SetUpPlan {
             prerequisites: false,
-            installs: vec![MYNA_SNAP.to_owned()],
+            installs: vec![CLIENT_COMPONENT.to_owned()],
             connect: None,
         }
     );
-}
-
-#[test]
-fn a_failed_set_up_names_the_step_whose_command_failed() {
-    use crate::ports::FailedStep;
-    let command = |arguments: &[&str]| FailedStep::Command {
-        executable: "snap".to_owned(),
-        arguments: arguments.iter().map(|value| (*value).to_owned()).collect(),
-        exit_status: Some(1),
-        stderr: String::new(),
-    };
-    assert_eq!(
-        failed_set_up_step(Some(&command(&["install", INSTALL_FLAG, "myna"]))),
-        ComponentId::Myna
-    );
-    assert_eq!(
-        failed_set_up_step(Some(&command(&["install", INSTALL_FLAG, "myna-parakeet"]))),
-        ComponentId::Model
-    );
-    assert_eq!(
-        failed_set_up_step(Some(&command(&[
-            "set",
-            "system",
-            "experimental.user-daemons=true"
-        ]))),
-        ComponentId::UserDaemons
-    );
-    assert_eq!(
-        failed_set_up_step(Some(&command(&[
-            "connect",
-            "myna:backend",
-            "myna-parakeet:provider"
-        ]))),
-        ComponentId::Model
-    );
-    // pkexec refusing the prompt names pkexec, before any step ran.
-    assert_eq!(
-        failed_set_up_step(Some(&FailedStep::Command {
-            executable: "pkexec".to_owned(),
-            arguments: Vec::new(),
-            exit_status: Some(127),
-            stderr: String::new(),
-        })),
-        ComponentId::UserDaemons
-    );
-    assert_eq!(failed_set_up_step(None), ComponentId::UserDaemons);
 }
 
 #[test]
@@ -819,7 +772,7 @@ fn the_model_offer_is_the_family_best_for_the_first_language() {
         for downloads in [plain(), with_nvidia()] {
             let offer = model_offer(preferred, &downloads);
             assert_eq!(offer, family_offer(family(name), &downloads, None));
-            assert_eq!(offer.snap(), format!("myna-{name}"), "{preferred:?}");
+            assert_eq!(offer.provider(), format!("myna-{name}"), "{preferred:?}");
         }
     }
 }
@@ -932,7 +885,7 @@ fn the_session_s_first_language_picks_the_model() {
 
 #[test]
 fn a_set_up_installs_and_connects_the_offered_family() {
-    for (preferred, snap) in [
+    for (preferred, provider) in [
         ("en_US", "myna-parakeet"),
         ("zh_CN", "myna-funasr"),
         ("hi_IN", "myna-indicconformer"),
@@ -940,11 +893,11 @@ fn a_set_up_installs_and_connects_the_offered_family() {
     ] {
         let offer = model_offer(&[preferred], &plain());
         assert_eq!(
-            set_up_plan(&[ComponentId::Myna, ComponentId::Model], &offer),
+            set_up_plan(&[ComponentId::Client, ComponentId::Model], &offer),
             crate::runtime::SetUpPlan {
                 prerequisites: false,
-                installs: vec![MYNA_SNAP.to_owned(), snap.to_owned()],
-                connect: Some(snap.to_owned()),
+                installs: vec![CLIENT_COMPONENT.to_owned(), provider.to_owned()],
+                connect: Some(provider.to_owned()),
             },
             "{preferred}"
         );
@@ -967,7 +920,7 @@ fn nemotron_language_selects_and_sizes_the_component() {
 }
 
 #[test]
-fn a_component_snapd_is_still_installing_shows_missing() {
+fn a_component_providerd_is_still_installing_shows_missing() {
     // A backend's slot is published before its install has fetched the
     // model, so discovery finds it half-way through the change.
     let found = with_extension(ComponentStatus::Active);
@@ -982,17 +935,20 @@ fn a_component_snapd_is_still_installing_shows_missing() {
 }
 
 #[test]
-fn only_the_app_and_the_model_are_installed_from_snapd() {
+fn only_the_app_and_the_model_are_installed_from_providerd() {
     let downloads = plain();
     let offer = model_offer(&["en"], &downloads);
-    assert_eq!(installs(ComponentId::Myna, &offer), Some(MYNA_SNAP));
+    assert_eq!(
+        installs(ComponentId::Client, &offer),
+        Some(CLIENT_COMPONENT)
+    );
     assert_eq!(installs(ComponentId::Model, &offer), Some("myna-parakeet"));
     assert_eq!(
-        download(ComponentId::Myna, &offer, &downloads),
-        downloads.snap(MYNA_SNAP)
+        download(ComponentId::Client, &offer, &downloads),
+        downloads.provider(CLIENT_COMPONENT)
     );
     assert_eq!(download(ComponentId::Model, &offer, &downloads), offer.size);
-    for id in [ComponentId::UserDaemons, ComponentId::StatusSurface] {
+    for id in [ComponentId::UserServices, ComponentId::StatusSurface] {
         assert_eq!(installs(id, &offer), None);
         assert_eq!(download(id, &offer, &downloads), None);
     }

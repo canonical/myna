@@ -658,7 +658,7 @@ mod tests {
 
         async fn install_provider(
             &self,
-            _snap: &str,
+            _provider: &str,
             _cancellation: CancellationToken,
         ) -> Result<Option<String>, SystemConfiguratorError> {
             unreachable!("the settings window never installs a snap")
@@ -668,7 +668,7 @@ mod tests {
             &self,
             _change_id: &str,
             _cancellation: CancellationToken,
-        ) -> Result<crate::snap_changes::ChangeInProgress, String> {
+        ) -> Result<crate::activity::Activity, String> {
             unreachable!("the settings window never follows an install")
         }
 
@@ -842,7 +842,7 @@ mod tests {
     }
 
     #[test]
-    fn preview_groups_snap_settings_then_model_engine_and_final_restart() {
+    fn preview_groups_provider_settings_then_model_engine_and_final_restart() {
         let preview = ApplyPreview::new(
             backend(),
             vec![
@@ -1418,7 +1418,7 @@ mod tests {
     }
 
     #[test]
-    fn snap_config_read_failure_is_not_reported_as_a_value_mismatch() {
+    fn provider_config_read_failure_is_not_reported_as_a_value_mismatch() {
         let preview = ApplyPreview::new(
             backend(),
             vec![

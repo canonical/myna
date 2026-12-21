@@ -38,9 +38,9 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde::Serialize;
 
+use crate::adapters::snap::connections::ContentConnections;
+use crate::adapters::snap::installed::InstalledSnap;
 use crate::command::CancellationToken;
-use crate::diagnostics::InstalledSnap;
-use crate::domain::ContentConnections;
 /// Reject any snap name that does not match the standard snap name grammar
 /// (`[a-z0-9][a-z0-9-]*[a-z0-9]`, no double hyphens, length 1..=40).
 pub fn is_valid_snap_name(name: &str) -> bool {
@@ -73,7 +73,7 @@ pub fn is_valid_snap_name(name: &str) -> bool {
     true
 }
 
-use crate::snap_changes::ChangeInProgress;
+use crate::activity::Activity;
 
 pub use self::client::UnixSocketSnapdClient;
 pub use self::protocol::INTERFACES;
@@ -370,7 +370,7 @@ pub trait SnapdClient {
     async fn changes_in_progress(
         &self,
         _cancellation: CancellationToken,
-    ) -> Result<Vec<ChangeInProgress>, SnapdError> {
+    ) -> Result<Vec<Activity>, SnapdError> {
         Ok(Vec::new())
     }
 
@@ -379,7 +379,7 @@ pub trait SnapdClient {
     async fn all_changes(
         &self,
         _cancellation: CancellationToken,
-    ) -> Result<Vec<ChangeInProgress>, SnapdError> {
+    ) -> Result<Vec<Activity>, SnapdError> {
         Ok(Vec::new())
     }
 
@@ -444,7 +444,7 @@ pub trait SnapdClient {
         &self,
         change_id: &str,
         cancellation: CancellationToken,
-    ) -> Result<ChangeInProgress, SnapdError>;
+    ) -> Result<Activity, SnapdError>;
 }
 
 /// What Settings reads of snapd to know what is installed and wired, as

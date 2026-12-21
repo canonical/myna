@@ -10,12 +10,13 @@
 use async_trait::async_trait;
 
 use crate::active_backend::SwitchPlan;
+use crate::activity::{Activity, ApplyProgress, apply_progress};
 use crate::backend_apply::ApplyPreview;
 use crate::command::CancellationToken;
 use crate::domain::CommandResult;
 use crate::downloads::StoreSizes;
-use crate::ports::{SystemConfiguratorError, SystemConfiguratorFailure};
-use crate::snap_changes::{ApplyProgress, ChangeInProgress, apply_progress};
+use crate::onboarding::ComponentId;
+use crate::ports::{FailedStep, SystemConfiguratorError, SystemConfiguratorFailure};
 
 /// The packaging an adapter serves, as the daemon names its own.
 pub use myna_core::packaging::Kind as RuntimeKind;
@@ -115,6 +116,39 @@ pub trait PackageRuntime {
     /// What it can do.
     fn capabilities(&self) -> RuntimeCapabilities;
 
+    /// The channel its builds follow for updates, where it has any: what a
+    /// Diagnostics report compares each installed build's channel against.
+    fn update_channel(&self) -> Option<String> {
+        None
+    }
+
+    /// How a failure report names the request that installs `provider`.
+    fn install_request(&self, provider: &str) -> String {
+        format!("install {provider}")
+    }
+
+    /// How a failure report names the read of the activity `id`.
+    fn activity_request(&self, id: &str) -> String {
+        format!("read {id}")
+    }
+
+    /// The journal line for an install that failed on its source's side, such
+    /// as a store that did not answer: when `retrying`, only for a failure
+    /// that asking again may fix. None for any other failure.
+    fn failure_evidence(
+        &self,
+        _error: &SystemConfiguratorError,
+        _provider: &str,
+        _retrying: bool,
+    ) -> Option<String> {
+        None
+    }
+
+    /// The onboarding component a failed set-up step belongs to.
+    fn failed_set_up_step(&self, _step: Option<&FailedStep>) -> ComponentId {
+        ComponentId::UserServices
+    }
+
     /// Connect the selected provider to the daemon, dropping stray
     /// connections, then restart the daemon so it sees the change.
     async fn switch_connection(
@@ -135,24 +169,24 @@ pub trait PackageRuntime {
         cancellation: CancellationToken,
     ) -> Result<Vec<CommandResult>, SystemConfiguratorFailure>;
 
-    /// The snapd changes that have not finished yet, read as the user.
+    /// The the runtime changes that have not finished yet, read as the user.
     async fn activity_in_progress(
         &self,
         _cancellation: CancellationToken,
-    ) -> Result<Vec<ChangeInProgress>, String> {
+    ) -> Result<Vec<Activity>, String> {
         Ok(Vec::new())
     }
 
-    /// The changes snapd remembers, finished ones too, oldest first, read as
+    /// The changes the runtime remembers, finished ones too, oldest first, read as
     /// the user.
     async fn finished_activity(
         &self,
         _cancellation: CancellationToken,
-    ) -> Result<Vec<ChangeInProgress>, String> {
+    ) -> Result<Vec<Activity>, String> {
         Ok(Vec::new())
     }
 
-    /// Abort snapd's unfinished change `change_id`, as the user: snapd raises
+    /// Abort the runtime's unfinished change `change_id`, as the user: the runtime raises
     /// polkit's prompt itself, as for the install. The change is undone, and
     /// what follows it sees it end as such.
     async fn abort_activity(
@@ -174,9 +208,9 @@ pub trait PackageRuntime {
         Ok(Vec::new())
     }
 
-    /// Run `plan` as root under one `pkexec`: snapd keeps a polkit
+    /// Run `plan` as root under one `pkexec`: the runtime keeps a polkit
     /// authorization per action, and the flag, installs and connect are
-    /// three, so asking snapd as the user could prompt three times. Returns
+    /// three, so asking the runtime as the user could prompt three times. Returns
     /// once every step is done; the installs' changes can be read meanwhile.
     async fn set_up(
         &self,
@@ -184,48 +218,48 @@ pub trait PackageRuntime {
         cancellation: CancellationToken,
     ) -> Result<(), SystemConfiguratorError>;
 
-    /// Restart the add-on `snap`'s services as root under one `pkexec`, for
+    /// Restart the add-on `provider`'s services as root under one `pkexec`, for
     /// one whose service gave up (systemd's start limit) and that nothing
     /// else starts again.
     async fn restart_provider(
         &self,
-        snap: &str,
+        provider: &str,
         _cancellation: CancellationToken,
     ) -> Result<(), SystemConfiguratorError> {
-        Err(SystemConfiguratorError::unsupported(snap))
+        Err(SystemConfiguratorError::unsupported(provider))
     }
 
-    /// Start installing `snap` from the deb's channel, as the user: snapd
+    /// Start installing `provider` from the deb's channel, as the user: the runtime
     /// raises polkit's prompt itself. The change it started, none when it is
     /// installed already, whatever channel it follows. A curated speech model
-    /// may use `snap+component` to install both in this same authorized change.
+    /// may use `provider+component` to install both in this same authorized change.
     async fn install_provider(
         &self,
-        snap: &str,
+        provider: &str,
         cancellation: CancellationToken,
     ) -> Result<Option<String>, SystemConfiguratorError>;
 
-    /// Start installing `components` of the installed `snap`, as the user:
-    /// snapd raises polkit's prompt itself. The change it started, none when
+    /// Start installing `components` of the installed `provider`, as the user:
+    /// the runtime raises polkit's prompt itself. The change it started, none when
     /// they are installed already.
     async fn install_components(
         &self,
-        snap: &str,
+        provider: &str,
         _components: &[String],
         _cancellation: CancellationToken,
     ) -> Result<Option<String>, SystemConfiguratorError> {
-        Err(SystemConfiguratorError::unsupported(snap))
+        Err(SystemConfiguratorError::unsupported(provider))
     }
 
-    /// Start removing the add-on `snap`, or only its `component`, as the
-    /// user. The change it started, none when snapd is done already.
+    /// Start removing the add-on `provider`, or only its `component`, as the
+    /// user. The change it started, none when the runtime is done already.
     async fn remove_provider(
         &self,
-        snap: &str,
+        provider: &str,
         _component: Option<&str>,
         _cancellation: CancellationToken,
     ) -> Result<Option<String>, SystemConfiguratorError> {
-        Err(SystemConfiguratorError::unsupported(snap))
+        Err(SystemConfiguratorError::unsupported(provider))
     }
 
     /// The store's download sizes of Myna's app and speech models.
@@ -233,22 +267,22 @@ pub trait PackageRuntime {
         Err("not supported here".to_owned())
     }
 
-    /// One snapd change as it stands now, read as the user.
+    /// One the runtime change as it stands now, read as the user.
     async fn activity(
         &self,
         change_id: &str,
         cancellation: CancellationToken,
-    ) -> Result<ChangeInProgress, String>;
+    ) -> Result<Activity, String>;
 
-    /// What snapd is doing on `backend_snap` now, while an apply runs; none
+    /// What the runtime is doing on `backend_provider` now, while an apply runs; none
     /// when it is doing nothing there or cannot be read.
     async fn apply_progress(
         &self,
-        backend_snap: &str,
+        backend_provider: &str,
         cancellation: CancellationToken,
     ) -> Option<ApplyProgress> {
         let changes = self.activity_in_progress(cancellation).await.ok()?;
-        apply_progress(&changes, backend_snap)
+        apply_progress(&changes, backend_provider)
     }
 }
 

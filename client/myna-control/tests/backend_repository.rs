@@ -9,15 +9,15 @@ use std::task::{Poll, Waker};
 
 use async_trait::async_trait;
 use myna_control::adapters::snap::backend::SnapBackendRepository;
+use myna_control::adapters::snap::connections::ContentConnections;
+use myna_control::adapters::snap::installed::InstalledSnap;
 use myna_control::adapters::snap::snapd_client::{SnapdError, SnapdReads};
 use myna_control::command::{
     CancellationToken, CommandError, CommandOutput, CommandRequest, CommandRunner,
     FakeCommandRunner,
 };
-use myna_control::diagnostics::{BACKEND_REFRESH_PROCESS_BUDGET, InstalledSnap};
-use myna_control::domain::{
-    ActiveBackendState, BackendIdentity, BackendSurface, ConfigValue, ContentConnections,
-};
+use myna_control::diagnostics::BACKEND_REFRESH_PROCESS_BUDGET;
+use myna_control::domain::{ActiveBackendState, BackendIdentity, BackendSurface, ConfigValue};
 use myna_control::ports::BackendRepository;
 
 /// `GET /v2/snaps` and `GET /v2/connections?select=all&interface=content`
@@ -137,8 +137,8 @@ fn snapd_refused() -> SnapdError {
 fn installed_snap_inventory_reads_snapd_once_and_preserves_versions() {
     let (repository, snapd, runner) = snapd_repository(FakeSnapd::default());
 
-    let installed =
-        block_on(repository.installed_snaps(CancellationToken::new())).expect("snap inventory");
+    let installed = block_on(repository.installed_components(CancellationToken::new()))
+        .expect("snap inventory");
 
     let names: Vec<_> = installed
         .iter()
@@ -255,8 +255,8 @@ fn discovery_inventory_and_installed_app_listing_fail_explicitly() {
         discovery.message(),
         "snapd transport error: connection refused"
     );
-    let inventory = block_on(refused.installed_snaps(CancellationToken::new())).unwrap_err();
-    assert_eq!(inventory.surface(), BackendSurface::SnapInventory);
+    let inventory = block_on(refused.installed_components(CancellationToken::new())).unwrap_err();
+    assert_eq!(inventory.surface(), BackendSurface::Inventory);
     assert_eq!(
         inventory.message(),
         "snapd transport error: connection refused"

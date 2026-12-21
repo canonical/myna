@@ -29,12 +29,13 @@ use crate::ui;
 use myna_control::active_backend::ActiveBackendController;
 use myna_control::backend_controller::{BackendController, ControllerEvent, DiscoveryRequest};
 use myna_control::command::CancellationToken;
-use myna_control::diagnostics::{InstalledSnap, REFRESH_DEBOUNCE};
+use myna_control::diagnostics::REFRESH_DEBOUNCE;
 use myna_control::domain::{ActiveBackendState, ConnectionSnapshot};
 use myna_control::downloads::Downloads;
 use myna_control::operation_gate::OperationCoordinator;
 use myna_control::performance::PerformanceFacts;
 use myna_control::ports::{BackendRepository, ClientSettings, RuntimeObserver};
+use myna_control::runtime::ComponentBuild;
 use myna_control::runtime::PackageRuntime;
 
 use self::apply::{PendingChange, abandon_all_apply_state, cancel_apply_state};
@@ -116,7 +117,7 @@ pub struct BackendUi {
     /// instead of Myna's model.
     opened: RefCell<Option<OpenedModel>>,
     backend_tab_shown: std::cell::Cell<bool>,
-    installed_snaps: RefCell<Vec<InstalledSnap>>,
+    installed_components: RefCell<Vec<ComponentBuild>>,
     /// Warns when the myna snap is not this build; set by the window.
     inventory_complete: std::cell::Cell<bool>,
     inventory_failure: RefCell<Option<String>>,
@@ -238,7 +239,7 @@ impl BackendUi {
             shown_state: RefCell::new(None),
             opened: RefCell::new(None),
             backend_tab_shown: std::cell::Cell::new(false),
-            installed_snaps: RefCell::new(Vec::new()),
+            installed_components: RefCell::new(Vec::new()),
             inventory_complete: std::cell::Cell::new(false),
             inventory_failure: RefCell::new(None),
             performance: RefCell::new(None),
@@ -592,7 +593,7 @@ impl BackendUi {
                 (!quiet).then(|| gio::spawn_blocking(myna_control::performance::performance_facts));
             let observer = ui.upgrade().and_then(|ui| ui.snapd.borrow().clone());
             let host = (!quiet).then(|| gio::spawn_blocking(move || host_facts(observer)));
-            let inventory = repository.installed_snaps(inventory_token).await;
+            let inventory = repository.installed_components(inventory_token).await;
             let result = repository.refresh(token).await;
             let performance = match probe {
                 Some(probe) => probe.await.ok(),
@@ -623,9 +624,9 @@ impl BackendUi {
                     Ok(snaps) => (snaps, None),
                     Err(error) => (Vec::new(), Some(problem_from_surface_error(&error))),
                 };
-                let changed = *ui.installed_snaps.borrow() != snaps
+                let changed = *ui.installed_components.borrow() != snaps
                     || *ui.inventory_failure.borrow() != failure;
-                *ui.installed_snaps.borrow_mut() = snaps;
+                *ui.installed_components.borrow_mut() = snaps;
                 *ui.inventory_failure.borrow_mut() = failure;
                 ui.inventory_complete.set(true);
                 if quiet && !changed {
@@ -738,15 +739,17 @@ fn host_facts(snapd: Option<Arc<dyn RuntimeObserver>>) -> HostFacts {
     HostFacts {
         system: myna_control::machine::system_facts(desktop.shell.clone(), Vec::new()),
         machine: myna_control::machine::machine_facts(),
-        daemon: myna_control::machine::daemon_process(),
+        daemon: snapd
+            .as_ref()
+            .and_then(|observer| observer.daemon_process()),
         daemon_report: myna_control::machine::daemon_report(),
         desktop,
         uses: myna_control::diagnostics::Uses::from_settings(&myna_control::ports::load_settings()),
         feeding: snapd.and_then(|snapd| {
             snapd
-                .content_connections_blocking()
+                .provider_standing_blocking()
                 .ok()
-                .map(|connections| connections.feeding_myna())
+                .map(|standing| standing.feeding_myna())
         }),
     }
 }

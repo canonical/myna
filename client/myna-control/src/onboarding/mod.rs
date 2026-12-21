@@ -7,20 +7,20 @@
 
 use myna_platform::components::{Blocker, ComponentStatus};
 
-use crate::diagnostics::InstalledSnap;
+use crate::runtime::ComponentBuild;
 
-/// The client snap.
-pub const MYNA_SNAP: &str = "myna";
+/// The client provider.
+pub const CLIENT_COMPONENT: &str = "myna";
 
 /// One thing onboarding checks for, in the order the component step lists
 /// them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ComponentId {
-    /// snapd's `experimental.user-daemons`, without which snapd refuses to
+    /// the runtime's `experimental.user-daemons`, without which the runtime refuses to
     /// install or refresh Myna.
-    UserDaemons,
+    UserServices,
     /// The dictation client itself.
-    Myna,
+    Client,
     /// A speech-to-text backend with its model.
     Model,
     /// The desktop's input method, where Myna needs it set up (`IBus`: on Xfce
@@ -35,8 +35,8 @@ pub enum ComponentId {
 
 impl ComponentId {
     pub const ALL: [Self; 5] = [
-        Self::UserDaemons,
-        Self::Myna,
+        Self::UserServices,
+        Self::Client,
         Self::Model,
         Self::InputMethod,
         Self::StatusSurface,
@@ -50,7 +50,7 @@ impl ComponentId {
     }
 
     /// Whether the desktop provides it, through `myna_platform`'s
-    /// `Components`, rather than snapd.
+    /// `Components`, rather than the runtime.
     pub const fn is_desktop(self) -> bool {
         matches!(self, Self::InputMethod | Self::StatusSurface)
     }
@@ -170,12 +170,12 @@ pub use myna_platform_linux::components::extension::{
 };
 
 /// The observations onboarding is assessed from. `backend_discovered` is
-/// discovery's answer, not a name match on the snap inventory: which snaps are
+/// discovery's answer, not a name match on the provider inventory: which providers are
 /// backends is a property of the interfaces they publish.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Machine {
-    pub user_daemons: bool,
-    pub myna_installed: bool,
+    pub user_services: bool,
+    pub client_installed: bool,
     pub backend_discovered: bool,
     /// What hosts the indicator; absent where the desktop has none.
     pub status_surface: ComponentStatus,
@@ -185,10 +185,12 @@ pub struct Machine {
 }
 
 impl Machine {
-    /// The snap observations; the rest defaults to absent.
-    pub fn new(installed_snaps: &[InstalledSnap], backends_discovered: usize) -> Self {
+    /// The provider observations; the rest defaults to absent.
+    pub fn new(installed: &[ComponentBuild], backends_discovered: usize) -> Self {
         Self {
-            myna_installed: installed_snaps.iter().any(|snap| snap.name == MYNA_SNAP),
+            client_installed: installed
+                .iter()
+                .any(|component| component.name == CLIENT_COMPONENT),
             backend_discovered: backends_discovered > 0,
             ..Self::default()
         }
@@ -209,8 +211,8 @@ pub fn assess(machine: Machine) -> Vec<Component> {
         .into_iter()
         .filter_map(|id| {
             let state = match id {
-                ComponentId::UserDaemons => installed(machine.user_daemons),
-                ComponentId::Myna => installed(machine.myna_installed),
+                ComponentId::UserServices => installed(machine.user_services),
+                ComponentId::Client => installed(machine.client_installed),
                 ComponentId::Model => installed(machine.backend_discovered),
                 ComponentId::InputMethod => ComponentState::of(machine.input_method?),
                 ComponentId::StatusSurface => ComponentState::of(machine.status_surface),
@@ -220,7 +222,7 @@ pub fn assess(machine: Machine) -> Vec<Component> {
         .collect()
 }
 
-/// The components as the step shows them while snapd installs `installing`:
+/// The components as the step shows them while the runtime installs `installing`:
 /// missing until its change is done, whatever a read found half-way through
 /// it. A backend's slot is published before its install has fetched the
 /// model.
@@ -238,7 +240,7 @@ pub fn while_installing(components: &[Component], installing: &[ComponentId]) ->
         .collect()
 }
 
-/// What installing `id`, a snap of `offer`'s or Myna's, downloads; none
+/// What installing `id`, a provider of `offer`'s or Myna's, downloads; none
 /// until the store has said.
 pub fn download(
     id: ComponentId,
@@ -247,18 +249,18 @@ pub fn download(
 ) -> Option<DownloadSize> {
     match id {
         ComponentId::Model => offer.size,
-        ComponentId::Myna => downloads.snap(MYNA_SNAP),
-        ComponentId::UserDaemons | ComponentId::InputMethod | ComponentId::StatusSurface => None,
+        ComponentId::Client => downloads.provider(CLIENT_COMPONENT),
+        ComponentId::UserServices | ComponentId::InputMethod | ComponentId::StatusSurface => None,
     }
 }
 
-/// The snap a row's Install button installs; the flag and the extension are
-/// not snaps.
+/// The provider a row's Install button installs; the flag and the extension are
+/// not providers.
 pub fn installs(id: ComponentId, offer: &ModelOffer) -> Option<&'static str> {
     match id {
-        ComponentId::Myna => Some(MYNA_SNAP),
-        ComponentId::Model => Some(offer.snap()),
-        ComponentId::UserDaemons | ComponentId::InputMethod | ComponentId::StatusSurface => None,
+        ComponentId::Client => Some(CLIENT_COMPONENT),
+        ComponentId::Model => Some(offer.provider()),
+        ComponentId::UserServices | ComponentId::InputMethod | ComponentId::StatusSurface => None,
     }
 }
 
@@ -295,7 +297,7 @@ pub fn input_method_blocker(components: &[Component]) -> Option<Unavailable> {
 }
 
 /// What the component step's one button installs, in order: each missing
-/// component the wizard can install or turn on. The flag leads, since snapd
+/// component the wizard can install or turn on. The flag leads, since the runtime
 /// refuses Myna without it; an extension out of the wizard's reach is not
 /// in it, and holds nothing.
 pub fn install_plan(components: &[Component]) -> Vec<ComponentId> {
@@ -315,7 +317,7 @@ pub fn next_install(components: &[Component], done: &[ComponentId]) -> Option<Co
 }
 
 /// The steps of a run that one privileged set-up takes together: the flag
-/// and the snaps still missing. As the user, snapd authorizes the flag, the
+/// and the providers still missing. As the user, the runtime authorizes the flag, the
 /// installs and the connect after them as three polkit actions, so up to
 /// three prompts; the set-up asks once. Empty once only the desktop's pieces, which
 /// need no authorization, are left.
@@ -329,46 +331,31 @@ pub fn set_up_steps(components: &[Component], done: &[ComponentId]) -> Vec<Compo
         .collect()
 }
 
-/// What the set-up of `steps` asks of snapd: the flag when it is missing,
-/// each missing snap, and, with the model among them, Myna's backend plug
-/// connected to it, so dictation never waits on snapd's auto-connect.
+/// What the set-up of `steps` asks of the runtime: the flag when it is missing,
+/// each missing provider, and, with the model among them, Myna's backend plug
+/// connected to it, so dictation never waits on the runtime's auto-connect.
 pub fn set_up_plan(steps: &[ComponentId], offer: &ModelOffer) -> crate::runtime::SetUpPlan {
     crate::runtime::SetUpPlan {
-        prerequisites: steps.contains(&ComponentId::UserDaemons),
+        prerequisites: steps.contains(&ComponentId::UserServices),
         installs: steps
             .iter()
             .filter_map(|id| {
-                installs(*id, offer).map(|snap| {
+                installs(*id, offer).map(|provider| {
                     if *id == ComponentId::Model {
                         offer.install_target()
                     } else {
-                        snap.to_owned()
+                        provider.to_owned()
                     }
                 })
             })
             .collect(),
         connect: steps
             .contains(&ComponentId::Model)
-            .then(|| offer.snap().to_owned()),
+            .then(|| offer.provider().to_owned()),
     }
 }
 
-/// The step a failed set-up's report names: the install whose `snap
-/// install` failed, the model for its connect, else the flag.
-pub fn failed_set_up_step(step: Option<&crate::ports::FailedStep>) -> ComponentId {
-    let Some(crate::ports::FailedStep::Command { arguments, .. }) = step else {
-        return ComponentId::UserDaemons;
-    };
-    match arguments.first().map(String::as_str) {
-        Some("install") if arguments.last().map(String::as_str) == Some(MYNA_SNAP) => {
-            ComponentId::Myna
-        }
-        Some("install" | "connect") => ComponentId::Model,
-        _ => ComponentId::UserDaemons,
-    }
-}
-
-/// What the button's run downloads: the snaps still missing. None while the
+/// What the button's run downloads: the providers still missing. None while the
 /// store has not said it of every one.
 pub fn remaining_download(
     components: &[Component],
@@ -470,11 +457,11 @@ impl Waiting {
     }
 }
 
-/// Whether snapd's `experimental.user-daemons` flag is on.
+/// Whether the runtime's `experimental.user-daemons` flag is on.
 pub fn flag_enabled(components: &[Component]) -> bool {
     components
         .iter()
-        .any(|component| component.id == ComponentId::UserDaemons && component.satisfied())
+        .any(|component| component.id == ComponentId::UserServices && component.satisfied())
 }
 
 /// The wizard's steps, in order.

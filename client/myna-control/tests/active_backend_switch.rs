@@ -17,19 +17,20 @@ use myna_control::active_backend::{
     ActiveBackendController, ActivityWait, PrepareSwitchError, Settled, SetupError, SetupStage,
     SwitchNotice, SwitchOutcome, SwitchPlan, ensure_backend_active, execute_switch,
 };
-use myna_control::adapters::snap::connections::connection_snapshot;
+use myna_control::activity::{Activity, ApplyProgress};
+use myna_control::adapters::snap::changes::parse_changes;
+use myna_control::adapters::snap::connections::{ContentConnections, connection_snapshot};
 use myna_control::adapters::snap::system_configurator::switch_requests;
 use myna_control::backend_apply::ApplyPreview;
 use myna_control::backend_controller::BackendController;
 use myna_control::command::{CancellationToken, CommandRequest};
 use myna_control::domain::{
     ActiveBackendState, BackendIdentity, BackendSnapshot, BackendSurface, BackendSurfaceError,
-    CommandResult, ConnectionSnapshot, ContentConnections,
+    CommandResult, ConnectionSnapshot,
 };
 use myna_control::operation_gate::{OperationCoordinator, OperationKind};
 use myna_control::ports::{BackendRepository, SystemConfiguratorError, SystemConfiguratorFailure};
 use myna_control::runtime::PackageRuntime;
-use myna_control::snap_changes::{ApplyProgress, ChangeInProgress, parse_changes};
 
 /// What snapd lists: `slots` as `(snap, task)`, `myna:backend` on `connected`.
 fn content_slots(slots: &[(&str, Option<&str>)], connected: &[&str]) -> ConnectionSnapshot {
@@ -73,7 +74,7 @@ fn missing_selected_backend_is_rejected() {
     );
 }
 
-type ChangesRead = Result<Vec<ChangeInProgress>, String>;
+type ChangesRead = Result<Vec<Activity>, String>;
 
 #[derive(Clone)]
 struct FakeRepository {
@@ -185,7 +186,7 @@ impl PackageRuntime for FakeConfigurator {
         &self,
         _change_id: &str,
         _cancellation: CancellationToken,
-    ) -> Result<ChangeInProgress, String> {
+    ) -> Result<Activity, String> {
         unreachable!("a backend switch never follows an install")
     }
 
@@ -223,7 +224,7 @@ impl PackageRuntime for FakeConfigurator {
     async fn activity_in_progress(
         &self,
         _cancellation: CancellationToken,
-    ) -> Result<Vec<ChangeInProgress>, String> {
+    ) -> Result<Vec<Activity>, String> {
         self.changes
             .borrow_mut()
             .pop_front()

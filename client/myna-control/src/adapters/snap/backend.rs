@@ -11,12 +11,12 @@ use crate::adapters::snap::snapd_client::{SnapdError, SnapdReads};
 use crate::command::{
     CancellationToken, CommandError, CommandOutput, CommandRequest, CommandRunner,
 };
-use crate::diagnostics::InstalledSnap;
 use crate::domain::{
     BackendIdentity, BackendSnapshot, BackendSurface, BackendSurfaceError, ConnectionSnapshot,
     ParseError,
 };
 use crate::ports::BackendRepository;
+use crate::runtime::ComponentBuild;
 
 const MAX_MODELCTL_CANDIDATES: usize = 4;
 
@@ -273,14 +273,15 @@ impl SnapBackendRepository {
 
 #[async_trait(?Send)]
 impl BackendRepository for SnapBackendRepository {
-    async fn installed_snaps(
+    async fn installed_components(
         &self,
         cancellation: CancellationToken,
-    ) -> Result<Vec<InstalledSnap>, BackendSurfaceError> {
+    ) -> Result<Vec<ComponentBuild>, BackendSurfaceError> {
         self.snapd
             .installed_snaps(cancellation)
             .await
-            .map_err(|error| snapd_error(BackendSurface::SnapInventory, error))
+            .map(|snaps| snaps.iter().map(ComponentBuild::from).collect())
+            .map_err(|error| snapd_error(BackendSurface::Inventory, error))
     }
 
     async fn discover(
@@ -467,7 +468,7 @@ fn command_error(
 
 fn surface_key(surface: BackendSurface) -> &'static str {
     match surface {
-        BackendSurface::SnapInventory => "snap_inventory",
+        BackendSurface::Inventory => "snap_inventory",
         BackendSurface::Connections => "connections",
         BackendSurface::ModelctlApp => "modelctl_app",
         BackendSurface::ModelctlConfig => "modelctl_config",

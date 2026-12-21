@@ -168,8 +168,8 @@ fn offer_row(ui: &Rc<ProcessingUi>, graph: &str, offer: &Offer, world: &World) -
         });
         return row;
     };
-    if ui.working_on(&install.snap) {
-        row.add_suffix(&ui.status_for(&install.snap));
+    if ui.working_on(&install.provider) {
+        row.add_suffix(&ui.status_for(&install.provider));
         return row;
     }
     if !crate::ui::capabilities::can_install_providers() {
@@ -184,7 +184,7 @@ fn offer_row(ui: &Rc<ProcessingUi>, graph: &str, offer: &Offer, world: &World) -
     let name = gettextrs::gettext("Install {step}").replace("{step}", &label);
     crate::processing_ui::name_button(&button, &name);
     let from =
-        myna_control::addons::addon(&install.snap).map(|addon| gettextrs::gettext(&addon.name));
+        myna_control::addons::addon(&install.provider).map(|addon| gettextrs::gettext(&addon.name));
     button.connect_clicked({
         let ui = Rc::downgrade(ui);
         move |_| {

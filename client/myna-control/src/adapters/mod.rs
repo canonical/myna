@@ -43,3 +43,13 @@ pub fn repository(preferred: Option<PreferredModel>) -> Rc<dyn BackendRepository
         None => Rc::new(repository),
     }
 }
+
+/// Bytes of memory the services of `provider` use now, where it can be told.
+pub fn provider_memory(provider: &str) -> Option<u64> {
+    snap::usage::memory_in_use(provider)
+}
+
+/// Bytes the files of `provider` take on disk, where it can be told.
+pub fn provider_disk(provider: &str) -> Option<u64> {
+    snap::usage::disk_in_use(provider)
+}

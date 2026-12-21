@@ -14,7 +14,7 @@ use myna_graphs::text_wire::{Served, Task};
 #[derive(Debug, Default)]
 pub struct World {
     implementations: Vec<Implementation>,
-    /// Who serves `implementations[i]`: its snap, and the component to
+    /// Who serves `implementations[i]`: its provider, and the component to
     /// install first, if any.
     owners: Vec<(String, Option<String>)>,
     tasks: Vec<Task>,
@@ -76,7 +76,7 @@ impl World {
 /// A component a step needs installed.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Component {
-    pub snap: String,
+    pub provider: String,
     pub component: String,
 }
 
@@ -104,8 +104,8 @@ pub struct Line {
     pub state: State,
     /// The text the step reads, deduced from those before it.
     pub reads: Tongue,
-    /// The snaps the step's route runs through.
-    pub snaps: BTreeSet<String>,
+    /// The providers the step's route runs through.
+    pub providers: BTreeSet<String>,
     /// `reads` is one of several the speech model may report, so what the
     /// step reads is what is heard.
     pub heard: bool,
@@ -181,10 +181,10 @@ impl From<&Hearing> for Hearing {
 /// What a setup's steps read: for a captions setup whose model reports the
 /// language it hears and that has no language of its own, whatever that
 /// model may report; else the one language dictated. `own` is the setup's
-/// language, `setting` the spoken-language setting, `snap` the speech model.
+/// language, `setting` the spoken-language setting, `provider` the speech model.
 pub fn hearing(
     kind: myna_graphs::graphs::Kind,
-    snap: Option<&str>,
+    provider: Option<&str>,
     own: Option<&str>,
     setting: Option<&str>,
     world: &World,
@@ -197,7 +197,7 @@ pub fn hearing(
     if own.is_some() {
         return fixed(own);
     }
-    let Some(family) = snap.and_then(myna_core::language::ModelFamily::from_id) else {
+    let Some(family) = provider.and_then(myna_core::language::ModelFamily::from_id) else {
         return fixed(setting);
     };
     let languages = family.languages();
@@ -266,26 +266,29 @@ fn lines_on(graph: &Graph, dictated: &Tongue, world: &World) -> Vec<Line> {
         .map(|step| {
             let here = reads.clone();
             if !step.on {
-                let snaps = BTreeSet::new();
+                let providers = BTreeSet::new();
                 return Line {
                     state: State::Off,
                     reads: here,
-                    snaps,
+                    providers,
                     heard: false,
                 };
             }
-            let (state, snaps) = match outcomes.next() {
+            let (state, providers) = match outcomes.next() {
                 Some(Outcome::Runs { hops, produces, .. }) => {
                     reads = produces;
                     let owners = hops
                         .iter()
                         .filter_map(|hop| world.owners.get(hop.implementation));
-                    let snaps = owners.clone().map(|(snap, _)| snap.clone()).collect();
+                    let providers = owners
+                        .clone()
+                        .map(|(provider, _)| provider.clone())
+                        .collect();
                     let needs: BTreeSet<Component> = owners
-                        .filter_map(|(snap, install)| {
+                        .filter_map(|(provider, install)| {
                             let component = install.clone()?;
                             Some(Component {
-                                snap: snap.clone(),
+                                provider: provider.clone(),
                                 component,
                             })
                         })
@@ -295,7 +298,7 @@ fn lines_on(graph: &Graph, dictated: &Tongue, world: &World) -> Vec<Line> {
                     } else {
                         State::Needs(needs.into_iter().collect())
                     };
-                    (state, snaps)
+                    (state, providers)
                 }
                 Some(Outcome::Skipped(Skip::Already)) => (State::Already, BTreeSet::new()),
                 Some(Outcome::Skipped(Skip::Unknown)) => (State::Unknown, BTreeSet::new()),
@@ -309,7 +312,7 @@ fn lines_on(graph: &Graph, dictated: &Tongue, world: &World) -> Vec<Line> {
             Line {
                 state,
                 reads: here,
-                snaps,
+                providers,
                 heard: false,
             }
         })
@@ -684,7 +687,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            lines[1].snaps,
+            lines[1].providers,
             BTreeSet::from(["myna-translation".to_owned()])
         );
         assert!(!ready(&lines));
@@ -699,7 +702,7 @@ mod tests {
         ];
         let lines = lines(&graph(steps), &Tongue::parse("en"), &world);
         let component = Component {
-            snap: "myna-translation".into(),
+            provider: "myna-translation".into(),
             component: "model-translate-en-fr".into(),
         };
         assert_eq!(lines[0].state, State::Needs(vec![component]));
@@ -838,7 +841,7 @@ mod tests {
                 line: Line {
                     state,
                     reads: Tongue::parse("en"),
-                    snaps: BTreeSet::new(),
+                    providers: BTreeSet::new(),
                     heard: false,
                 },
             }),
@@ -913,10 +916,10 @@ mod tests {
         ])
     }
 
-    fn captions(snap: &str) -> (Graph, Hearing) {
+    fn captions(provider: &str) -> (Graph, Hearing) {
         let mut graph = graph(vec![GraphStep::new("text.translate").with("to", "es")]);
         graph.kind = myna_graphs::graphs::Kind::Captions;
-        let hearing = hearing(graph.kind, Some(snap), None, None, &laptop());
+        let hearing = hearing(graph.kind, Some(provider), None, None, &laptop());
         (graph, hearing)
     }
 
@@ -954,7 +957,7 @@ mod tests {
         assert_eq!(
             line.state,
             State::Needs(vec![Component {
-                snap: "myna-translation".into(),
+                provider: "myna-translation".into(),
                 component: "model-translate-zh-hans-en".into(),
             }])
         );

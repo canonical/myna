@@ -110,7 +110,7 @@ impl ModelFamily {
         self.0.snap.strip_prefix("myna-").unwrap_or(self.0.snap)
     }
 
-    pub fn snap_name(self) -> &'static str {
+    pub fn provider_id(self) -> &'static str {
         self.0.snap
     }
 

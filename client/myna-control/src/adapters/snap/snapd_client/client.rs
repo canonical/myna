@@ -4,12 +4,17 @@ use async_trait::async_trait;
 
 use myna_core::language::ModelFamily;
 
+use crate::activity::Activity;
+use crate::adapters::snap::changes::parse_history;
+use crate::adapters::snap::connections::ContentConnections;
+use crate::adapters::snap::installed::InstalledSnap;
+use crate::adapters::snap::processes;
 use crate::addons::{is_addon, is_addon_component};
 use crate::command::CancellationToken;
-use crate::diagnostics::InstalledSnap;
-use crate::domain::ContentConnections;
+use crate::domain::ProviderStanding;
+use crate::machine::ProcessMemory;
 use crate::ports::RuntimeObserver;
-use crate::snap_changes::{ChangeInProgress, parse_history};
+use crate::runtime::ComponentBuild;
 
 use super::protocol::{
     ABORT_BODY, CHANGES_ALL, CONTENT_CONNECTIONS, SNAPS, Started, blocking_apply_interface_action,
@@ -85,7 +90,7 @@ impl SnapdClient for UnixSocketSnapdClient {
     async fn changes_in_progress(
         &self,
         cancellation: CancellationToken,
-    ) -> Result<Vec<ChangeInProgress>, SnapdError> {
+    ) -> Result<Vec<Activity>, SnapdError> {
         let socket_path = self.socket_path.clone();
         let timeouts = self.timeouts;
         let handle = gio::spawn_blocking(move || {
@@ -97,7 +102,7 @@ impl SnapdClient for UnixSocketSnapdClient {
     async fn all_changes(
         &self,
         cancellation: CancellationToken,
-    ) -> Result<Vec<ChangeInProgress>, SnapdError> {
+    ) -> Result<Vec<Activity>, SnapdError> {
         let socket_path = self.socket_path.clone();
         let timeouts = self.timeouts;
         let handle = gio::spawn_blocking(move || {
@@ -271,7 +276,7 @@ impl SnapdClient for UnixSocketSnapdClient {
         &self,
         change_id: &str,
         cancellation: CancellationToken,
-    ) -> Result<ChangeInProgress, SnapdError> {
+    ) -> Result<Activity, SnapdError> {
         if !is_valid_change_id(change_id) {
             return Err(SnapdError::Protocol {
                 message: format!("refusing to read invalid change id: {change_id:?}"),
@@ -359,25 +364,27 @@ impl SnapdReads for UnixSocketSnapdClient {
 
 #[async_trait(?Send)]
 impl RuntimeObserver for UnixSocketSnapdClient {
-    async fn installed_snaps(
+    async fn installed_components(
         &self,
         cancellation: CancellationToken,
-    ) -> Result<Vec<InstalledSnap>, String> {
+    ) -> Result<Vec<ComponentBuild>, String> {
         SnapdReads::installed_snaps(self, cancellation)
             .await
+            .map(|snaps| snaps.iter().map(ComponentBuild::from).collect())
             .map_err(|err| err.to_string())
     }
 
-    async fn content_connections(
+    async fn provider_standing(
         &self,
         cancellation: CancellationToken,
-    ) -> Result<ContentConnections, String> {
+    ) -> Result<ProviderStanding, String> {
         SnapdReads::content_connections(self, cancellation)
             .await
+            .map(|connections| connections.standing())
             .map_err(|err| err.to_string())
     }
 
-    async fn network_snaps(
+    async fn network_providers(
         &self,
         cancellation: CancellationToken,
     ) -> Result<std::collections::BTreeSet<String>, String> {
@@ -386,7 +393,17 @@ impl RuntimeObserver for UnixSocketSnapdClient {
             .map_err(|err| err.to_string())
     }
 
-    fn content_connections_blocking(&self) -> Result<ContentConnections, String> {
-        Self::content_connections_blocking(self).map_err(|err| err.to_string())
+    fn provider_process(&self, provider: &str) -> Option<ProcessMemory> {
+        processes::provider_process(provider)
+    }
+
+    fn daemon_process(&self) -> Option<ProcessMemory> {
+        processes::daemon_process()
+    }
+
+    fn provider_standing_blocking(&self) -> Result<ProviderStanding, String> {
+        Self::content_connections_blocking(self)
+            .map(|connections| connections.standing())
+            .map_err(|err| err.to_string())
     }
 }

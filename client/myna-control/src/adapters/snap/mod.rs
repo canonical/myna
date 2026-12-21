@@ -5,11 +5,16 @@
 
 pub mod apply_plan;
 pub mod backend;
+pub mod changes;
 pub mod connections;
 pub mod daemon;
 pub mod install;
+pub mod install_failure;
+pub mod installed;
 pub mod modelctl;
+pub mod processes;
 pub mod snapd_client;
 pub mod store;
 pub mod store_sizes;
 pub mod system_configurator;
+pub mod usage;

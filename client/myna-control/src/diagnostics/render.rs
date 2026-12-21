@@ -10,8 +10,8 @@ use crate::runtime::{ComponentBuild, RuntimeKind};
 
 use super::warnings::{features, ghz, input_method_held, percent, speech_features};
 use super::{
-    DiagnosticConnection, DiagnosticInput, OnboardingState, Warning, build,
-    diagnostic_connection_label, onboarding_state_label, redact_text,
+    DiagnosticConnection, DiagnosticInput, OnboardingState, Warning, diagnostic_connection_label,
+    onboarding_state_label, redact_text,
 };
 
 pub(super) fn render_body(
@@ -35,12 +35,8 @@ fn render_header(out: &mut String, input: &DiagnosticInput, onboarding: Onboardi
     out.push(' ');
     out.push_str(env!("MYNA_VERSION"));
     out.push('\n');
-    if input.runtime == Some(RuntimeKind::Snap) {
-        field(
-            out,
-            &gettextrs::gettext("Snap channel"),
-            crate::adapters::snap::install::INSTALL_CHANNEL,
-        );
+    if let (Some(RuntimeKind::Snap), Some(channel)) = (input.runtime, &input.update_channel) {
+        field(out, &gettextrs::gettext("Snap channel"), channel);
     }
     out.push_str(&gettextrs::gettext("Onboarding"));
     out.push_str(": ");
@@ -147,7 +143,10 @@ fn render_daemon(out: &mut String, input: &DiagnosticInput) {
     out.push('\n');
     out.push_str(&gettextrs::gettext("Daemon"));
     out.push_str(":\n");
-    let myna = input.installed.iter().find(|snap| snap.name == "myna");
+    let myna = input
+        .installed
+        .iter()
+        .find(|provider| provider.name == "myna");
     // Where Settings and the daemon update apart, the daemon's build is its
     // own line; where they are one package, the header names both.
     if input.version_skew {
@@ -211,8 +210,8 @@ fn render_models(out: &mut String, input: &DiagnosticInput) {
     }
     for backend in &input.backends {
         out.push_str("  ");
-        out.push_str(&backend.snap_name);
-        let installed = build(&backend.version, &backend.revision, &backend.channel);
+        out.push_str(&backend.provider);
+        let installed = backend.build.build();
         if !installed.is_empty() {
             out.push(' ');
             out.push_str(&installed);
@@ -238,7 +237,7 @@ fn render_models(out: &mut String, input: &DiagnosticInput) {
         let speech = features(input).and_then(|features| speech_features(features, backend));
         if let Some(running) = speech
             .and_then(|speech| speech.version.as_deref())
-            .filter(|running| *running != backend.version)
+            .filter(|running| *running != backend.build.version)
         {
             field(out, &gettextrs::gettext("Running"), &redact_text(running));
         }
@@ -269,19 +268,19 @@ fn render_providers(out: &mut String, input: &DiagnosticInput) {
     let providers: Vec<&ComponentBuild> = input
         .installed
         .iter()
-        .filter(|snap| is_provider(&snap.name))
+        .filter(|provider| is_provider(&provider.name))
         .collect();
     if providers.is_empty() {
         out.push_str("  ");
         out.push_str(&gettextrs::gettext("(none installed)"));
         out.push('\n');
     }
-    for snap in providers {
-        let _written = write!(out, "  {} {}", snap.name, snap.build());
+    for provider in providers {
+        let _written = write!(out, "  {} {}", provider.name, provider.build());
         if input
             .feeding
             .as_ref()
-            .is_some_and(|feeding| !feeding.contains(&snap.name))
+            .is_some_and(|feeding| !feeding.contains(&provider.name))
         {
             out.push_str(" - ");
             out.push_str(&diagnostic_connection_label(
@@ -299,7 +298,7 @@ fn render_providers(out: &mut String, input: &DiagnosticInput) {
             } else if input
                 .installed
                 .iter()
-                .any(|snap| myna_core::diarization::CURATED.contains(&snap.name.as_str()))
+                .any(|provider| myna_core::diarization::CURATED.contains(&provider.name.as_str()))
             {
                 gettextrs::gettext("not running")
             } else {
@@ -379,7 +378,7 @@ fn render_problems_and_warnings(
 }
 
 /// Text model, translation, voice and speaker identification providers Myna
-/// knows by name; any other snap is not reported.
+/// knows by name; any other provider is not reported.
 pub(super) fn is_provider(name: &str) -> bool {
     myna_graphs::text::CURATED
         .iter()

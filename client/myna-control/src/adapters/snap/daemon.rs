@@ -3,7 +3,7 @@
 
 use myna_core::packaging::{Kind, Packaging};
 
-use crate::onboarding::MYNA_SNAP;
+use crate::adapters::snap::install::MYNA_SNAP;
 
 /// What an older daemon, which cannot say, is.
 pub fn released() -> Packaging {

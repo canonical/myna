@@ -103,7 +103,7 @@ pub(super) fn test_ui_ports_settings(
         shown_state: RefCell::new(None),
         opened: RefCell::new(None),
         backend_tab_shown: std::cell::Cell::new(false),
-        installed_snaps: RefCell::new(Vec::new()),
+        installed_components: RefCell::new(Vec::new()),
         inventory_complete: std::cell::Cell::new(false),
         inventory_failure: RefCell::new(None),
         performance: RefCell::new(None),

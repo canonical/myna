@@ -1,4 +1,4 @@
-//! What installing a snap downloads: the store's sizes, read when they are
+//! What installing a provider downloads: the store's sizes, read when they are
 //! shown, over the components the speech model catalog says this machine's
 //! engine takes. GTK-free.
 
@@ -32,15 +32,15 @@ impl DownloadSize {
     }
 }
 
-/// A snap's size in the store, and each of its components'.
+/// A provider's size in the store, and each of its components'.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct SnapSizes {
-    pub snap: u64,
+pub struct ProviderSizes {
+    pub provider: u64,
     pub components: BTreeMap<String, u64>,
 }
 
-/// The store's answer, by snap.
-pub type StoreSizes = BTreeMap<String, SnapSizes>;
+/// The store's answer, by provider.
+pub type StoreSizes = BTreeMap<String, ProviderSizes>;
 
 /// A PCI device of this machine.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,7 +80,7 @@ pub fn pci_devices(devices: &Path) -> Vec<PciDevice> {
         .collect()
 }
 
-/// This machine's architecture as snapd and the store name it.
+/// This machine's architecture as the runtime and the store name it.
 pub fn architecture() -> &'static str {
     match std::env::consts::ARCH {
         "x86_64" => "amd64",
@@ -107,18 +107,18 @@ impl Downloads {
         }
     }
 
-    /// What installing `snap` alone downloads.
-    pub fn snap(&self, snap: &str) -> Option<DownloadSize> {
-        Some(DownloadSize::Exact(self.sizes.get(snap)?.snap))
+    /// What installing `provider` alone downloads.
+    pub fn provider(&self, provider: &str) -> Option<DownloadSize> {
+        Some(DownloadSize::Exact(self.sizes.get(provider)?.provider))
     }
 
     /// What installing `family` downloads, with `component` in place of its
     /// engine's own model when one is named; none until the store answers.
-    /// The snap's install hook picks the engine, and may pass over one this
+    /// The provider's install hook picks the engine, and may pass over one this
     /// machine has the device for, as it does for a GPU with no driver: with
     /// several to pick from it is the most it may fetch.
     pub fn model(&self, family: ModelFamily, component: Option<&str>) -> Option<DownloadSize> {
-        let store = self.sizes.get(family.snap_name())?;
+        let store = self.sizes.get(family.provider_id())?;
         let component = component.as_slice();
         let totals: Vec<u64> = family
             .engines
@@ -137,7 +137,7 @@ impl Downloads {
                 // One the store's revision lacks cannot be picked.
                 let sizes = engine.runtime.iter().chain(model);
                 let sizes = sizes.map(|name| store.components.get(*name).copied());
-                Some(store.snap + sizes.sum::<Option<u64>>()?)
+                Some(store.provider + sizes.sum::<Option<u64>>()?)
             })
             .collect();
         let most = totals.iter().copied().max()?;
@@ -151,7 +151,7 @@ impl Downloads {
 
 #[cfg(any(test, feature = "testing"))]
 pub mod testing {
-    use super::{Downloads, PciDevice, SnapSizes};
+    use super::{Downloads, PciDevice, ProviderSizes};
 
     pub const NVIDIA: PciDevice = PciDevice {
         vendor: 0x10de,
@@ -162,18 +162,18 @@ pub mod testing {
     /// A machine with `devices` and a store that has answered.
     pub fn machine(devices: &[PciDevice]) -> Downloads {
         const MB: u64 = 1_000_000;
-        let snap = |snap: u64, components: &[(&str, u64)]| SnapSizes {
-            snap: snap * MB,
+        let provider = |provider: u64, components: &[(&str, u64)]| ProviderSizes {
+            provider: provider * MB,
             components: components
                 .iter()
                 .map(|(name, size)| ((*name).to_owned(), size * MB))
                 .collect(),
         };
         let sizes = [
-            ("myna", snap(10, &[])),
+            ("myna", provider(10, &[])),
             (
                 "myna-parakeet",
-                snap(
+                provider(
                     50,
                     &[
                         ("gpu-nvidia", 1_500),
@@ -184,7 +184,7 @@ pub mod testing {
             ),
             (
                 "myna-whisper",
-                snap(
+                provider(
                     120,
                     &[
                         ("amd-npu-runtime", 10),
@@ -195,14 +195,14 @@ pub mod testing {
                     ],
                 ),
             ),
-            ("myna-funasr", snap(60, &[("model-sensevoice", 240)])),
+            ("myna-funasr", provider(60, &[("model-sensevoice", 240)])),
             (
                 "myna-indicconformer",
-                snap(45, &[("model-indicconformer-hi", 175)]),
+                provider(45, &[("model-indicconformer-hi", 175)]),
             ),
             (
                 "myna-nemotron",
-                snap(
+                provider(
                     45,
                     &[("model-nemotron-3-5", 830), ("model-nemotron-en", 805)],
                 ),
@@ -298,7 +298,7 @@ mod tests {
         let mut silent = plain();
         silent.sizes.clear();
         assert_eq!(size(&silent, "parakeet"), None);
-        assert_eq!(silent.snap("myna"), None);
+        assert_eq!(silent.provider("myna"), None);
     }
 
     /// Every component the catalog can ask for has a size here, so a model

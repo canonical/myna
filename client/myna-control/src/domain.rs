@@ -1,9 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use myna_core::language::ModelFamily;
-use serde::Deserialize;
-
 /// One backend a provider offers: the provider it comes from, the slot it
 /// connects through and, once read, the handle its settings are written by.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -227,7 +224,7 @@ pub enum ActiveBackendState {
     MultiplyConnected(Vec<BackendIdentity>),
 }
 
-/// The models snapd lists and the ones `myna:backend` is connected to.
+/// The models the runtime lists and the ones `myna:backend` is connected to.
 /// Several may be connected at once: each setup runs on its own, and the
 /// active one is Myna's model, the one a setup naming none runs on.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -261,7 +258,7 @@ impl ConnectionSnapshot {
         self
     }
 
-    /// With several connected, `preferred` (Myna's model, by snap) is the
+    /// With several connected, `preferred` (Myna's model, by provider) is the
     /// active one when it is among them; otherwise nothing changes.
     #[must_use]
     pub fn prefer(mut self, preferred: Option<&str>) -> Self {
@@ -282,7 +279,7 @@ impl ConnectionSnapshot {
     }
 
     /// The same models listed and connected as `other`, whichever is
-    /// Myna's: the preference is a setting, not snapd's state.
+    /// Myna's: the preference is a setting, not the runtime's state.
     pub fn same_wiring(&self, other: &Self) -> bool {
         (&self.backends, &self.connected, &self.strays)
             == (&other.backends, &other.connected, &other.strays)
@@ -303,88 +300,35 @@ impl ConnectionSnapshot {
     }
 }
 
-/// Content id of the slots Myna's `backend` plug can connect to.
-pub const PROVIDER_CONTENT_ID: &str = "inference-provider";
-
-/// The `task` slot attribute of a provider that transcribes speech. Other
-/// inference snaps, LLMs such as gemma4, share [`PROVIDER_CONTENT_ID`].
-pub const SPEECH_TO_TEXT_TASK: &str = "speech-to-text";
-
-/// One content slot as `GET /v2/connections?select=all&interface=content`
-/// lists it: its own attributes and the plugs connected to it.
-#[derive(Clone, Debug, Deserialize)]
-pub struct ContentSlot {
-    pub(crate) snap: String,
-    pub(crate) slot: String,
-    #[serde(default)]
-    attrs: BTreeMap<String, serde_json::Value>,
-    #[serde(default)]
-    connections: Vec<PlugReference>,
+/// Which providers feed the daemon and which of them are speech models: the
+/// standing of every provider on the machine, as the runtime reads it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ProviderStanding {
+    feeding: BTreeSet<String>,
+    speech_models: Vec<String>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
-struct PlugReference {
-    snap: String,
-    plug: String,
-}
-
-/// The `result` of that request. Its `established` and `plugs` lists say
-/// nothing the slots do not.
-#[derive(Clone, Debug, Default, Deserialize)]
-pub struct ContentConnections {
-    #[serde(default)]
-    pub(crate) slots: Vec<ContentSlot>,
-}
-
-impl ContentConnections {
-    /// Whether `myna:backend` is connected to a slot of `snap`.
-    pub fn feeds_myna(&self, snap: &str) -> bool {
-        self.slots.iter().any(|s| s.snap == snap && s.feeds_myna())
+impl ProviderStanding {
+    pub fn new(feeding: BTreeSet<String>, speech_models: Vec<String>) -> Self {
+        Self {
+            feeding,
+            speech_models,
+        }
     }
 
-    /// Every snap `myna:backend` is connected to: models and providers.
+    /// Whether the daemon is fed by `provider`.
+    pub fn feeds_myna(&self, provider: &str) -> bool {
+        self.feeding.contains(provider)
+    }
+
+    /// Every provider feeding the daemon: models and helpers.
     pub fn feeding_myna(&self) -> BTreeSet<String> {
-        self.slots
-            .iter()
-            .filter(|s| s.feeds_myna())
-            .map(|s| s.snap.clone())
-            .collect()
+        self.feeding.clone()
     }
 
-    /// The speech model snaps `myna:backend` is connected to.
+    /// The speech model providers feeding the daemon.
     pub fn speech_models(&self) -> Vec<String> {
-        let mut snaps: Vec<String> = self
-            .slots
-            .iter()
-            .filter(|s| s.is_model() && s.feeds_myna())
-            .map(|s| s.snap.clone())
-            .collect();
-        snaps.dedup();
-        snaps
-    }
-}
-
-impl ContentSlot {
-    /// A [`PROVIDER_CONTENT_ID`] slot of a known Myna family's snap, or one
-    /// whose `task` is [`SPEECH_TO_TEXT_TASK`]. The store rejects the
-    /// attribute, so only the unpublished fake backend carries it.
-    pub(crate) fn is_model(&self) -> bool {
-        let attribute = |key: &str| self.attrs.get(key).and_then(serde_json::Value::as_str);
-        attribute("content") == Some(PROVIDER_CONTENT_ID)
-            && (attribute("task") == Some(SPEECH_TO_TEXT_TASK)
-                || ModelFamily::from_id(&self.snap).is_some())
-    }
-
-    /// A text model or voice provider's slot, connected beside the speech
-    /// model.
-    pub(crate) fn is_helper_provider(&self) -> bool {
-        crate::addons::is_addon(&self.snap)
-    }
-
-    pub(crate) fn feeds_myna(&self) -> bool {
-        self.connections
-            .iter()
-            .any(|plug| plug.snap == "myna" && plug.plug == "backend")
+        self.speech_models.clone()
     }
 }
 
@@ -488,7 +432,7 @@ impl EngineOptions {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum BackendSurface {
-    SnapInventory,
+    Inventory,
     Connections,
     ModelctlApp,
     ModelctlConfig,

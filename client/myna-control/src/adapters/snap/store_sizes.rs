@@ -9,7 +9,7 @@ use serde_json::json;
 use soup::prelude::*;
 
 use crate::adapters::snap::install::INSTALL_CHANNEL;
-use crate::downloads::{SnapSizes, StoreSizes, architecture};
+use crate::downloads::{ProviderSizes, StoreSizes, architecture};
 
 const STORE: &str = "https://api.snapcraft.io/v2/snaps/refresh";
 
@@ -91,8 +91,8 @@ fn parse(answer: &[u8]) -> Result<StoreSizes, String> {
         let components = snap.resources.into_iter();
         Some((
             found.name?,
-            SnapSizes {
-                snap: snap.download.size,
+            ProviderSizes {
+                provider: snap.download.size,
                 components: components.map(|c| (c.name, c.download.size)).collect(),
             },
         ))
@@ -148,7 +148,7 @@ mod tests {
         );
         let sizes = sizes.unwrap();
         assert_eq!(sizes.len(), 2);
-        assert_eq!(sizes["myna"].snap, 10);
+        assert_eq!(sizes["myna"].provider, 10);
         assert_eq!(sizes["myna-whisper"].components["model-base"], 150);
         assert!(question.contains(&format!(r#""channel":"{INSTALL_CHANNEL}""#)));
         assert!(question.contains(&format!("Snap-Device-Architecture: {}", architecture())));

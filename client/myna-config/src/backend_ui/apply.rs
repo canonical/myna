@@ -8,6 +8,7 @@ use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
+use myna_control::activity::ApplyProgress;
 use myna_control::backend_apply::{
     ApplyFailure, ApplyPreview, ApplySuccess, PrepareApplyError, ValidationIssue,
     execute_backend_apply, prepare_change,
@@ -19,7 +20,6 @@ use myna_control::failure::failure_details;
 pub(crate) use myna_control::failure::system_error_details;
 use myna_control::markup::escape_markup;
 use myna_control::operation_gate::{OperationCoordinator, OperationKind};
-use myna_control::snap_changes::ApplyProgress;
 
 use super::BackendUi;
 use super::diagnostics::{
@@ -895,7 +895,7 @@ pub(super) mod tests {
             &self,
             _change_id: &str,
             _cancellation: CancellationToken,
-        ) -> Result<myna_control::snap_changes::ChangeInProgress, String> {
+        ) -> Result<myna_control::activity::Activity, String> {
             unreachable!("Model Settings never follows an install")
         }
 

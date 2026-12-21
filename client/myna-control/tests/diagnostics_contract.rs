@@ -1,6 +1,6 @@
+use myna_control::adapters::snap::installed::InstalledSnap;
 use myna_control::diagnostics::{
-    BackendDiagnostic, DiagnosticConnection, DiagnosticInput, InstalledSnap, OnboardingState,
-    present_diagnostics,
+    BackendDiagnostic, DiagnosticConnection, DiagnosticInput, OnboardingState, present_diagnostics,
 };
 
 fn built(
@@ -59,7 +59,7 @@ fn onboarding_uses_discovered_backend_identities_not_snap_name_prefixes() {
         installed: myna_and_unrelated,
         inventory_complete: true,
         backends: vec![BackendDiagnostic {
-            snap_name: "community-asr".into(),
+            provider: "community-asr".into(),
             connection: DiagnosticConnection::Connected,
             ..BackendDiagnostic::default()
         }],
@@ -71,7 +71,7 @@ fn onboarding_uses_discovered_backend_identities_not_snap_name_prefixes() {
         installed: installed(&[("community-asr", "1.0")]),
         inventory_complete: true,
         backends: vec![BackendDiagnostic {
-            snap_name: "community-asr".into(),
+            provider: "community-asr".into(),
             ..BackendDiagnostic::default()
         }],
         ..DiagnosticInput::default()
@@ -81,7 +81,7 @@ fn onboarding_uses_discovered_backend_identities_not_snap_name_prefixes() {
     let incomplete = present_diagnostics(DiagnosticInput {
         installed: installed(&[("myna", "1.2.3")]),
         backends: vec![BackendDiagnostic {
-            snap_name: "community-asr".into(),
+            provider: "community-asr".into(),
             ..BackendDiagnostic::default()
         }],
         ..DiagnosticInput::default()
@@ -95,8 +95,11 @@ fn only_discovered_backends_are_reported() {
         installed: installed(&[("myna", "1.2.3"), ("myna-unrelated", "4.0")]),
         inventory_complete: true,
         backends: vec![BackendDiagnostic {
-            snap_name: "community-asr".into(),
-            version: "3.0".into(),
+            provider: "community-asr".into(),
+            build: myna_control::runtime::ComponentBuild {
+                version: "3.0".into(),
+                ..Default::default()
+            },
             ..BackendDiagnostic::default()
         }],
         ..DiagnosticInput::default()
@@ -122,7 +125,7 @@ fn diagnostics_status_values_are_translatable_user_facing_labels() {
         installed: installed(&[("myna", "1.2.3")]),
         inventory_complete: true,
         backends: vec![BackendDiagnostic {
-            snap_name: "community-asr".into(),
+            provider: "community-asr".into(),
             connection: DiagnosticConnection::Connected,
             ..BackendDiagnostic::default()
         }],
@@ -165,7 +168,8 @@ fn failed_backend_discovery_does_not_claim_onboarding_is_complete() {
 
 mod performance_warnings {
     use super::{built, has_field};
-    use myna_control::diagnostics::{DiagnosticInput, InstalledSnap, present_diagnostics};
+    use myna_control::adapters::snap::installed::InstalledSnap;
+    use myna_control::diagnostics::{DiagnosticInput, present_diagnostics};
     use myna_control::performance::{
         ClockClass, ClockFacts, PerformanceFacts, PowerFacts, Pressure,
     };

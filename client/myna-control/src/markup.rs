@@ -3,7 +3,7 @@
 //! Any dynamic string routed through a GTK widget property that interprets
 //! Pango markup (`AdwActionRow.subtitle`, `AdwPreferencesGroup.description`,
 //! `Gtk.Label` with `use-markup: true`, etc.) must be escaped so that
-//! backend-provided content — snap names, absolute paths like `<path>` or
+//! backend-provided content — provider names, absolute paths like `<path>` or
 //! `ws:<path>`, error messages that contain `&`, `<`, `>` — does not become
 //! interpreted markup. Diagnostics `TextView`s are excluded because they show
 //! plain text via a `GtkTextBuffer` and do not interpret markup.

@@ -210,7 +210,7 @@ fn bare_machine_operations() -> Vec<CommandRequest> {
 #[test]
 fn every_family_s_set_up_passes_the_executor_s_allowlist() {
     for family in ModelFamily::all() {
-        let snap = family.snap_name();
+        let snap = family.provider_id();
         let operations: Vec<CommandRequest> = set_up_arguments(&SetUpPlan {
             prerequisites: true,
             installs: vec!["myna".to_owned(), snap.to_owned()],
@@ -246,10 +246,7 @@ fn a_set_up_installs_every_myna_snap_from_the_deb_s_channel() {
     let arguments = set_up_arguments(&plan);
     let installs: Vec<&Vec<String>> = arguments.iter().filter(|a| a[0] == "install").collect();
     assert_eq!(installs.len(), 5, "{arguments:?}");
-    let flag = format!(
-        "--channel={}",
-        crate::adapters::snap::install::INSTALL_CHANNEL
-    );
+    let flag = format!("--channel={INSTALL_CHANNEL}");
     for install in installs {
         assert_eq!(install[1], flag, "{install:?}");
     }
@@ -687,7 +684,7 @@ impl SnapdClient for ScriptedSnapd {
         &self,
         _change_id: &str,
         _cancellation: CancellationToken,
-    ) -> Result<ChangeInProgress, SnapdError> {
+    ) -> Result<Activity, SnapdError> {
         unreachable!("no switch follows an install")
     }
 }
@@ -1063,4 +1060,50 @@ fn backend_switch_rejects_disconnect_after_connect() {
 
 fn invalid_switch_plan(operations: Vec<CommandRequest>) -> Vec<CommandRequest> {
     operations
+}
+
+#[test]
+fn a_failed_set_up_names_the_step_whose_command_failed() {
+    let runtime = SnapRuntime::new(Arc::new(FakeCommandRunner::default()));
+    let command = |arguments: &[&str]| FailedStep::Command {
+        executable: "snap".to_owned(),
+        arguments: arguments.iter().map(|value| (*value).to_owned()).collect(),
+        exit_status: Some(1),
+        stderr: String::new(),
+    };
+    assert_eq!(
+        runtime.failed_set_up_step(Some(&command(&["install", INSTALL_FLAG, "myna"]))),
+        ComponentId::Client
+    );
+    assert_eq!(
+        runtime.failed_set_up_step(Some(&command(&["install", INSTALL_FLAG, "myna-parakeet"]))),
+        ComponentId::Model
+    );
+    assert_eq!(
+        runtime.failed_set_up_step(Some(&command(&[
+            "set",
+            "system",
+            "experimental.user-daemons=true"
+        ]))),
+        ComponentId::UserServices
+    );
+    assert_eq!(
+        runtime.failed_set_up_step(Some(&command(&[
+            "connect",
+            "myna:backend",
+            "myna-parakeet:provider"
+        ]))),
+        ComponentId::Model
+    );
+    // pkexec refusing the prompt names pkexec, before any step ran.
+    assert_eq!(
+        runtime.failed_set_up_step(Some(&FailedStep::Command {
+            executable: "pkexec".to_owned(),
+            arguments: Vec::new(),
+            exit_status: Some(127),
+            stderr: String::new(),
+        })),
+        ComponentId::UserServices
+    );
+    assert_eq!(runtime.failed_set_up_step(None), ComponentId::UserServices);
 }

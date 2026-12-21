@@ -9,13 +9,12 @@ use std::future::Future;
 use std::pin::Pin;
 use std::time::Duration;
 
-use crate::adapters::snap::install::{StoreError, install_request, store_error};
+use crate::activity::{Activity, ActivityState};
 use crate::command::CancellationToken;
 use crate::ports::SystemConfiguratorError;
 use crate::runtime::PackageRuntime;
-use crate::snap_changes::ChangeInProgress;
 
-/// Failed reads in a row, a second apart, that end following: snapd
+/// Failed reads in a row, a second apart, that end following: the runtime
 /// restarting mid-install is not the install failing.
 const UNREADABLE_READS: u32 = 10;
 
@@ -35,49 +34,57 @@ impl std::fmt::Debug for Follow<'_> {
 /// Why following a change ended short of success.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ChangeFailure {
-    /// Stopped following; snapd's change carries on.
+    /// Stopped following; the runtime's change carries on.
     Cancelled,
-    /// snapd finished the change without doing it.
+    /// the runtime finished the change without doing it.
     Failed(String),
     /// The change could not be read.
     Unreadable(String),
 }
 
-/// Install `snap` and follow its change to the end. `report` hears each new
+/// Install `provider` and follow its change to the end. `report` hears each new
 /// download percentage, measured against at least `expected_bytes`, which
 /// never goes down, and none while no download runs.
 #[expect(
     clippy::print_stderr,
-    reason = "emits STORE_ERROR_PREFIX lines verbatim to stderr for journal evidence"
+    reason = "emits the runtime's failure evidence lines verbatim to stderr for journal evidence"
 )]
 pub async fn install(
     runtime: &dyn PackageRuntime,
-    snap: &str,
+    provider: &str,
     expected_bytes: u64,
     follow: &Follow<'_>,
     report: &dyn Fn(Option<u8>),
 ) -> Result<(), SystemConfiguratorError> {
-    let outcome = install_once(runtime, snap, expected_bytes, follow, report).await;
-    let Some(error) = store_error(&outcome).filter(StoreError::transient) else {
+    let outcome = install_once(runtime, provider, expected_bytes, follow, report).await;
+    let Some(line) = outcome
+        .as_ref()
+        .err()
+        .and_then(|error| runtime.failure_evidence(error, provider, true))
+    else {
         return outcome;
     };
-    eprintln!("{}", error.evidence(snap, true));
-    let outcome = install_once(runtime, snap, expected_bytes, follow, report).await;
-    if let Some(error) = store_error(&outcome) {
-        eprintln!("{}", error.evidence(snap, false));
+    eprintln!("{line}");
+    let outcome = install_once(runtime, provider, expected_bytes, follow, report).await;
+    if let Some(line) = outcome
+        .as_ref()
+        .err()
+        .and_then(|error| runtime.failure_evidence(error, provider, false))
+    {
+        eprintln!("{line}");
     }
     outcome
 }
 
 async fn install_once(
     runtime: &dyn PackageRuntime,
-    snap: &str,
+    provider: &str,
     expected_bytes: u64,
     follow: &Follow<'_>,
     report: &dyn Fn(Option<u8>),
 ) -> Result<(), SystemConfiguratorError> {
     let Some(change_id) = runtime
-        .install_provider(snap, follow.cancellation.clone())
+        .install_provider(provider, follow.cancellation.clone())
         .await?
     else {
         return Ok(());
@@ -87,19 +94,19 @@ async fn install_once(
         .map_err(|failure| match failure {
             ChangeFailure::Cancelled => SystemConfiguratorError::Cancelled,
             ChangeFailure::Failed(message) => SystemConfiguratorError::request_execution(
-                install_request(snap),
+                runtime.install_request(provider),
                 Some(202),
                 message,
             ),
             ChangeFailure::Unreadable(message) => SystemConfiguratorError::request_execution(
-                format!("GET /v2/changes/{change_id}"),
+                runtime.activity_request(&change_id),
                 None,
                 message,
             ),
         })
 }
 
-/// Follow change `change_id` until snapd is done with it, whoever started it.
+/// Follow change `change_id` until the runtime is done with it, whoever started it.
 pub async fn follow_change(
     runtime: &dyn PackageRuntime,
     change_id: &str,
@@ -128,7 +135,7 @@ pub async fn follow_change_observed(
     runtime: &dyn PackageRuntime,
     change_id: &str,
     follow: &Follow<'_>,
-    observe: &dyn Fn(&ChangeInProgress),
+    observe: &dyn Fn(&Activity),
 ) -> Result<(), ChangeFailure> {
     let mut unreadable = 0;
     loop {
@@ -151,11 +158,11 @@ pub async fn follow_change_observed(
         };
         unreadable = 0;
         if change.ready() {
-            return match (change.err(), change.status()) {
+            return match (change.err(), change.state()) {
                 (Some(err), _) => Err(ChangeFailure::Failed(err.to_owned())),
-                (None, "Done") => Ok(()),
-                (None, status) => Err(ChangeFailure::Failed(format!(
-                    "snapd ended the change as {status}"
+                (None, ActivityState::Done) => Ok(()),
+                (None, state) => Err(ChangeFailure::Failed(format!(
+                    "the change ended as {state}"
                 ))),
             };
         }

@@ -3,8 +3,9 @@ use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 
+use crate::activity::Activity;
+use crate::adapters::snap::changes::{parse_change, parse_changes};
 use crate::command::CancellationToken;
-use crate::snap_changes::{ChangeInProgress, parse_change, parse_changes};
 
 use super::http::do_request;
 use super::{
@@ -114,7 +115,7 @@ pub(super) fn blocking_change(
     timeouts: SnapdTimeouts,
     path: &str,
     cancellation: CancellationToken,
-) -> Result<ChangeInProgress, SnapdError> {
+) -> Result<Activity, SnapdError> {
     let result = blocking_get(socket_path, timeouts, path, "a change", &cancellation)?;
     parse_change(result.json).map_err(|message| SnapdError::Protocol {
         message: format!("could not parse the change: {message}"),
@@ -157,7 +158,7 @@ pub(super) fn blocking_changes_in_progress(
     socket_path: &Path,
     timeouts: SnapdTimeouts,
     cancellation: CancellationToken,
-) -> Result<Vec<ChangeInProgress>, SnapdError> {
+) -> Result<Vec<Activity>, SnapdError> {
     let result = blocking_get(
         socket_path,
         timeouts,

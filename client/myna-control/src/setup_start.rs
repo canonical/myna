@@ -9,19 +9,19 @@ use myna_graphs::graphs::{Graph, Graphs, Kind, Output, Sink, Source};
 /// as it is said when it is there, else the first that streams. None when no
 /// installed model does.
 pub fn captions_model(installed: &[String]) -> Option<String> {
-    let streams = |snap: &&String| suits_captions(snap);
+    let streams = |provider: &&String| suits_captions(provider);
     installed
         .iter()
-        .find(|snap| {
-            ModelFamily::from_id(snap).is_some_and(|model| model.streaming == Streaming::Words)
+        .find(|provider| {
+            ModelFamily::from_id(provider).is_some_and(|model| model.streaming == Streaming::Words)
         })
         .or_else(|| installed.iter().find(streams))
         .cloned()
 }
 
-/// Whether `snap` shows words as they are said, which captions need.
-pub fn suits_captions(snap: &str) -> bool {
-    ModelFamily::from_id(snap).is_some_and(ModelFamily::streams)
+/// Whether `provider` shows words as they are said, which captions need.
+pub fn suits_captions(provider: &str) -> bool {
+    ModelFamily::from_id(provider).is_some_and(ModelFamily::streams)
 }
 
 /// What captions listen to when nothing was chosen: an application that
@@ -111,13 +111,13 @@ mod tests {
         }
     }
 
-    fn snaps(names: &[&str]) -> Vec<String> {
+    fn providers(names: &[&str]) -> Vec<String> {
         names.iter().map(|s| (*s).to_owned()).collect()
     }
 
     #[test]
     fn captions_start_on_nemotron_when_installed_else_a_model_that_streams() {
-        let pick = |names: &[&str]| captions_model(&snaps(names));
+        let pick = |names: &[&str]| captions_model(&providers(names));
         assert_eq!(
             pick(&["myna-parakeet", "myna-nemotron"]).as_deref(),
             Some("myna-nemotron")
@@ -171,7 +171,7 @@ mod tests {
     #[test]
     fn the_captions_preset_gets_a_model_that_streams_and_keeps_its_app() {
         let shipped = myna_graphs::graphs::caption_presets().remove(0);
-        let fitted = fit(shipped.clone(), &snaps(&["myna-nemotron"]));
+        let fitted = fit(shipped.clone(), &providers(&["myna-nemotron"]));
         assert_eq!(fitted.source, shipped.source);
         assert_eq!(fitted.model.provider.as_deref(), Some("myna-nemotron"));
         assert!(!fitted.modified());

@@ -212,20 +212,20 @@ mod tests {
     fn a_folder_or_a_relative_name_is_not_a_file_to_share() {
         let done = futures_lite_block(async {
             (
-                grant(&snap(), Path::new("/tmp"), false).await,
-                grant(&snap(), Path::new("notes.txt"), false).await,
+                grant(&provider(), Path::new("/tmp"), false).await,
+                grant(&provider(), Path::new("notes.txt"), false).await,
             )
         });
         assert_eq!(done.0, Err(GrantError::NotAFile));
         assert_eq!(done.1, Err(GrantError::NotAFile));
         let file = std::env::current_exe().unwrap();
         for not in [Path::new("/"), Path::new("notes"), &file] {
-            let refused = futures_lite_block(grant_folder(&snap(), not));
+            let refused = futures_lite_block(grant_folder(&provider(), not));
             assert_eq!(refused, Err(GrantError::NotAFolder), "{not:?}");
         }
     }
 
-    fn snap() -> Packaging {
+    fn provider() -> Packaging {
         crate::adapters::snap::daemon::released()
     }
 

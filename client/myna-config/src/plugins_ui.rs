@@ -194,7 +194,7 @@ fn add_plugin(
 ) {
     let name = gettextrs::gettext(&addon.name);
     let mut about = gettextrs::gettext(&addon.summary);
-    if ui.reaches_network(std::iter::once(&addon.snap)) {
+    if ui.reaches_network(std::iter::once(&addon.provider)) {
         about = format!(
             "{about} {}",
             gettextrs::gettext("It can reach the internet.")
@@ -203,12 +203,12 @@ fn add_plugin(
     // TRANSLATORS: {steps} is a list of processing steps.
     let gives = gettextrs::gettext("Steps: {steps}").replace("{steps}", &steps(addon));
     let subtitle = format!("{about}\n{gives}");
-    let busy = ui.working_on(&addon.snap);
-    let installed = ui.has_addon(&addon.snap);
+    let busy = ui.working_on(&addon.provider);
+    let installed = ui.has_addon(&addon.provider);
     let mut downloads: Vec<(String, Download, bool)> = if installed && !busy {
         let served = ui.served.borrow();
-        let have = addons::downloads(&addon.snap, &served).into_iter();
-        let lack = addons::missing(&addon.snap, &served).into_iter();
+        let have = addons::downloads(&addon.provider, &served).into_iter();
+        let lack = addons::missing(&addon.provider, &served).into_iter();
         have.map(|download| (download, true))
             .chain(lack.map(|download| (download, false)))
             .map(|(download, have)| (title(&download, world), download, have))
@@ -246,7 +246,7 @@ fn add_plugin(
     };
     group.add(&row);
     if busy {
-        add_suffix(&ui.status_for(&addon.snap));
+        add_suffix(&ui.status_for(&addon.provider));
         return;
     }
     if !installed {
@@ -263,7 +263,7 @@ fn add_plugin(
     crate::processing_ui::name_button(&remove, &what);
     remove.connect_clicked({
         let (ui, name) = (Rc::downgrade(ui), name.clone());
-        move |_| ask(&ui, &addon.snap, None, &name)
+        move |_| ask(&ui, &addon.provider, None, &name)
     });
     if crate::ui::capabilities::can_install_providers() {
         add_suffix(remove.upcast_ref());
@@ -309,7 +309,14 @@ fn model_row(
     remove.update_property(&[gtk::accessible::Property::Label(&what)]);
     remove.connect_clicked({
         let (ui, title) = (Rc::downgrade(ui), title.to_owned());
-        move |_| ask(&ui, &addon.snap, Some(download.component.clone()), &title)
+        move |_| {
+            ask(
+                &ui,
+                &addon.provider,
+                Some(download.component.clone()),
+                &title,
+            );
+        }
     });
     row.add_suffix(&remove);
     row
@@ -450,7 +457,7 @@ fn install_button(
         let ui = Rc::downgrade(ui);
         move |_| {
             if let Some(ui) = ui.upgrade() {
-                ui.change_addon(&addon.snap, Action::Install(components.clone()));
+                ui.change_addon(&addon.provider, Action::Install(components.clone()));
             }
         }
     });
@@ -804,7 +811,7 @@ pub(crate) mod tests {
             let asked: Vec<_> = ui.requested.borrow().iter().cloned().collect();
             let wanted: Vec<_> = addons::catalog()
                 .iter()
-                .map(|a| (a.snap.clone(), Action::Install(Vec::new())))
+                .map(|a| (a.provider.clone(), Action::Install(Vec::new())))
                 .collect();
             assert_eq!(asked, wanted);
         });

@@ -10,8 +10,7 @@ use crate::runtime::ComponentBuild;
 
 use super::render::is_provider;
 use super::{
-    BackendDiagnostic, DiagnosticConnection, DiagnosticInput, OnboardingState, Warning, build,
-    redact_text,
+    BackendDiagnostic, DiagnosticConnection, DiagnosticInput, OnboardingState, Warning, redact_text,
 };
 
 const OFFSET_WARNING_DB: i32 = -40;
@@ -61,7 +60,7 @@ pub(super) fn speech_features<'a>(
     features
         .speech
         .iter()
-        .find(|speech| speech.provider == backend.snap_name)
+        .find(|speech| speech.provider == backend.provider)
 }
 
 /// A component that lacks what a setup needs of it, named with what stops
@@ -86,8 +85,12 @@ pub(super) fn drift_warnings(input: &DiagnosticInput) -> Vec<Warning> {
         };
         let model = format!(
             "{} {}",
-            backend.snap_name,
-            build(&backend.version, &backend.revision, "")
+            backend.provider,
+            ComponentBuild {
+                channel: None,
+                ..backend.build.clone()
+            }
+            .build()
         );
         if labels {
             match speech.timestamps {
@@ -126,14 +129,14 @@ pub(super) fn drift_warnings(input: &DiagnosticInput) -> Vec<Warning> {
     let diarizer = input
         .installed
         .iter()
-        .find(|snap| myna_core::diarization::CURATED.contains(&snap.name.as_str()));
+        .find(|provider| myna_core::diarization::CURATED.contains(&provider.name.as_str()));
     let diarizer_installed = diarizer.is_some();
     // Unconnected is already named by `unconnected_warnings`.
-    let diarizer_connected = diarizer.is_some_and(|snap| {
+    let diarizer_connected = diarizer.is_some_and(|provider| {
         input
             .feeding
             .as_ref()
-            .is_none_or(|feeding| feeding.contains(&snap.name))
+            .is_none_or(|feeding| feeding.contains(&provider.name))
     });
     if labelled && !features.diarization && (diarizer_connected || !diarizer_installed) {
         warnings.push(if diarizer_installed {
@@ -155,25 +158,25 @@ pub(super) fn drift_warnings(input: &DiagnosticInput) -> Vec<Warning> {
     warnings
 }
 
-/// Myna's snaps that follow another channel than the one this Settings
+/// Myna's providers that follow another channel than the one this Settings
 /// installs from, so another build than it was made with: one warning
 /// naming each. One installed from a file follows none and is not named.
 pub(super) fn channel_warning(input: &DiagnosticInput) -> Option<Warning> {
-    let channel = crate::adapters::snap::install::INSTALL_CHANNEL;
+    let channel = input.update_channel.as_deref()?;
     let elsewhere: Vec<String> = input
         .installed
         .iter()
-        .filter(|snap| {
-            snap.name == "myna"
-                || myna_core::language::ModelFamily::from_id(&snap.name).is_some()
-                || is_provider(&snap.name)
+        .filter(|provider| {
+            provider.name == "myna"
+                || myna_core::language::ModelFamily::from_id(&provider.name).is_some()
+                || is_provider(&provider.name)
         })
-        .filter_map(|snap| {
-            let followed = snap
+        .filter_map(|provider| {
+            let followed = provider
                 .channel
                 .as_deref()
                 .filter(|followed| !followed.is_empty())?;
-            (followed != channel).then(|| format!("{} ({})", snap.name, redact_text(followed)))
+            (followed != channel).then(|| format!("{} ({})", provider.name, redact_text(followed)))
         })
         .collect();
     let count = u32::try_from(elsewhere.len()).unwrap_or(u32::MAX);
@@ -198,17 +201,17 @@ pub(super) fn channel_warning(input: &DiagnosticInput) -> Option<Warning> {
 
 /// An installed component `myna:backend` is not connected to, which Myna
 /// therefore cannot reach: every provider, since it exists only to serve
-/// Myna, and a speech model a setup names. snapd's word, not the daemon's,
-/// so a component it never saw is named too. Nothing when snapd was not read.
+/// Myna, and a speech model a setup names. the runtime's word, not the daemon's,
+/// so a component it never saw is named too. Nothing when the runtime was not read.
 pub(super) fn unconnected_warnings(input: &DiagnosticInput) -> Vec<Warning> {
     let Some(feeding) = &input.feeding else {
         return Vec::new();
     };
-    let cause = |name: &str, snap: Option<&ComponentBuild>| {
-        let build = snap.map_or(String::new(), |snap| {
+    let cause = |name: &str, provider: Option<&ComponentBuild>| {
+        let build = provider.map_or(String::new(), |provider| {
             ComponentBuild {
                 channel: None,
-                ..snap.clone()
+                ..provider.clone()
             }
             .build()
         });
@@ -222,25 +225,25 @@ pub(super) fn unconnected_warnings(input: &DiagnosticInput) -> Vec<Warning> {
             .uses
             .setups
             .iter()
-            .any(|setup| setup.model.as_deref() == Some(&backend.snap_name));
-        if named && !feeding.contains(&backend.snap_name) {
-            let snap = input
+            .any(|setup| setup.model.as_deref() == Some(&backend.provider));
+        if named && !feeding.contains(&backend.provider) {
+            let provider = input
                 .installed
                 .iter()
-                .find(|snap| snap.name == backend.snap_name);
+                .find(|provider| provider.name == backend.provider);
             warnings.push(Warning {
-                cause: cause(&backend.snap_name, snap),
+                cause: cause(&backend.provider, provider),
                 remedy: gettextrs::gettext(
                     "Setups that use it cannot run. Choose it again in a setup's speech model to connect it.",
                 ),
             });
         }
     }
-    for snap in &input.installed {
-        if !is_provider(&snap.name) || feeding.contains(&snap.name) {
+    for provider in &input.installed {
+        if !is_provider(&provider.name) || feeding.contains(&provider.name) {
             continue;
         }
-        let remedy = if myna_core::diarization::CURATED.contains(&snap.name.as_str()) {
+        let remedy = if myna_core::diarization::CURATED.contains(&provider.name.as_str()) {
             gettextrs::gettext(
                 "Setups that label speakers leave them unlabelled until it is connected to Myna.",
             )
@@ -248,7 +251,7 @@ pub(super) fn unconnected_warnings(input: &DiagnosticInput) -> Vec<Warning> {
             gettextrs::gettext("What it provides is not offered until it is connected to Myna.")
         };
         warnings.push(Warning {
-            cause: cause(&snap.name, Some(snap)),
+            cause: cause(&provider.name, Some(provider)),
             remedy,
         });
     }
@@ -381,7 +384,10 @@ pub(super) fn classify_onboarding(input: &DiagnosticInput) -> OnboardingState {
     if !input.inventory_complete || !input.problems.is_empty() {
         return OnboardingState::Unavailable;
     }
-    let has_myna = input.installed.iter().any(|snap| snap.name == "myna");
+    let has_myna = input
+        .installed
+        .iter()
+        .any(|provider| provider.name == "myna");
     if !has_myna {
         return OnboardingState::NoMyna;
     }

@@ -11,10 +11,12 @@ use crate::ui;
 use myna_control::backend_controller::{BackendPage, ConnectionKind};
 use myna_control::diagnostics::{
     self, BackendDiagnostic, DesktopDiagnostics, DiagnosticConnection, DiagnosticInput,
-    InstalledSnap, OnboardingState, present_diagnostics,
+    OnboardingState, present_diagnostics,
 };
 use myna_control::domain::{ActiveBackendState, ConnectionSnapshot, ServiceState};
 use myna_control::markup::escape_markup;
+use myna_control::ports::RuntimeObserver;
+use myna_control::runtime::ComponentBuild;
 
 use super::{BackendUi, host_facts};
 
@@ -184,8 +186,9 @@ impl BackendUi {
         let pages = self.controller.pages();
         let in_use = dictation_snap(&self.controller.connection_snapshot());
         let discovery_error = self.controller.last_discovery_error();
-        let snaps = self.installed_snaps.borrow().clone();
+        let installed = self.installed_components.borrow().clone();
         let host = self.host.borrow().clone();
+        let observer = self.snapd.borrow().clone();
         let (system, machine, daemon, daemon_report, desktop, uses, feeding) = match host {
             Some(host) => (
                 Some(myna_control::machine::SystemFacts {
@@ -231,7 +234,14 @@ impl BackendUi {
             performance: self.performance.borrow().clone(),
             backends: pages
                 .iter()
-                .map(|page| backend_diagnostic_from(page, &snaps, in_use.as_deref()))
+                .map(|page| {
+                    backend_diagnostic_from(
+                        page,
+                        &installed,
+                        observer.as_deref(),
+                        in_use.as_deref(),
+                    )
+                })
                 .collect(),
             problems: self
                 .inventory_failure
@@ -240,8 +250,9 @@ impl BackendUi {
                 .cloned()
                 .chain(discovery_error.as_ref().map(problem_from_surface_error))
                 .collect(),
-            installed: snaps.iter().map(Into::into).collect(),
+            installed,
             runtime: Some(self.runtime.kind()),
+            update_channel: self.runtime.update_channel(),
             version_skew: self.runtime.capabilities().has_version_skew,
             uses,
             feeding,
@@ -356,23 +367,22 @@ fn dictation_snap(snapshot: &ConnectionSnapshot) -> Option<String> {
 
 fn backend_diagnostic_from(
     page: &BackendPage,
-    snaps: &[InstalledSnap],
+    installed: &[ComponentBuild],
+    observer: Option<&dyn RuntimeObserver>,
     in_use: Option<&str>,
 ) -> BackendDiagnostic {
-    let snap_name = page.identity().provider().to_owned();
+    let provider = page.identity().provider().to_owned();
     let short = page.short_status();
     let snapshot = page.snapshot();
-    let installed = snaps
+    let build = installed
         .iter()
-        .find(|snap| snap.name == snap_name)
+        .find(|component| component.name == provider)
         .cloned()
         .unwrap_or_default();
     BackendDiagnostic {
-        version: installed.version,
-        revision: installed.revision,
-        channel: installed.channel,
-        memory: myna_control::machine::snap_process(&snap_name),
-        snap_name,
+        build,
+        memory: observer.and_then(|observer| observer.provider_process(&provider)),
+        provider,
         connection: match page.connection() {
             ConnectionKind::Connected => DiagnosticConnection::Connected,
             ConnectionKind::Disconnected => DiagnosticConnection::NotConnected,
@@ -423,7 +433,7 @@ pub(super) fn problem_from_surface_error(
 pub(super) fn diagnostic_surface_label(surface: myna_control::domain::BackendSurface) -> String {
     use myna_control::domain::BackendSurface;
     match surface {
-        BackendSurface::SnapInventory => gettextrs::gettext("Installed snaps"),
+        BackendSurface::Inventory => gettextrs::gettext("Installed snaps"),
         BackendSurface::Connections => gettextrs::gettext("Model connections"),
         BackendSurface::ModelctlApp => gettextrs::gettext("Model control command"),
         BackendSurface::ModelctlConfig => gettextrs::gettext("Model settings"),
@@ -470,7 +480,7 @@ mod tests {
         let backends = controller
             .pages()
             .iter()
-            .map(|page| backend_diagnostic_from(page, &[], in_use.as_deref()))
+            .map(|page| backend_diagnostic_from(page, &[], None, in_use.as_deref()))
             .collect();
         let report = present_diagnostics(DiagnosticInput {
             backends,

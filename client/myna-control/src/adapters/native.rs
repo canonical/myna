@@ -4,12 +4,12 @@
 use async_trait::async_trait;
 
 use crate::active_backend::SwitchPlan;
+use crate::activity::Activity;
 use crate::backend_apply::ApplyPreview;
 use crate::command::CancellationToken;
 use crate::domain::CommandResult;
 use crate::ports::{SystemConfiguratorError, SystemConfiguratorFailure};
 use crate::runtime::{PackageRuntime, RuntimeCapabilities, RuntimeKind, SetUpPlan};
-use crate::snap_changes::ChangeInProgress;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NativeRuntime;
@@ -71,7 +71,7 @@ impl PackageRuntime for NativeRuntime {
         &self,
         activity: &str,
         _cancellation: CancellationToken,
-    ) -> Result<ChangeInProgress, String> {
+    ) -> Result<Activity, String> {
         Err(format!("{activity}: not supported here"))
     }
 }

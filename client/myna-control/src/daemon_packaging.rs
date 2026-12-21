@@ -1,6 +1,6 @@
 //! How the running daemon is packaged, as the daemon says it. A daemon that
 //! says nothing (one released before the `Packaging` property) or is not
-//! running reads as the released snap, the only packaging that ever shipped
+//! running reads as the released provider, the only packaging that ever shipped
 //! without it.
 
 use gio::glib;
@@ -81,7 +81,7 @@ mod tests {
     }
 
     #[test]
-    fn a_daemon_that_says_nothing_or_nonsense_is_the_released_snap() {
+    fn a_daemon_that_says_nothing_or_nonsense_is_the_released_provider() {
         for said in [None, Some(""), Some("{\"kind\":\"nix\"}")] {
             let got = from_property(said);
             assert_eq!(got.kind, Kind::Snap, "{said:?}");

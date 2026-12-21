@@ -147,7 +147,7 @@ impl DiscoveryRequest {
 /// Handle for an in-flight per-backend snapshot request.
 #[derive(Clone, Debug)]
 pub struct SnapshotRequest {
-    snap: String,
+    provider: String,
     generation: u64,
     token: CancellationToken,
 }
@@ -235,12 +235,12 @@ impl BackendController {
         inner
             .order
             .iter()
-            .filter_map(|snap| inner.pages.get(snap).map(build_page))
+            .filter_map(|provider| inner.pages.get(provider).map(build_page))
             .collect()
     }
 
-    pub fn page(&self, snap: &str) -> Option<BackendPage> {
-        self.inner.borrow().pages.get(snap).map(build_page)
+    pub fn page(&self, provider: &str) -> Option<BackendPage> {
+        self.inner.borrow().pages.get(provider).map(build_page)
     }
 
     pub fn connection_snapshot(&self) -> ConnectionSnapshot {
@@ -314,10 +314,10 @@ impl BackendController {
         true
     }
 
-    pub fn begin_snapshot(&self, snap: &str) -> Option<SnapshotRequest> {
+    pub fn begin_snapshot(&self, provider: &str) -> Option<SnapshotRequest> {
         let (request, identity) = {
             let mut inner = self.inner.borrow_mut();
-            let entry = inner.pages.get_mut(snap)?;
+            let entry = inner.pages.get_mut(provider)?;
             if let Some(previous) = entry.inflight_token.take() {
                 previous.cancel();
             }
@@ -327,7 +327,7 @@ impl BackendController {
             entry.inflight_token = Some(token.clone());
             (
                 SnapshotRequest {
-                    snap: snap.to_owned(),
+                    provider: provider.to_owned(),
                     generation: entry.snapshot_generation,
                     token,
                 },
@@ -346,7 +346,7 @@ impl BackendController {
         let mut events = Vec::new();
         {
             let mut inner = self.inner.borrow_mut();
-            let Some(entry) = inner.pages.get_mut(&request.snap) else {
+            let Some(entry) = inner.pages.get_mut(&request.provider) else {
                 return;
             };
             if request.generation <= entry.latest_completed_snapshot
@@ -363,11 +363,11 @@ impl BackendController {
         self.emit(&events);
     }
 
-    pub fn apply_readback(&self, snap: &str, snapshot: BackendSnapshot) {
+    pub fn apply_readback(&self, provider: &str, snapshot: BackendSnapshot) {
         let mut events = Vec::new();
         {
             let mut inner = self.inner.borrow_mut();
-            let Some(entry) = inner.pages.get_mut(snap) else {
+            let Some(entry) = inner.pages.get_mut(provider) else {
                 return;
             };
             if let Some(token) = entry.inflight_token.take() {
@@ -396,9 +396,9 @@ impl BackendController {
     }
 
     /// Cancel refreshes for one backend (page destroyed).
-    pub fn cancel_page(&self, snap: &str) {
+    pub fn cancel_page(&self, provider: &str) {
         let mut inner = self.inner.borrow_mut();
-        if let Some(entry) = inner.pages.get_mut(snap) {
+        if let Some(entry) = inner.pages.get_mut(provider) {
             if let Some(token) = entry.inflight_token.take() {
                 token.cancel();
             }
@@ -477,8 +477,8 @@ fn apply_discovery(
         .collect();
 
     let mut structure_changed = !removed.is_empty();
-    for snap in &removed {
-        if let Some(mut entry) = inner.pages.remove(snap) {
+    for provider in &removed {
+        if let Some(mut entry) = inner.pages.remove(provider) {
             if let Some(token) = entry.inflight_token.take() {
                 token.cancel();
             }
@@ -622,14 +622,14 @@ mod tests {
         )
     }
 
-    fn snap_get_verbose_true() -> BackendSnapshot {
+    fn provider_get_verbose_true() -> BackendSnapshot {
         let mut snapshot = BackendSnapshot::empty(parakeet());
         snapshot
             .set_modelctl_config(parse_modelctl_config("verbose: true\n").expect("modelctl parse"));
         snapshot
     }
 
-    fn snap_get_verbose_false() -> BackendSnapshot {
+    fn provider_get_verbose_false() -> BackendSnapshot {
         let mut snapshot = BackendSnapshot::empty(parakeet());
         snapshot.set_modelctl_config(
             parse_modelctl_config("verbose: false\n").expect("modelctl parse"),
@@ -830,9 +830,9 @@ mod tests {
         let second = controller.begin_snapshot("myna-parakeet").unwrap();
         assert!(first.token().is_cancelled(), "prior token cancelled");
 
-        controller.complete_snapshot(second, snap_get_verbose_true());
+        controller.complete_snapshot(second, provider_get_verbose_true());
         // Stale earlier response arrives after the newer one.
-        controller.complete_snapshot(first, snap_get_verbose_false());
+        controller.complete_snapshot(first, provider_get_verbose_false());
 
         let page = controller.page("myna-parakeet").expect("page exists");
         let row = page

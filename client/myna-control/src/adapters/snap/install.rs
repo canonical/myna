@@ -3,6 +3,9 @@
 
 use crate::ports::SystemConfiguratorError;
 
+/// The client snap.
+pub const MYNA_SNAP: &str = "myna";
+
 /// The channel every install of a Myna snap asks for: the deb decides it
 /// (`data/snap-channels`, by the PPA it is built for), so Settings and the
 /// snaps it installs come from one build.
@@ -75,7 +78,7 @@ impl StoreError {
 }
 
 /// The store error a failed install carries, if any.
-pub(crate) fn store_error(outcome: &Result<(), SystemConfiguratorError>) -> Option<StoreError> {
+pub fn store_error(outcome: &Result<(), SystemConfiguratorError>) -> Option<StoreError> {
     match outcome {
         Err(SystemConfiguratorError::Execution { message, .. }) => StoreError::find(message),
         _ => None,

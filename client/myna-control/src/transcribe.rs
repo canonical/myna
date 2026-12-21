@@ -307,7 +307,7 @@ pub fn published_result(params: &gio::glib::Variant) -> Option<String> {
     changed.get("FileResult")?.str().map(str::to_owned)
 }
 
-/// Whether the daemon refused the file because snapd's connect had just
+/// Whether the daemon refused the file because the runtime's connect had just
 /// rebuilt its mounts; true for a couple of seconds after a grant.
 pub fn is_late_connect(result: &FileResult) -> bool {
     !result.ok

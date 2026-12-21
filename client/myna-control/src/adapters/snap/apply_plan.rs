@@ -245,7 +245,8 @@ fn validate_set_up(args: &[&str]) -> Result<(), String> {
     use crate::addons::{is_addon, is_addon_component};
     let is_provider =
         |snap: &str| myna_core::language::ModelFamily::from_id(snap).is_some() || is_addon(snap);
-    let is_mynas = |snap: &str| snap == crate::onboarding::MYNA_SNAP || is_provider(snap);
+    let is_mynas =
+        |snap: &str| snap == crate::adapters::snap::install::MYNA_SNAP || is_provider(snap);
     match args {
         ["set", "system", "experimental.user-daemons=true"] => Ok(()),
         ["install", INSTALL_FLAG, snap] if is_mynas(snap) => Ok(()),

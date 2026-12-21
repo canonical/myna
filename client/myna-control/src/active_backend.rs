@@ -3,6 +3,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::time::Duration;
 
+use crate::activity::ApplyProgress;
 use crate::command::CancellationToken;
 use crate::domain::{
     ActiveBackendState, BackendIdentity, BackendSurfaceError, CommandResult, ConnectionSnapshot,
@@ -10,7 +11,6 @@ use crate::domain::{
 use crate::operation_gate::{OperationCoordinator, OperationKind};
 use crate::ports::{BackendRepository, SystemConfiguratorError};
 use crate::runtime::PackageRuntime;
-use crate::snap_changes::ApplyProgress;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PrepareSwitchError {
@@ -100,9 +100,9 @@ pub enum SwitchOutcome {
     Noop {
         final_snapshot: ConnectionSnapshot,
     },
-    /// snapd was still changing Myna or a model the switch touches, so
+    /// the runtime was still changing Myna or a model the switch touches, so
     /// nothing ran: it would refuse the connect after the disconnect had
-    /// gone through. Carries the change's summary, in snapd's English.
+    /// gone through. Carries the change's summary, in the runtime's English.
     Busy {
         change: String,
         final_snapshot: ConnectionSnapshot,
@@ -233,32 +233,35 @@ pub async fn execute_switch(
     }
 }
 
-/// The summary of a snapd change in progress on Myna or a snap the switch
-/// touches: snapd would refuse the connect. Changes that cannot be read
+/// The summary of a the runtime change in progress on Myna or a provider the switch
+/// touches: the runtime would refuse the connect. Changes that cannot be read
 /// hold nothing; the connect's own refusal is then the report.
 async fn change_holding(plan: &SwitchPlan, runtime: &dyn PackageRuntime) -> Option<String> {
     let baseline = plan.baseline();
-    let snaps: Vec<&str> = [crate::onboarding::MYNA_SNAP, plan.selected().provider()]
-        .into_iter()
-        .chain(
-            baseline
-                .connected()
-                .iter()
-                .chain(baseline.strays())
-                .map(BackendIdentity::provider),
-        )
-        .collect();
+    let providers: Vec<&str> = [
+        crate::onboarding::CLIENT_COMPONENT,
+        plan.selected().provider(),
+    ]
+    .into_iter()
+    .chain(
+        baseline
+            .connected()
+            .iter()
+            .chain(baseline.strays())
+            .map(BackendIdentity::provider),
+    )
+    .collect();
     let changes = runtime
         .activity_in_progress(CancellationToken::new())
         .await
         .ok()?;
     changes
         .iter()
-        .find(|change| change.concerns(&snaps))
+        .find(|change| change.concerns(&providers))
         .map(|change| change.summary().to_owned())
 }
 
-/// How setting up waits for snapd to finish a change to Myna or a backend:
+/// How setting up waits for the runtime to finish a change to Myna or a backend:
 /// how often it looks, for how long, what it sleeps on in between, and what
 /// stops it.
 pub struct ActivityWait<'a> {
@@ -277,11 +280,11 @@ impl std::fmt::Debug for ActivityWait<'_> {
 /// What setting up is doing, as it starts doing it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SetupStage {
-    /// Reading the connections and what snapd is still doing.
+    /// Reading the connections and what the runtime is still doing.
     Checking,
-    /// snapd is still changing Myna or a model, as its next read shows.
+    /// the runtime is still changing Myna or a model, as its next read shows.
     Waiting(ApplyProgress),
-    /// Connecting this backend snap to Myna, then restarting Myna.
+    /// Connecting this backend provider to Myna, then restarting Myna.
     Connecting(String),
     /// Restarting Myna against the backend already connected.
     Restarting,
@@ -295,10 +298,10 @@ pub enum SetupError {
     Cancelled,
     /// What went wrong, for the report.
     Failed(String),
-    /// snapd was still working on one of the snaps when the wait ran out;
-    /// carries its change summary, in snapd's English, for the details.
+    /// the runtime was still working on one of the providers when the wait ran out;
+    /// carries its change summary, in the runtime's English, for the details.
     Busy(String),
-    /// A step that failed as snapd or systemctl reported it, whose report
+    /// A step that failed as the runtime or systemctl reported it, whose report
     /// names that step.
     Step(SystemConfiguratorError),
 }
@@ -310,7 +313,7 @@ impl std::fmt::Display for SetupError {
                 formatter.write_str(&gettextrs::gettext("The change was cancelled."))
             }
             Self::Failed(message) => formatter.write_str(message),
-            Self::Busy(change) => write!(formatter, "snapd is still busy with \"{change}\""),
+            Self::Busy(change) => write!(formatter, "still busy with \"{change}\""),
             Self::Step(error) => write!(formatter, "{error}"),
         }
     }
@@ -348,7 +351,7 @@ pub async fn ensure_backend_active(
         .refresh(CancellationToken::new())
         .await
         .map_err(|error| error.message().to_owned())?;
-    let snaps = std::iter::once(crate::onboarding::MYNA_SNAP.to_owned())
+    let providers = std::iter::once(crate::onboarding::CLIENT_COMPONENT.to_owned())
         .chain(
             snapshot
                 .backends()
@@ -356,7 +359,7 @@ pub async fn ensure_backend_active(
                 .map(|backend| backend.provider().to_owned()),
         )
         .collect::<Vec<_>>();
-    if wait_for_activity(runtime, &snaps, wait, report).await? {
+    if wait_for_activity(runtime, &providers, wait, report).await? {
         report(SetupStage::Checking);
         snapshot = repository
             .refresh(CancellationToken::new())
@@ -412,11 +415,11 @@ pub async fn ensure_backend_active(
     }
 }
 
-/// Wait until snapd has no change in progress on one of `snaps`, and say
+/// Wait until the runtime has no change in progress on one of `providers`, and say
 /// whether there was one.
 async fn wait_for_activity(
     runtime: &dyn PackageRuntime,
-    snaps: &[String],
+    providers: &[String],
     wait: &ActivityWait<'_>,
     report: &dyn Fn(SetupStage),
 ) -> Result<bool, SetupError> {
@@ -428,7 +431,7 @@ async fn wait_for_activity(
         let changes = runtime
             .activity_in_progress(wait.cancellation.clone())
             .await?;
-        let Some(change) = changes.iter().find(|change| change.concerns(snaps)) else {
+        let Some(change) = changes.iter().find(|change| change.concerns(providers)) else {
             return Ok(waited > Duration::ZERO);
         };
         if waited >= wait.timeout {

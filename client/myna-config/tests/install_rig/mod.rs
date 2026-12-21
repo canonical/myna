@@ -19,17 +19,18 @@ use gtk4::{self as gtk, glib};
 use libadwaita as adw;
 use myna_config::onboarding_ui::{OnboardingUi, Opener};
 use myna_control::active_backend::SwitchPlan;
+use myna_control::activity::Activity;
+use myna_control::adapters::snap::changes::{parse_change, parse_changes};
 use myna_control::backend_apply::ApplyPreview;
 use myna_control::command::CancellationToken;
-use myna_control::diagnostics::InstalledSnap;
 use myna_control::domain::{
     ActiveBackendState, BackendIdentity, BackendSnapshot, BackendSurfaceError, CommandResult,
     ConnectionSnapshot,
 };
-use myna_control::onboarding::{MYNA_SNAP, Machine, assess};
+use myna_control::onboarding::{CLIENT_COMPONENT, Machine, assess};
 use myna_control::ports::{BackendRepository, SystemConfiguratorError, SystemConfiguratorFailure};
+use myna_control::runtime::ComponentBuild;
 use myna_control::runtime::{PackageRuntime, SetUpPlan};
-use myna_control::snap_changes::{ChangeInProgress, parse_change, parse_changes};
 use myna_platform::components::{Component, ComponentError, ComponentStatus, Components};
 
 pub(crate) const SNAP: u64 = 46_194_688;
@@ -40,14 +41,14 @@ pub(crate) struct Repository;
 
 #[async_trait(?Send)]
 impl BackendRepository for Repository {
-    async fn installed_snaps(
+    async fn installed_components(
         &self,
         _cancellation: CancellationToken,
-    ) -> Result<Vec<InstalledSnap>, BackendSurfaceError> {
-        Ok(vec![InstalledSnap {
-            name: MYNA_SNAP.to_owned(),
+    ) -> Result<Vec<ComponentBuild>, BackendSurfaceError> {
+        Ok(vec![ComponentBuild {
+            name: CLIENT_COMPONENT.to_owned(),
             version: "1".to_owned(),
-            ..InstalledSnap::default()
+            ..ComponentBuild::default()
         }])
     }
 
@@ -81,7 +82,7 @@ impl BackendRepository for Repository {
 /// the test last put in `change`, until it ends the set-up.
 #[derive(Clone, Default)]
 pub(crate) struct Snapd {
-    pub(crate) change: Rc<RefCell<Vec<ChangeInProgress>>>,
+    pub(crate) change: Rc<RefCell<Vec<Activity>>>,
     pub(crate) finished: Rc<Cell<bool>>,
     /// How the set-up ends once `finished`.
     pub(crate) outcome: Rc<RefCell<Option<SystemConfiguratorError>>>,
@@ -90,9 +91,9 @@ pub(crate) struct Snapd {
     /// The set-ups started so far.
     pub(crate) set_ups: Rc<Cell<usize>>,
     /// The change a wizard following one started elsewhere finds finished.
-    pub(crate) ended: Rc<RefCell<Option<ChangeInProgress>>>,
+    pub(crate) ended: Rc<RefCell<Option<Activity>>>,
     /// Every change snapd remembers, finished ones too, oldest first.
-    pub(crate) history: Rc<RefCell<Vec<ChangeInProgress>>>,
+    pub(crate) history: Rc<RefCell<Vec<Activity>>>,
     /// How long snapd takes to answer a read of its changes.
     pub(crate) read_takes: Rc<Cell<Duration>>,
     /// The changes the user aborted, by id.
@@ -155,7 +156,7 @@ impl PackageRuntime for Snapd {
     async fn activity_in_progress(
         &self,
         _cancellation: CancellationToken,
-    ) -> Result<Vec<ChangeInProgress>, String> {
+    ) -> Result<Vec<Activity>, String> {
         if self.away.get() {
             return Err("cannot communicate with server: dial unix /run/snapd.socket: connect: no such file or directory".to_owned());
         }
@@ -168,7 +169,7 @@ impl PackageRuntime for Snapd {
     async fn finished_activity(
         &self,
         _cancellation: CancellationToken,
-    ) -> Result<Vec<ChangeInProgress>, String> {
+    ) -> Result<Vec<Activity>, String> {
         if self.away.get() {
             return Err("cannot communicate with server".to_owned());
         }
@@ -214,7 +215,7 @@ impl PackageRuntime for Snapd {
         &self,
         _change_id: &str,
         _cancellation: CancellationToken,
-    ) -> Result<ChangeInProgress, String> {
+    ) -> Result<Activity, String> {
         if self.away.get() {
             return Err("cannot communicate with server".to_owned());
         }
@@ -246,10 +247,7 @@ impl Components for Desktop {
 /// Change 3184's install of myna-parakeet: the snap's download, then the
 /// model component's. `None` leaves a task out; a task not yet running is
 /// `Do`.
-pub(crate) fn change(
-    snap: (&str, u64, u64),
-    model: Option<(&str, u64, u64)>,
-) -> Vec<ChangeInProgress> {
+pub(crate) fn change(snap: (&str, u64, u64), model: Option<(&str, u64, u64)>) -> Vec<Activity> {
     numbered("3184", snap, model)
 }
 
@@ -258,7 +256,7 @@ pub(crate) fn numbered(
     id: &str,
     snap: (&str, u64, u64),
     model: Option<(&str, u64, u64)>,
-) -> Vec<ChangeInProgress> {
+) -> Vec<Activity> {
     let task = |kind: &str, status: &str, label: &str, done: u64, total: u64| {
         serde_json::json!({"kind": kind, "status": status,
             "progress": {"label": label, "done": done, "total": total}})
@@ -362,13 +360,13 @@ pub(crate) fn gated() -> bool {
 /// Open the wizard over a machine with Myna installed and no model, with
 /// `running` as the changes snapd already lists. `MYNA_PROGRESS_WIDTH` and
 /// `MYNA_PROGRESS_TEXT` set the window's width and the text scale for shots.
-pub(crate) fn open(running: Vec<ChangeInProgress>) -> Rig {
+pub(crate) fn open(running: Vec<Activity>) -> Rig {
     open_after(running, Vec::new())
 }
 
 /// Like [`open`], over a snapd that remembers `history`: its changes,
 /// finished ones too, oldest first.
-pub(crate) fn open_after(running: Vec<ChangeInProgress>, history: Vec<ChangeInProgress>) -> Rig {
+pub(crate) fn open_after(running: Vec<Activity>, history: Vec<Activity>) -> Rig {
     // One process runs several wizards in turn; each is its own application.
     static OPENED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     gtk::init().expect("display");
@@ -382,12 +380,12 @@ pub(crate) fn open_after(running: Vec<ChangeInProgress>, history: Vec<ChangeInPr
     *snapd.change.borrow_mut() = running;
     *snapd.history.borrow_mut() = history;
     let machine = Machine {
-        user_daemons: true,
+        user_services: true,
         ..Machine::new(
-            &[InstalledSnap {
-                name: MYNA_SNAP.to_owned(),
+            &[ComponentBuild {
+                name: CLIENT_COMPONENT.to_owned(),
                 version: "1".to_owned(),
-                ..InstalledSnap::default()
+                ..ComponentBuild::default()
             }],
             0,
         )
@@ -468,7 +466,7 @@ impl Rig {
         &self,
         shots: &mut usize,
         name: &str,
-        frame: Vec<ChangeInProgress>,
+        frame: Vec<Activity>,
         wait_ms: u64,
     ) -> Shown {
         *self.snapd.change.borrow_mut() = frame;
@@ -494,7 +492,7 @@ impl Rig {
 }
 
 /// A change snapd has finished as an error, as `snap changes` lists it.
-pub(crate) fn failed(summary: &str, err: &str) -> ChangeInProgress {
+pub(crate) fn failed(summary: &str, err: &str) -> Activity {
     parse_change(serde_json::json!({
         "id": "3185", "kind": "install-snap", "ready": true, "status": "Error",
         "summary": summary, "err": err, "tasks": []}))
@@ -502,7 +500,7 @@ pub(crate) fn failed(summary: &str, err: &str) -> ChangeInProgress {
 }
 
 /// A change snapd undid, as `snap changes` lists it: no error message.
-pub(crate) fn undone(summary: &str) -> ChangeInProgress {
+pub(crate) fn undone(summary: &str) -> Activity {
     parse_change(serde_json::json!({
         "id": "3185", "kind": "install-snap", "ready": true, "status": "Undone",
         "summary": summary, "tasks": []}))
@@ -510,7 +508,7 @@ pub(crate) fn undone(summary: &str) -> ChangeInProgress {
 }
 
 /// A change snapd finished well.
-pub(crate) fn succeeded(summary: &str) -> ChangeInProgress {
+pub(crate) fn succeeded(summary: &str) -> Activity {
     parse_change(serde_json::json!({
         "id": "3186", "kind": "install-snap", "ready": true, "status": "Done",
         "summary": summary, "tasks": []}))
@@ -535,6 +533,6 @@ pub(crate) fn snap_failure(stderr: &str) -> SystemConfiguratorError {
 }
 
 /// An install whose model download has fetched `done` of [`MODEL`].
-pub(crate) fn downloading(done: u64) -> Vec<ChangeInProgress> {
+pub(crate) fn downloading(done: u64) -> Vec<Activity> {
     change(("Done", SNAP, SNAP), Some(("Doing", done, MODEL)))
 }

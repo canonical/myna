@@ -465,11 +465,7 @@ const SUMMARY: &str = "Install \"myna-parakeet\" snap from \"latest/edge/main\" 
 
 /// Settings is opened after snapd ended the install as `earlier`, with
 /// nothing running: the page says what failed, not the first offer.
-fn reopened_after(
-    name: &str,
-    earlier: Vec<myna_control::snap_changes::ChangeInProgress>,
-    words: &[&str],
-) {
+fn reopened_after(name: &str, earlier: Vec<myna_control::activity::Activity>, words: &[&str]) {
     let rig = open_after(Vec::new(), earlier);
     let mut shots = 0;
     let first = rig.look(&mut shots, &format!("{name}: reopened"), 300);
@@ -495,10 +491,7 @@ fn reopened_after(
 }
 
 /// The last install worked, or none ever ran: nothing to report.
-fn reopened_with_nothing_to_report(
-    name: &str,
-    history: Vec<myna_control::snap_changes::ChangeInProgress>,
-) {
+fn reopened_with_nothing_to_report(name: &str, history: Vec<myna_control::activity::Activity>) {
     let rig = open_after(Vec::new(), history);
     let mut shots = 0;
     let first = rig.look(&mut shots, &format!("{name}: reopened"), 300);
