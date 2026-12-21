@@ -5,6 +5,11 @@ Read when adding or changing an inference snap, model/runtime component, engine 
 Read the top-level `.kb/agents.md` file before continuing below.
 
 
+# Overview
+
+Everything here is the snap wrapper around a core that runs without snapd: `myna-server` takes its model, device and provider id from flags, `server/src/myna/server/profiles.py` and the installed models (`myna.server.installed_models`), and writes the neutral `provider.env`. The only module of the server that reads `SNAP*` is `server/src/myna/server/snap_adapter.py`; `dev/checks/boundary.py` (`make check`) keeps the rest of `server/` free of them. Hooks, launchers and plugs below are the wrapper and belong in `*-snap/`.
+
+
 # Architecture
 
 Each model family is a strictly confined snap packaging `myna-server`, a Unix-socket WebSocket service on the `provider` content slot (content id `inference-provider`), and model/runtime snap components. Servers have no microphone access. Because other Canonical inference snaps (e.g. `gemma4`) share `inference-provider`, Myna Settings identifies speech models by the snap names of the speech model catalog (each snap's `speech.json`, `client/.kb/model-recommendation.md`) or a `task: speech-to-text` slot attribute (only the unpublished fake snap carries `task`; the store rejects unknown slot attributes).

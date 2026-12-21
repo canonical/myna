@@ -16,7 +16,12 @@ Myna is intentionally polyglot: Rust for native desktop and audio integration, P
 
 `client/` is one Cargo workspace:
 
-- `myna-core` - Shared audio, session, event, settings, language, graph, and wire types.
+- `myna-core` - Shared audio, session, event, language, packaging-identity and wire types; no GLib, no packaging.
+- `myna-graphs` - Processing graphs, topology and step solver.
+- `myna-settings` - The GSettings keyfile store, history and session locale.
+- `myna-providers` - Provider clients, graph runs, output delivery and the dictation session loop, shared by the daemon and the `myna` CLI.
+- `myna-control` - Settings' toolkit-free control plane: domain, presenters and the `PackageRuntime` port with its `SnapRuntime` and `NativeRuntime` adapters.
+- `myna-platform-linux` - Toolkit-free Linux injection, shortcut and component backends.
 - `myna-platform` - Desktop-neutral contracts and conformance suites.
 - `myna-freedesktop` - Shared freedesktop.org backends (Settings portal, bounded bus helpers, private-bus test kit).
 - `myna-audio` - Native PipeWire capture, device discovery, and cue playback.
@@ -27,6 +32,7 @@ Myna is intentionally polyglot: Rust for native desktop and audio integration, P
 - `myna-captions` - Live-captions GTK window.
 - `myna-config` - Unconfined Myna Settings GTK app and `myna-hud-host` supervisor (packaged in `myna-config-deb/`).
 - `myna-text` - `myna-text-v1` text-model provider daemon (packaged in `text-snap/` and `translation-snap/`).
+- `myna-piper` - `myna-voice-v1` voice-model provider daemon (packaged in `piper-snap/`).
 - `myna-diarization` - `myna-diarization-v1` provider daemon (packaged in `diarization-snap/`); wire types come from `myna-core`.
 
 External boundaries are traits with test doubles so transport, capture, activation, injection, and indication remain replaceable without changing the orchestrator.
@@ -41,6 +47,10 @@ External boundaries are traits with test doubles so transport, capture, activati
 - `myna.benchmarker` - Reproducible local and remote benchmark sweeps.
 
 Model-specific dependencies stay behind optional extras and must not leak into `myna.core`.
+
+## Core and packagings
+
+Placement rule: code that knows how Myna is packaged goes in a packaging, never in the core. A snap is `*-snap/` (hooks, `snapcraft.yaml`, wrapper scripts) plus, inside a crate, an `adapters/snap/` module (Python: `snap_adapter.py`, JS: `snapAdapter.js`) that the core reaches through a neutral port: `PackageRuntime`, `Packaging`, `ProviderTrust`, the provider directories and `provider.env`. Native installs use `install/` and `make install` (`.kb/install.md`), and Debian packaging of Settings is `myna-config-deb/`. `dev/checks/boundary.py` enforces the boundary; its allowlist (`dev/checks/boundary-allowlist.txt`) names a task per entry and shrinks.
 
 ## Packaging
 

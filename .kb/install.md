@@ -39,4 +39,4 @@ The snapless lane (`e2e-tests/native/`, `.github/workflows/native.yml`, per merg
 
 ## Not covered
 
-A user unit directory outside systemd's search path (a `PREFIX` other than `/usr` or `/usr/local`) needs `systemctl --user link`. GPU libraries and the NPU runtime are not installed. Settings still reasons about the snap install (`dev-core.md` audit 35, 32): switching backends from Settings on a native install belongs to the `PackageRuntime` port (`.kb/packaging-agnostic-core.md`).
+A user unit directory outside systemd's search path (a `PREFIX` other than `/usr` or `/usr/local`) needs `systemctl --user link`. GPU libraries and the NPU runtime are not installed. Settings reaches a native install through `NativeRuntime`, behind the `PackageRuntime` port (`.kb/packaging-agnostic-core.md`).

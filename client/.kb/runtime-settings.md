@@ -31,6 +31,11 @@ The store is the keyfile at `$MYNA_CONFIG_DIR`, else `$XDG_CONFIG_HOME`, else `~
 - Myna Settings generic rows support `i`, `u`, `b`, `s` (and enums), and `as` (`client/myna-control/src/adapters/client_settings.rs`); other types are omitted until supported.
 
 
+## Released compatibility
+
+What v0.3.3 wrote still reads, with no migration code (`.kb/packaging-agnostic-core.md`): the seven GSettings keys `sounds`, `sound-set`, `streaming-mode`, `language`, `hud-style`, `silence-timeout` and `vocabulary` with their types and enum nicks (`myna-settings`: `the_keyfile_v0_3_3_wrote_still_reads`); the fourteen scalar D-Bus properties of `com.canonical.Myna.Dictation` (`State` ... `HudStyle`; gated `dbus_hw` case `every_property_v0_3_3_served_is_still_served`); `provider.env` with `SNAP_NAME` as the id and `UNIX_SOCKET` (`myna-orchestrator` `backend::share` tests); and a shortcut bound to `/snap/bin/<instance>.toggle` (`is_toggle_command`). `history.jsonl` and the JSON D-Bus properties (`Packaging`, `Features`, `ModelEngines`, the captions look) are unreleased and carry no compat.
+
+
 # Important
 
 - Apply live-reloadable settings without restart; activation and hotkey changes require rebinding and must report that limitation.
