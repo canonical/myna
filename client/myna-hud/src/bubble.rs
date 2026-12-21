@@ -24,8 +24,11 @@ pub const SCREEN_MARGIN: i32 = 16;
 /// How long the bubble takes to drain back into the pill (`style.css`).
 pub const DRAIN_MS: u64 = 160;
 
-/// The bubble's own class, for tests and `style.css`.
+/// The bubble's own class, for tests and `style.css`: the box that holds
+/// the text, which scrolls once the text is taller than the screen allows.
 pub const CLASS: &str = "myna-hud-draft";
+/// The text's class: its padding and size.
+const TEXT_CLASS: &str = "myna-hud-draft-text";
 /// The bubble with its tail, which grows and drains as one.
 const BUBBLE_CLASS: &str = "myna-hud-draft-bubble";
 /// Drives the grow and drain: transitioned by `style.css`.
@@ -40,6 +43,7 @@ const TAIL_RADIUS: f64 = 3.0;
 pub struct DraftBubble {
     root: gtk::Box,
     label: gtk::Label,
+    scroller: gtk::ScrolledWindow,
     /// Bumped on every change, so a drain overtaken by new text keeps it.
     generation: Cell<u64>,
     shown: Cell<bool>,
@@ -60,7 +64,20 @@ impl DraftBubble {
             .use_markup(true)
             .can_focus(false)
             .build();
-        label.add_css_class(CLASS);
+        label.add_css_class(TEXT_CLASS);
+        // The end of the dictation is what is being said: keep it in view.
+        let scroller = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .vscrollbar_policy(gtk::PolicyType::External)
+            .propagate_natural_width(true)
+            .propagate_natural_height(true)
+            .can_focus(false)
+            .child(&label)
+            .build();
+        scroller.add_css_class(CLASS);
+        scroller.vadjustment().connect_changed(|adjustment| {
+            adjustment.set_value(adjustment.upper() - adjustment.page_size());
+        });
 
         let tail = gtk::DrawingArea::builder()
             .content_height(PILL_GAP)
@@ -72,7 +89,7 @@ impl DraftBubble {
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
         root.set_halign(gtk::Align::Center);
         root.set_can_target(false);
-        root.append(&label);
+        root.append(&scroller);
         root.append(&tail);
         root.add_css_class(BUBBLE_CLASS);
         root.add_css_class(HIDDEN_CLASS);
@@ -80,6 +97,7 @@ impl DraftBubble {
         Self {
             root,
             label,
+            scroller,
             generation: Cell::new(0),
             shown: Cell::new(false),
         }
@@ -93,6 +111,12 @@ impl DraftBubble {
     /// The text shown, as Pango markup.
     pub fn label(&self) -> &gtk::Label {
         &self.label
+    }
+
+    /// Keep the text within `screen` logical pixels of height, or leave it
+    /// unbounded when that is unknown.
+    pub fn fit_height(&self, screen: Option<i32>) {
+        self.scroller.set_max_content_height(max_height(screen));
     }
 
     /// Whether the bubble is up, draining or not.
@@ -148,6 +172,13 @@ pub fn max_width(screen: Option<i32>) -> i32 {
     })
 }
 
+/// The tallest the bubble's text may be on a monitor `screen` logical
+/// pixels tall, or on any when that is unknown (GTK's -1: no cap): half the
+/// screen leaves the pill, the tail and a panel room below it.
+pub fn max_height(screen: Option<i32>) -> i32 {
+    screen.map_or(-1, |height| height / 2)
+}
+
 /// The corner of a rounded square turned 45 degrees, centred 1px inside the
 /// bubble's bottom edge so the two meet without a seam, pointing at the pill.
 fn draw_tail(_: &gtk::DrawingArea, cr: &gtk::cairo::Context, width: i32, _: i32) {
@@ -178,5 +209,11 @@ mod tests {
         assert_eq!(max_width(Some(1920)), MAX_WIDTH);
         assert_eq!(max_width(Some(480)), 480 - 2 * SCREEN_MARGIN);
         assert_eq!(max_width(Some(0)), 0);
+    }
+
+    #[test]
+    fn the_bubble_leaves_a_short_screen_room_for_the_pill() {
+        assert_eq!(max_height(None), -1);
+        assert_eq!(max_height(Some(300)), 150);
     }
 }

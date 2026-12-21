@@ -315,7 +315,9 @@ fn settled(
         }
         std::thread::sleep(Duration::from_millis(20));
     }
-    panic!("timed out waiting for {what}: last seen (size, position) {seen:?}");
+    panic!(
+        "timed out waiting for {what}: last seen (size, position) {seen:?}, last fitting size {last:?}, {steady} steady"
+    );
 }
 
 /// A recording `myna-hud --host x11` on an Xvfb screen of `geometry`
@@ -434,5 +436,39 @@ fn a_long_draft_wraps_within_a_narrow_screen() {
     settled(conn, root, "a long draft inside the screen", |w, h| {
         w == SCREEN - 2 * SCREEN_MARGIN && h > pill_height + PILL_GAP
     });
+    rig.assert_clean();
+}
+
+/// A tall draft on a short screen scrolls inside the bubble: the pill stays
+/// above the bottom edge, where placement would otherwise push it.
+#[test]
+fn a_long_draft_keeps_the_pill_on_a_short_screen() {
+    const SCREEN: i32 = 300;
+    if std::env::var_os("MYNA_HUD_GTK_TESTS").is_none() {
+        eprintln!("skipped: set MYNA_HUD_GTK_TESTS=1");
+        return;
+    }
+    let mut rig = DraftRig::spawn("1024x300x24");
+    let (conn, root, publisher) = (&rig.conn, rig.root, &rig.publisher);
+    let (_, pill_height) = settled(conn, root, "the pill alone", |_, _| true);
+
+    let long = "the quick brown fox jumps over the lazy dog ".repeat(14);
+    dictation::hold(publisher, &long, "");
+    settled(conn, root, "a long draft above the pill", |_, h| {
+        h > pill_height + PILL_GAP
+    });
+    let window = hud_window(conn, root).expect("the HUD is up");
+    let (_, height) = size(conn, window).expect("its size");
+    let at = conn
+        .translate_coordinates(window, root, 0, 0)
+        .unwrap()
+        .reply()
+        .unwrap();
+    assert!(
+        i32::from(at.dst_y) >= 0 && i32::from(at.dst_y) + height <= SCREEN,
+        "the window spans {}..{} of a {SCREEN} px screen",
+        at.dst_y,
+        i32::from(at.dst_y) + height
+    );
     rig.assert_clean();
 }

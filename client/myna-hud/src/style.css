@@ -178,8 +178,11 @@ window.myna-hud-window {
  * markup. Opaque: its tail overlaps it by design. */
 .myna-hud-draft {
     background-color: #2f2f2f;
-    color: #ffffff;
     border-radius: 20px;
+}
+
+.myna-hud-draft-text {
+    color: #ffffff;
     padding: 14px 20px;
     font-size: 15pt;
 }

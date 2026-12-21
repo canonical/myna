@@ -238,6 +238,7 @@ impl HudWindow {
     /// A draft up widens it to the bubble's natural width, up to
     /// [`bubble::max_width`] of the monitor, past which the bubble wraps.
     fn fit_size(&self) {
+        self.draft.fit_height(self.monitor_height());
         let (_, natural, _, _) = self.pill.widget().measure(gtk::Orientation::Horizontal, -1);
         let draft = if self.draft.widget().is_visible() {
             let (_, natural, _, _) = self
@@ -249,25 +250,41 @@ impl HudWindow {
             0
         };
         let width = natural.max(draft).max(PILL_WIDTH);
-        let (minimum, ..) = self.window.measure(gtk::Orientation::Vertical, width);
+        let (minimum, natural, ..) = self.window.measure(gtk::Orientation::Vertical, width);
+        // The bubble's scroller asks for little at minimum and for its text,
+        // up to its cap, at natural.
+        let wanted = if self.draft.widget().is_visible() {
+            natural
+        } else {
+            minimum
+        };
         self.window
-            .set_default_size(width, RESTING_HEIGHT.max(minimum));
+            .set_default_size(width, RESTING_HEIGHT.max(wanted));
     }
 
     /// The width of the monitor the window is on, else of the narrowest.
     fn monitor_width(&self) -> Option<i32> {
+        self.monitor_extent(gtk::gdk::Rectangle::width)
+    }
+
+    /// The height of the monitor the window is on, else of the shortest.
+    fn monitor_height(&self) -> Option<i32> {
+        self.monitor_extent(gtk::gdk::Rectangle::height)
+    }
+
+    fn monitor_extent(&self, extent: fn(&gtk::gdk::Rectangle) -> i32) -> Option<i32> {
         let display = WidgetExt::display(&self.window);
         let on = self
             .window
             .surface()
             .and_then(|surface| display.monitor_at_surface(&surface));
         if let Some(monitor) = on {
-            return Some(monitor.geometry().width());
+            return Some(extent(&monitor.geometry()));
         }
         let monitors = display.monitors();
         (0..monitors.n_items())
             .filter_map(|i| monitors.item(i).and_downcast::<gtk::gdk::Monitor>())
-            .map(|monitor| monitor.geometry().width())
+            .map(|monitor| extent(&monitor.geometry()))
             .min()
     }
 
