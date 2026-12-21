@@ -244,19 +244,20 @@ async fn draft_through(
     frozen.truncate(last);
     let mut out = Vec::new();
     for (i, piece) in pieces.iter().enumerate() {
-        if i < last {
-            if let Some((source, made)) = frozen.get(i) {
-                if alike(source, piece) >= KEEP_ALIKE {
-                    out.push(made.clone());
-                    continue;
-                }
+        let kept = frozen
+            .get(i)
+            .filter(|(source, _)| i < last && alike(source, piece) >= KEEP_ALIKE)
+            .map(|(_, made)| made.clone());
+        let made = if let Some(made) = kept {
+            made
+        } else {
+            let made = processor.process_draft(piece.clone()).await;
+            if i < last {
+                frozen.truncate(i);
+                frozen.push((piece.clone(), made.clone()));
             }
-        }
-        let made = processor.process_draft(piece.clone()).await;
-        if i < last {
-            frozen.truncate(i);
-            frozen.push((piece.clone(), made.clone()));
-        }
+            made
+        };
         let continues = i > 0
             && lower_joins
             && !pieces.get(i - 1).is_some_and(|prev| {
@@ -836,6 +837,22 @@ mod tests {
             out,
             "He could arrange it, for the money would wait, and then he left. Carrie said so, Carrie went."
         );
+    }
+
+    /// A clause kept from an earlier hypothesis is lowered the same way as
+    /// one translated now.
+    #[tokio::test]
+    async fn a_kept_clause_that_continues_a_sentence_starts_in_lower_case() {
+        let mut frozen = Vec::new();
+        draft_through(&mut Cap, &mut frozen, "he came, and then he left, if", true).await;
+        let out = draft_through(
+            &mut Cap,
+            &mut frozen,
+            "he came, and then he left, if need be",
+            true,
+        )
+        .await;
+        assert_eq!(out, "He came, and then he left, if need be");
     }
 
     #[tokio::test]
