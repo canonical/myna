@@ -12,7 +12,8 @@
 # without one, all of them (the tests install a few).
 #
 # Environment: PREFIX (/usr/local), DESTDIR, BIN_DIR (client/target/release,
-# already built), FAMILIES (speech families that get a venv; empty for none),
+# already built), FAMILIES (speech families that get a venv; empty for none;
+# `fake` adds the scripted test double),
 # SYSCONFDIR (/etc), PYTHON (python3), UV (uv), COMPILE_SCHEMAS (1; a packaging that merges
 # schemas compiles them itself). `install` records every path in
 # $PREFIX/share/myna/install-manifest; `uninstall` removes exactly those.
@@ -151,8 +152,11 @@ install_venvs() {
     local family venv
     for family in $FAMILIES; do
         venv=$LIBDIR/myna/$family
+        # `fake` is the scripted test double: the base package, no extra.
+        local extra=(--extra "$family")
+        [ "$family" != fake ] || extra=()
         UV_PROJECT_ENVIRONMENT=$(dest "$venv") "$UV" sync --project "$root/server" --frozen \
-            --no-dev --no-editable --no-managed-python --python "$PYTHON" --extra "$family" >&2
+            --no-dev --no-editable --no-managed-python --python "$PYTHON" "${extra[@]}" >&2
         find "$(dest "$venv")/bin" -type f ! -name 'python*' -delete
         find "$(dest "$venv")" -name '*.pyc' -path '*__pycache__*' -delete 2>/dev/null || true
         echo "d $venv" >>"$records"
