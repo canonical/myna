@@ -195,6 +195,17 @@ def test_a_root_socket_gets_a_parent_user_clients_can_reach(tmp_path, monkeypatc
         sock.close()
 
 
+async def test_a_socket_handed_in_by_systemd_outlives_the_server(tmp_path):
+    path = tmp_path / "svc.sock"
+    inherited = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    inherited.bind(str(path))
+    inherited.listen()
+    async with serve_unix(FakeAdapter(), path, sock=inherited):
+        pass
+    assert path.exists()  # systemd keeps listening on it for the next start
+    inherited.close()
+
+
 async def test_serve_unix_stages_0700_dir_0600_socket_and_cleans_up(tmp_path):
     path = tmp_path / "nested" / "svc.sock"
     async with serve_unix(FakeAdapter(), path):

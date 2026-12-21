@@ -50,6 +50,7 @@ import json
 import logging
 import os
 import socket
+import sys
 import weakref
 from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -320,7 +321,17 @@ async def serve_unix(
             raise ValueError("serve_unix requires either socket_path or sock")
         owned_path = Path(socket_path)
         sock = _bind_atomic_unix(owned_path)
-    cm = unix_serve(handler.handle, sock=sock, ping_interval=None, max_queue=_WS_MAX_QUEUE_FRAMES)
+    # Python 3.13 unlinks a unix server's socket path when it closes, which
+    # would leave systemd listening on a socket nobody can reach; this
+    # function removes a path it staged itself and leaves any other alone.
+    keep_path: dict[str, Any] = {"cleanup_socket": False} if sys.version_info >= (3, 13) else {}
+    cm = unix_serve(
+        handler.handle,
+        sock=sock,
+        ping_interval=None,
+        max_queue=_WS_MAX_QUEUE_FRAMES,
+        **keep_path,
+    )
     try:
         async with cast(contextlib.AbstractAsyncContextManager[Server], cm) as server:
             try:
