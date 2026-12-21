@@ -10,6 +10,8 @@ click:Seeded words here.
 wait:1
 shot:3-recording.png
 click:Play Recording
-wait:3
+wait:1
 shot:4-played.png
+waitfor:No app is installed to play recordings
 sh:ps -eo comm,args | grep -iE 'totem|showtime|vlc|mpv|celluloid|haruna|elisa|vlc|parole|audacious|gst-play|xdg-open|gio open' | grep -v grep || echo no-player
+dump

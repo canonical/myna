@@ -278,6 +278,15 @@ fn play_button(path: &std::path::Path) -> gtk::Button {
     button.connect_clicked(move |button| {
         let window = button.root().and_downcast::<gtk::Window>();
         let toast = button.ancestor(adw::ToastOverlay::static_type());
+        // With no app for the file the launcher can end without a word.
+        if !has_player(&file) {
+            if let Some(overlay) = toast.and_downcast::<adw::ToastOverlay>() {
+                overlay.add_toast(crate::ui::error_toast(&gettextrs::gettext(
+                    "No app is installed to play recordings. Copy Path gives where it is.",
+                )));
+            }
+            return;
+        }
         gtk::FileLauncher::new(Some(&file)).launch(
             window.as_ref(),
             gio::Cancellable::NONE,
@@ -293,6 +302,13 @@ fn play_button(path: &std::path::Path) -> gtk::Button {
         );
     });
     button
+}
+
+/// Whether some app is installed that opens `file`.
+fn has_player(file: &gio::File) -> bool {
+    let (kind, _) = gio::content_type_guess(file.path(), None::<&[u8]>);
+    gio::AppInfo::default_for_type(&kind, false).is_some()
+        || !gio::AppInfo::all_for_type(&kind).is_empty()
 }
 
 /// Where text starts in a label (`xalign`): the left for a left-to-right
