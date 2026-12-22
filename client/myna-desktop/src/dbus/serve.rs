@@ -1262,6 +1262,152 @@ mod tests {
             .expect("player thread")
     }
 
+    fn bare() -> super::DictationObject {
+        super::DictationObject {
+            served: std::sync::Arc::new(std::sync::Mutex::new(super::ServedState::new())),
+            trigger: None,
+            binding: None,
+            preview: None,
+            clients: std::sync::Arc::default(),
+            rescan: None,
+            clipboard: None,
+            files: None,
+            activity: None,
+            captions: None,
+            engine_scans: std::sync::Arc::default(),
+        }
+    }
+
+    /// Every served property reads back what the daemon published, so a
+    /// getter wired to the wrong field is caught without a bus.
+    #[test]
+    fn each_property_reads_its_own_field() {
+        let object = bare();
+        {
+            let mut s = object.served.lock().unwrap();
+            s.state = "recording".into();
+            s.audio_rms = 0.25;
+            s.audio_peak = 0.5;
+            s.audio_dropped_not_active = 7;
+            s.input_offset = 0.01;
+            s.input_noise_floor = -60.0;
+            s.input_speech_level = -20.0;
+            s.input_snr = 40.0;
+            s.status_message = "status".into();
+            s.activation = "control".into();
+            s.last_error = "error".into();
+            s.last_error_detail = "detail".into();
+            s.last_error_time = 99;
+            s.backend_warning = "warning".into();
+            s.hud_style = "bars".into();
+            s.draft_text = "draft".into();
+            s.draft_tail = "tail".into();
+            s.text_models = "models".into();
+            s.voices = "voices".into();
+            s.model_engines = "engines".into();
+            s.features = "features".into();
+            s.clipboard_request = "clip".into();
+            s.file_result = "file".into();
+            s.captions = "captions".into();
+            s.caption_status = "caption-status".into();
+            s.captions_look = "look".into();
+            s.setup = "setup".into();
+            s.activity = "activity".into();
+            s.packaging = "packaging".into();
+            s.announcement = "announcement".into();
+            s.active_chain = "chain".into();
+        }
+        assert_eq!(object.state(), "recording");
+        assert!((object.audio_rms() - 0.25).abs() < f64::EPSILON);
+        assert!((object.audio_peak() - 0.5).abs() < f64::EPSILON);
+        assert_eq!(object.audio_dropped_not_active(), 7);
+        assert!((object.input_offset() - 0.01).abs() < f64::EPSILON);
+        assert!((object.input_noise_floor() + 60.0).abs() < f64::EPSILON);
+        assert!((object.input_speech_level() + 20.0).abs() < f64::EPSILON);
+        assert!((object.input_snr() - 40.0).abs() < f64::EPSILON);
+        assert_eq!(object.status_message(), "status");
+        assert_eq!(object.activation(), "control");
+        assert_eq!(object.last_error(), "error");
+        assert_eq!(object.last_error_detail(), "detail");
+        assert_eq!(object.last_error_time(), 99);
+        assert_eq!(object.backend_warning(), "warning");
+        assert_eq!(object.hud_style(), "bars");
+        assert_eq!(object.draft_text(), "draft");
+        assert_eq!(object.draft_tail(), "tail");
+        assert_eq!(object.text_models(), "models");
+        assert_eq!(object.voices(), "voices");
+        assert_eq!(object.model_engines(), "engines");
+        assert_eq!(object.features(), "features");
+        assert_eq!(object.clipboard_request(), "clip");
+        assert_eq!(object.file_result(), "file");
+        assert_eq!(object.captions(), "captions");
+        assert_eq!(object.caption_status(), "caption-status");
+        assert_eq!(object.captions_look(), "look");
+        assert_eq!(object.setup(), "setup");
+        assert_eq!(object.activity(), "activity");
+        assert_eq!(object.packaging(), "packaging");
+        assert_eq!(object.announcement(), "announcement");
+        assert_eq!(object.active_chain(), "chain");
+    }
+
+    /// Without the parts a call needs, each method answers instead of
+    /// panicking: nothing to skip, no file, no clipboard, no captions.
+    #[test]
+    fn calls_without_their_parts_answer_quietly() {
+        let object = bare();
+        object.toggle();
+        object.toggle_setup("any");
+        object.escape();
+        object.request_shortcut();
+        object.clipboard_owned("1", true);
+        object.scan_text_models();
+        assert!(!object.skip_step());
+        assert!(!object.stop_file());
+        assert!(object.take_clipboard("1").is_err());
+        assert_eq!(object.captions_past("a", 0), "");
+        let (read, _write) = std::os::unix::net::UnixStream::pair().unwrap();
+        let fd = zbus::zvariant::OwnedFd::from(std::os::fd::OwnedFd::from(read));
+        assert!(object.transcribe_file("s", "/x/y.txt", fd).is_err());
+    }
+
+    /// A scan request wakes the scanner, and a text rescan wakes its own.
+    #[tokio::test]
+    async fn scan_calls_wake_their_scanners() {
+        let mut object = bare();
+        let rescan = std::sync::Arc::new(tokio::sync::Notify::new());
+        object.rescan = Some(std::sync::Arc::clone(&rescan));
+        object.scan_model_engines();
+        object.scan_text_models();
+        tokio::time::timeout(
+            std::time::Duration::from_secs(1),
+            object.engine_scans.notified(),
+        )
+        .await
+        .expect("engine scan woken");
+        tokio::time::timeout(std::time::Duration::from_secs(1), rescan.notified())
+            .await
+            .expect("text rescan woken");
+    }
+
+    /// A file name that is not an absolute path, or a job while a dictation
+    /// runs, is refused before anything is queued.
+    #[test]
+    fn a_file_job_is_refused_for_a_bad_name_or_a_busy_dictation() {
+        let mut object = bare();
+        object.files = Some(std::sync::Arc::new(crate::files::FileJobs::default()));
+        let pipe = || {
+            let (read, _write) = std::os::unix::net::UnixStream::pair().unwrap();
+            zbus::zvariant::OwnedFd::from(std::os::fd::OwnedFd::from(read))
+        };
+        let err = object
+            .transcribe_file("s", "relative.txt", pipe())
+            .unwrap_err();
+        assert!(matches!(err, zbus::fdo::Error::InvalidArgs(_)), "{err}");
+        object.served.lock().unwrap().state = "recording".into();
+        let err = object.transcribe_file("s", "/x/y.txt", pipe()).unwrap_err();
+        assert!(matches!(err, zbus::fdo::Error::Failed(m) if m.starts_with("busy")));
+    }
+
     /// Explicit setup asks the binding without poking a dictation.
     #[tokio::test]
     async fn request_shortcut_asks_the_binding_without_poking() {
