@@ -34,7 +34,7 @@ import gc
 import json
 import os
 import re
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -464,13 +464,6 @@ class Stream:
             (tok, step_start + t * dt, step_start + (t + 1) * dt)
             for tok, t in self.decoder.decode_timed(frames[0], self.model.joint_step)
         ]
-
-
-def _append_to(texts: list[str]) -> Callable[[str], Awaitable[None]]:
-    async def append(text: str) -> None:
-        texts.append(text)
-
-    return append
 
 
 def _default_model_dir() -> str:
