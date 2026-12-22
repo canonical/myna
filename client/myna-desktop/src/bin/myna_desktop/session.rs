@@ -100,9 +100,14 @@ fn build_session_run(
     quiet: myna_desktop::sound::quiet::Quiet,
     events: mpsc::Sender<OrchestratorEvent>,
     readiness: Readiness,
+    hurry: Option<Arc<std::sync::atomic::AtomicBool>>,
 ) -> SessionRun {
     Box::pin(async move {
         let backend = WsUnixIe115Backend::new(&socket);
+        let backend = match hurry {
+            Some(hurry) => backend.hurried_by(hurry),
+            None => backend,
+        };
         // Beside the session rather than ahead of it: preedit is read per
         // transcript event, and the answer lands long before the first one.
         tokio::spawn(async move {
@@ -220,6 +225,7 @@ pub(super) fn make_session(
             quiet.clone(),
             events,
             readiness,
+            files.as_ref().map(|files| files.hurry()),
         );
         Session { run, stop, stats }
     }

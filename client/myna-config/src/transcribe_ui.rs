@@ -799,6 +799,14 @@ async fn hand_over(
     )
     .await;
     decoder.stop();
+    if stop.get() {
+        // Before the pipe closes: closing it ends the audio, and the daemon
+        // must know by then that the backend is to finish what it holds
+        // and not recognise the half minute queued behind it.
+        let _ignored = proxy
+            .call_future("StopFile", None, gio::DBusCallFlags::NO_AUTO_START, 5_000)
+            .await;
+    }
     shut(sink).await;
     // A daemon that ended the job early has said why, whatever the feed hit.
     if let Some(result) = transcribe::result_for(&result_json(), text) {

@@ -23,6 +23,9 @@
 //! failure — never a synthesised `done` (a dead server must not read as a
 //! successful, possibly truncated, utterance).
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use futures_util::{SinkExt, StreamExt};
 use myna_core::{
     ErrorData, PHASE_PREPARING, PHASE_READY, PHASE_TRANSCRIBING, Progress, SessionConfig,
@@ -87,13 +90,24 @@ const ERROR: &str = "error";
 #[derive(Debug)]
 pub struct WsUnixIe115Backend {
     socket_path: std::path::PathBuf,
+    hurry: Option<Arc<AtomicBool>>,
 }
 
 impl WsUnixIe115Backend {
     pub fn new(socket_path: impl Into<std::path::PathBuf>) -> Self {
         Self {
             socket_path: socket_path.into(),
+            hurry: None,
         }
+    }
+
+    /// End the audio with `drop_queued` once `hurry` is set: the server
+    /// finishes what it already holds and drops the audio still queued
+    /// behind it, in place of recognising all of it first.
+    #[must_use]
+    pub fn hurried_by(mut self, hurry: Arc<AtomicBool>) -> Self {
+        self.hurry = Some(hurry);
+        self
     }
 }
 
@@ -223,7 +237,14 @@ impl BackendClient for WsUnixIe115Backend {
             .await
             .map_err(|e| BackendError::Transport(e.to_string()))?;
 
-        let (sink, events) = transport::spawn(ws, Ie115, OUTBOUND_CAPACITY, EVENT_CAPACITY);
+        let (sink, events) = transport::spawn(
+            ws,
+            Ie115 {
+                hurry: self.hurry.clone(),
+            },
+            OUTBOUND_CAPACITY,
+            EVENT_CAPACITY,
+        );
         // IE115 carries no protocol_version.
         Ok(BackendHandle::new(sink, events, None))
     }
@@ -328,13 +349,27 @@ fn decode_frame(value: &Value) -> Vec<TranscriptionEvent> {
 }
 
 /// The IE115 framing.
-struct Ie115;
+#[derive(Default)]
+struct Ie115 {
+    hurry: Option<Arc<AtomicBool>>,
+}
 
 impl Dialect for Ie115 {
     fn encode(&mut self, item: Outbound) -> Message {
         match item {
             Outbound::Audio(chunk) => Message::binary(chunk.data),
-            Outbound::Finish => Message::text(json!({ "type": INPUT_AUDIO_COMMIT }).to_string()),
+            Outbound::Finish => {
+                let hurried = self
+                    .hurry
+                    .as_ref()
+                    .is_some_and(|h| h.load(Ordering::SeqCst));
+                let commit = if hurried {
+                    json!({ "type": INPUT_AUDIO_COMMIT, "drop_queued": true })
+                } else {
+                    json!({ "type": INPUT_AUDIO_COMMIT })
+                };
+                Message::text(commit.to_string())
+            }
         }
     }
 
@@ -494,14 +529,31 @@ mod tests {
     fn audio_is_framed_as_binary_and_the_commit_as_text() {
         let chunk = myna_core::PcmChunk::new(vec![1u8, 2, 3, 4], myna_core::AudioFormat::default());
         assert_eq!(
-            Ie115.encode(Outbound::Audio(chunk)),
+            Ie115::default().encode(Outbound::Audio(chunk)),
             Message::binary(vec![1u8, 2, 3, 4])
         );
-        let Message::Text(text) = Ie115.encode(Outbound::Finish) else {
+        let Message::Text(text) = Ie115::default().encode(Outbound::Finish) else {
             panic!("commit must be a text frame");
         };
         let commit: Value = serde_json::from_str(&text).unwrap();
         assert_eq!(commit["type"], INPUT_AUDIO_COMMIT);
+    }
+
+    #[test]
+    fn a_hurried_commit_asks_the_server_to_drop_what_is_queued() {
+        let hurry = Arc::new(AtomicBool::new(false));
+        let mut dialect = Ie115 {
+            hurry: Some(Arc::clone(&hurry)),
+        };
+        let commit = |d: &mut Ie115| {
+            let Message::Text(text) = d.encode(Outbound::Finish) else {
+                panic!("commit must be a text frame");
+            };
+            serde_json::from_str::<Value>(&text).unwrap()
+        };
+        assert_eq!(commit(&mut dialect).get("drop_queued"), None);
+        hurry.store(true, Ordering::SeqCst);
+        assert_eq!(commit(&mut dialect)["drop_queued"], true);
     }
 
     #[test]
