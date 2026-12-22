@@ -459,6 +459,10 @@ impl crate::processing_ui::ModelHub for BackendUi {
         }
     }
 
+    fn cancel_switch(&self) {
+        self.active_backend.cancel_pending();
+    }
+
     fn connect(&self, snap: &str) {
         let Some(ui) = self.this.upgrade() else {
             return;
@@ -704,6 +708,8 @@ mod tests {
         connected: RefCell<Vec<&'static str>>,
         store: gio::Settings,
         plans: RefCell<Vec<String>>,
+        /// A connect that waits on a password prompt nobody answers.
+        stalled: std::cell::Cell<bool>,
     }
 
     impl SideBySide {
@@ -783,11 +789,20 @@ mod tests {
         async fn switch_connection(
             &self,
             plan: &myna_control::active_backend::SwitchPlan,
-            _cancellation: CancellationToken,
+            cancellation: CancellationToken,
         ) -> Result<
             Vec<myna_control::domain::CommandResult>,
             myna_control::ports::SystemConfiguratorFailure,
         > {
+            while self.stalled.get() && !cancellation.is_cancelled() {
+                glib::timeout_future(std::time::Duration::from_millis(10)).await;
+            }
+            if cancellation.is_cancelled() {
+                return Err(myna_control::ports::SystemConfiguratorFailure::new(
+                    Vec::new(),
+                    myna_control::ports::SystemConfiguratorError::Cancelled,
+                ));
+            }
             for operation in
                 myna_control::adapters::snap::system_configurator::switch_requests(plan)
             {
@@ -846,6 +861,7 @@ mod tests {
             connected: RefCell::new(vec!["myna-parakeet"]),
             store: snapd_store,
             plans: RefCell::default(),
+            stalled: std::cell::Cell::default(),
         });
         let repo = Rc::clone(&machine);
         let runtime = Rc::clone(&machine);
@@ -972,6 +988,30 @@ mod tests {
             assert_eq!(shown(), "batch", "one that cannot, as on an NPU");
             says(None);
             assert_eq!(shown(), "batch", "an older model: its family's default");
+        });
+    }
+
+    /// A password prompt nobody answers holds the switch for minutes (#68):
+    /// Cancel ends it, leaves the old model and makes every row live again.
+    #[test]
+    fn a_switch_waiting_on_a_prompt_can_be_cancelled() {
+        on_gtk_thread(|| {
+            let (ui, machine) = side_by_side();
+            machine.stalled.set(true);
+            ModelHub::switch_to(ui.as_ref(), "myna-whisper");
+            settle(|| ui.active_backend.switching_to().is_some());
+            assert!(
+                ModelHub::choices(ui.as_ref())
+                    .iter()
+                    .any(|choice| choice.switching)
+            );
+
+            ModelHub::cancel_switch(ui.as_ref());
+            settle(|| ui.active_backend.switching_to().is_none());
+
+            assert!(ModelHub::choices(ui.as_ref()).iter().all(|c| !c.switching));
+            assert_eq!(*machine.connected.borrow(), ["myna-parakeet"]);
+            assert_eq!(myna_s(&ui).as_deref(), Some("myna-parakeet"));
         });
     }
 

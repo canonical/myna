@@ -141,6 +141,9 @@ pub trait ModelHub {
     /// Connect `snap` beside the others for the setups naming it; Myna's
     /// model stays.
     fn connect(&self, snap: &str);
+    /// Give up on the switch in progress, which may be waiting on a
+    /// password prompt nobody answers.
+    fn cancel_switch(&self) {}
     /// The list of every speech model with its install and remove
     /// controls, kept current while it lives; `ask` is told before one is
     /// removed.

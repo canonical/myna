@@ -582,6 +582,16 @@ impl ActiveBackendController {
         })
     }
 
+    /// Stop waiting on the pending switch (a prompt nobody answers holds it
+    /// for minutes): the switch ends as cancelled and the list is live again.
+    pub fn cancel_pending(&self) -> bool {
+        let inner = self.inner.borrow();
+        inner
+            .pending
+            .as_ref()
+            .is_some_and(|pending| self.coordinator.cancel(pending.token))
+    }
+
     pub fn abandon(&self) {
         let mut inner = self.inner.borrow_mut();
         if let Some(pending) = inner.pending.take() {
