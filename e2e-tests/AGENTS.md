@@ -716,7 +716,11 @@ the daemon then wakes that provider alone (the driver's `click` presses Space
 itself when a click only focused a radio: on X11 a popover's extents sit about
 13 px off the drawn widgets), and that
 Model Settings lists the
-server's defaults for keys the backend file does not hold. A prepared machine
+server's defaults for keys the backend file does not hold. Its Settings runs
+under gdb with GLib criticals fatal (`MYNA_CATCH_CRITICAL=1`, `tools/shot.sh`): a
+critical stops Settings there, `out/critical-backtrace-*.txt` keeps every
+thread's backtrace among the artifacts and the suite fails on it (task
+settings-startup-gobject-critical-xfce). A prepared machine
 (`E2E_NATIVE_PREP`) carries the server it was installed with: delete it after
 a change under `server/` or `install/`.
 The snap lanes' AppArmor denial gate has nothing to read here; the native

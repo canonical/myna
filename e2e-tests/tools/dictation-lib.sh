@@ -488,12 +488,16 @@ draft_bubble_shows() {
 # The HUD host's log carries no GTK critical (a layout bug the HUD survives).
 hud_log_clean() { ! grep -q 'CRITICAL' "$HOME/myna-shot/out/hud-host.log"; }
 
-# without_icon_race FILE: FILE minus GTK's icon cache race, exactly its three
-# GLib-GObject criticals in a row under one timestamp (GTK #8286, task
-# gtk-icon-cache-race-report): a lookup takes a reference on an icon another
-# thread is finalizing. Any other critical, or a part of the burst alone,
-# stays.
-without_icon_race() {
+# without_finalized_burst FILE: FILE minus one burst Settings logs at startup
+# on Xubuntu resolute: exactly three GLib-GObject criticals in a row under one
+# timestamp (object_ref '!object_already_finalized', then g_object_ref and
+# g_object_unref on a non-object). The cause is unknown: it is neither GTK
+# #8286 nor the default style race, and resolute's GTK 4.22.4 does not
+# reproduce either (task settings-startup-gobject-critical-xfce). The native
+# settings suite runs Settings under gdb with fatal criticals to get its
+# backtrace; this tolerance goes once that names the cause. Any other
+# critical, or a part of the burst alone, stays.
+without_finalized_burst() {
     awk '
         function stamp(l) { return match(l, /\*\*: [0-9:.]+:/) ? substr(l, RSTART, RLENGTH) : "" }
         function is(l, what) { return l ~ ("^\\(myna-config:[0-9]+\\): GLib-GObject-CRITICAL \\*\\*: [0-9:.]+: " what " failed$") }
@@ -514,9 +518,9 @@ without_icon_race() {
 
 # app_log_clean FILE: Settings' log holds no GTK or GLib critical or warning.
 # Allowed: GTK 4.24's X11 frame-timings warning, exactly that line
-# (task gtk-frame-timings-upstream-followup), and GTK's icon cache race.
+# (task gtk-frame-timings-upstream-followup), and the startup burst above.
 app_log_clean() {
-    ! without_icon_race "$1" | grep -v "Theme parser error" \
+    ! without_finalized_burst "$1" | grep -v "Theme parser error" \
         | grep -Ev '^\(myna-config:[0-9]+\): Gdk-WARNING \*\*: [0-9:.]+: gdk_frame_timings_submitted\(\) called on submitted frame\.$' \
         | grep -E "CRITICAL|-WARNING|\*\* *\("
 }

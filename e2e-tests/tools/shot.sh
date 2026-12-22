@@ -21,6 +21,10 @@
 #                   catalogs in ./locale/<lang>/LC_MESSAGES/myna-config.mo, if
 #                   the suite pushed some, are the app's (a tree build has
 #                   none installed)
+# MYNA_CATCH_CRITICAL=1 in the environment runs the app under gdb with GLib
+# criticals fatal. A critical stops it there and the backtrace of every
+# thread is kept as out/critical-backtrace-N.txt (the app's own log stays in
+# out/app.log).
 # Steps: see shot-driver.py.
 set -uo pipefail
 cd "$(dirname "$0")" || exit 2
@@ -111,8 +115,19 @@ if [ "$DISPLAY_MODE" = xvfb ]; then
     # Without a compositor GTK paints popover and dialog shadows opaque black.
     xcompmgr -n 2>/dev/null & comp=$!
 fi
-./myna-config >> out/app.log 2>&1 &
-pid=$!
+if [ -n "${MYNA_CATCH_CRITICAL:-}" ]; then
+    command -v gdb >/dev/null || { echo "shot.sh: MYNA_CATCH_CRITICAL needs gdb" >&2; exit 2; }
+    gdbout=out/gdb-$$.log
+    G_DEBUG=fatal-criticals gdb -batch -ex "set pagination off" -ex run \
+        -ex "thread apply all bt full 40" --args ./myna-config >"$gdbout" 2>>out/app.log &
+    gdbpid=$!
+    # The window belongs to the app, a child of gdb.
+    for _ in $(seq 100); do pid=$(pgrep -P $gdbpid -x myna-config | head -1); [ -n "$pid" ] && break; sleep 0.1; done
+    [ -n "$pid" ] || { echo "shot.sh: gdb did not start the app" >&2; cat "$gdbout" out/app.log >&2; exit 4; }
+else
+    ./myna-config >> out/app.log 2>&1 &
+    pid=$!
+fi
 [ "$MODE" = cancel ] && { python3 cancel-agent.py $pid >> out/agent.log 2>&1 & agent=$!; }
 [ "$MODE" = stall ] && { python3 cancel-agent.py --hold $pid >> out/agent.log 2>&1 & agent=$!; }
 wid=$(timeout 30 xdotool search --sync --onlyvisible --pid $pid | head -1)
@@ -134,5 +149,15 @@ if [ $rc != 0 ]; then
     grep -i "not read\|critical\|warning" out/app.log | tail -5 >&2
 fi
 kill $pid $comp ${agent:-} 2>/dev/null; wait $pid 2>/dev/null
+if [ -n "${gdbpid:-}" ]; then
+    wait $gdbpid 2>/dev/null
+    # SIGTRAP is what a fatal critical raises; our own kill ends in SIGTERM.
+    if grep -q "received signal SIG\(TRAP\|ABRT\|SEGV\)" "$gdbout"; then
+        cp "$gdbout" "out/critical-backtrace-$(date +%s)-$$.txt"
+        echo "shot.sh: SETTINGS TRAPPED ON A CRITICAL, see out/critical-backtrace-*.txt" >&2
+        [ $rc != 0 ] || rc=5
+    fi
+    rm -f "$gdbout"
+fi
 exit $rc
 INNER

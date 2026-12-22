@@ -22,7 +22,7 @@ systemctl stop snapd.socket snapd.service 2>/dev/null || true
 "${apt[@]}" purge -y snapd
 "${apt[@]}" update
 "${apt[@]}" install -y gettext libglib2.0-bin gstreamer1.0-tools gstreamer1.0-plugins-base \
-    gstreamer1.0-plugins-base-apps gstreamer1.0-plugins-good espeak-ng libgtk4-layer-shell0
+    gstreamer1.0-plugins-base-apps gstreamer1.0-plugins-good espeak-ng libgtk4-layer-shell0 gdb
 rm -f /etc/apt/apt.conf.d/99e2e-proxy
 
 ! command -v snap >/dev/null || { echo "snap is still on the machine" >&2; exit 1; }

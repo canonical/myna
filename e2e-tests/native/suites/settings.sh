@@ -17,7 +17,9 @@
 #      Install, Remove or Connect
 #   4. Model Settings shows the server's defaults beside the backend's file,
 #      and an edit of a key the file did not hold lands in it
-#   5. Settings never reached for snapd, pkexec or modelctl
+#   5. Settings never reached for snapd, pkexec or modelctl, and never
+#      trapped on a GLib critical (it runs under gdb with criticals fatal;
+#      a trap leaves out/critical-backtrace-*.txt among the artifacts)
 # shellcheck disable=SC2016 # the assertions expand in the VM
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
@@ -33,7 +35,7 @@ step() { echo "-- $1. $2"; }
 # The Settings window, with the daemon's restart unit named as a package's
 # maintainer scripts would.
 nshot() {
-    on "MYNA_RESTART_UNIT=myna-desktop.service myna-shot/shot.sh --display $SHOT_DISPLAY $(printf '%q ' "$@")"
+    on "MYNA_CATCH_CRITICAL=1 MYNA_RESTART_UNIT=myna-desktop.service myna-shot/shot.sh --display $SHOT_DISPLAY $(printf '%q ' "$@")"
 }
 BUS='busctl --user get-property com.canonical.Myna.Dictation /com/canonical/Myna/Dictation com.canonical.Myna.Dictation'
 
@@ -173,6 +175,12 @@ step 5 "Settings never reached for snapd, pkexec or modelctl"
 assert_on "nothing connected where snapd's socket would be" '[ ! -s myna-shot/out/snapd-trap.log ]'
 assert_on "Settings ran no pkexec, snap or modelctl" '! grep -qiE "pkexec|modelctl|snapd" myna-shot/out/app.log'
 assert_on "Settings logged no GTK critical" \
-    '. myna-shot/dictation-lib.sh; ! without_icon_race myna-shot/out/app.log | grep -q CRITICAL'
+    '. myna-shot/dictation-lib.sh; ! without_finalized_burst myna-shot/out/app.log | grep -q CRITICAL'
+
+# Settings runs under gdb with criticals fatal (MYNA_CATCH_CRITICAL, see
+# shot.sh): a critical stops it there and the backtrace is kept. The startup
+# burst of task settings-startup-gobject-critical-xfce lands here.
+assert_on "Settings never trapped on a GLib critical (backtraces in the artifacts)" \
+    '! ls myna-shot/out/critical-backtrace-*.txt >/dev/null 2>&1'
 
 suite_status
