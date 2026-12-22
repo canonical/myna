@@ -37,6 +37,7 @@ import {
     privilegedLauncherAvailable,
 } from './snapAdapter.js';
 import {LaunchGuard} from './launchGuard.js';
+import {ShutdownGuard} from './shutdownGuard.js';
 import {DictationAnnouncer} from './announcer.js';
 import {PillRegistration} from './registration.js';
 import {configureTrustedWindow, getCursorTracker, launchTrustedClient} from './mutterCompat.js';
@@ -189,6 +190,8 @@ export class OverlayHost {
         this._rendererWatchId = 0;
         this._launchDeadlineId = 0;
         this._launchGuard = new LaunchGuard();
+        // A renderer started once Mutter is shutting down crashes the Shell.
+        this._shutdown = new ShutdownGuard(global.context);
         // The generation counter keeps a late async reply (ownership query,
         // launcher call) from acting on a later spawn.
         this._generation = 0;
@@ -201,12 +204,14 @@ export class OverlayHost {
     enable() {
         this._dormant = false;
         this._restartState = initialState();
+        this._shutdown.watch();
         this._watchDaemon();
     }
 
     /** Terminate the renderer, drop the window, disconnect everything
      * (XH7). Safe to call when never enabled or already disabled. */
     disable() {
+        this._shutdown.unwatch();
         this._unwatchDaemon();
         this._registration.unregister();
         this._stopRenderer();
@@ -377,6 +382,10 @@ export class OverlayHost {
     }
 
     _launch(packaging) {
+        if (this._shutdown.down) {
+            this._log('the Shell is shutting down; not starting the renderer');
+            return;
+        }
         const launch = resolveHudLaunch({
             getenv: GLib.getenv,
             isExecutable,
@@ -1110,6 +1119,8 @@ export class OverlayHost {
     }
 
     _scheduleRestart(expected, uptimeMs) {
+        if (this._shutdown.down)
+            return;
         const plan = planRestart(this._restartState, {expected, uptimeMs});
         this._restartState = {consecutiveFailures: plan.consecutiveFailures};
 
