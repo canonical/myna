@@ -72,7 +72,10 @@ evidence 1
 
 echo "-- 2. the snap is refreshed in the middle of a dictation"
 # The sideload run-suite installed: a new revision over the old, as a refresh.
-interrupted "the snap is refreshed" 'sudo snap install --dangerous /root/myna.snap && systemctl --user start snap.myna.myna.service'
+# snapd refuses while the HUD runs (#38, on stonking's snapd), and the shell
+# respawns the HUD while the daemon is up: the daemon stops first, as a
+# refresh stops it, then the HUD goes, then the new revision goes in.
+interrupted "the snap is refreshed" 'systemctl --user stop snap.myna.myna.service; for _ in $(seq 20); do pkill -x myna-hud-host; pkill -x myna-hud; pgrep -x myna-hud >/dev/null || break; sleep 0.5; done; sudo snap install --dangerous /root/myna.snap && systemctl --user start snap.myna.myna.service'
 evidence 2
 
 suite_status
