@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-21 23:33+0000\n"
+"POT-Creation-Date: 2026-12-22 01:25+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -87,7 +87,7 @@ msgstr ""
 msgid "Installed"
 msgstr ""
 
-#: data/install-control.blp:71 src/graph_editor_ui.rs:539
+#: data/install-control.blp:71 src/graph_editor_ui.rs:540
 msgid "In use"
 msgstr ""
 
@@ -236,7 +236,7 @@ msgstr ""
 #. TRANSLATORS: the name of a setting of a processing step.
 #: src/app/mod.rs:180 ../myna-control/src/backend_apply.rs:370
 #: ../myna-control/src/diagnostics/render.rs:235
-#: ../myna-control/src/presentation.rs:168 src/graph_editor_ui.rs:586
+#: ../myna-control/src/presentation.rs:168 src/graph_editor_ui.rs:587
 #: po/task-labels.rs:13
 msgid "Model"
 msgstr ""
@@ -1090,7 +1090,7 @@ msgstr ""
 msgid "Change shortcut"
 msgstr ""
 
-#: src/shortcut_ui.rs:304 src/graph_editor_ui.rs:629
+#: src/shortcut_ui.rs:304 src/graph_editor_ui.rs:630
 msgid "Change"
 msgstr ""
 
@@ -1250,7 +1250,7 @@ msgstr ""
 
 #: ../myna-control/src/diagnostics/render.rs:82
 #: ../myna-control/src/diagnostics/render.rs:165
-#: ../myna-control/src/diagnostics/render.rs:259 src/graph_editor_ui.rs:498
+#: ../myna-control/src/diagnostics/render.rs:259 src/graph_editor_ui.rs:499
 msgid "Memory"
 msgstr ""
 
@@ -2857,66 +2857,66 @@ msgstr ""
 msgid "Reset to how it shipped"
 msgstr ""
 
-#: src/graph_editor_ui.rs:156
+#: src/graph_editor_ui.rs:157
 msgid "{setup} reset"
 msgstr ""
 
-#: src/graph_editor_ui.rs:319
+#: src/graph_editor_ui.rs:320
 msgid "None"
 msgstr ""
 
-#: src/graph_editor_ui.rs:431 src/graph_editor_ui.rs:441
+#: src/graph_editor_ui.rs:432 src/graph_editor_ui.rs:442
 msgid "Same as everyone"
 msgstr ""
 
 #. TRANSLATORS: the Runs on button read aloud; {choice} is Same as everyone, CPU or GPU.
-#: src/graph_editor_ui.rs:485
+#: src/graph_editor_ui.rs:486
 msgid "Runs on {choice}, choose where this setup runs the model"
 msgstr ""
 
-#: src/graph_editor_ui.rs:487
+#: src/graph_editor_ui.rs:488
 msgid "Runs on"
 msgstr ""
 
-#: src/graph_editor_ui.rs:542
+#: src/graph_editor_ui.rs:543
 msgid "On"
 msgstr ""
 
-#: src/graph_editor_ui.rs:557
+#: src/graph_editor_ui.rs:558
 msgid "Started by"
 msgstr ""
 
-#: src/graph_editor_ui.rs:567
+#: src/graph_editor_ui.rs:568
 msgid "The file you transcribe"
 msgstr ""
 
-#: src/graph_editor_ui.rs:576
+#: src/graph_editor_ui.rs:577
 msgid "Listen to"
 msgstr ""
 
-#: src/graph_editor_ui.rs:593
+#: src/graph_editor_ui.rs:594
 msgid "Start a new paragraph for each speaker (Speaker 1, Speaker 2, …)"
 msgstr ""
 
-#: src/graph_editor_ui.rs:595
+#: src/graph_editor_ui.rs:596
 msgid "Show a Speaker N chip at the start of each speaker's line"
 msgstr ""
 
-#: src/graph_editor_ui.rs:598
+#: src/graph_editor_ui.rs:599
 msgid "Label speakers"
 msgstr ""
 
 #. TRANSLATORS: the Change button of an output, read aloud; {output} is where text goes.
-#: src/graph_editor_ui.rs:636
+#: src/graph_editor_ui.rs:637
 msgid "Change {output}"
 msgstr ""
 
 #. TRANSLATORS: removes an output; {output} is where text goes.
-#: src/graph_editor_ui.rs:653
+#: src/graph_editor_ui.rs:654
 msgid "Remove {output}"
 msgstr ""
 
-#: src/graph_editor_ui.rs:717 src/graph_editor_ui.rs:718
+#: src/graph_editor_ui.rs:718 src/graph_editor_ui.rs:719
 msgid "Add Output"
 msgstr ""
 
@@ -3124,76 +3124,80 @@ msgstr ""
 msgid "Play Recording"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:288
+#: src/past_dictations_ui/mod.rs:285
+msgid "No app is installed to play recordings. Copy Path gives where it is."
+msgstr ""
+
+#: src/past_dictations_ui/mod.rs:297
 msgid "Could not play the recording"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:373
+#: src/past_dictations_ui/mod.rs:389
 msgid "No changes"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:450
+#: src/past_dictations_ui/mod.rs:466
 msgid "Not all typed: the field lost focus"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:451
+#: src/past_dictations_ui/mod.rs:467
 msgid "Cancelled"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:468
+#: src/past_dictations_ui/mod.rs:484
 msgid "Text"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:476
+#: src/past_dictations_ui/mod.rs:492
 msgid "Copy Text"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:478
+#: src/past_dictations_ui/mod.rs:494
 msgid "Copy Heard"
 msgstr ""
 
 #. TRANSLATORS: {model} answered a processing step in {ms} milliseconds.
-#: src/past_dictations_ui/mod.rs:496
+#: src/past_dictations_ui/mod.rs:512
 msgid "{model}, {ms} ms"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:503
+#: src/past_dictations_ui/mod.rs:519
 msgid "not used for some of it"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:505
+#: src/past_dictations_ui/mod.rs:521
 msgid "not used"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:531
+#: src/past_dictations_ui/mod.rs:547
 msgid "Keep For"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:536
+#: src/past_dictations_ui/mod.rs:552
 msgid "How many"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:540
+#: src/past_dictations_ui/mod.rs:556
 msgid "Minutes"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:541
+#: src/past_dictations_ui/mod.rs:557
 msgid "Days"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:542
+#: src/past_dictations_ui/mod.rs:558
 msgid "Weeks"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:543
+#: src/past_dictations_ui/mod.rs:559
 msgid "Months"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:544
+#: src/past_dictations_ui/mod.rs:560
 msgid "Years"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:550
+#: src/past_dictations_ui/mod.rs:566
 msgid "Unit"
 msgstr ""
 
