@@ -98,10 +98,10 @@ lxc file push --uid 1000 --gid 1000 "$REPO/tests/spread/adapter-smoke/fixture.wa
 CHIP="click:speech model, choose another or open its settings"
 MENU=$(nshot waitfor:"Add Setup" "click:As spoken@list item" waitfor:"Delete Setup" \
     "$CHIP" waitfor:"Model Settings" dump 2>&1)
-if printf '%s' "$MENU" | grep -q "Change the Shared Model" \
-    && printf '%s' "$MENU" | grep -q "Same as everyone" \
-    && printf '%s' "$MENU" | grep -q "'Whisper'" && printf '%s' "$MENU" | grep -q "'Fake'" \
-    && ! printf '%s' "$MENU" | grep -qi "snap"; then
+if grep -q "Change the Shared Model" <<<"$MENU" \
+    && grep -q "Same as everyone" <<<"$MENU" \
+    && grep -q "'Whisper'" <<<"$MENU" && grep -q "'Fake'" <<<"$MENU" \
+    && ! grep -qi "snap" <<<"$MENU"; then
     echo "PASS: the menu lists both installed models, offers to change the shared one, names no snap"
 else
     echo "FAIL: the model menu lacks a model or the switch, or names a snap"; FAILED=1
@@ -135,7 +135,7 @@ for chosen in fake whisper; do
     fi
 done
 PLUGINS=$(nshot waitfor:"Add Setup" "click:Plugins@list item" waitfor:"Speech Models" dump 2>&1)
-if ! printf '%s' "$PLUGINS" | grep -q "In use"; then
+if ! grep -q "In use" <<<"$PLUGINS"; then
     echo "FAIL: Plugins shows no model in use"; FAILED=1
 elif printf '%s' "$PLUGINS" | grep -qE "\[(push )?button\] '(Install|Remove|Connect|Uninstall)"; then
     echo "FAIL: Plugins offers Install, Remove or Connect"; FAILED=1
@@ -143,7 +143,7 @@ elif printf '%s' "$PLUGINS" | grep -qE "\[(push )?button\] '(Install|Remove|Conn
 else
     echo "PASS: Plugins offers no Install, Remove or Connect"
 fi
-if printf '%s' "$PLUGINS" | grep -qi "snap"; then
+if grep -qi "snap" <<<"$PLUGINS"; then
     echo "FAIL: Plugins names a snap"; FAILED=1
 else
     echo "PASS: Plugins names no snap"
