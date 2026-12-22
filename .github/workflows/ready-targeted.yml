@@ -1,0 +1,95 @@
+# Run some suites of the E2E matrix on a ref, not the whole of it: only the
+# shards that hold them, on the desktop:release pairs asked for, with the same
+# builds, images and late inputs as a full run (e2e.yml). A fix to two suites
+# costs one run of their shards, not the matrix.
+#
+# Dispatch it on the branch to test (`gh workflow run ready-targeted.yml --ref
+# auto/land-x -f suites="transcribe setups"`). The commit's backends come from
+# its snaps run, so a branch that is not auto/land-* needs snaps.yml first.
+#
+# With `base_run`, the id of a full Ready run on an ancestor A of the ref B,
+# `targeted-result` judges the landing rule of .kb/ci-tiers.md: A's run was
+# green except the shards of these suites, and B changes only e2e-tests/ outside vm/. With `post_status` it then sets the `ready-result` status on B.
+name: Ready targeted
+
+on:
+  workflow_dispatch:
+    inputs:
+      suites:
+        description: Suites to run, space separated (e2e-tests/suites/NAME.sh); their whole shards run
+        type: string
+        required: true
+      targets:
+        description: Only these desktop:release pairs, e.g. "gnome:noble kde:resolute" (default every pair)
+        type: string
+        default: ""
+      base_run:
+        description: Id of a full Ready run on an ancestor of this ref, to judge the landing rule against
+        type: string
+        default: ""
+      post_status:
+        description: When the rule holds, set the ready-result status on this commit
+        type: boolean
+        default: false
+
+concurrency:
+  group: Ready-targeted-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    permissions:
+      actions: read
+      contents: read
+      packages: write
+      pull-requests: read
+    uses: ./.github/workflows/e2e.yml
+    with:
+      full: true
+      suites: ${{ inputs.suites }}
+      targets: ${{ inputs.targets }}
+
+  targeted-result:
+    if: always()
+    needs: [e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: The targeted run
+        env:
+          RESULT: ${{ needs.e2e.result }}
+        run: |
+          echo "targeted e2e: $RESULT"
+          [ "$RESULT" = success ]
+      - name: The landing rule
+        if: inputs.base_run != ''
+        id: rule
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_RUN: ${{ inputs.base_run }}
+          SUITES: ${{ inputs.suites }}
+          TARGETS: ${{ inputs.targets }}
+        run: |
+          base=$(gh run view "$BASE_RUN" --repo "$GITHUB_REPOSITORY" --json headSha --jq .headSha)
+          git merge-base --is-ancestor "$base" "$GITHUB_SHA" || { echo "run $BASE_RUN is on $base, not an ancestor of $GITHUB_SHA"; exit 1; }
+          gh run view "$BASE_RUN" --repo "$GITHUB_REPOSITORY" --json jobs > base-jobs.json
+          git diff --name-only "$base" "$GITHUB_SHA" > changed.txt
+          python3 -I e2e-tests/tools/targeted.py judge --base-jobs base-jobs.json --suites "$SUITES" --targets "$TARGETS" --changed changed.txt | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Ready for this commit
+        if: inputs.base_run != '' && inputs.post_status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success -f context=ready-result \
+            -f description="targeted run of the changed suites, with run ${{ inputs.base_run }}" -f target_url="$RUN_URL"

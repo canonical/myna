@@ -47,6 +47,14 @@ on:
       upgrade_channel:
         type: string
         default: ""
+      suites:
+        description: Run only the shards holding these suites (space separated; ready-targeted.yml)
+        type: string
+        default: ""
+      targets:
+        description: With suites, only these desktop:release pairs (space separated, default all)
+        type: string
+        default: ""
 
 # What the suites test carries dev/version.sh's version, as a release does:
 # Settings compares its own with the myna snap's and warns on a mismatch. The
@@ -87,6 +95,27 @@ jobs:
             grep -qE '^(client|[a-z]+-snap|myna-config-deb|extensions|e2e-tests|tests/lib|server/src)/|^server/(pyproject\.toml|uv\.lock)$|^dev/(parakeet/|nemotron/|indicconformer/|stage-|model-pin\.sh$|myna-models$)|^\.github/(workflows/(e2e|ready|snaps)\.yml$|actions/sbuild-chroot/)' files || run=false
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
+
+  # With `suites`, the matrix keys that cover only the shards holding them
+  # (e2e-tests/tools/targeted.py); nothing otherwise.
+  plan:
+    if: inputs.suites != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      release: ${{ steps.plan.outputs.release }}
+      desktop: ${{ steps.plan.outputs.desktop }}
+      shard: ${{ steps.plan.outputs.shard }}
+      exclude: ${{ steps.plan.outputs.exclude }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: e2e-tests
+      - id: plan
+        env:
+          SUITES: ${{ inputs.suites }}
+          TARGETS: ${{ inputs.targets }}
+        run: python3 -I e2e-tests/tools/targeted.py plan --suites "$SUITES" --targets "$TARGETS"
 
   # The dictation suite's scripted backend (fake-snap/): built once, shared by
   # every matrix job, which provisions it into the VM's `dictation` stage.
@@ -462,7 +491,7 @@ jobs:
   # tool when suites are added or their times move; its test fails a shard
   # over 13.5 minutes.
   e2e:
-    needs: [changes, fake-backend, text-snap, myna-deb, diarization-snap, config-binary, images, backends, store-inputs, backends-build, myna-snap]
+    needs: [changes, plan, fake-backend, text-snap, myna-deb, diarization-snap, config-binary, images, backends, store-inputs, backends-build, myna-snap]
     # `backends-build` and `myna-snap` are needs: a shard that waited for them
     # itself polled the API (about 90 shards, 6 pages each, every 15 s) until
     # the installation's rate limit answered (run 51191953802).
@@ -474,15 +503,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        release: ${{ fromJSON(github.event_name == 'pull_request' && !inputs.full && '["resolute"]' || '["noble", "resolute", "stonking"]') }}
-        desktop: ${{ fromJSON(github.event_name == 'pull_request' && !inputs.full && '["gnome"]' || '["gnome", "xubuntu", "kde"]') }}
+        release: ${{ fromJSON(inputs.suites != '' && needs.plan.outputs.release || github.event_name == 'pull_request' && !inputs.full && '["resolute"]' || '["noble", "resolute", "stonking"]') }}
+        desktop: ${{ fromJSON(inputs.suites != '' && needs.plan.outputs.desktop || github.event_name == 'pull_request' && !inputs.full && '["gnome"]' || '["gnome", "xubuntu", "kde"]') }}
         # An upgrade run is the one suite, which shard 1 holds.
-        shard: ${{ fromJSON(inputs.upgrade_channel && '["1"]' || '["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"]') }}
-        exclude:
-          - { desktop: xubuntu, release: resolute }
-          - { desktop: xubuntu, release: stonking }
-          # Noble's Plasma 5 is not supported.
-          - { desktop: kde, release: noble }
+        shard: ${{ fromJSON(inputs.suites != '' && needs.plan.outputs.shard || inputs.upgrade_channel && '["1"]' || '["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"]') }}
+        # Noble's Plasma 5 is not supported, nor Xubuntu past noble. A targeted
+        # run excludes every pair and shard it has no suite for.
+        exclude: ${{ fromJSON(inputs.suites != '' && needs.plan.outputs.exclude || '[{"desktop":"xubuntu","release":"resolute"},{"desktop":"xubuntu","release":"stonking"},{"desktop":"kde","release":"noble"}]') }}
     # GNOME keeps its release-only names (artifacts, the contact sheet); the
     # others are "e2e (xubuntu, noble, 1)" and so on.
     name: ${{ matrix.desktop == 'gnome' && format('e2e ({0}, {1})', matrix.release, matrix.shard) || format('e2e ({0}, {1}, {2})', matrix.desktop, matrix.release, matrix.shard) }}
@@ -793,6 +820,7 @@ jobs:
       - run: python3 -I e2e-tests/tools/test_gallery.py
       - run: python3 -I e2e-tests/tools/test_suite_notes.py
       - run: python3 -I e2e-tests/tools/test_shards.py
+      - run: python3 -I e2e-tests/tools/test_targeted.py
       - uses: actions/download-artifact@v8
         with:
           pattern: screenshots-*
