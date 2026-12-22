@@ -2,13 +2,14 @@
 # snapshot: rig
 # shard: 2
 # shellcheck disable=SC2016  # the commands expand in the VM
-# requires: E2E_PARAKEET_SNAP E2E_PARAKEET_COMP E2E_MYNA_DEB
+# requires: E2E_PARAKEET_SNAP E2E_PARAKEET_COMP E2E_MYNA_SNAP E2E_MYNA_DEB
 # What a person gets from the tree's Parakeet when they speak a language it
 # cannot follow: a Korean sentence (tools/ko-sentence.wav, FLEURS, CC-BY-4.0)
 # and an English one (tools/en-sentence.wav, first, to load the model), played
-# through the virtual microphone into the field app. The Korean dictation types the one line
-# "[Korean speech]" and none of the invented words Parakeet would write for
-# it; the English one is typed as it always was. Both are photographed.
+# through the virtual microphone into the field app. The Korean dictation leaves
+# the field empty and tells the person, through the pill's StatusMessage
+# (the HUD's pill), that Parakeet cannot follow Korean; the English one is typed
+# as it always was. Each state is photographed.
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
 source "$(dirname "$0")/lib.sh"
@@ -73,18 +74,33 @@ dictate "English" en-sentence.wav
 assert_dict "English: the field is close to the sentence said" \
     "typed() { field_get plain | python3 -I myna-shot/typed-score.py myna-parakeet en '$SENTENCE'; }; wait_until 30 typed"
 assert_dict "English: and holds no marker" '! field_get plain | grep -q "speech\]"'
-dict 'CHECKPOINT_SUITE=dictation-language-guard checkpoint 02-english'
+dict 'CHECKPOINT_SUITE=dictation-language-guard checkpoint 03-english'
 dict "echo \"typed: \$(field_get plain)\" | tee myna-shot/out/typed-english.txt"
 
 # The first dictation after a start spends its first seconds loading the model;
 # the English one above has done that, so the Korean one is heard whole.
-dictate "Korean" ko-sentence.wav
-assert_dict "Korean: the field holds the marker line" \
-    'typed() { field_get plain | grep -q "\[Korean speech\]"; }; wait_until 20 typed'
-assert_dict "Korean: and nothing else, no invented words" \
-    '[ "$(field_get plain | tr -d "[:space:]")" = "[Koreanspeech]" ]'
-dict 'CHECKPOINT_SUITE=dictation-language-guard checkpoint 01-korean'
-dict "echo \"typed: \$(field_get plain)\" | tee myna-shot/out/typed-korean.txt"
+# The notice is what the HUD shows when the dictation ends: the guard has
+# heard 6 s of the clip by then and the field has been given nothing.
+assert_dict "Korean: the field is cleared" 'field_clear'
+assert_dict "Korean: the plain field is focused afresh" 'field_focus other && field_focus plain'
+dict dictation_toggle
+assert_dict "Korean: recording" 'dictation_await_recording 30'
+dict 'sleep 1'
+assert_dict "Korean: the clip played" 'timeout 120 pw-cat --playback --target $MIC_SINK myna-shot/ko-sentence.wav'
+dict 'sleep 2'
+dict dictation_toggle
+assert_dict "Korean: the pill turns to a notice" 'wait_until 60 dictation_state_is notice'
+dict 'CHECKPOINT_SUITE=dictation-language-guard checkpoint 01-korean-notice'
+dict 'dictation_prop StatusMessage | tee myna-shot/out/notice-korean.txt'
+assert_dict "Korean: the notice says Parakeet cannot follow Korean" \
+    'dictation_prop StatusMessage | grep -q "Parakeet cannot follow Korean"'
+if [ -n "$HOSTED" ]; then
+    assert_dict "Korean: the pill shows the notice" 'wait_until 10 pill_shows'
+fi
+assert_dict "Korean: idle after the stop" 'wait_until 180 dictation_state_is idle'
+assert_dict "Korean: the daemon has no LastError" 'no_last_error'
+assert_dict "Korean: nothing was typed into the field" '[ -z "$(field_get plain)" ]'
+dict 'CHECKPOINT_SUITE=dictation-language-guard checkpoint 02-korean-field'
 
 assert_dict "no AppArmor denial" "no_apparmor_denial $START"
 suite_status
