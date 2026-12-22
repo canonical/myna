@@ -241,9 +241,11 @@ shot waitfor:Diagnostics "tab:Transcribe" "$(open_with long.wav)" \
 # (up to 30 s of audio): 2 to 5 s on a 2 vCPU lab VM, 5 to 12 s on the CI
 # runners of run 51069651958. The drain it replaced took 17 to 63 s, so the
 # promise is that the queue was dropped, which the server logs, and that the
-# wait is a decode, not a drain.
+# wait is a decode, not a drain. The click is stamped after the step ran, up to
+# a second after the server's line (run 51091674127), so the journal is read
+# from 30 s before it.
 assert_on "the server dropped the audio queued behind Stop" \
-    'sudo journalctl -u snap.myna-parakeet.server.service -u snap.myna-whisper.server.service --no-pager --since "@$(cut -d. -f1 myna-shot/out/stop-clicked.txt)" | grep -E "commit drops|after the queued audio was dropped" | sed "s/^/  | /"; sudo journalctl -u snap.myna-parakeet.server.service -u snap.myna-whisper.server.service --no-pager --since "@$(cut -d. -f1 myna-shot/out/stop-clicked.txt)" | grep -q "commit drops"'
+    'sudo journalctl -u snap.myna-parakeet.server.service -u snap.myna-whisper.server.service --no-pager --since "@$(( $(cut -d. -f1 myna-shot/out/stop-clicked.txt) - 30 ))" | grep -E "commit drops|after the queued audio was dropped" | sed "s/^/  | /"; sudo journalctl -u snap.myna-parakeet.server.service -u snap.myna-whisper.server.service --no-pager --since "@$(( $(cut -d. -f1 myna-shot/out/stop-clicked.txt) - 30 ))" | grep -q "commit drops"'
 assert_on "Stop's result arrived within 15 s, after $(on 'cat myna-shot/out/stop-seconds.txt' 2>/dev/null || echo no) s" \
     'test -s myna-shot/out/stop-seconds.txt && [ "$(cat myna-shot/out/stop-seconds.txt)" -le 15 ]'
 assert_on "the daemon says the job is over" "$FILE_RESULT | grep -q long"
