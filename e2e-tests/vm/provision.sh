@@ -162,6 +162,9 @@ push_fake_snap() { lxc file push --uid 1000 --gid 1000 "$FAKE_SNAP" "$VM/home/ub
 stage rig '
     sudo apt-get update -qq
     sudo apt-get install -y gir1.2-gtk-4.0
+    # The HUD and captions binaries a lab probe pushes link it. Noble's
+    # archive has none, and no HUD or captions runs there.
+    sudo apt-get install -y libgtk4-layer-shell0 || [ "$(lsb_release -cs)" = noble ]
     # A null sink whose monitor, through a loopback, is a source of the class
     # a real microphone has: the default input, so the daemon captures what
     # the suite plays to the sink. Neither node pauses when idle (a paused

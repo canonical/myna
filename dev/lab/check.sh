@@ -57,6 +57,18 @@ if [ -n "$STEPS" ]; then
 fi
 TARGETS=${TARGETS:-kde:resolute xubuntu:noble} SNAP=${SNAP:-bare}
 if [ -z "$BINS" ] || [ ! -f "$PROBE" ]; then echo "--bin and --probe FILE are needed" >&2; exit 2; fi
+# The HUD and captions need libadwaita 1.6 and gtk4-layer-shell, which noble's
+# archive lacks (CI's test-noble builds only myna-config, on libadwaita 1.5).
+case " $TARGETS " in
+    *:noble\ *)
+        for b in $BINS; do
+            case ${b%%:*} in
+                myna-hud | myna-captions)
+                    echo "noble cannot build or run ${b%%:*}: use --targets \"kde:resolute xubuntu:resolute\"" >&2
+                    exit 2 ;;
+            esac
+        done ;;
+esac
 for f in $FILES; do [ -f "$f" ] || { echo "no file $f" >&2; exit 2; }; done
 
 TOP=$TREE
