@@ -50,6 +50,17 @@ orca_ready() {
     wait_until 120 bash -c 'busctl --user list --no-legend | grep -q "^org.gnome.Orca.Service "'
 }
 
+# Quit Orca without waiting on it: Orca 46 can stop answering its own --quit.
+# Past the timeout it is killed by name.
+orca_gone() { ! pgrep -u "$(id -u)" -x orca >/dev/null; }
+orca_quit() {
+    timeout 10 orca --quit >/dev/null 2>&1
+    wait_until 5 orca_gone && return 0
+    echo "orca_quit: Orca ignored --quit, killing it" >&2
+    pkill -u "$(id -u)" -x orca
+    wait_until 5 orca_gone
+}
+
 dictation_prop() {
     gdbus call --session --dest $DAEMON --object-path $DAEMON_PATH \
         --method org.freedesktop.DBus.Properties.Get $DAEMON "$1" 2>/dev/null | sed -E "s/^\(<'?([^'>]*)'?>,\)$/\1/"

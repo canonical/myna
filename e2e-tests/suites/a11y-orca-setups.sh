@@ -60,7 +60,7 @@ shotstep 10-setups; S1=("${SHOTSTEP[@]}"); shotstep 11-editor; S2=("${SHOTSTEP[@
 shot --polkit allow "waitfor:Add Setup" "$ESC" active wait:2 "${T1[@]}" "${S1[@]}" \
     "$RET" "waitfor:Delete Setup" wait:2 "${T2[@]}" "${S2[@]}"
 # shellcheck disable=SC2016 # expands in the VM
-on '. myna-shot/dictation-lib.sh; session_env; orca --quit >/dev/null 2>&1; for _ in $(seq 30); do pgrep -u $(id -u) -x orca >/dev/null || exit 0; sleep 1; done; exit 1'
+on '. myna-shot/dictation-lib.sh; session_env; orca_quit'
 assert_on "Orca spoke" "grep -aq 'Screen reader on' $LOG"
 on "sed \"s/{.*//\" $LOG | grep -a 'SPEECH OUTPUT' > myna-shot/out/orca-speech.txt"
 # What Orca said, as one line: it splits a phrase into utterances on some
