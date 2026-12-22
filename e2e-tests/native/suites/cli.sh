@@ -11,6 +11,7 @@
 #   3. myna-models: what is installed verifies, a listing names it
 #   4. models, status, devices, config
 #   5. transcribe a file, then speak a text into a file and transcribe it
+#   5b. with no model installed, transcribe names `myna-models install`
 #   6. process runs a setup's steps on text
 #   7. dictate and captions from the microphone
 # shellcheck disable=SC2016 # the assertions expand in the VM
@@ -62,6 +63,20 @@ assert_on "speak writes a WAV" 'myna speak --wav myna-shot/out/said.wav "The qui
 assert_on "the voice's WAV transcribes back to its words" 'myna transcribe myna-shot/out/said.wav 2>/dev/null | grep -qiE "brown fox|lazy dog"'
 assert_on "speak plays through the sound server" 'myna speak "Hello." 2>&1 | grep -q "playing"'
 assert_on "a missing file fails with the contract's exit status" 'myna transcribe /nonexistent.wav --json >/dev/null 2>&1; [ $? = 1 ]'
+
+echo "-- 5b. a provider with no model says why"
+# A drop-in points the provider's model search path at nothing; it starts
+# afresh on the next connection, and the drop-in goes when the case is done.
+DROPIN='$HOME/.config/systemd/user/myna-server@whisper.service.d'
+on "systemctl --user stop myna-desktop.service myna-server@whisper.service myna-server@whisper.socket; mkdir -p $DROPIN; printf '[Service]\nEnvironment=MYNA_MODELS=/nonexistent\n' > $DROPIN/nomodel.conf; systemctl --user daemon-reload; systemctl --user start myna-server@whisper.socket" >/dev/null
+assert_on "transcribe names the command that installs a model" \
+    'myna transcribe myna-shot/en-sentence.wav 2>&1 | grep -q "myna-models install model-tiny-ct2"'
+assert_on "--json says it in the error message" \
+    'myna transcribe myna-shot/en-sentence.wav --json 2>/dev/null | jq -e "(.error.message // \"\") | test(\"myna-models install model-tiny-ct2\")"'
+on "rm -rf $DROPIN; systemctl --user daemon-reload; systemctl --user stop myna-server@whisper.service myna-server@whisper.socket; systemctl --user start myna-server@whisper.socket myna-desktop.service" >/dev/null
+assert_on "with the model back, transcribe works and the note is gone" \
+    'myna transcribe myna-shot/en-sentence.wav 2>/dev/null | grep -qi "quick brown fox" \
+    && [ ! -e "$XDG_RUNTIME_DIR/myna/providers/myna-whisper/refused.txt" ]'
 
 echo "-- 6. process"
 assert_on "the Numbers step turns words into digits" \
