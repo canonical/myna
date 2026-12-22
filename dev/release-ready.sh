@@ -20,19 +20,10 @@ lag() {
     lagging=1
 }
 
-snaps=$(sed -n 's/^ *snap: \[\(.*\)\]$/\1/p' "$root/.github/workflows/snaps.yml" | head -n 1 | tr -d ',')
-[ -n "$snaps" ] || { echo "error: no snap list in snaps.yml" >&2; exit 2; }
-for snap in $snaps; do
-    name=$(awk '/^name:/ {print $2; exit}' "$root/$snap-snap/snap/snapcraft.yaml")
-    info=$(curl -fsS --max-time 60 -H 'Snap-Device-Series: 16' \
-        "https://api.snapcraft.io/v2/snaps/info/$name?fields=version") || exit 2
-    for arch in $("$root/dev/snap-arches.sh" "$snap"); do
-        served=$(echo "$info" | jq -r --arg arch "$arch" '[."channel-map"[]
-            | select(.channel.track == "latest" and .channel.name == "edge" and .channel.architecture == $arch)
-            | .version] | first // "nothing"')
-        [ "$served" = "$version" ] || lag "$name on $arch serves $served"
-    done
-done
+"$root/dev/release-snaps.sh" "$version" || case $? in
+    1) lagging=1 ;;
+    *) exit 2 ;;
+esac
 
 # The nonce defeats the cache anonymous Launchpad reads are served from.
 binaries=$(curl -fsS --max-time 60 "https://api.launchpad.net/devel/$ppa?ws.op=getPublishedBinaries&binary_name=myna-config&exact_match=true&status=Published&nonce=$$") || exit 2
