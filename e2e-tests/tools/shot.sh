@@ -59,7 +59,8 @@ cleanup() {
     if [ ${#monitor_pids[@]} -gt 0 ]; then
         # A root executor outlives the app: keep logging until it is gone.
         for _ in $(seq 450); do pgrep -u root -x myna-config >/dev/null || break; sleep 2; done
-        sleep 4
+        sudo journalctl --sync
+        sleep 1
         sudo kill "${monitor_pids[@]}" 2>/dev/null
     fi
 }
@@ -72,6 +73,9 @@ if [ "$mode" != none ]; then
     sudo tee "$rule" >/dev/null <<RULES
 polkit.addRule(function(action, subject) {
     if (subject.user != "$USER") return polkit.Result.NOT_HANDLED;
+    if (action.id == "org.freedesktop.policykit.exec" &&
+        action.lookup("program") == "/rules-loaded-$$")
+        return polkit.Result.YES;
     if (action.id.indexOf("io.snapcraft.snapd.") == 0 ||
         action.id == "com.canonical.Myna.Config.apply-plan" ||
         action.id == "com.canonical.Myna.Config.set-up" ||
@@ -81,7 +85,12 @@ polkit.addRule(function(action, subject) {
     return polkit.Result.NOT_HANDLED;
 });
 RULES
-    sleep 1  # polkitd reloads rules on inotify
+    # polkitd reloads rules on inotify: the sentinel above answers once it has.
+    for _ in $(seq 100); do
+        sudo pkcheck --action-id org.freedesktop.policykit.exec \
+            --detail program /rules-loaded-$$ --process $$ >/dev/null 2>&1 && break
+        sleep 0.05
+    done
 fi
 
 if [ -n "$monitor" ]; then
