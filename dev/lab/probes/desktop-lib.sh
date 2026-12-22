@@ -80,3 +80,26 @@ expect() {
     if "$@"; then echo "PASS $what"; else echo "FAIL $what"; FAILED=$((FAILED + 1)); fi
 }
 verdict() { [ "$FAILED" = 0 ] && echo "probe: all passed" || echo "probe: $FAILED failed"; return "$FAILED"; }
+
+# The HUD to start: the pushed binary, and on noble a wrapper that runs it on
+# the gnome-46-2404 content snap's libraries, as the snap does. Prints its path.
+hud_binary() {
+    # shellcheck disable=SC1091
+    [ "$(. /etc/os-release && echo "$VERSION_ID")" = 24.04 ] || { echo "$PWD/myna-hud"; return; }
+    local r=/snap/gnome-46-2404/current
+    # A file `gnome-46-rev` beside the probe pins the runtime's revision.
+    local rev=()
+    [ ! -f gnome-46-rev ] || rev=(--revision="$(cat gnome-46-rev)")
+    # shellcheck disable=SC2024 # the log is the user's
+    [ -d "$r" ] || sudo -n snap install gnome-46-2404 "${rev[@]}" >out/snap-install.log 2>&1 || return 1
+    cat > hud-noble.sh <<W
+#!/bin/sh
+if [ -n "\$LAB_RENDERER" ]; then export GSK_RENDERER=\$LAB_RENDERER; else unset GSK_RENDERER; fi
+export GTK_DEBUG=renderer
+export LD_LIBRARY_PATH=$PWD:$r/usr/lib/x86_64-linux-gnu
+export XDG_DATA_DIRS=$r/usr/share:/usr/share
+exec $PWD/myna-hud "\$@"
+W
+    chmod +x hud-noble.sh
+    echo "$PWD/hud-noble.sh"
+}

@@ -57,15 +57,20 @@ if [ -n "$STEPS" ]; then
 fi
 TARGETS=${TARGETS:-kde:resolute xubuntu:noble} SNAP=${SNAP:-bare}
 if [ -z "$BINS" ] || [ ! -f "$PROBE" ]; then echo "--bin and --probe FILE are needed" >&2; exit 2; fi
-# The HUD and captions need libadwaita 1.6 and gtk4-layer-shell, which noble's
-# archive lacks (CI's test-noble builds only myna-config, on libadwaita 1.5).
+# Captions need libadwaita 1.6 and gtk4-layer-shell, which noble's archive
+# lacks (CI's test-noble builds only myna-config, on libadwaita 1.5). The HUD
+# is built there against the gnome-46-2404 SDK, as the snap is, and runs on
+# that content snap's libraries (probes/desktop-lib.sh, hud_binary).
+NOBLE_BINS=''
 case " $TARGETS " in
     *:noble\ *)
         for b in $BINS; do
             case ${b%%:*} in
-                myna-hud | myna-captions)
+                myna-captions)
                     echo "noble cannot build or run ${b%%:*}: use --targets \"kde:resolute xubuntu:resolute\"" >&2
                     exit 2 ;;
+                myna-hud) ;;
+                *) NOBLE_BINS+=" $b" ;;
             esac
         done ;;
 esac
@@ -103,7 +108,15 @@ ssh "$HOST" "R=\$(realpath $ROOT) && cd $SRC/client && export PATH=\$HOME/.cargo
 case " $TARGETS " in
     *:noble\ *)
         phase "build $BINS for noble"
-        ssh "$HOST" "bash $SRC/dev/lab/noble-builder.sh $ROOT $NAME '$pkgs' '$files'" ;;
+        nc='' nf=''
+        for b in $NOBLE_BINS; do nc+=" -p ${b%%:*} --bin ${b##*:}"; nf+=" ${b##*:}"; done
+        if [ -n "$nc" ]; then
+            ssh "$HOST" "bash $SRC/dev/lab/noble-builder.sh $ROOT $NAME '$nc' '$nf'"
+        fi
+        case " $BINS " in
+            *\ myna-hud\ * | *\ myna-hud:myna-hud\ *)
+                ssh "$HOST" "bash $SRC/dev/lab/noble-hud-builder.sh $ROOT $NAME" ;;
+        esac ;;
 esac
 
 phase "run on $TARGETS"

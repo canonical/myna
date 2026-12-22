@@ -8,7 +8,9 @@ cd ~/lab || exit 1
 source ./desktop-lib.sh
 fake_daemon || exit 1
 draft() { gdbus call --session -d com.canonical.Myna.Dictation -o /com/canonical/Myna/Dictation -m com.canonical.Myna.Dictation.Draft "$1" "$2" "$3" >/dev/null; sleep 2; }
-MYNA_HUD_BINARY=$PWD/myna-hud ./myna-hud-host > out/host.log 2>&1 & host=$!
+MYNA_HUD_BINARY=$(hud_binary) || exit 1
+export MYNA_HUD_BINARY
+./myna-hud-host > out/host.log 2>&1 & host=$!
 sleep 3
 draft recording "" ""; shot 0-pill
 draft recording "Short words" " here"; shot 1-short
