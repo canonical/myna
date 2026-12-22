@@ -501,10 +501,6 @@ impl BackendUi {
         }
     }
 
-    pub fn controller(&self) -> Rc<BackendController> {
-        Rc::clone(&self.controller)
-    }
-
     fn on_controller_event(self: &Rc<Self>, event: &ControllerEvent) {
         match event {
             ControllerEvent::DiscoveryStarted => {
