@@ -270,16 +270,13 @@ jobs:
             snap-cache/*.comp
           retention-days: 7
 
-  # The commit's backends, once its snaps run has finished, so the suites
-  # test them and not the image's older edge revisions: on main and tags the
-  # channel that run released them to; on a pull request the backend snaps
-  # that run built (inputs differing from main's, which snaps.yml uploads as
-  # artifacts and never publishes), with the components the suites install,
-  # handed to the e2e jobs as `branch-backends`, and main's channel for the
-  # rest. A fork's pull request gets main's: its snaps ran in the fork. It
-  # fails rather than fall back where the commit's backends should exist
-  # (e2e-tests/ci-backends.sh). It waits for the backends' build jobs, not
-  # the myna snap's, and overlaps the builds above.
+  # Which backends the suites test, and the channel they refresh the rest to
+  # (e2e-tests/ci-backends.sh, MODE=plan). A pull request's or landing
+  # branch's channel is main's, known at once, so the shards start with the
+  # builds still running; main and tags wait here for the release of the
+  # commit's backends, which their channel holds, and the job fails rather
+  # than fall back where the commit's backends should exist. A fork's pull
+  # request gets main's: its snaps ran in the fork.
   backends:
     needs: changes
     if: needs.changes.outputs.run == 'true'
@@ -290,8 +287,39 @@ jobs:
       contents: read
     outputs:
       channel: ${{ steps.wait.outputs.channel }}
-      branch: ${{ steps.wait.outputs.branch }}
       own: ${{ steps.wait.outputs.own }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: e2e-tests
+      - id: wait
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          UPGRADE: ${{ inputs.upgrade_channel }}
+          FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          PUBLISH: ${{ vars.SNAP_PUBLISH }}
+          MODE: plan
+        run: e2e-tests/ci-backends.sh
+
+  # What this branch's snaps run built of the backends (those whose inputs
+  # differ from main's, which snaps.yml uploads as artifacts and never
+  # publishes), with the components the suites install: waited for here, and
+  # fetched by each shard (e2e-tests/ci-late.sh) just before its first suite
+  # that installs backends, so the shards' own setup and the suites that need
+  # none overlap the builds. `backends-meta` says what was built, and is the
+  # shards' signal that this job is done. Nothing to wait for on main, tags,
+  # forks and upgrade runs, which leave it empty.
+  backends-build:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    permissions:
+      actions: read
+      contents: read
     steps:
       - uses: actions/checkout@v6
         with:
@@ -311,7 +339,14 @@ jobs:
           FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
           PUBLISH: ${{ vars.SNAP_PUBLISH }}
           BRANCH_DIR: branch-backends
+          MODE: build
         run: e2e-tests/ci-backends.sh
+      - name: Say what was built
+        env:
+          BUILT: ${{ steps.wait.outputs.branch }}
+        run: |
+          mkdir -p backends-meta
+          printf '%s\n' "$BUILT" > backends-meta/branch
       # Components are squashfs, already compressed.
       - if: steps.wait.outputs.branch != ''
         uses: actions/upload-artifact@v7
@@ -319,6 +354,11 @@ jobs:
           name: branch-backends
           path: branch-backends/
           compression-level: 0
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        with:
+          name: backends-meta
+          path: backends-meta/
           retention-days: 7
 
   # What the shards take from the store, fetched once: the Chinese captions
@@ -395,16 +435,34 @@ jobs:
             e2e-tests/.run/myna-hud-host
           retention-days: 7
 
-  # Each desktop's suites run in three shards (`# shard: N` in each suite,
-  # E2E_SHARDS in run-suite.sh), balanced by the suite times of run
-  # 49242162837 (a lost-audio retry halved) to 46 minutes for GNOME, 40 for
-  # Plasma and 46 for Xfce, modelled: 6.5 min to pull the image, provision
-  # and set up the job, 2.3 min per snapshot two suites or more share (a
-  # suite alone on its snapshot sets its own copy up: 1.8 min), 30 s to boot
-  # each suite's copy, then the suites. 15 minutes is out of reach: GNOME's
-  # suites alone are 100 minutes.
+  # The provisioned VMs the shards import. Where this tree's provisioning
+  # (e2e-tests/vm/) has no image on GHCR, because a branch changed it, they are
+  # built here, once each, beside the snap builds, instead of by every shard
+  # for 12-18 minutes (e2e-images.yml; a hash that has an image costs a
+  # manifest lookup). A failure to build leaves the shards their own fallback,
+  # provisioning.
+  images:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/e2e-images.yml
+    with:
+      missing_only: true
+      fast: ${{ github.event_name == 'pull_request' && !inputs.full }}
+
+  # Each desktop's suites run in twelve shards (`# shard: N` in each suite,
+  # E2E_SHARDS in run-suite.sh), assigned by e2e-tests/tools/balance-shards.py
+  # from the suite times of run 50994165977 so that the slowest shard, setup
+  # and prepares included, models at about 12.6 minutes: a shard is 3 minutes
+  # of job setup and image import, 2.7 minutes per snapshot two suites or more
+  # of it share, and its suites. GNOME's suites alone are 95 minutes. Re-run the
+  # tool when suites are added or their times move; its test fails a shard
+  # over 13.5 minutes.
   e2e:
-    needs: [changes, fake-backend, myna-snap, text-snap, myna-deb, diarization-snap, config-binary, backends, store-inputs]
+    needs: [changes, fake-backend, myna-snap, text-snap, myna-deb, diarization-snap, config-binary, images, backends, store-inputs]
+    # `backends-build` is not a need: the shards start without it.
     # An upgrade run builds neither of the two it does not use; every other
     # need must have succeeded.
     if: >-
@@ -415,11 +473,9 @@ jobs:
       matrix:
         release: ${{ fromJSON(github.event_name == 'pull_request' && !inputs.full && '["resolute"]' || '["noble", "resolute", "stonking"]') }}
         desktop: ${{ fromJSON(github.event_name == 'pull_request' && !inputs.full && '["gnome"]' || '["gnome", "xubuntu", "kde"]') }}
-        shard: ["1", "2", "3"]
+        # An upgrade run is the one suite, which shard 1 holds.
+        shard: ${{ fromJSON(inputs.upgrade_channel && '["1"]' || '["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"]') }}
         exclude:
-          # An upgrade run is the one suite, which shard 1 holds.
-          - { shard: "${{ inputs.upgrade_channel && '2' || 'none' }}" }
-          - { shard: "${{ inputs.upgrade_channel && '3' || 'none' }}" }
           - { desktop: xubuntu, release: resolute }
           - { desktop: xubuntu, release: stonking }
           # Noble's Plasma 5 is not supported.
@@ -432,6 +488,7 @@ jobs:
     env:
       SET: ${{ matrix.desktop == 'gnome' && matrix.release || format('{0}-{1}', matrix.desktop, matrix.release) }}
     permissions:
+      actions: read
       contents: read
       packages: read
     steps:
@@ -501,32 +558,6 @@ jobs:
             echo "E2E_DIARIZATION_SNAP=$(ls "$PWD"/diarization-snap-built/myna-diarization_*_amd64.snap)"
             echo "E2E_DIARIZATION_COMP=$(ls "$PWD"/diarization-snap-built/myna-diarization+model-nemotron-3-diarization-int8*.comp)"
           } >> "$GITHUB_ENV"
-      # A pull request's own backend builds (the `backends` job), in place of
-      # the channel's: run-suite.sh puts parakeet and whisper over the image's,
-      # the suites sideload funasr, nemotron, translation and piper.
-      - if: needs.backends.outputs.branch != ''
-        uses: actions/download-artifact@v8
-        with:
-          name: branch-backends
-          path: branch-backends
-      - if: needs.backends.outputs.branch != ''
-        name: Use the branch's backends
-        env:
-          BUILT: ${{ needs.backends.outputs.branch }}
-        run: |
-          dir=$PWD/branch-backends
-          for s in $BUILT; do
-            snap=$(ls "$dir"/myna-"$s"_*.snap)
-            case $s in
-              piper) echo "E2E_PIPER_DIR=$dir" ;;
-              translation)
-                cp "$snap" "$E2E_ZH_DIR/myna-translation.snap"
-                cp "$dir"/myna-translation+*.comp "$E2E_ZH_DIR/" ;;
-              *)
-                echo "E2E_${s^^}_SNAP=$snap"
-                echo "E2E_${s^^}_COMP=$(echo "$dir"/myna-"$s"+*.comp)" ;;
-            esac
-          done >> "$GITHUB_ENV"
       - run: |
           {
             echo "E2E_TEXT_COMP=$(ls "$PWD"/text-snap/myna-text+model-disfluency-en.comp)"
@@ -551,6 +582,10 @@ jobs:
           E2E_UPGRADE_CHANNEL: ${{ inputs.upgrade_channel }}
           E2E_BACKEND_CHANNEL: ${{ needs.backends.outputs.channel }}
           E2E_CHANNEL_IS_COMMIT: ${{ needs.backends.outputs.own }}
+          # The branch's own backend builds, taken before the first suite that
+          # installs backends (run-suite.sh), not before the job starts.
+          E2E_LATE_INPUTS: ${{ !inputs.upgrade_channel && format('{0}/e2e-tests/ci-late.sh', github.workspace) || '' }}
+          GH_TOKEN: ${{ github.token }}
       - if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -673,7 +708,7 @@ jobs:
 
   e2e-result:
     if: always()
-    needs: [changes, e2e]
+    needs: [changes, e2e, backends-build]
     name: ${{ github.event_name == 'pull_request' && !inputs.full && 'e2e-fast-result' || 'e2e-result' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -685,10 +720,11 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           RUN: ${{ needs.changes.outputs.run }}
           E2E: ${{ needs.e2e.result }}
+          BUILD: ${{ needs.backends-build.result }}
         run: |
-          echo "changes=$CHANGES run=$RUN e2e=$E2E"
+          echo "changes=$CHANGES run=$RUN e2e=$E2E backends-build=$BUILD"
           [ "$CHANGES" = success ] || exit 1
-          [ "$RUN" = false ] || [ "$E2E" = success ]
+          [ "$RUN" = false ] || { [ "$E2E" = success ] && [ "$BUILD" = success ]; }
       - if: always()
         uses: actions/checkout@v6
         with:
@@ -740,6 +776,7 @@ jobs:
       - uses: actions/checkout@v6
       - run: python3 -I e2e-tests/tools/test_gallery.py
       - run: python3 -I e2e-tests/tools/test_suite_notes.py
+      - run: python3 -I e2e-tests/tools/test_shards.py
       - uses: actions/download-artifact@v8
         with:
           pattern: screenshots-*

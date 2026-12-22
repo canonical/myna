@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: dictation
-# shard: 1
+# shard: 7
 # Setups (Dictation list and single editor) end to end, from the store's
 # text snaps to the text field.
 #

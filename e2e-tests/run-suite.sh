@@ -60,6 +60,12 @@
 # for the suite of that name. Off CI it defaults to $MYNA_CHARLIE_EVALS, else
 # ~/myna-charlie-evals, when that holds a corpus: recordings of a person,
 # which never go to a CI runner.
+# E2E_LATE_INPUTS=PROGRAM names a program that prints NAME=VALUE lines, the
+# variables above for builds that are not ready when the run starts (CI: the
+# branch's backend builds, ci-late.sh). It runs once, before the first suite
+# that starts from a machine with myna on it, which waits for it; suites
+# headed `# snapshot: bare` or `# myna: store` run first and need nothing from
+# it. A failure fails the run.
 # E2E_COVERAGE=1 builds the binaries with coverage instrumentation, and
 # after the run writes what the suites executed to
 # client/target/coverage/e2e-<tag>.cobertura.xml for dev/patch_cov.py.
@@ -89,7 +95,7 @@ if [ -z "${E2E_CHARLIE_DIR:-}" ] && [ -z "${GITHUB_ACTIONS:-}" ]; then
     charlie=${MYNA_CHARLIE_EVALS:-$HOME/myna-charlie-evals}
     [ ! -f "$charlie/manifest.json" ] || export E2E_CHARLIE_DIR=$charlie
 fi
-E2E_SHARDS=3
+E2E_SHARDS=12
 while [ $# -gt 0 ]; do
     case $1 in
         --release) REL=$2; shift 2 ;;
@@ -97,7 +103,7 @@ while [ $# -gt 0 ]; do
         --binary) BINARY=$2; shift 2 ;;
         --build-only) BUILD_ONLY=1; shift ;;
         --shard) SHARD=$2; shift 2 ;;
-        -h|--help) sed -n '2,69p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,75p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) SUITES+=("$1"); shift ;;
     esac
 done
@@ -495,8 +501,24 @@ rc=0 ran=0
 # Whether a `# requires:` word is met: one of its `|` alternatives is set.
 required_met() {
     local alt
-    for alt in ${1//|/ }; do [ -z "${!alt:-}" ] || return 0; done
+    for alt in ${1//|/ }; do
+        [ -z "${!alt:-}" ] || return 0
+        # What the late inputs may still set counts as met until they are in.
+        if [ -n "$late_pending" ]; then
+            case $alt in E2E_PARAKEET_* | E2E_WHISPER_* | E2E_FUNASR_* | E2E_NEMOTRON_* | E2E_INDICCONFORMER_*) return 0 ;; esac
+        fi
+    done
     return 1
+}
+late_pending=${E2E_LATE_INPUTS:+1}
+late_inputs() {
+    local out k v
+    [ -n "$late_pending" ] || return 0
+    late_pending=''
+    out=$("$E2E_LATE_INPUTS") || { echo "== the late inputs did not arrive; the run fails" >&2; exit 1; }
+    while IFS='=' read -r k v; do
+        [ -z "$k" ] || export "$k=$v"
+    done <<< "$out"
 }
 runs_here() {
     local need desktops required
@@ -505,6 +527,19 @@ runs_here() {
     read -ra required <<< "$(sed -n 's/^# requires: //p' "$1")"
     for need in "${required[@]}"; do required_met "$need" || return 1; done
 }
+# Late inputs: the suites that take nothing from them first.
+if [ -n "$late_pending" ]; then
+    first=() rest=()
+    for SUITE in "${SUITES[@]}"; do
+        FILE=$HERE/suites/$SUITE.sh
+        if [ "$(sed -n 's/^# snapshot: //p' "$FILE")" = bare ] || grep -qx '# myna: store' "$FILE"; then
+            first+=("$SUITE")
+        else
+            rest+=("$SUITE")
+        fi
+    done
+    SUITES=("${first[@]}" "${rest[@]}")
+fi
 # How many suites start from each snapshot with the builds set up.
 if [ -n "${E2E_MYNA_SNAP:-}${E2E_BACKEND_CHANNEL:-}${E2E_PARAKEET_SNAP:-}${E2E_WHISPER_SNAP:-}${E2E_FUNASR_SNAP:-}${E2E_NEMOTRON_SNAP:-}${E2E_INDICCONFORMER_SNAP:-}" ]; then
     for SUITE in "${SUITES[@]}"; do
@@ -523,6 +558,10 @@ for SUITE in "${SUITES[@]}"; do
         echo "== $SUITE: not run, ${desktops[*]} only"
         summary "suite \`$SUITE\` not run, ${desktops[*]} only"
         continue
+    fi
+    # The first suite with myna installed has the late inputs it needs.
+    if [ -n "$late_pending" ] && [ "$SNAP" != bare ] && ! grep -qx '# myna: store' "$FILE"; then
+        late_inputs
     fi
     # Every variable a suite requires must be set.
     NEEDS=''

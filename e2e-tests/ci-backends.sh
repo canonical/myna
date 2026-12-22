@@ -18,10 +18,17 @@
 #
 # Reads GH_TOKEN, GITHUB_REPOSITORY, SHA, BRANCH, REF_TYPE, UPGRADE
 # (the upgrade_channel input), FORK (true on a fork's pull request) and
-# PUBLISH (the SNAP_PUBLISH variable).
+# PUBLISH (the SNAP_PUBLISH variable), and MODE. A branch's channel is main's
+# whatever its snaps run builds, so MODE=plan answers channel= at once for the
+# jobs that start the shards, and MODE=build, in a job of its own, waits for
+# that run and leaves the branch's builds (branch=) for the shards to fetch
+# just before the suites that sideload them (ci-late.sh). main and tags
+# publish: their channel is known only once released, so `plan` waits for it
+# and `build` has nothing to do. Unset, MODE=plan and build in one.
 set -euo pipefail
 
 BACKENDS="parakeet whisper funasr nemotron indicconformer text translation piper"
+MODE=${MODE:-both}
 
 say() { echo "backends: $1" | tee -a "$GITHUB_STEP_SUMMARY"; }
 channel() { echo "channel=$1" >> "$GITHUB_OUTPUT"; }
@@ -139,19 +146,28 @@ fetch_branch_builds() {
 # stand in for the rest. Without them a branch that changes a backend
 # is tested against main's build of it.
 if [ -n "${CHANNEL:-}" ]; then
-    :
+    [ "$MODE" != build ] || exit 0
 elif [ "$REF_TYPE" = tag ]; then
+    [ "$MODE" != build ] || exit 0
     wait_built publish
     CHANNEL=latest/edge
     echo "own=true" >> "$GITHUB_OUTPUT"
 elif [ "$BRANCH" = main ]; then
+    [ "$MODE" != build ] || exit 0
     wait_built publish
     CHANNEL=latest/edge/main
     echo "own=true" >> "$GITHUB_OUTPUT"
 else
+    CHANNEL=latest/edge/main
+    if [ "$MODE" = plan ]; then
+        # Which of main's backends the branch replaces is known only after its
+        # builds: the build checks what main's channel holds of the rest.
+        say "branch: main's backends, the branch's own builds follow"
+        channel "$CHANNEL"
+        exit 0
+    fi
     wait_built build
     fetch_branch_builds
-    CHANNEL=latest/edge/main
 fi
 
 # What the store serves on that channel, asked as snapd asks (the public info

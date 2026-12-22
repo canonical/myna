@@ -74,14 +74,16 @@ suite as not run.
 
 ## Shards
 
-CI splits each desktop's suites over three jobs, each pulling the provisioned
-image by itself, so a run takes about the longest shard (~46 min on GNOME, ~40
-on Plasma, ~46 on Xfce) rather than the sum; GNOME's suites alone are 100 min,
-so 15 is out of reach. A suite names its shard in a `# shard: N` header (1 to
-`E2E_SHARDS` in `run-suite.sh`) and `run-suite.sh --shard N` runs those; a
-suite without one fails every shard, so none falls between jobs. A new suite
-goes in the lightest shard (balance by the `[timing] e2e suite X` lines of a
-green run, `tools/ci-times.py`). The myna-config binary is built once by the
+CI splits each desktop's suites over `E2E_SHARDS` (12) jobs, each importing the
+provisioned image by itself, so a run takes about the longest shard (modelled
+12.6 min) rather than the sum; GNOME's suites alone are 95 min. A suite names
+its shard in a `# shard: N` header (1 to `E2E_SHARDS` in `run-suite.sh`) and
+`run-suite.sh --shard N` runs those; a suite without one fails every shard, so
+none falls between jobs. `tools/balance-shards.py --write` assigns the headers
+from `shard-times.tsv` (seconds per suite and desktop, the `[timing] e2e suite
+X` lines of a green Ready run); run it when suites are added or their times
+move, and update the table from a fresh run. `tools/test_shards.py` fails a
+shard modelled over 13.5 min. The myna-config binary is built once by the
 `config-binary` job and handed to the shards, which launch no workshop.
 Artifacts, inconclusive records and screenshots carry the shard in their
 names (`e2e-<set>-<shard>`).
@@ -89,6 +91,14 @@ A suite still running after `E2E_SUITE_TIMEOUT` (40 minutes) is stopped
 and fails, so one hung step cannot run a shard into the job's timeout and
 cancel the suites after it (xubuntu noble shard 1, 2026-12-12: hud-draft
 hung 81 minutes).
+A branch that changes `vm/` has no published image for its hash: the `images`
+job of `e2e.yml` (the `e2e-images.yml` workflow, `missing_only`) builds each
+one once, beside the snap builds, and the shards import it. The shards start
+before the branch's backend builds finish: `ci-backends.sh` is run twice
+(`MODE=plan` for the channel, `MODE=build` in the `backends-build` job), and
+`run-suite.sh` takes the builds through `E2E_LATE_INPUTS` (`ci-late.sh`) only
+before the first suite that installs backends, running the `bare` and
+`# myna: store` suites first.
 
 ## Screenshots
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: rig
-# shard: 2
+# shard: 5
 # requires: E2E_MYNA_DEB E2E_TEXT_SNAP E2E_TEXT_COMP
 # Every step, output and model Settings offers that no other suite picks,
 # picked on the installed snap and deb in a real desktop session, on the real

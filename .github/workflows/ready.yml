@@ -35,7 +35,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-      packages: read
+      packages: write
       pull-requests: read
     uses: ./.github/workflows/e2e.yml
     with:
