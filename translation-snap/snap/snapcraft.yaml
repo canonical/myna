@@ -4,7 +4,7 @@
 # One strictly confined daemon, myna-text (client/myna-text, as in the text
 # snap), serving myna-text-v1 (JSON lines over a Unix socket) to the Myna
 # daemon through the same inference-provider content share the speech snaps
-# use. It declares MYNA_ROLE=text in provider.env, so it sits beside a speech
+# use. It declares ROLE=text in provider.env, so it sits beside a speech
 # snap and myna-text on `myna:backend`, each its own share. It runs the
 # models with myna-bergamot, built here from bergamot-translator without MKL.
 # Weights ship as components: run ./dev/download-models.sh before packing.

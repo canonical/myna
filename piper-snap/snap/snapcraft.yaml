@@ -3,7 +3,7 @@
 # One strictly confined daemon, myna-piper (client/myna-piper), serving
 # myna-voice-v1 (a Unix socket) to the Myna daemon through the same
 # inference-provider content share the speech snaps use. It declares
-# MYNA_ROLE=voice in provider.env, so it sits beside a speech snap on
+# ROLE=voice in provider.env, so it sits beside a speech snap on
 # `myna:backend`.
 #
 # Each voice is a component, found at run time. No `network` plug and no
