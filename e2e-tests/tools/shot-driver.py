@@ -103,7 +103,10 @@ def walk(node, depth=0):
     except Exception:
         return
     for i in range(count):
-        child = node.get_child_at_index(i)
+        try:
+            child = node.get_child_at_index(i)
+        except Exception:
+            continue
         if child is not None and showing(child):
             yield from walk(child, depth + 1)
 
@@ -494,9 +497,10 @@ def tree_signature():
     for n, depth in walk(app()):
         try:
             states = tuple(sorted(str(x) for x in Atspi.StateSet.get_states(n.get_state_set())))
+            rows.append((depth, n.get_role_name(), name_of(n), states))
         except Exception:
-            states = ()
-        rows.append((depth, n.get_role_name(), name_of(n), states))
+            # A widget the app dropped between the walk and the read.
+            continue
     return rows
 
 
@@ -506,7 +510,10 @@ def settle(limit, quiet=0.4, poll=0.1):
     deadline = time.monotonic() + limit
     last, since = None, time.monotonic()
     while time.monotonic() < deadline:
-        now = tree_signature()
+        try:
+            now = tree_signature()
+        except Exception:
+            now = object()  # a tree that is being rebuilt has not settled
         if now != last:
             last, since = now, time.monotonic()
         elif time.monotonic() - since >= quiet:

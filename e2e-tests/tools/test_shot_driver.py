@@ -373,6 +373,52 @@ class Settle(Patched):
         polls = self.run_settle(list(range(1000)), limit=3)
         self.assertGreaterEqual(polls, 8)
 
+    def test_a_widget_that_vanishes_mid_walk_is_not_a_crash(self):
+        # atspi says either, by whether the object or only its interface went.
+        for message in (
+            "atspi_error: Object does not exist at path /a11y/1",
+            "atspi_error: No such interface org.a11y.atspi.Accessible on object",
+        ):
+
+            class Gone:
+                def get_state_set(self):
+                    raise RuntimeError(message)
+
+                def get_role_name(self):
+                    raise RuntimeError(message)
+
+            with self.subTest(message=message):
+                self.patch("walk", lambda _: [(Gone(), 0)])
+                self.patch("app", lambda: None)
+                self.assertEqual(driver.tree_signature(), [])
+
+    def test_a_child_that_vanishes_is_skipped_by_the_walk(self):
+        class Parent:
+            def get_child_count(self):
+                return 2
+
+            def get_child_at_index(self, _):
+                raise RuntimeError("Object does not exist")
+
+        self.assertEqual([depth for _, depth in driver.walk(Parent())], [0])
+
+    def test_a_walk_that_fails_counts_as_not_settled_yet(self):
+        calls = iter([RuntimeError("Object does not exist")] + ["a"] * 50)
+
+        def signature():
+            value = next(calls)
+            if isinstance(value, Exception):
+                raise value
+            return value
+
+        clock = itertools.count(0.0, 0.1)
+        self.patch(
+            "time",
+            types.SimpleNamespace(monotonic=lambda: next(clock), sleep=lambda _: None),
+        )
+        self.patch("tree_signature", signature)
+        driver.settle(30)
+
     def test_a_page_that_settles_late_waits_for_it(self):
         polls = self.run_settle(list(range(10)) + ["end"] * 50, limit=30)
         self.assertGreaterEqual(polls, 10)
