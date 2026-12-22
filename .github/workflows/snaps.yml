@@ -258,11 +258,12 @@ jobs:
 
       # The model components and the snapcraft build instance outgrow the
       # runner's free disk otherwise.
+      # Deleting 30 GB of preinstalled tools took up to 1.8 minutes: it runs
+      # beside the fetch and is waited for before the build.
       - name: Free disk
         if: steps.store.outputs.revision == ''
         run: |
-          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
-          df -h /
+          sudo sh -c 'nohup rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL >/dev/null 2>&1 &'
 
       - uses: astral-sh/setup-uv@v6
         if: steps.store.outputs.revision == ''
@@ -271,6 +272,12 @@ jobs:
         if: steps.store.outputs.revision == '' && matrix.fetch
         run: |
           [ ${{ matrix.snap }} != whisper ] || uv tool install 'huggingface_hub[cli]'
+          # A run that releases nothing packs few components: fetch those only.
+          if [ -n "${{ matrix.model }}" ] && [ "${{ needs.policy.outputs.publish }}" != true ]; then
+              # shellcheck disable=SC2046 # one component per word
+              MYNA_COMPONENTS="${{ matrix.component }} $(e2e-tests/ci-components.sh ${{ matrix.snap }})"
+              export MYNA_COMPONENTS
+          fi
           ${{ matrix.fetch }}
 
       - name: Stage
@@ -285,6 +292,12 @@ jobs:
         run: |
           # shellcheck disable=SC2046 # one component per word
           dev/trim-components.py ${{ matrix.snap }}-snap ${{ matrix.component }} $(e2e-tests/ci-components.sh ${{ matrix.snap }})
+
+      - name: Wait for the disk to be freed
+        if: steps.store.outputs.revision == ''
+        run: |
+          while pgrep -x rm >/dev/null; do sleep 2; done
+          df -h /
 
       - uses: snapcore/action-build@v1
         id: build

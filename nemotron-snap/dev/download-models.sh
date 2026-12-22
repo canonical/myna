@@ -4,6 +4,9 @@
 #
 #   ./dev/download-models.sh
 #
+# MYNA_COMPONENTS names the components to make (CI: a build that releases
+# nothing leaves out the rest).
+#
 # The graphs are exported here from NVIDIA's checkpoints, not downloaded:
 # needs NeMo and torch, in the exporter's own uv environment, and around 7 GB
 # of memory per export.
@@ -58,5 +61,6 @@ stage() {
     echo "component ready at $dst"
 }
 
-stage en
-stage 3.5
+want() { case " ${MYNA_COMPONENTS:-${COMPONENT[$1]}} " in *" ${COMPONENT[$1]} "*) return 0 ;; *) return 1 ;; esac; }
+if want en; then stage en; fi
+if want 3.5; then stage 3.5; fi

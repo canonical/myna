@@ -12,6 +12,8 @@
 #
 #   ./dev/download-models.sh                          # every model this arch serves
 #   ./dev/download-models.sh small                    # just one
+#   MYNA_COMPONENTS="model-tiny model-base" ./dev/download-models.sh   # CI: a
+#       # build that releases nothing fetches only what it packs
 #   MYNA_MODEL_SRC=~/path/to/models ./dev/download-models.sh small  # reuse a
 #       # local copy: any directory holding the pinned files is hardlinked
 #       # into the cache, whatever its layout (no download)
@@ -31,6 +33,14 @@ if [ "$#" -gt 0 ]; then
         case "$name" in
         large-v3-turbo-npu) ids+=("model-$name") ;;
         *) ids+=("model-$name-ct2") ;;
+        esac
+    done
+elif [ -n "${MYNA_COMPONENTS:-}" ]; then
+    ids=()
+    for name in $MYNA_COMPONENTS; do
+        case "$name" in
+        model-large-v3-turbo-npu) ids+=("$name") ;;
+        *) ids+=("$name-ct2") ;;
         esac
     done
 else

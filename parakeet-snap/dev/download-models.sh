@@ -4,6 +4,9 @@
 # int8 export for the cpu engine, and the fp32 export for nvidia-gpu.
 #
 #   ./dev/download-models.sh
+#
+# MYNA_COMPONENTS names the components to make (CI: a build that releases
+# nothing leaves out the float export, a minute and a half of NeMo).
 set -euo pipefail
 
 snap_dir="$(cd "$(dirname "$0")/.." && pwd)"
@@ -65,4 +68,6 @@ stage_float() {
     echo "component ready at $dst"
 }
 
-stage_float
+case " ${MYNA_COMPONENTS:-model-parakeet-fp32} " in
+*" model-parakeet-fp32 "*) stage_float ;;
+esac
