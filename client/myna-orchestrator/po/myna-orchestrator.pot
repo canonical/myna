@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 06:52+0000\n"
+"POT-Creation-Date: 2026-12-22 13:47+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17,19 +17,19 @@ msgstr ""
 "Content-Type: text/plain; charset=CHARSET\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/backend/mod.rs:82
+#: src/backend/mod.rs:85
 msgid "Model not reachable"
 msgstr ""
 
-#: src/backend/mod.rs:85 src/backend/share.rs:179
+#: src/backend/mod.rs:89 src/backend/share.rs:179
 msgid "Model not compatible"
 msgstr ""
 
-#: src/backend/mod.rs:87
+#: src/backend/mod.rs:91
 msgid "Model error"
 msgstr ""
 
-#: src/backend/mod.rs:88
+#: src/backend/mod.rs:92
 msgid "Model stopped"
 msgstr ""
 

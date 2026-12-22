@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 06:52+0000\n"
+"POT-Creation-Date: 2026-12-22 13:47+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1935,70 +1935,70 @@ msgstr ""
 msgid "Write additional diagnostics to the system log."
 msgstr ""
 
-#: ../myna-control/src/presentation.rs:212
+#: ../myna-control/src/presentation.rs:205
 msgid "Minimum speech before pause commit (seconds)"
 msgstr ""
 
-#: ../myna-control/src/presentation.rs:213
+#: ../myna-control/src/presentation.rs:206
 msgid "Speech required before a pause can commit a transcript chunk."
 msgstr ""
 
-#: ../myna-control/src/presentation.rs:218
+#: ../myna-control/src/presentation.rs:211
 msgid "Pause length for commit (seconds)"
 msgstr ""
 
-#: ../myna-control/src/presentation.rs:219
+#: ../myna-control/src/presentation.rs:212
 msgid "Silence duration that commits the current transcript chunk."
 msgstr ""
 
-#: ../myna-control/src/presentation.rs:224
+#: ../myna-control/src/presentation.rs:217
 msgid "Maximum uncommitted audio (seconds)"
 msgstr ""
 
-#: ../myna-control/src/presentation.rs:226
+#: ../myna-control/src/presentation.rs:219
 msgid ""
 "Maximum speech window retained before a transcript chunk is forced to commit."
 msgstr ""
 
-#: ../myna-control/src/presentation.rs:232
+#: ../myna-control/src/presentation.rs:225
 msgid "Partial result interval (seconds)"
 msgstr ""
 
-#: ../myna-control/src/presentation.rs:233
+#: ../myna-control/src/presentation.rs:226
 msgid ""
 "Interval between unstable partial results; zero disables partial results."
 msgstr ""
 
-#: ../myna-control/src/presentation.rs:238
+#: ../myna-control/src/presentation.rs:231
 msgid "Partial result audio window (seconds)"
 msgstr ""
 
-#: ../myna-control/src/presentation.rs:240
+#: ../myna-control/src/presentation.rs:233
 msgid ""
 "Recent uncommitted audio used for partial results; zero uses the whole "
 "window."
 msgstr ""
 
-#: ../myna-control/src/presentation.rs:246
+#: ../myna-control/src/presentation.rs:239
 msgid "Compute type"
 msgstr ""
 
-#: ../myna-control/src/presentation.rs:248
+#: ../myna-control/src/presentation.rs:241
 msgid ""
 "Runtime numeric format override. Leave the model's own value unchanged "
 "unless required."
 msgstr ""
 
-#: ../myna-control/src/presentation.rs:255
+#: ../myna-control/src/presentation.rs:248
 msgid "Attention context size"
 msgstr ""
 
-#: ../myna-control/src/presentation.rs:256
+#: ../myna-control/src/presentation.rs:249
 msgid ""
 "Model-specific latency and accuracy context. Empty uses the engine default."
 msgstr ""
 
-#: ../myna-control/src/presentation.rs:315
+#: ../myna-control/src/presentation.rs:308
 msgid "This model provides no description for this setting."
 msgstr ""
 
