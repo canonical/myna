@@ -335,6 +335,11 @@ struct DraftRig {
 
 impl DraftRig {
     fn spawn(geometry: &str) -> Self {
+        Self::spawn_holding(geometry, "")
+    }
+
+    /// With `held` already held when the HUD starts, as when it is slow to.
+    fn spawn_holding(geometry: &str, held: &str) -> Self {
         let bus = PrivateBus::spawn().expect("dbus-daemon");
         let headless = Headless::spawn(geometry).expect("Xvfb");
         let (conn, screen) = x11rb::connect(Some(&headless.display)).expect("connect to Xvfb");
@@ -342,6 +347,10 @@ impl DraftRig {
         window_manager(&headless.display);
 
         let publisher = dictation::serve(&bus.address, "idle");
+        if !held.is_empty() {
+            dictation::publish(&publisher, "recording", "Listening");
+            dictation::hold(&publisher, held, "");
+        }
         let mut hud = Hud(Command::new(env!("CARGO_BIN_EXE_myna-hud"))
             .args(["--host", "x11"])
             .env("DBUS_SESSION_BUS_ADDRESS", &bus.address)
@@ -470,5 +479,20 @@ fn a_long_draft_keeps_the_pill_on_a_short_screen() {
         at.dst_y,
         i32::from(at.dst_y) + height
     );
+    rig.assert_clean();
+}
+
+/// A draft already held when the HUD starts: its first snapshot carries the
+/// state and the draft together, and the window must still come up with room
+/// for the bubble.
+#[test]
+fn a_draft_held_before_the_hud_starts_still_grows_the_window() {
+    if std::env::var_os("MYNA_HUD_GTK_TESTS").is_none() {
+        eprintln!("skipped: set MYNA_HUD_GTK_TESTS=1");
+        return;
+    }
+    let mut rig = DraftRig::spawn_holding("1024x768x24", "the quick brown fox");
+    let (conn, root) = (&rig.conn, rig.root);
+    settled(conn, root, "the bubble above the pill", |_, h| h > 100);
     rig.assert_clean();
 }
