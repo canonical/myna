@@ -146,6 +146,7 @@ pub fn open(ui: &Rc<ProcessingUi>, id: &str) {
         .halign(gtk::Align::Center)
         .build();
     reset.add_css_class("pill");
+    crate::kind_tabs::wrap_label(&reset);
     reset.connect_clicked({
         let (ui, id) = (Rc::downgrade(ui), id.to_owned());
         move |_| {
