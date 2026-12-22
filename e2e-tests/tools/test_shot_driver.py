@@ -381,14 +381,18 @@ class Settle(Patched):
         ):
 
             class Gone:
+                def __init__(self, message):
+                    self.message = message
+
                 def get_state_set(self):
-                    raise RuntimeError(message)
+                    raise RuntimeError(self.message)
 
                 def get_role_name(self):
-                    raise RuntimeError(message)
+                    raise RuntimeError(self.message)
 
+            gone = [(Gone(message), 0)]
             with self.subTest(message=message):
-                self.patch("walk", lambda _: [(Gone(), 0)])
+                self.patch("walk", lambda _, gone=gone: gone)
                 self.patch("app", lambda: None)
                 self.assertEqual(driver.tree_signature(), [])
 
