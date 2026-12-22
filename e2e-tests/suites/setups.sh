@@ -136,8 +136,8 @@ shot --polkit allow --monitor "setups-sbs-$REL" \
     "click:Add Setup" "waitfor:Start from scratch" shot:$S/01b-add-menu.png \
     "popclick:Start from scratch@$BTN" "waitfor:Delete Setup" \
     "order:$SETUP_PARTS" "waitfor:The file you transcribe" shot:$S/02-file-setup.png \
-    "click:speech model, choose another or open its settings@toggle button" wait:1 shot:$S/02b-model-menu.png "popclick:Whisper@$RADIO" wait:2 shot:$S/02c-after-click.png \
-    "$(poll "$(connected "$WHISPER")")" "waitfor:Whisper@label" wait:3 shot:$S/03-whisper-picked.png \
+    "click:speech model, choose another or open its settings@toggle button" settle:1 shot:$S/02b-model-menu.png "popclick:Whisper@$RADIO" settle:2 shot:$S/02c-after-click.png \
+    "$(poll "$(connected "$WHISPER")")" "waitfor:Whisper@label" settle:3 shot:$S/03-whisper-picked.png \
     "click:speech model, choose another or open its settings@toggle button" "popclick:Model Settings" \
     "waitfor:Whisper Settings" "waitfor:Connected to Myna." "gone:Parakeet" shot:$S/03b-whisper-settings.png \
     || { echo "picking Whisper, or its Model Settings page, failed" >&2; FAILED=1; }
@@ -228,7 +228,7 @@ step 3c "Transcribe: Stop ends a running job with the dialog open, and keeps wha
 # shellcheck disable=SC2016 # expands in the VM
 TIMED_RESULT="sh:s=\$(date +%s); until $FILE_RESULT | grep -q long; do [ \$((\$(date +%s) - s)) -lt 90 ] || exit 1; sleep 1; done; echo \$((\$(date +%s) - s)) > out/stop-seconds.txt"
 shot waitfor:Diagnostics "tab:Transcribe" \
-    "sh:./myna-config /home/ubuntu/Music/long.wav" wait:3 shot:$S/07a-launched.png \
+    "sh:./myna-config /home/ubuntu/Music/long.wav" settle:3 shot:$S/07a-launched.png \
     "waitfor:Stop@$BTN" "waitfor:long.wav" shot:$S/07-stop-offered.png \
     "click:Stop@$BTN" shot:$S/07b-stopping.png "$TIMED_RESULT" \
     "waitfor:Saved to ~/Documents/Myna/long.txt" shot:$S/08-stopped.png \

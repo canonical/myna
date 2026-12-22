@@ -43,7 +43,7 @@ shot --polkit allow --monitor install-switch \
     waitfor:Diagnostics "waitfor:Add Setup" "click:As spoken@list item" "waitfor:Delete Setup" \
     "click:speech model, choose another or open its settings" "waitfor:Whisper@$RADIO" "waitfor:Installing" \
     shot:$S/01-installing.png \
-    "popclick:Whisper@$RADIO" wait:5 shot:$S/02-clicked.png \
+    "popclick:Whisper@$RADIO" settle:5 shot:$S/02-clicked.png \
     || { echo "Whisper never showed installing" >&2; FAILED=1; }
 assert_on "parakeet still connected while whisper installs" \
     'snap connections myna | grep -q "myna:backend.*myna-parakeet:provider"'

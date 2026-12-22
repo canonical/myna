@@ -35,6 +35,7 @@ Runs inside the e2e VM under xvfb-run (DISPLAY set). Steps are argv words:
   states:<name>        print the AT-SPI states of the widget ("name@role")
   whofocus             print the showing widget that has the focus (name/role)
   wait:<seconds>       sleep
+  settle:<seconds>     wait until the showing widgets stop changing (<= seconds)
   key:<keysym>         xdotool key (e.g. Escape, ctrl+w)
   type:<text>          xdotool type
   scrollat:<x>,<y>[#n] wheel n clicks (default 10, negative = up) at root x,y
@@ -486,6 +487,32 @@ def dump(out=None):
         print("  " * depth + f"[{n.get_role_name()}] {name_of(n)!r}{suffix}", file=out)
 
 
+def tree_signature():
+    """The showing widgets, as names, roles and states."""
+    rows = []
+    for n, depth in walk(app()):
+        try:
+            states = tuple(sorted(str(x) for x in Atspi.StateSet.get_states(n.get_state_set())))
+        except Exception:
+            states = ()
+        rows.append((depth, n.get_role_name(), name_of(n), states))
+    return rows
+
+
+def settle(limit, quiet=0.4, poll=0.1):
+    """Wait until the showing widgets have not changed for `quiet` seconds,
+    at most `limit`: the page has finished building, whatever it took."""
+    deadline = time.monotonic() + limit
+    last, since = None, time.monotonic()
+    while time.monotonic() < deadline:
+        now = tree_signature()
+        if now != last:
+            last, since = now, time.monotonic()
+        elif time.monotonic() - since >= quiet:
+            return
+        time.sleep(poll)
+
+
 def keep_tree(step, reason):
     """What the app showed when a step gave up: the screenshot says what it
     looked like, this says which page and which widgets."""
@@ -648,6 +675,8 @@ def run_step(step):
             out.write(read[-1])
     elif verb == "wait":
         time.sleep(float(arg))
+    elif verb == "settle":
+        settle(float(arg))
     elif verb == "key":
         subprocess.run(["xdotool", "key", arg], check=True)
     elif verb == "type":

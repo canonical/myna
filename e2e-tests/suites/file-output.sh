@@ -84,7 +84,7 @@ shot --monitor "file-output-pick-$REL" \
     "sh:bash -c '$INLIB; chooser_save /home/ubuntu/Desktop caps.txt'" wait:1 \
     "sh:$PSHOT out/shots/$SUITE_NAME/02-typed.png; bash -c '$INLIB; key enter'" \
     "waitfor:~/Desktop/caps.txt" shot:$S/03-editor.png \
-    "click:Back" "click:Use Caption a video or call" wait:3 shot:$S/04-captions-tab.png \
+    "click:Back" "click:Use Caption a video or call" settle:3 shot:$S/04-captions-tab.png \
     || { echo "picking the file failed" >&2; FAILED=1; }
 assert_on "the file exists" "test -f $FILE"
 assert_on "the setup stores the picked path and a portal path" \
@@ -106,7 +106,7 @@ on 'systemctl --user kill -s USR1 corker; sleep 1; systemctl --user kill -s USR2
 assert_soon "more is written after the restart" \
     "[ \$(wc -c < $FILE) -gt \$(cat myna-shot/out/len-before) ]"
 assert_soon "still no save complaint" "! $(caption_is save 'Not saved')"
-shot --monitor "file-output-after-$REL" waitfor:Diagnostics "tab:Captions" wait:2 shot:$S/05-after-restart.png \
+shot --monitor "file-output-after-$REL" waitfor:Diagnostics "tab:Captions" settle:2 shot:$S/05-after-restart.png \
     || FAILED=1
 evidence restarted
 

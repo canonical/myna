@@ -351,5 +351,33 @@ class FailedOffer(unittest.TestCase):
             driver.failed_offer("0.3:Done|Install=failed")
 
 
+class Settle(Patched):
+    """settle waits for the page to stop changing, and no longer than asked."""
+
+    def run_settle(self, signatures, limit):
+        clock = itertools.count(0.0, 0.1)
+        slept = []
+        seen = iter(signatures)
+        self.patch(
+            "time",
+            types.SimpleNamespace(monotonic=lambda: next(clock), sleep=slept.append),
+        )
+        self.patch("tree_signature", lambda: next(seen, "last"))
+        driver.settle(limit)
+        return len(slept)
+
+    def test_a_page_that_does_not_change_is_done_after_the_quiet_time(self):
+        self.assertLess(self.run_settle(["a"] * 100, limit=30), 8)
+
+    def test_a_page_that_keeps_changing_is_waited_for_up_to_the_limit(self):
+        polls = self.run_settle(list(range(1000)), limit=3)
+        self.assertGreaterEqual(polls, 8)
+
+    def test_a_page_that_settles_late_waits_for_it(self):
+        polls = self.run_settle(list(range(10)) + ["end"] * 50, limit=30)
+        self.assertGreaterEqual(polls, 10)
+        self.assertLess(polls, 40)
+
+
 if __name__ == "__main__":
     unittest.main()

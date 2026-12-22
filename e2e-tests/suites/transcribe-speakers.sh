@@ -98,7 +98,7 @@ assert_on "the diarization server is running" "systemctl is-active snap.myna-dia
 step 1 "a Files setup of the person's own: typing its Name keeps focus and caret"
 shot waitfor:Diagnostics "tab:Transcribe" "waitfor:Setups" \
     "click:Add Setup" "popclick:Start from scratch@$BTN" "waitfor:Delete Setup" dump \
-    "click:Name@text" "key:ctrl+a" "type:Interview with Alice" wait:1 shot:$S/00-typed.png dump \
+    "click:Name@text" "key:ctrl+a" "type:Interview with Alice" settle:1 shot:$S/00-typed.png dump \
     "focused:Name@text" "caretend:Name@text" "waittext:Name@text=Interview with Alice" wait:2 \
     "focused:Name@text" "caretend:Name@text" "waittext:Name@text=Interview with Alice" shot:$S/01-named.png \
     "click:Label speakers" \

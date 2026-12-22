@@ -772,7 +772,8 @@ not counted.
 
 - Assert machine state (`assert_on`), never pixels. `waitfor:`/`gone:` gate
   the flow; a suite that needs a long `wait:` is missing a waitable
-  condition.
+  condition. Before a `shot:` use `settle:N` (the page stopped changing,
+  at most N s), not `wait:N`.
 - Polkit outcomes come from `shot --polkit allow|deny|cancel` (a temporary
   rule covering snapd's actions and the apply-plan and set-up pkexec, plus
   `cancel-agent.py` for cancel), never from typing into dialogs. The rule

@@ -50,7 +50,7 @@ done
 shot --polkit cancel \
     waitfor:Diagnostics "waitfor:Add Setup" "click:As spoken@list item" "waitfor:Delete Setup" "waitfor:$CHIP" shot:$S/00-start.png "waitfor:Parakeet, $CHIP" shot:$S/01-parakeet.png \
     "click:$CHIP" "popclick:Change the Shared Model" "$SHARED_LIST" wait:1 key:Down wait:1 \
-    "popclick:FunASR@$RADIO" wait:3 shot:$S/02-picked.png \
+    "popclick:FunASR@$RADIO" settle:3 shot:$S/02-picked.png \
     "waitfor:FunASR, $CHIP" "gone:Changing to FunASR failed" "waitfor:FunASR, $CHIP" shot:$S/03-funasr.png \
     || { echo "switch to a connected model failed" >&2; exit 1; }
 assert_on "no prompt was raised for a connected model" '! grep -q dismissing out/agent.log'
@@ -86,7 +86,7 @@ assert_dict "the daemon restarted without Whisper" "daemon_replaced '$old_pid'"
 shot --polkit allow \
     waitfor:Diagnostics "waitfor:Add Setup" "click:As spoken@list item" "waitfor:Delete Setup" "waitfor:FunASR, $CHIP" \
     "click:$CHIP" "popclick:Change the Shared Model" "$SHARED_LIST" wait:1 key:Down wait:1 \
-    "popclick:Whisper@$RADIO" wait:3 shot:$S/04-picked.png \
+    "popclick:Whisper@$RADIO" settle:3 shot:$S/04-picked.png \
     "$(poll "$(connected myna-whisper)")" \
     "waitfor:Whisper, $CHIP" "gone:Changing to Whisper failed" "waitfor:Whisper, $CHIP" shot:$S/05-whisper.png \
     || { echo "switch to a model not yet connected failed" >&2; exit 1; }

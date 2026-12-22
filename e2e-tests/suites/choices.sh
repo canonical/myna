@@ -127,7 +127,7 @@ shot --polkit allow --monitor "choices-model-$REL" \
     "waitfor:Delete Setup" shot:$S/01-setup.png \
     "click:speech model, choose another or open its settings" "waitfor:Same as everyone (" shot:$S/02-menu-before.png \
     "popclick:Whisper@$RADIO" \
-    "$(poll "$(connected "$WHISPER")")" wait:3 shot:$S/03-after-pick.png \
+    "$(poll "$(connected "$WHISPER")")" settle:3 shot:$S/03-after-pick.png \
     || { echo "picking Whisper on one setup failed" >&2; FAILED=1; }
 assert_on "Whisper is connected beside Parakeet" "$(connected "$WHISPER") && $(connected "$PARAKEET")"
 assert_on "nothing moved Myna's own model to Whisper" "! grep -q \"^speech-model='myna-whisper'\" $STORE"
@@ -158,13 +158,13 @@ else
     step 2 "the extension is off: the clipboard output offers Turn On"
     shot --monitor "choices-clipboard-$REL" \
         waitfor:Diagnostics "tab:Dictation" "waitfor:Add Setup" "click:As spoken@list item" "waitfor:Delete Setup" \
-        "click:Add Output@toggle button" wait:2 shot:$S/03b-add-output.png dump "waitfor:Copy to the clipboard" "waitfor:Turn On Copying" shot:$S/04-turn-on.png \
+        "click:Add Output@toggle button" settle:2 shot:$S/03b-add-output.png dump "waitfor:Copy to the clipboard" "waitfor:Turn On Copying" shot:$S/04-turn-on.png \
         || { echo "the greyed clipboard row did not offer Turn On" >&2; FAILED=1; }
     shot --monitor "choices-clipboard-turn-on-$REL" \
         waitfor:Diagnostics "tab:Dictation" "waitfor:Add Setup" "click:As spoken@list item" "waitfor:Delete Setup" \
         "click:Add Output@toggle button" "waitfor:Turn On Copying" \
-        "popclick:Turn On Copying@$BTN" wait:4 shot:$S/05a-after-click.png "$(poll "$EXTENSION_INFO | grep -q \"'state': <1.0>\"")" \
-        wait:2 shot:$S/05-turned-on.png \
+        "popclick:Turn On Copying@$BTN" settle:4 shot:$S/05a-after-click.png "$(poll "$EXTENSION_INFO | grep -q \"'state': <1.0>\"")" \
+        settle:2 shot:$S/05-turned-on.png \
         || { echo "Turn On did not start the extension" >&2; FAILED=1; }
     echo "extension state after Turn On: $(extension_state)"
     if [ "$(extension_state)" = 1 ]; then echo "PASS: the extension is active"; else echo "FAIL: the extension is active"; FAILED=1; fi
