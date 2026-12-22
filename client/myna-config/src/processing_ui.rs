@@ -52,6 +52,9 @@ pub struct ProcessingUi {
     /// The same note on the other tabs' pages.
     other_waits: RefCell<Vec<Rc<crate::switch_wait::SwitchWait>>>,
     rows: RefCell<Vec<adw::ActionRow>>,
+    /// What each of `rows` was built from: a row built from the same again
+    /// is kept, so a press that began on it still lands.
+    row_keys: RefCell<Vec<String>>,
     pub(crate) served: RefCell<Vec<Served>>,
     /// The speech models that offer a choice of engine, as the daemon
     /// last published them.
@@ -205,6 +208,7 @@ impl ProcessingUi {
             switch_wait,
             other_waits: RefCell::default(),
             rows: RefCell::default(),
+            row_keys: RefCell::default(),
             served: RefCell::default(),
             engines: RefCell::default(),
             voices: RefCell::default(),
@@ -1055,9 +1059,11 @@ impl ProcessingUi {
             tab.refresh(self);
         }
         let focused = self.focused_name();
-        for row in self.rows.borrow_mut().drain(..) {
-            self.group.remove(&row);
-        }
+        let mut old_rows = std::mem::take(&mut *self.rows.borrow_mut());
+        let old_keys = std::mem::take(&mut *self.row_keys.borrow_mut());
+        let mut kept: Vec<adw::ActionRow> = Vec::new();
+        let mut row_keys: Vec<String> = Vec::new();
+        let mut intact = true;
         let notice = self.newer_setups_notice();
         if let Some(add) = self.group.header_suffix() {
             add.set_visible(notice.is_none());
@@ -1086,24 +1092,53 @@ impl ProcessingUi {
                 }
                 _ => summary(graph, &lines, &world, &dictated),
             };
-            let keys =
+            let own_keys =
                 myna_control::graphs_view::own_keys(graph).map(crate::shortcut_ui::key_label);
             let line =
-                myna_control::graphs_view::subtitle(&what, keys.as_deref(), graph.modified());
+                myna_control::graphs_view::subtitle(&what, own_keys.as_deref(), graph.modified());
+            let large = gtk::Settings::default()
+                .is_some_and(|s| myna_control::graphs_view::large_text(s.gtk_xft_dpi()));
+            let shown = myna_control::graph_edit::steps(graph, &dictated, &world, |_| false);
+            let target = shown
+                .into_iter()
+                .enumerate()
+                .find_map(|(index, step)| Some((index, step.targets.clone()?, step)));
+            let key = format!(
+                "{graph:?}|{lines:?}|{what}|{line}|{spoken_install:?}|{:?}|{active:?}|{large}|{:?}|{:?}|{:?}",
+                target.as_ref().map(|(i, t, s)| (i, t, &s.install)),
+                self.busy.borrow(),
+                self.queued
+                    .borrow()
+                    .iter()
+                    .map(|(snap, _)| snap.clone())
+                    .collect::<Vec<_>>(),
+                self.clicked.borrow(),
+            );
+            let at = kept.len();
+            if intact
+                && old_keys.get(at) == Some(&key)
+                && old_rows
+                    .get(at)
+                    .is_some_and(|r| r.widget_name() == graph.id)
+            {
+                kept.push(old_rows[at].clone());
+                row_keys.push(key);
+                continue;
+            }
+            if intact {
+                intact = false;
+                for row in old_rows.drain(at..) {
+                    self.group.remove(&row);
+                }
+            }
+            row_keys.push(key);
             let row = self.row(&myna_control::graphs_view::name(graph), &line, &graph.id);
             row.1
                 .set_active(active.as_deref() == Some(graph.id.as_str()));
             // Beside the name while the row is wide, under it when large
             // text or a narrow window would squeeze the name to a letter a
             // line.
-            let large = gtk::Settings::default()
-                .is_some_and(|s| myna_control::graphs_view::large_text(s.gtk_xft_dpi()));
             let host = adw::ActionRow::new();
-            let shown = myna_control::graph_edit::steps(graph, &dictated, &world, |_| false);
-            let target = shown
-                .into_iter()
-                .enumerate()
-                .find_map(|(index, step)| Some((index, step.targets.clone()?, step)));
             if let Some((index, targets, step)) = target {
                 self.add_target(&host, graph, index, targets);
                 // A language picked that is not installed yet: offer it here,
@@ -1158,7 +1193,7 @@ impl ProcessingUi {
                 said.push(gettextrs::gettext("In use."));
             }
             said.push(what.clone());
-            if let Some(keys) = &keys {
+            if let Some(keys) = &own_keys {
                 said.push(keys.clone());
             }
             if graph.modified() {
@@ -1215,7 +1250,14 @@ impl ProcessingUi {
                 }
             });
         }
-        *self.rows.borrow_mut() = rows.into_iter().map(|(row, _)| row).collect();
+        if intact {
+            for row in old_rows.drain(kept.len()..) {
+                self.group.remove(&row);
+            }
+        }
+        kept.extend(rows.into_iter().map(|(row, _)| row));
+        *self.rows.borrow_mut() = kept;
+        *self.row_keys.borrow_mut() = row_keys;
         if let Some(name) = focused {
             self.refocus(&name);
         }
@@ -1552,6 +1594,34 @@ pub(crate) mod tests {
             drop(ui.finished());
             assert!(ui.step_status("myna-text", "Tidy up").is_none());
             assert!(ui.clicked.borrow().is_empty());
+        });
+    }
+
+    /// A discovery that ends while a press is in flight must not swap the
+    /// row under the pointer: a row built from what it was built from stays
+    /// the same widget, and a change builds again only from the changed row.
+    #[test]
+    fn a_refresh_keeps_the_rows_a_press_began_on() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _page) = installed(&Graphs::shipped());
+            let before = ui.rows.borrow().clone();
+            assert!(before.len() > 1, "the shipped setups are listed");
+            ui.refresh();
+            assert_eq!(
+                before,
+                *ui.rows.borrow(),
+                "nothing changed: the same widgets"
+            );
+            let mut graphs = ui.processing();
+            let last = graphs.graphs.last_mut().unwrap();
+            last.name = "Changed".into();
+            ui.write(&graphs);
+            ui.refresh();
+            let after = ui.rows.borrow().clone();
+            assert_eq!(before.len(), after.len());
+            let n = before.len() - 1;
+            assert_eq!(before[..n], after[..n], "the rows before the change stay");
+            assert_ne!(before[n], after[n], "the changed row is built again");
         });
     }
 
