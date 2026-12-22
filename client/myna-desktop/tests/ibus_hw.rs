@@ -31,7 +31,7 @@
 #![expect(clippy::panic, reason = "integration test helpers")]
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use futures_util::{FutureExt, StreamExt};
@@ -1790,6 +1790,51 @@ async fn shell_sets_global_engine(conn: &Connection, engine: &str) -> zbus::Resu
     .map(drop)
 }
 
+/// The daemon's `GlobalEngineChanged` broadcasts, in the order it sent them:
+/// the one record of which engine became global first that does not depend
+/// on when the test's own calls were answered.
+struct EngineLog {
+    stream: MessageStream,
+    _conn: Connection,
+}
+
+impl EngineLog {
+    async fn open(address: &str) -> Self {
+        let conn = zbus::conn::Builder::address(address)
+            .expect("parse IBUS_ADDRESS")
+            .max_queued(1024)
+            .build()
+            .await
+            .expect("connect the engine log to IBus");
+        let stream = MessageStream::from(&conn);
+        conn.call_method(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            Some("org.freedesktop.DBus"),
+            "AddMatch",
+            &("type='signal',interface='org.freedesktop.IBus',member='GlobalEngineChanged'",),
+        )
+        .await
+        .expect("AddMatch GlobalEngineChanged");
+        Self {
+            stream,
+            _conn: conn,
+        }
+    }
+
+    /// What was broadcast so far, once the daemon has been quiet for `quiet`.
+    async fn drain(&mut self, quiet: Duration) -> Vec<String> {
+        let mut engines = Vec::new();
+        while let Ok(Some(msg)) = tokio::time::timeout(quiet, self.stream.next()).await {
+            let msg = msg.expect("message from IBus");
+            if Head::of(&msg).member.as_deref() == Some("GlobalEngineChanged") {
+                engines.extend(msg.body().deserialize::<String>().ok());
+            }
+        }
+        engines
+    }
+}
+
 /// The Shell re-applying the input source just after the first press on a
 /// fresh daemon, as it does after every `IBus` restart. Whichever switch wins,
 /// the press acquires and its text reaches the field: the acquire claims the
@@ -1797,8 +1842,10 @@ async fn shell_sets_global_engine(conn: &Connection, engine: &str) -> zbus::Resu
 /// nowhere. The release hands the Shell's source back, unless the Shell's
 /// switch landed between the acquire reading the global engine and switching:
 /// then the switch displaced an engine it never learnt of, and ours stays.
-/// A switch answered after the acquire returned is a takeover, not this race:
-/// it ends the lease, so the commit is refused.
+/// A switch that becomes global after ours is a takeover, not this race: it
+/// ends the lease, so the commit is refused. Which came first is read from
+/// the daemon's broadcasts, not from when the test's own calls were answered,
+/// which a loaded machine reorders.
 #[tokio::test]
 async fn an_engine_taken_while_acquiring_is_claimed_back() {
     skip_unless_ibus!();
@@ -1807,6 +1854,7 @@ async fn an_engine_taken_while_acquiring_is_claimed_back() {
     for trial in 0..40u64 {
         let daemon = FreshDaemon::start().await;
         let mut field = Field::open_at(&daemon.address, "myna-ibus-hw", 0, 0).await;
+        let mut log = EngineLog::open(&daemon.address).await;
         let address = daemon.address.as_str().try_into().expect("address");
         let mut injector = IbusInjector::connect_to(address)
             .await
@@ -1814,15 +1862,9 @@ async fn an_engine_taken_while_acquiring_is_claimed_back() {
         let shell = async {
             tokio::time::sleep(Duration::from_millis(trial)).await;
             drop(shell_sets_global_engine(&field.conn, PRIOR_ENGINE).await);
-            Instant::now()
         };
-        let ((acquired, acquire_returned), shell_answered) = tokio::join!(
-            async {
-                let acquired = tokio::time::timeout(HANG_GUARD, injector.acquire()).await;
-                (acquired, Instant::now())
-            },
-            shell
-        );
+        let (acquired, ()) =
+            tokio::join!(tokio::time::timeout(HANG_GUARD, injector.acquire()), shell);
         let Ok(Ok(mut target)) = acquired else {
             eprintln!("trial {trial}: acquire {acquired:?}");
             failed.push(trial);
@@ -1831,11 +1873,17 @@ async fn an_engine_taken_while_acquiring_is_claimed_back() {
         };
         let committed = target.commit("kept").await;
         let seen = field.next_within(NOTICE).await;
+        let became = log.drain(Duration::from_millis(200)).await;
         drop(target.release().await);
         let restored = injector.global_engine().await;
-        eprintln!("trial {trial}: commit {committed:?}, field saw {seen:?}, then {restored:?}");
-        let taken_after =
-            shell_answered > acquire_returned && matches!(committed, Err(InjectError::FocusLost));
+        eprintln!(
+            "trial {trial}: commit {committed:?}, field saw {seen:?}, \
+             global {became:?}, then {restored:?}"
+        );
+        let ours = became.iter().rposition(|e| e == MYNA_ENGINE);
+        let shells = became.iter().rposition(|e| e == PRIOR_ENGINE);
+        let taken_after = matches!(committed, Err(InjectError::FocusLost))
+            && matches!((ours, shells), (Some(ours), Some(shells)) if shells > ours);
         let delivered = committed.is_ok() && seen == Some(Seen::Commit("kept".into()));
         if !(delivered || taken_after)
             || !matches!(restored.as_deref(), Some(PRIOR_ENGINE | MYNA_ENGINE))
