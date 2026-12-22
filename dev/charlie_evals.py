@@ -214,6 +214,7 @@ def judge(expected: str, heard: str, keywords) -> str | None:
 class Outcome:
     text: str | None = None
     error: str | None = None
+    skipped: str | None = None
 
 
 def report(cases: list[dict], failing: dict, results: dict) -> int:
@@ -227,6 +228,9 @@ def report(cases: list[dict], failing: dict, results: dict) -> int:
             # A case the backend never got is a hole in the run, not a pass.
             outcome = results.get((case["id"], backend), Outcome(error="not run"))
             reason = failing.get(case["id"], {}).get(backend)
+            if outcome.skipped:
+                print(f"SKIP   {case['id']:<{wid}}  {backend:<{wb}}  ({outcome.skipped})")
+                continue
             if outcome.error:
                 verdict, detail = ("xfail" if reason else "error"), outcome.error
             else:
@@ -263,6 +267,12 @@ def backends(root: Path = PROVIDERS) -> dict[str, Path]:
     return found
 
 
+def covers(served: tuple[str, ...], language: str) -> bool:
+    """Whether a backend serving SERVED takes LANGUAGE (a tag's base counts)."""
+    base = language.split("-")[0].lower()
+    return any(s == "*" or s.split("-")[0].lower() == base for s in served)
+
+
 async def _transcribe(socket: Path, case) -> Outcome:
     from myna.core import SessionConfig, WsUnixClient
     from myna.testbed import Harness
@@ -272,7 +282,10 @@ async def _transcribe(socket: Path, case) -> Outcome:
     client = WsUnixClient(socket)
     try:
         # As the daemon does: the vocabulary goes only where it is taken.
-        keywords = case.keywords if (await client.capabilities()).keywords else ()
+        caps = await client.capabilities()
+        if not covers(caps.languages, case.language):
+            return Outcome(skipped=f"serves {', '.join(caps.languages)}, not {case.language}")
+        keywords = case.keywords if caps.keywords else ()
         record = await Harness().run(
             client=client,
             candidate=Candidate(model="?", engine="remote", streaming_strategy="?"),

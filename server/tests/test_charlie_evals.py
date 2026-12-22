@@ -239,6 +239,36 @@ def test_vocabulary_goes_only_to_a_backend_that_takes_it(tmp_path, settings, mon
     assert sent == [("Myna", "Pipewire"), ()]
 
 
+def test_a_backend_that_does_not_serve_the_language_is_skipped_not_failed(
+    tmp_path, settings, capsys
+):
+    blob = tmp_path / "blob"
+    charlie_evals.add(blob, "1797003850", GOLDEN, settings=settings, case_id="minya")
+    (clip,) = load_manifest(blob / "manifest.json")
+
+    class Hindi(FakeClient):
+        async def capabilities(self):
+            from myna.core.capabilities import Capabilities
+
+            return Capabilities(languages=("hi", "ur"))
+
+    import pytest
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr("myna.core.WsUnixClient", lambda _socket: Hindi(False))
+        outcome = charlie_evals.asyncio.run(charlie_evals._transcribe(tmp_path / "s", clip))
+    assert outcome.skipped
+    assert not outcome.error
+    code = charlie_evals.report(
+        [{"id": "minya", "text": GOLDEN}], {}, {("minya", "myna-indicconformer"): outcome}
+    )
+    assert code == 0
+    assert "SKIP" in capsys.readouterr().out
+    assert charlie_evals.covers(("*",), "en")
+    assert charlie_evals.covers(("en-GB",), "en")
+    assert not charlie_evals.covers(("hi",), "en")
+
+
 def test_typed_text_from_the_desktop_is_scored_the_same_way(tmp_path, settings, capsys):
     blob = tmp_path / "blob"
     charlie_evals.add(blob, "1797003850", GOLDEN, settings=settings, case_id="minya")
