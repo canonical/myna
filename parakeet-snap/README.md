@@ -84,25 +84,26 @@ Committing:
 
 Showing:
 
-- `stream-partial-cadence-seconds=2` — how often the uncommitted window is
-  re-decoded for display; `0` shows nothing until the first commit
+- `stream-partial-cadence-seconds=0.5` (`2` on the NVIDIA engine) — how often
+  the uncommitted window is re-decoded for display; `0` shows nothing until the
+  first commit
 - `stream-partial-tail-seconds=0` — `0` decodes the whole uncommitted window;
   a cap decodes only the last N seconds, which costs less and shows less
 
-At the defaults the first words appear about 2 s in, while the first committed
+At the defaults the first words appear about 1 s in, while the first committed
 segment still waits for the arm. Partials cannot change committed text —
 measured identical with them on and off — so the dials are independent:
 
 ```bash
-sudo myna-parakeet.parakeet set stream-partial-cadence-seconds=0.5
+sudo myna-parakeet.parakeet set stream-partial-cadence-seconds=2
 sudo snap restart myna-parakeet.server
 ```
 
 Partials are the expensive setting, and what one costs grows with how long you
 have been speaking without a pause: the whole uncommitted window is re-decoded
 each time, and that window runs to `stream-force-cut-seconds`. On a Ryzen
-AI 7 350 the decode is busy roughly 20-30% of the time you are speaking at the
-2 s default and 50% at 0.5 s; without partials it is 3%. The server will not
+AI 7 350 the decode is busy roughly 50% of the time you are speaking at the
+0.5 s default and 20-30% at 2 s; without partials it is 3%. The server will not
 let the display outrun the audio whatever you set - it spaces ticks out when
 one turns out expensive, so a low cadence buys a faster first word and more
 CPU, never a session that falls behind. Lower `stream-arm-seconds` commits

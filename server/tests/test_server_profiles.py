@@ -70,6 +70,8 @@ def test_chunked_families_get_their_measured_knobs():
 
     assert (args.streaming, args.stream_arm_s, args.stream_partial_cadence_s) == (True, 15.0, 0.5)
     assert args.funasr_textnorm == "withitn"
+    assert resolved("--adapter", "parakeet").stream_partial_cadence_s == 0.5
+    assert resolved("--adapter", "parakeet", "--device", "cuda").stream_partial_cadence_s == 2.0
     assert resolved("--adapter", "nemotron").streaming is True
     assert resolved("--adapter", "fake").sleep_idle_seconds == 0
 

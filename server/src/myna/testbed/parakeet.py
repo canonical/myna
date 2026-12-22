@@ -31,10 +31,8 @@ into a 28 s utterance. So the loop also re-decodes the uncommitted window on
 ``stream_partial_cadence_s`` and emits it as **unstable** display text (0 to
 show nothing between cuts, the pre-2026-08-28 behaviour). Being
 display-only it cannot move committed WER — measured identical — and it takes
-time-to-first-word from 17.7 s to ~2.1 s at the shipped 2.0 s cadence (perf
-T04, 2026-08-29: the original 0.5 s cadence reached 0.6 s but ran the encoder
-at up to 82.6% duty cycle and could fall behind real time entirely on
-pause-free audio — see ``PARTIAL_CADENCE_S``). All emission invariants
+time-to-first-word from 17.7 s to about 1 s at the shipped 0.5 s cadence (see
+``PARTIAL_CADENCE_S`` for what that costs). All emission invariants
 (I1-I7) are enforced by the shared ``streaming.loop``.
 
 Requires the ``parakeet`` extra: ``uv sync --extra parakeet``. Weights are
@@ -408,7 +406,7 @@ BATCH_WINDOW_CAP_S = BATCH_FORCE_CUT_S + 5.0
 # not sustain real time at all (91.2 s wall for 60 s of audio). Every cadence
 # tested left `head_loss_rate` at 0.00 (the display never loses its head,
 # unlike tail-capping — see below) and time-to-first-unstable scales
-# ~linearly with cadence, so 2.0 s was chosen as the cheapest cadence that
+# ~linearly with cadence, so 2.0 s was then chosen as the cheapest cadence that
 # stayed comfortably real-time on the pause-free case (30.7% duty, no
 # backlog) while keeping first-word latency at ~2.1 s — still ~8x faster
 # than the 17.7 s pre-partial-tick baseline.
@@ -425,7 +423,12 @@ BATCH_WINDOW_CAP_S = BATCH_FORCE_CUT_S + 5.0
 # `streaming.loop.PARTIAL_BUDGET` is the actual bound - it spaces ticks by
 # what the last one measured, so the cadence sets how *fast* the display can
 # refresh and the budget sets how *much* refreshing may cost.
-PARTIAL_CADENCE_S = 2.0
+#
+# Back to 0.5 s on 2026-12-22, now that the budget keeps it in real time: a
+# word is shown a median 0.3 s after it is said instead of 1.0 s, for 1.5 CPU
+# cores instead of 0.6 (two LibriSpeech passages on a 7950X3D). On a Ryzen AI
+# 7 350 a 220 s dictation kept a 0.53 s median between drafts.
+PARTIAL_CADENCE_S = 0.5
 PARTIAL_TAIL_S = 0.0
 
 # Murmure's DECODE_SPACE_RE: strip the leading space and spaces before
