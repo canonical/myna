@@ -223,9 +223,10 @@ backend_cache_save() {
     echo "== snapd cache: $new new blobs saved, $(find "$BACKEND_CACHE" -type f | wc -l) in all"
 }
 # Kept across local runs, which mostly test the same revisions; a blob
-# three days old is likely superseded.
-BACKEND_CACHE=$RUN_DIR/backend-cache
-find "$BACKEND_CACHE" -type f -mtime +3 -delete 2>/dev/null || true
+# three days old is likely superseded. E2E_BACKEND_CACHE: the lab's, which
+# dev/lab/seed-cache.sh fills and prunes.
+BACKEND_CACHE=${E2E_BACKEND_CACHE:-$RUN_DIR/backend-cache}
+[ -n "${E2E_BACKEND_CACHE:-}" ] || find "$BACKEND_CACHE" -type f -mtime +3 -delete 2>/dev/null || true
 
 # What snapd says when the store or the way to it failed, not the request:
 # run 49015197975 lost a whole shard to one "unable to contact snap store".
