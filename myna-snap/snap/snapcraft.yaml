@@ -317,11 +317,11 @@ parts:
       rustup set profile minimal
       rustup default "$channel"
       export PATH="$HOME/.rustup/toolchains/$channel-$(uname -m)-unknown-linux-gnu/bin:$PATH"
-      cargo install -f --locked --path myna-desktop --root "$CRAFT_PART_INSTALL"
-      cargo install -f --locked --path myna-cli --root "$CRAFT_PART_INSTALL"
-      cargo install -f --locked --path myna-hud --root "$CRAFT_PART_INSTALL"
-      cargo install -f --locked --path myna-captions --root "$CRAFT_PART_INSTALL"
-      rm -f "$CRAFT_PART_INSTALL"/.crates.toml "$CRAFT_PART_INSTALL"/.crates2.json
+      # One build for the four: each `cargo install` resolved its own features
+      # and compiled the shared crates again (318 crates, four times).
+      cargo build --release --locked --bins -p myna-desktop -p myna-cli -p myna-hud -p myna-captions
+      install -D -m 755 -t "$CRAFT_PART_INSTALL/bin" \
+          target/release/myna-desktop target/release/myna target/release/myna-hud target/release/myna-captions
       # DWARF is ~30% of a release Rust binary and no user of a strict snap
       # can run a debugger against it anyway. --strip-debug, not --strip-all:
       # the symbol table is what makes a panic backtrace readable.
