@@ -78,9 +78,12 @@ struct Jobs {
     unlabelled: Option<String>,
 }
 
-/// How long a stopped job waits for the backend to finish what it holds
-/// before it keeps the text already heard and ends.
-const STOP_GRACE: std::time::Duration = std::time::Duration::from_secs(15);
+/// How long a stopped job waits in silence for the backend to finish what it
+/// holds before it keeps the text already heard and ends. Whisper takes up to
+/// one decode to read the stop and another to decode its held window, 6.5 s
+/// and 9 s on a CI runner, with nothing heard from it in between: a grace of
+/// 15 s from the click ended that job with no text.
+const STOP_GRACE: std::time::Duration = std::time::Duration::from_secs(45);
 
 /// The one file job, from `TranscribeFile` to its result.
 #[derive(Debug, Default)]
@@ -361,7 +364,12 @@ pub async fn run_queued(
         while open || done.is_none() {
             tokio::select! {
                 event = heard.recv(), if open => match event {
-                    Some(event) => absorb(event, processor),
+                    Some(event) => {
+                        absorb(event, processor);
+                        if give_up.is_some() {
+                            give_up = Some(tokio::time::Instant::now() + STOP_GRACE);
+                        }
+                    }
                     None => open = false,
                 },
                 result = &mut run, if done.is_none() => done = Some(result),
@@ -746,7 +754,7 @@ mod tests {
                         tokio::task::yield_now().await;
                     }
                 };
-                tokio::time::timeout(std::time::Duration::from_secs(30), async {
+                tokio::time::timeout(std::time::Duration::from_secs(60), async {
                     tokio::join!(run_queued(&files, &mut session, &mut taker, None), stopper)
                 })
                 .await
@@ -755,6 +763,55 @@ mod tests {
         let result = rx.try_recv().expect("a result");
         assert!(result.ok);
         assert_eq!(taker.passed, "The first part.");
+    }
+
+    /// Whisper reads a stop after the decode it is in and then decodes its
+    /// held window, saying nothing in between: 15.5 s on a CI runner, which
+    /// the grace of 15 s from the click ended with no text.
+    #[test]
+    fn a_stopped_file_waits_for_a_backend_busy_for_longer_than_it_was_first_given() {
+        let files = Arc::new(FileJobs::default());
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        files.announce_on(tx);
+        let (queued, _write) = job("files", "talk.txt");
+        assert!(files.submit(queued));
+        let mut taker = Taker {
+            files: Arc::clone(&files),
+            passed: String::new(),
+        };
+        let hurry = files.hurry();
+        let mut session = |events: mpsc::Sender<OrchestratorEvent>| {
+            let hurry = Arc::clone(&hurry);
+            let run: crate::controller::SessionRun = Box::pin(async move {
+                while !hurry.load(Ordering::SeqCst) {
+                    tokio::task::yield_now().await;
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(25)).await;
+                events
+                    .send(OrchestratorEvent::Final("The held words.".into()))
+                    .await
+                    .unwrap();
+                Ok(SessionOutcome::Completed {
+                    transcript: String::new(),
+                })
+            });
+            Session::from((run, myna_core::StopHandle::default()))
+        };
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .start_paused(true)
+            .build()
+            .unwrap()
+            .block_on(async {
+                let stopper = async {
+                    while !files.stop() {
+                        tokio::task::yield_now().await;
+                    }
+                };
+                tokio::join!(run_queued(&files, &mut session, &mut taker, None), stopper);
+            });
+        assert!(rx.try_recv().expect("a result").ok);
+        assert_eq!(taker.passed, "The held words.");
     }
 
     /// A stop raises the hurry flag the backend reads when the end of the
