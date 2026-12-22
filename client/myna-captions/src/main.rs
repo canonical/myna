@@ -508,6 +508,9 @@ fn connect_dbus_proxy(boxes: &Rc<Boxes>) {
                     return;
                 }
             };
+            // Stored first: the read below opens the boxes, and each box
+            // takes the proxy to ask for older words as it opens.
+            boxes.proxy.replace(Some(made.clone()));
             boxes.connected(&made);
             let read = {
                 let (made, boxes) = (made.clone(), Rc::clone(&boxes));
@@ -535,7 +538,6 @@ fn connect_dbus_proxy(boxes: &Rc<Boxes>) {
                 move |_, _| read()
             });
             read();
-            boxes.proxy.replace(Some(made));
         },
     );
 }
