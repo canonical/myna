@@ -209,7 +209,14 @@ EOF
         on "$(session_up)" >/dev/null 2>&1 && break
         sleep 2
     done
-    sleep 10
+    # An enabled Myna extension is loaded while the Shell finishes starting.
+    if on 'gsettings get org.gnome.shell enabled-extensions' 2>/dev/null | grep -q myna-shell; then
+        for _ in $(seq 30); do
+            on "$EXTENSION_INFO" 2>/dev/null | grep -q "'state': <[0-9.]*>" && break
+            sleep 1
+        done
+    fi
+    sleep 2
 }
 
 # Our extension's info, from the shell itself as Settings asks: the
