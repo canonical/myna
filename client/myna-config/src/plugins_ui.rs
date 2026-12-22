@@ -909,7 +909,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_waiting_note_is_one_line_in_a_wide_row_and_shot_at_900_px() {
-        use crate::processing_ui::tests::{all, save_shot, settle_layout, shots_dir};
+        use crate::processing_ui::tests::{all, pump, save_shot, settle_layout, shots_dir};
         crate::ui::on_gtk_thread(|| {
             let window = gtk::Window::builder()
                 .default_width(900)
@@ -926,6 +926,13 @@ pub(crate) mod tests {
                 .filter_map(|w| w.downcast_ref::<gtk::Label>())
                 .find(|l| l.label() == "Waiting for the other change")
                 .expect("the waiting note");
+            // The note starts wrapped and a tick callback unwraps it in the
+            // frame after the page has its width: wait for that frame, not
+            // for a quiet that a loaded machine can sit through first.
+            let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while note.layout().line_count() != 1 && std::time::Instant::now() < end {
+                pump(10);
+            }
             assert_eq!(
                 note.layout().line_count(),
                 1,
