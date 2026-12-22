@@ -80,20 +80,33 @@ STREAM='pw-dump | jq -e ".[] | select(.info.props[\"node.name\"] == \"myna-speec
 setup_id() { on 'python3 myna-shot/graph-id.py "New setup"'; }
 # chain_ran NAME: the newest history line ran the setup of that name.
 chain_ran() { printf "tail -n1 %s | jq -e '.chain[1] == \"%s\"'" "$HISTORY" "$1"; }
+# press_keys STATE SECONDS: the setup's keys, and the daemon in STATE within
+# the wait. KWin with IBus now and then hands the focused field a bare "n"
+# and no shortcut (the first key after a focus change loses its modifiers,
+# about 1 press in 25). That signature alone, the field gaining just an "n"
+# while the daemon stays put, takes the "n" back and presses once more; the
+# retry is logged.
+# shellcheck disable=SC2016 # expands in the VM
+press_keys() {
+    dict "before=\$(field_get plain); key super+alt+n
+        wait_until $2 dictation_state_is $1 && exit 0
+        [ \"\$(field_get plain)\" = \"\${before}n\" ] || exit 1
+        echo \"\$(date -u +%T) the keys reached the field as a bare n; pressed again\" >> myna-shot/out/press-retries.log
+        key backspace; sleep 1; key super+alt+n
+        wait_until $2 dictation_state_is $1" >/dev/null 2>&1
+}
 # One dictation by the setup's own keys: press, record, press, idle.
 by_keys() {
     local since
     since=$(on 'date +%s')
-    dict 'key super+alt+n'
-    assert_dict "$1: the keys start a dictation" 'wait_until 10 dictation_state_is recording'
+    if press_keys recording 10; then echo "PASS: $1: the keys start a dictation"; else echo "FAIL: $1: the keys start a dictation"; FAILED=1; fi
     dict 'dictation_state_is recording' >/dev/null 2>&1 || dict "keys_report $since"
     sleep 2
 }
 stop_by_keys() {
     local since
     since=$(on 'date +%s')
-    dict 'key super+alt+n'
-    assert_dict "$1: the keys end it" 'wait_until 30 dictation_state_is idle'
+    if press_keys idle 30; then echo "PASS: $1: the keys end it"; else echo "FAIL: $1: the keys end it"; FAILED=1; fi
     dict 'dictation_state_is idle' >/dev/null 2>&1 || dict "keys_report $since"
 }
 
