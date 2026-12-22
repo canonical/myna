@@ -41,7 +41,9 @@ payload lives here.
 
 Conformance (``tests/test_openai_realtime_conformance.py`` holds every server
 frame to the ``openai`` SDK's models): every frame carries a unique
-``event_id``; a commit is acknowledged with ``input_audio_buffer.committed``
+``event_id``; a commit may carry ``drop_queued: true`` (ours, additive): the
+audio not yet taken by the adapter is discarded and the utterance ends on what
+it has; a commit is acknowledged with ``input_audio_buffer.committed``
 naming the utterance's item; ``completed`` carries ``usage`` in the duration
 form (seconds of PCM consumed - we have no tokens to bill); the session object
 is ``type: "transcription"``.

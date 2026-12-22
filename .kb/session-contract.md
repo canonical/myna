@@ -33,6 +33,7 @@ A connection may carry multiple committed utterances:
 2. Start capture on activation, gating forwarding until readiness so speech during cold load is retained.
 3. Send PCM, mark end-of-audio on release, and await one terminal outcome.
 4. A commit ends the utterance, not the connection; the client decides when to close.
+5. A commit may carry `"drop_queued": true` (additive; a server that does not know it drains as usual): the server discards the audio still queued for the adapter, which finishes on what it already took. A stopped file job uses it, so its text so far follows within seconds.
 
 Server ingress ends by **close** (IE115 commit, `session.finish`, or malformed IE115 frame after its error: drains queued audio then ends) or **abort** (client disconnect/EOF, adapter exit, server shutdown: discards queued audio, raises `AudioAborted`, cancels the adapter immediately so no final decode runs for a gone peer). Normalized PCM backlog is bounded to 1 MiB per connection (oversized puts split on whole-frame boundaries); websockets' `max_size` (1 MiB) and `max_queue` (1) bound ingress ahead of it.
 

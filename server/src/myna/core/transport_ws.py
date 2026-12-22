@@ -205,6 +205,13 @@ class _Ingress:
         self._closed = True
         self._wake(self._getters)
 
+    def drop_audio(self) -> None:
+        """Discard the queued audio, keeping boundaries, so the adapter
+        finishes on what it has already taken."""
+        self._items = deque(item for item in self._items if isinstance(item, _Boundary))
+        self._bytes = 0
+        self._wake(self._putters)
+
     def abort(self) -> None:
         self._aborted = True
         self._items.clear()
@@ -590,8 +597,15 @@ class _SessionHandler:
                         # the adapter's side of the queue the ack would wait
                         # behind every region the utterance still has to
                         # decode (measured 6 s on a 95 s utterance).
+                        tail = resampler.flush()
+                        drop = message.get("drop_queued") is True
+                        if drop:
+                            # The client no longer wants the audio still
+                            # waiting for the adapter (a stopped file).
+                            ingress.drop_audio()
                         await send_all(encoder.commit_frames())
-                        await ingress.put(resampler.flush())
+                        if not drop:
+                            await ingress.put(tail)
                         await ingress.put_boundary()
                     # other client frames (e.g. further session.update): ignored
                 ingress.abort()

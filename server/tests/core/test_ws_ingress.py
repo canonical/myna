@@ -648,6 +648,26 @@ def test_a_graceful_finish_after_backpressure_delivers_every_byte_in_order(
     scenario.run(main)
 
 
+def test_an_ie115_commit_that_drops_the_queue_ends_on_what_the_adapter_took(scenario):
+    """A stopped file asks the server to finish what it holds, not to
+    recognise the half minute still queued behind it."""
+    path = scenario.path
+
+    async def main() -> None:
+        adapter = Gated(record_then_done)
+        async with scenario.serving(adapter):
+            ws = await open_session(path, "ie115")
+            await ws.send(SECOND * 5)
+            await ws.send(json.dumps({"type": w.INPUT_AUDIO_COMMIT, "drop_queued": True}))
+            await frames_through(ws, w.INPUT_AUDIO_COMMITTED)
+            adapter.release.set()
+            assert (await terminal(ws))["type"] == w.TRANSCRIPTION_COMPLETED
+            await ws.close()
+        assert b"".join(adapter.sessions[0]) == b""
+
+    scenario.run(main)
+
+
 def test_the_server_buffers_at_most_one_unread_websocket_frame(scenario):
     """websockets' own receive buffer sits in front of the ingress budget: at
     its default of 16 frames of up to 1 MiB each it would dwarf the queue."""
@@ -1042,6 +1062,18 @@ async def test_close_drains_what_was_accepted_then_ends():
     ingress.close()
     got = [await ingress.get() for _ in range(4)]
     assert got == [PcmChunk(b"ab", FMT), _BOUNDARY, PcmChunk(b"cd", FMT), None]
+
+
+async def test_dropping_audio_keeps_the_boundaries_and_frees_the_room():
+    ingress = _Ingress(FMT, capacity_bytes=4)
+    await ingress.put(b"ab")
+    await ingress.put_boundary()
+    await ingress.put(b"cd")
+    ingress.drop_audio()
+    await ingress.put(b"efgh")  # the whole capacity is free again
+    ingress.close()
+    got = [await ingress.get() for _ in range(3)]
+    assert got == [_BOUNDARY, PcmChunk(b"efgh", FMT), None]
 
 
 async def test_close_wakes_a_waiting_consumer():
