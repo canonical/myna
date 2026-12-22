@@ -24,15 +24,15 @@ use myna_control::ports::BackendRepository;
 /// results from a VM with Parakeet connected and Whisper installed, trimmed.
 const SNAPS: &str = include_str!("fixtures/snapd-snaps.json");
 const CONNECTIONS: &str = include_str!("fixtures/snapd-connections.json");
-const GET: &str = include_str!("fixtures/modelctl-get.txt");
-const VERSION: &str = include_str!("fixtures/modelctl-version.json");
-const STATUS: &str = include_str!("fixtures/modelctl-status.json");
-const MODELS: &str = include_str!("fixtures/modelctl-list-models.json");
-const ENGINES: &str = include_str!("fixtures/modelctl-list-engines.json");
+const GET: &str = include_str!("fixtures/snap-get.txt");
+const VERSION: &str = include_str!("fixtures/snap-version.json");
+const STATUS: &str = include_str!("fixtures/snap-status.json");
+const MODELS: &str = include_str!("fixtures/snap-list-models.json");
+const ENGINES: &str = include_str!("fixtures/snap-list-engines.json");
 const PARAKEET_INFO: &str = include_str!("fixtures/snap-info-parakeet.txt");
 const UNUSUAL_INFO: &str = include_str!("fixtures/snap-info-unusual-app.txt");
-const MULTI_MODELS: &str = include_str!("fixtures/modelctl-list-models-multi.json");
-const MULTI_ENGINES: &str = include_str!("fixtures/modelctl-list-engines-multi.json");
+const MULTI_MODELS: &str = include_str!("fixtures/snap-list-models-multi.json");
+const MULTI_ENGINES: &str = include_str!("fixtures/snap-list-engines-multi.json");
 
 #[expect(
     clippy::unnecessary_wraps,

@@ -145,7 +145,7 @@ actions:
         cargo test --workspace \
           --test appearance_conformance --test xfce_appearance --test window_size \
           --test draft_bubble \
-          --test onboarding_progress --test install_faults \
+          --test onboarding_progress --test snap_install_faults \
           --test pill_icons \
           --test x11_host_resize -- --test-threads=1 --nocapture 2>&1 | tee "$log"
       [ "${PIPESTATUS[0]}" = 0 ] || rc=1
@@ -216,7 +216,7 @@ actions:
         cargo llvm-cov --no-report --workspace \
           --test appearance_conformance --test xfce_appearance --test window_size \
           --test draft_bubble \
-          --test onboarding_progress --test install_faults \
+          --test onboarding_progress --test snap_install_faults \
           --test pill_icons \
           --test x11_host_resize -- --test-threads=1 --nocapture \
         2>&1 | sed -u "s/^/[$1] /" | tee "$log"

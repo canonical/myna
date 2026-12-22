@@ -207,7 +207,7 @@ impl BackendRepository for ChangingRepository {
         let mut snapshot = myna_control::domain::BackendSnapshot::empty(backend.clone());
         snapshot.set_engines(
             myna_control::adapters::snap::modelctl::parse_engine_options(include_str!(
-                "../../../myna-control/tests/fixtures/modelctl-list-engines.json"
+                "../../../myna-control/tests/fixtures/snap-list-engines.json"
             ))
             .expect("fixture parses"),
         );

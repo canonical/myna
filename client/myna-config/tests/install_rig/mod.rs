@@ -201,7 +201,7 @@ impl PackageRuntime for Snapd {
         _cancellation: CancellationToken,
     ) -> Result<Vec<Activity>, String> {
         if self.away.get() {
-            return Err("cannot communicate with server: dial unix /run/snapd.socket: connect: no such file or directory".to_owned());
+            return Err("cannot communicate with server".to_owned());
         }
         if !self.read_takes.get().is_zero() {
             glib::timeout_future(self.read_takes.get()).await;

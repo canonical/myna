@@ -17,7 +17,7 @@ import System from 'system';
 import {computePlacement, placementChanged} from '../place.js';
 import {initialState, planRestart} from '../respawn.js';
 import {resolveHudLaunch} from '../resolve.js';
-import {HUD_DESKTOP_ID, SNAP_APP, SNAP_LAUNCHER} from '../snapAdapter.js';
+import {CONFINED_ENV, HUD_DESKTOP_ID, SNAP_APP, SNAP_LAUNCHER} from '../snapAdapter.js';
 import {LaunchGuard} from '../launchGuard.js';
 
 let failures = 0;
@@ -40,7 +40,7 @@ function eq(name, a, b) {
         getenv: () => null,
         isExecutable: p => p === SNAP_LAUNCHER,
     });
-    eq('the host launches `snap run myna.hud` on a snap system',
+    eq('the host launches the HUD through the snap launcher on a snap system',
         launch.argv, [SNAP_LAUNCHER, 'run', SNAP_APP]);
 }
 
@@ -51,7 +51,7 @@ function eq(name, a, b) {
     // snap-confine's setns; the host hands the launch to snapd's privileged
     // launcher instead (resolve.js only orders the choice).
     const launch = resolveHudLaunch({
-        getenv: name => name === 'SNAP_NAME' ? 'ubuntu-desktop-session' : null,
+        getenv: name => name === CONFINED_ENV ? 'ubuntu-desktop-session' : null,
         isExecutable: p => p === SNAP_LAUNCHER,
         privileged: true,
     });

@@ -22,23 +22,3 @@ server/tests/test_provider_env.py released-compat
 server/tests/test_charlie_evals.py released-compat
 client/myna-core/src/store.rs boundary-test
 
-client/myna-config/src/backend_ui/apply.rs snap-tests-into-adapters
-client/myna-config/src/backend_ui/tests.rs snap-tests-into-adapters
-client/myna-config/tests/command_runner.rs snap-tests-into-adapters
-client/myna-config/tests/install_faults.rs snap-tests-into-adapters
-client/myna-config/tests/install_rig/mod.rs snap-tests-into-adapters
-client/myna-control/src/backend_apply.rs snap-tests-into-adapters
-client/myna-control/src/backend_controller.rs snap-tests-into-adapters
-client/myna-control/tests/backend_repository.rs snap-tests-into-adapters
-client/myna-control/tests/domain_contract.rs snap-tests-into-adapters
-client/myna-control/tests/presentation_catalog.rs snap-tests-into-adapters
-client/myna-desktop/src/adapters/mod.rs snap-tests-into-adapters
-client/myna-desktop/tests/dbus_hw.rs snap-tests-into-adapters
-client/myna-platform-linux/src/inject/ibus/address.rs snap-tests-into-adapters
-extensions/myna-shell/test/host.test.js snap-tests-into-adapters
-extensions/myna-shell/test/resolve.test.js snap-tests-into-adapters
-server/tests/benchmarker/test_plan.py snap-tests-into-adapters
-server/tests/test_lifecycle.py snap-tests-into-adapters
-server/tests/test_npu_probe.py snap-tests-into-adapters
-server/tests/test_server_cli.py snap-tests-into-adapters
-server/tests/test_server_profiles.py snap-tests-into-adapters

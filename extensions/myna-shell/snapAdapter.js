@@ -10,6 +10,8 @@ export const SNAP_APP = 'myna.hud';
 /** The desktop entry the myna snap ships for the renderer. The snap `myna`
  * installs `snap/gui/hud.desktop` (hidden; its app command is `myna.hud`),
  * and snapd publishes it as `<snap>_<desktop-file-name>.desktop`. */
+/** The variable snapd sets in a confined process. */
+export const CONFINED_ENV = 'SNAP_NAME';
 export const HUD_DESKTOP_ID = 'myna_hud.desktop';
 
 /** snapd's user-session privileged desktop launcher. The interface is
@@ -35,7 +37,7 @@ export function releasedDaemon() {
  * Shell is confined (`SNAP_NAME` set), the renderer's desktop entry is
  * installed, and the Shell can type a window it does not own. */
 export function privilegedLauncherAvailable({getenv, fileExists, canTypeForeignWindow}) {
-    return getenv('SNAP_NAME') !== null &&
+    return getenv(CONFINED_ENV) !== null &&
         fileExists(`/var/lib/snapd/desktop/applications/${HUD_DESKTOP_ID}`) &&
         canTypeForeignWindow;
 }

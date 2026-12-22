@@ -73,14 +73,6 @@ mod tests {
     }
 
     #[test]
-    fn a_snap_wins_over_a_stray_flatpak_file() {
-        let got = detect(env(&[("SNAP_INSTANCE_NAME", "myna")]), || {
-            Some("[Application]\nname=org.x.Y\n".into())
-        });
-        assert_eq!(got.kind, Kind::Snap);
-    }
-
-    #[test]
     fn a_flatpak_info_makes_a_flatpak() {
         let got = detect(env(&[]), || Some("[Application]\nname=org.x.Y\n".into()));
         assert_eq!(got.kind, Kind::Flatpak);

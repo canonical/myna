@@ -12,10 +12,10 @@ use serde_json::{Value, json};
 /// A `GET /v2/connections?select=all&interface=content` result from a VM,
 /// trimmed: Parakeet connected, Whisper installed, a GNOME platform slot.
 const CONNECTIONS: &str = include_str!("fixtures/snapd-connections.json");
-const MODELCTL_GET: &str = include_str!("fixtures/modelctl-get.txt");
-const STATUS: &str = include_str!("fixtures/modelctl-status.json");
-const MODELS: &str = include_str!("fixtures/modelctl-list-models.json");
-const ENGINES: &str = include_str!("fixtures/modelctl-list-engines.json");
+const MODELCTL_GET: &str = include_str!("fixtures/snap-get.txt");
+const STATUS: &str = include_str!("fixtures/snap-status.json");
+const MODELS: &str = include_str!("fixtures/snap-list-models.json");
+const ENGINES: &str = include_str!("fixtures/snap-list-engines.json");
 
 #[test]
 fn client_settings_are_typed_and_validated() {
@@ -288,7 +288,7 @@ fn status_exposes_service_health_only_as_diagnostics() {
     assert_eq!(status.services()[0].name(), "server");
     assert!(status.services()[0].is_active());
 
-    let partial = parse_status(include_str!("fixtures/modelctl-status-partial.json")).unwrap();
+    let partial = parse_status(include_str!("fixtures/snap-status-partial.json")).unwrap();
     assert_eq!(partial.services(), []);
     assert!(parse_status("{}").is_err());
     assert!(parse_status(r#"{"unrelated":"json"}"#).is_err());
@@ -308,12 +308,12 @@ fn model_and_engine_options_follow_the_live_contract() {
 #[test]
 fn option_lists_handle_partial_and_empty_payloads_and_reject_malformed_json() {
     let models =
-        parse_model_options(include_str!("fixtures/modelctl-list-models-partial.json")).unwrap();
+        parse_model_options(include_str!("fixtures/snap-list-models-partial.json")).unwrap();
     assert_eq!(models.options()[0].name(), "tiny");
     assert_eq!(parse_model_options("{}").unwrap().options(), []);
 
     let engines =
-        parse_engine_options(include_str!("fixtures/modelctl-list-engines-partial.json")).unwrap();
+        parse_engine_options(include_str!("fixtures/snap-list-engines-partial.json")).unwrap();
     assert!(!engines.options()[0].compatible());
     assert_eq!(parse_engine_options("{}").unwrap().options(), []);
 

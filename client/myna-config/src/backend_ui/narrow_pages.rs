@@ -225,7 +225,7 @@ fn every_page_keeps_its_words_whole_in_a_narrow_window_at_large_text() {
 
 /// Model Settings, read as the model reports it.
 fn model_settings() -> Page {
-    let (ui, machine, window) = apply::tests::applying_ui();
+    let (ui, machine, window) = apply::snap_tests::applying_ui();
     let page = ui.backend_slot.child().expect("Model Settings' page");
     ui.backend_slot.set_child(gtk::Widget::NONE);
     (

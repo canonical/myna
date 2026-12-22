@@ -178,12 +178,10 @@ fn validation_exactly_matches_current_configure_hooks() {
 
 #[test]
 fn choices_come_only_from_the_snapshot_and_rows_are_stably_ordered() {
-    let configuration =
-        parse_modelctl_config(include_str!("fixtures/modelctl-get-multi.txt")).unwrap();
-    let models =
-        parse_model_options(include_str!("fixtures/modelctl-list-models-multi.json")).unwrap();
+    let configuration = parse_modelctl_config(include_str!("fixtures/snap-get-multi.txt")).unwrap();
+    let models = parse_model_options(include_str!("fixtures/snap-list-models-multi.json")).unwrap();
     let engines =
-        parse_engine_options(include_str!("fixtures/modelctl-list-engines-multi.json")).unwrap();
+        parse_engine_options(include_str!("fixtures/snap-list-engines-multi.json")).unwrap();
 
     let rows = present_configuration(&configuration, Some(&models), Some(&engines));
     let keys: Vec<_> = rows

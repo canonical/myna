@@ -36,7 +36,7 @@ starting, so a window flapping in and out of focus reads snapd at most twice
 per interval. Any other discovery supersedes it. It shows no loading state,
 redraws only what changed (an open Install more models dialog included), and
 skips the clock probe and the Diagnostics snapshots below; the controller
-tests in `src/backend_controller.rs` cover the throttle.
+tests in `src/backend_controller/snap_tests.rs` cover the throttle.
 
 Every other discovery also runs the CPU clock probe (`docs/performance-warnings.md`)
 on the blocking pool. It is a thread, not a process, so it is outside the
@@ -73,7 +73,7 @@ model-control conventions (the backend's own app name, `modelctl`, `control`,
 most four candidates with `status --format=json`.
 
 The backend budget is covered by
-[`tests/backend_repository.rs`](../tests/backend_repository.rs), which counts
+[`tests/snap_backend_repository.rs`](../../myna-control/tests/snap_backend_repository.rs), which counts
 the subprocesses a snapshot read spawns.
 
 ## Reproducible idle CPU/RSS measurement

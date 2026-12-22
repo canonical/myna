@@ -38,6 +38,7 @@ from myna.benchmarker._snap_artifacts import (
     engine_blocked_here,
 )
 from myna.benchmarker._sweep_config import BATCH, load_config, parse_variants, variants_for
+from myna.server import snap_adapter
 
 
 @pytest.fixture
@@ -321,7 +322,7 @@ def make_packed_snap(tmp_path, snap="myna-whisper", engines=(("cpu", ["tiny"], {
         encoding="utf-8",
     )
     (stage / "meta" / "hooks" / "install").write_text(
-        'modelctl set --package streaming="false"\n', encoding="utf-8"
+        f'{snap_adapter.MODEL_TOOL} set --package streaming="false"\n', encoding="utf-8"
     )
     for name, models, configurations in engines:
         engine_dir = stage / "engines" / name

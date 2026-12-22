@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 from _amd_npu_fakes import FakeEngine, fake_features, tokenizer
 
-from myna.server import npu_probe
+from myna.server import npu_probe, snap_adapter
 from myna.testbed.amd_npu.decode import NO_TIMESTAMPS, SOT, Tokenizer
 from myna.testbed.amd_npu.frontend import log_mel
 
@@ -364,7 +364,7 @@ def test_from_a_hook_the_installed_components_are_found(tmp_path, monkeypatch):
     components = tmp_path / "components"
     for name in ("amd-npu-runtime", "model-large-v3-turbo-npu"):
         (components / name).mkdir(parents=True)
-    monkeypatch.setenv("SNAP_COMPONENTS", str(components))
+    monkeypatch.setenv(snap_adapter.COMPONENTS_ENV, str(components))
     calls = []
     monkeypatch.setattr(
         npu_probe, "known_answer_unusable_because", lambda *dirs: calls.append(dirs)
@@ -379,7 +379,7 @@ def test_components_that_are_not_installed_fail_the_probe(tmp_path, monkeypatch,
     monkeypatch.setattr(npu_probe, "query_npu", _npu())
     monkeypatch.delenv("MODEL_DIR", raising=False)
     monkeypatch.delenv("AMD_NPU_RUNTIME", raising=False)
-    monkeypatch.setenv("SNAP_COMPONENTS", str(tmp_path / "components"))
+    monkeypatch.setenv(snap_adapter.COMPONENTS_ENV, str(tmp_path / "components"))
     (tmp_path / "components/amd-npu-runtime").mkdir(parents=True)
 
     assert npu_probe.main([]) == 1
@@ -393,7 +393,7 @@ def test_components_that_are_not_installed_fail_the_probe(tmp_path, monkeypatch,
 def test_outside_a_snap_the_command_needs_both_directories(monkeypatch, capsys):
     monkeypatch.delenv("MODEL_DIR", raising=False)
     monkeypatch.delenv("AMD_NPU_RUNTIME", raising=False)
-    monkeypatch.delenv("SNAP_COMPONENTS", raising=False)
+    monkeypatch.delenv(snap_adapter.COMPONENTS_ENV, raising=False)
     with pytest.raises(SystemExit):
         npu_probe.main(["--model", "/m"])
     assert capsys.readouterr().err.endswith(
@@ -408,7 +408,7 @@ def test_help_says_what_the_probe_decides(capsys):
     out = capsys.readouterr().out
     assert out.startswith("usage: npu_probe ")
     assert "Whether this machine can run the amd-npu engine:" in out
-    assert "modelctl" not in out
+    assert snap_adapter.MODEL_TOOL not in out
 
 
 def test_a_missing_runtime_component_is_named(tmp_path, monkeypatch, capsys):

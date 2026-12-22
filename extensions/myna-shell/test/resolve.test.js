@@ -107,7 +107,7 @@ function fakes({env = {}, executable = []} = {}) {
         ...fakes({executable: [SNAP_LAUNCHER]}),
         privileged: false,
     });
-    eq('XH2 an unconfined Shell keeps snap run', classic.source, 'snap');
+    eq('XH2 an unconfined Shell keeps the snap launcher', classic.source, 'snap');
 }
 
 // --- XH2: failure states are bounded, never exceptions -------------------
@@ -155,7 +155,7 @@ const FLATPAK = parsePackaging('{"kind":"flatpak","portal_app_id":"org.x.Myna",'
     const nativeBesideSnap = resolveHudLaunch({
         ...fakes({executable: [SNAP_LAUNCHER, NATIVE_BINARY]}), packaging: NATIVE,
     });
-    deepEq('a native daemon never gets snap run', nativeBesideSnap.argv, ['myna-hud']);
+    deepEq('a native daemon never gets the snap launcher', nativeBesideSnap.argv, ['myna-hud']);
     const nativeNoBinary = resolveHudLaunch({
         ...fakes({executable: [SNAP_LAUNCHER]}), packaging: NATIVE,
     });
@@ -201,7 +201,7 @@ const FLATPAK = parsePackaging('{"kind":"flatpak","portal_app_id":"org.x.Myna",'
 {
     for (const said of [null, '', 'not json', '{"kind":"nix"}', '[]', 'null'])
         eq(`${JSON.stringify(said)} is no packaging`, parsePackaging(said), null);
-    deepEq('a released daemon (no property) runs snap run',
+    deepEq('a released daemon (no property) runs the snap launcher',
         resolveHudLaunch({...fakes({executable: [SNAP_LAUNCHER]}), packaging: null}).argv,
         [SNAP_LAUNCHER, 'run', SNAP_APP]);
     deepEq('a malformed launcher list is dropped, not run',

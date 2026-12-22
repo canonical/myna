@@ -11,7 +11,7 @@ import pytest
 from _silence import SilenceSource
 
 from myna.core import SessionConfig, WsUnixClient, serve_unix, systemd_socket
-from myna.server import lifecycle
+from myna.server import lifecycle, snap_adapter
 from myna.server.lifecycle import (
     MAJOR_PAGE_FAULT_THRESHOLD,
     PSI_SOME_AVG10_THRESHOLD,
@@ -364,7 +364,7 @@ def test_cgroup_memory_limit_walks_ancestors_and_takes_the_minimum(tmp_path, mon
         return real_path(p, *args, **kwargs)
 
     monkeypatch.setattr(lifecycle, "Path", fake_path)
-    monkeypatch.delenv("SNAP", raising=False)
+    monkeypatch.delenv(snap_adapter.SNAP_ENV, raising=False)
     assert lifecycle._cgroup_memory_limit_bytes() == 1024**3
 
 
@@ -394,7 +394,7 @@ def test_cgroup_memory_limit_reads_only_its_own_scope_under_a_snap(tmp_path, mon
 
     monkeypatch.setattr(lifecycle, "Path", fake_path)
     monkeypatch.setattr(Path, "read_text", recording_read_text)
-    monkeypatch.setenv("SNAP", "/snap/myna-parakeet/x1")
+    monkeypatch.setenv(snap_adapter.SNAP_ENV, f"{snap_adapter.MOUNT_ROOT}/myna-parakeet/x1")
     assert lifecycle._cgroup_memory_limit_bytes() == 3 * 1024**3
     assert not [p for p in opened if p.parent == leaf]
 

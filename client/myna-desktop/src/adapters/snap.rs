@@ -48,6 +48,15 @@ mod tests {
     }
 
     #[test]
+    fn a_snap_wins_over_a_stray_flatpak_file() {
+        let got = crate::adapters::detect(
+            |name| (name == "SNAP_INSTANCE_NAME").then(|| "myna".to_owned()),
+            || Some("[Application]\nname=org.x.Y\n".into()),
+        );
+        assert_eq!(got.kind, Kind::Snap);
+    }
+
+    #[test]
     fn the_portal_mount_is_beside_the_snaps_own_folder() {
         assert_eq!(
             portal_mount(Path::new("/run/user/7/snap.myna")).as_deref(),

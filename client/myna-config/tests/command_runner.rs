@@ -139,7 +139,7 @@ fn fake_runner_records_calls_and_returns_scripted_outcomes() {
     let success = CommandOutput::new(Some(0), "first", "");
     let fake = FakeCommandRunner::scripted([Ok(success.clone()), Err(CommandError::Cancelled)]);
     let first = CommandRequest::new("snap".into(), vec!["get".into(), "backend".into()]);
-    let second = CommandRequest::new("modelctl".into(), vec!["status".into()]);
+    let second = CommandRequest::new("engine-tool".into(), vec!["status".into()]);
 
     let context = gtk4::glib::MainContext::new();
     assert_eq!(

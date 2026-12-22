@@ -242,6 +242,9 @@ pub(super) fn pick_address(
 }
 
 #[cfg(test)]
+mod snap_tests;
+
+#[cfg(test)]
 mod tests {
     use std::collections::HashMap;
 
@@ -250,7 +253,7 @@ mod tests {
     /// Write a fake `IBus` address file (+ its socket path, so liveness passes)
     /// into `dir`; returns the file path. Uses *this* test process's PID so
     /// the daemon-alive check holds.
-    fn fake_address_file(dir: &Path, name: &str, addr_suffix: &str) -> PathBuf {
+    pub(super) fn fake_address_file(dir: &Path, name: &str, addr_suffix: &str) -> PathBuf {
         std::fs::create_dir_all(dir).unwrap();
         let sock = dir.join(format!("sock-{addr_suffix}"));
         std::fs::write(&sock, []).unwrap();
@@ -267,7 +270,7 @@ mod tests {
         file
     }
 
-    fn temp_dir(tag: &str) -> PathBuf {
+    pub(super) fn temp_dir(tag: &str) -> PathBuf {
         let dir =
             std::env::temp_dir().join(format!("myna-ibus-test-{}-{}", std::process::id(), tag));
         drop(std::fs::remove_dir_all(&dir));
@@ -298,39 +301,6 @@ mod tests {
         let addr = pick_address(files, Some("unix-wayland-0"), &snap_private).unwrap();
         assert!(addr.starts_with("unix:path="), "{addr}");
         drop(std::fs::remove_dir_all(file.parent().unwrap()));
-    }
-
-    /// Under confinement the real home comes from snapd, not the user
-    /// database: an SSSD/AD account has no /etc/passwd line, and NSS does not
-    /// resolve it inside the snap either.
-    #[test]
-    fn snap_finds_address_under_real_home_of_nss_only_user() {
-        let root = temp_dir("nss-only");
-        let real_home = root.join("first.last@example.com");
-        let snap_home = real_home.join("snap/myna/x1");
-        let file = fake_address_file(
-            &real_home.join(".config/ibus/bus"),
-            "abc-unix-wayland-0",
-            "real",
-        );
-        let vars: HashMap<&str, String> = HashMap::from([
-            ("HOME", snap_home.display().to_string()),
-            (
-                "XDG_CONFIG_HOME",
-                real_home
-                    .join("snap/myna/common/.config")
-                    .display()
-                    .to_string(),
-            ),
-            ("SNAP_REAL_HOME", real_home.display().to_string()),
-            ("WAYLAND_DISPLAY", "wayland-0".to_owned()),
-        ]);
-
-        let addr = discover_address_in(&|k| vars.get(k).cloned()).unwrap();
-
-        let want = std::fs::read_to_string(&file).unwrap();
-        assert!(want.contains(&addr), "{addr} not from {}", file.display());
-        drop(std::fs::remove_dir_all(&root));
     }
 
     /// A service's environment is frozen at its start, so an inherited
@@ -389,29 +359,6 @@ mod tests {
 
         assert!(err.contains("IBUS_ADDRESS"), "{err}");
         assert!(err.contains("/nonexistent/sock"), "{err}");
-    }
-
-    /// Naming only the first dir pointed at the snap-private one, which never
-    /// holds the file, and hid that the real home was not searched at all.
-    #[test]
-    fn missing_address_names_every_dir_searched() {
-        let vars: HashMap<&str, String> = HashMap::from([
-            ("XDG_CONFIG_HOME", "/nonexistent/common/.config".to_owned()),
-            ("HOME", "/nonexistent/x1".to_owned()),
-            ("SNAP_REAL_HOME", "/nonexistent/real".to_owned()),
-        ]);
-
-        let err = discover_address_in(&|k| vars.get(k).cloned())
-            .unwrap_err()
-            .to_string();
-
-        for dir in [
-            "/nonexistent/common/.config/ibus/bus",
-            "/nonexistent/x1/.config/ibus/bus",
-            "/nonexistent/real/.config/ibus/bus",
-        ] {
-            assert!(err.contains(dir), "{dir} missing from: {err}");
-        }
     }
 
     /// A dead daemon PID is reported as such, naming the file and the PID -

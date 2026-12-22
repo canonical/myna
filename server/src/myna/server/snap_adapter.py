@@ -6,17 +6,27 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
+# The variables snapd gives a snap's processes, the root it mounts snaps
+# under and the tool that edits a snap's settings.
+SNAP_ENV = "SNAP"
+NAME_ENV = "SNAP_NAME"
+INSTANCE_ENV = "SNAP_INSTANCE_NAME"
+VERSION_ENV = "SNAP_VERSION"
+COMPONENTS_ENV = "SNAP_COMPONENTS"
+MOUNT_ROOT = "/snap"
+MODEL_TOOL = "modelctl"
+
 # snapd exposes the host GPU driver here through the opengl interface.
 GL_LIB_DIR = "/var/lib/snapd/lib/gl"
 
 
 def provider_id(environ: Mapping[str, str]) -> str | None:
-    return environ.get("SNAP_NAME") or None
+    return environ.get(NAME_ENV) or None
 
 
 def version(environ: Mapping[str, str]) -> str | None:
     """The build snapd runs: it sets ``SNAP_VERSION`` for every app."""
-    return environ.get("SNAP_VERSION") or None
+    return environ.get(VERSION_ENV) or None
 
 
 def legacy_fields(environ: Mapping[str, str]) -> dict[str, str]:
@@ -25,8 +35,8 @@ def legacy_fields(environ: Mapping[str, str]) -> dict[str, str]:
     if name is None:
         return {}
     return {
-        "SNAP_NAME": name,
-        "SNAP_INSTANCE_NAME": environ.get("SNAP_INSTANCE_NAME") or name,
+        NAME_ENV: name,
+        INSTANCE_ENV: environ.get(INSTANCE_ENV) or name,
     }
 
 
@@ -34,16 +44,16 @@ def reads_user_config(environ: Mapping[str, str]) -> bool:
     """Whether the daemon may look for a config file in the home its
     environment names. A snap's takes its settings from modelctl, and
     AppArmor denies even a stat of that home."""
-    return not environ.get("SNAP")
+    return not environ.get(SNAP_ENV)
 
 
 def component(environ: Mapping[str, str], name: str) -> str | None:
     """Where snapd mounts the installed component ``name``."""
-    root = environ.get("SNAP_COMPONENTS")
+    root = environ.get(COMPONENTS_ENV)
     return str(Path(root) / name) if root else None
 
 
 def own_scope_only(environ: Mapping[str, str]) -> bool:
     """Whether the cgroup walk stops at the service scope: AppArmor denies
     the slices above it."""
-    return bool(environ.get("SNAP"))
+    return bool(environ.get(SNAP_ENV))

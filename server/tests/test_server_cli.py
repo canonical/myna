@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from myna.server import snap_adapter
 from myna.server.cli import (
     _validate_streaming_args,
     build_adapter,
@@ -216,7 +217,7 @@ def test_whisper_batch_decode_policy_flags():
     assert default_adapter._batch_vad_filter is False
 
 
-SNAP_ENV = {"SNAP_NAME": "myna-whisper", "SNAP_INSTANCE_NAME": "myna-whisper_dev"}
+SNAP_ENV = {snap_adapter.NAME_ENV: "myna-whisper", snap_adapter.INSTANCE_ENV: "myna-whisper_dev"}
 
 
 async def _serve_until_bound(args, monkeypatch):
@@ -260,7 +261,7 @@ async def test_share_provider_writes_provider_env_before_binding(tmp_path, monke
     assert await _serve_until_bound(args, monkeypatch) == [True]
     assert (socket.parent / "provider.env").read_text() == (
         "PROVIDER_ID=myna-whisper\nROLE=speech\nUNIX_SOCKET=myna.sock\n"
-        "SNAP_NAME=myna-whisper\nSNAP_INSTANCE_NAME=myna-whisper_dev\n"
+        f"{snap_adapter.NAME_ENV}=myna-whisper\n{snap_adapter.INSTANCE_ENV}=myna-whisper_dev\n"
     )
 
 
@@ -289,7 +290,7 @@ async def test_without_share_provider_no_env_file_is_written(tmp_path, monkeypat
 
 
 def test_share_provider_without_an_id_exits_before_binding(tmp_path, monkeypatch):
-    monkeypatch.delenv("SNAP_NAME", raising=False)
+    monkeypatch.delenv(snap_adapter.NAME_ENV, raising=False)
     socket = tmp_path / "myna.sock"
 
     with pytest.raises(SystemExit, match="--provider-id"):
@@ -371,13 +372,13 @@ def whisper_args(*extra):
 
 def test_the_server_reports_the_build_the_flag_the_env_or_the_snap_names(monkeypatch):
     monkeypatch.delenv("MYNA_VERSION", raising=False)
-    monkeypatch.setenv("SNAP_VERSION", "0.3.2+git5.abc")
+    monkeypatch.setenv(snap_adapter.VERSION_ENV, "0.3.2+git5.abc")
     assert build_pool(parse("--adapter", "fake")).capabilities().version == "0.3.2+git5.abc"
     monkeypatch.setenv("MYNA_VERSION", "0.4.0")
     assert build_pool(parse("--adapter", "fake")).capabilities().version == "0.4.0"
     pool = build_pool(parse("--adapter", "fake", "--version", "9.9"))
     assert pool.capabilities().version == "9.9"
-    monkeypatch.delenv("SNAP_VERSION")
+    monkeypatch.delenv(snap_adapter.VERSION_ENV)
     monkeypatch.delenv("MYNA_VERSION")
     assert build_pool(parse("--adapter", "fake")).capabilities().version is None
 
@@ -460,7 +461,7 @@ def test_a_snap_model_component_name_carries_the_same_cost():
             "--adapter",
             "whisper",
             "--model",
-            "/snap/myna-whisper/components/x1/model-base",
+            f"{snap_adapter.MOUNT_ROOT}/myna-whisper/components/x1/model-base",
             "--device",
             "cuda",
             "--also-cpu",

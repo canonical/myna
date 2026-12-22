@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from myna.server import config, hardware, profiles
+from myna.server import config, hardware, profiles, snap_adapter
 from myna.server.cli import build_parser, resolve_args
 
 
@@ -102,7 +102,10 @@ def test_a_snap_never_looks_in_the_home_it_inherits(tmp_path: Path):
     file = tmp_path / "myna" / "backends" / "parakeet.toml"
     file.parent.mkdir(parents=True)
     file.write_text("streaming = false\n")
-    environ = {"XDG_CONFIG_HOME": str(tmp_path), "SNAP": "/snap/myna-parakeet/x1"}
+    environ = {
+        "XDG_CONFIG_HOME": str(tmp_path),
+        snap_adapter.SNAP_ENV: f"{snap_adapter.MOUNT_ROOT}/myna-parakeet/x1",
+    }
 
     args = resolved("--adapter", "parakeet", environ=environ)
 
@@ -199,7 +202,7 @@ def test_device_auto_switches_whisper_to_the_npu_engine(monkeypatch):
 def test_probes_and_lifecycle_work_without_snap_variables(monkeypatch):
     from myna.server import cuda_probe, lifecycle, npu_probe
 
-    for key in ("SNAP", "SNAP_COMPONENTS", "SNAP_NAME"):
+    for key in (snap_adapter.SNAP_ENV, snap_adapter.COMPONENTS_ENV, snap_adapter.NAME_ENV):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.delenv("MODEL_DIR", raising=False)
 
@@ -224,7 +227,7 @@ def test_own_scope_walk_is_an_explicit_opt_in(monkeypatch, tmp_path: Path):
         return real({"/proc/self/cgroup": tmp_path / "self", "/sys/fs/cgroup": cgroup}.get(p, p))
 
     monkeypatch.setattr(lifecycle, "Path", path)
-    monkeypatch.delenv("SNAP", raising=False)
+    monkeypatch.delenv(snap_adapter.SNAP_ENV, raising=False)
     monkeypatch.delenv("MYNA_CGROUP_OWN_SCOPE_ONLY", raising=False)
 
     assert lifecycle._cgroup_memory_limit_bytes() == 1000

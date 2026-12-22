@@ -928,7 +928,7 @@ impl BackendUi {
 
 #[cfg(test)]
 pub(super) mod tests {
-    use super::super::apply::tests::toasts;
+    use super::super::apply::snap_tests::toasts;
     use super::super::page::descendants;
     use super::super::tests::*;
     use super::super::*;

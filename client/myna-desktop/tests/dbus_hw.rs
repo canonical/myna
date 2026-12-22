@@ -313,10 +313,10 @@ async fn every_property_v0_3_3_served_is_still_served() {
 }
 
 /// Settings, the HUD host and the shell extension read how the daemon is
-/// packaged off the bus; a daemon in no sandbox says native and unconfined.
+/// packaged off the bus; it says what the adapters detected.
 #[tokio::test]
 async fn the_packaging_is_readable_on_the_bus() {
-    use myna_core::packaging::{Kind, Packaging};
+    use myna_core::packaging::Packaging;
     use myna_desktop::dbus::OBJECT_PATH;
 
     skip_unless_dbus!();
@@ -342,12 +342,6 @@ async fn the_packaging_is_readable_on_the_bus() {
     .unwrap();
     let said = Packaging::from_wire(&wire).expect("the property is a Packaging");
     assert_eq!(&said, myna_desktop::adapters::current());
-    if std::env::var_os("SNAP_INSTANCE_NAME").is_none()
-        && !std::path::Path::new("/.flatpak-info").exists()
-    {
-        assert_eq!(said.kind, Kind::Native);
-        assert!(!said.confined());
-    }
 }
 
 /// The shell extension reads how the captions look off the bus.
