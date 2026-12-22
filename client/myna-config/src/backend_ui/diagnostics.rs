@@ -594,4 +594,116 @@ mod tests {
             assert_eq!(engine, Some("cpu"), "{text}");
         });
     }
+
+    #[test]
+    fn a_long_line_hangs_under_itself_by_its_column() {
+        on_gtk_thread(|| {
+            let view = gtk::TextView::new();
+            view.buffer().set_text("first\nsecond\nthird");
+            hang_continuations(&view, &[0, 4, 0]);
+            let buffer = view.buffer();
+            let tags_at = |line| {
+                buffer
+                    .iter_at_line(line)
+                    .expect("line")
+                    .tags()
+                    .iter()
+                    .filter_map(TextTagExt::name)
+                    .map(String::from)
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(tags_at(0), Vec::<String>::new());
+            assert_eq!(tags_at(1), ["hang-4"]);
+            assert_eq!(tags_at(2), Vec::<String>::new());
+            let tag = buffer.tag_table().lookup("hang-4").expect("the hang tag");
+            assert!(tag.indent() < 0, "the first line stays at the margin");
+        });
+    }
+
+    #[test]
+    fn a_rebuilt_diagnostics_page_keeps_the_focus_where_it_was() {
+        on_gtk_thread(|| {
+            let (ui, _repository, _window) = refocusable_ui();
+            let page = |ui: &Rc<BackendUi>| {
+                ui.diagnostics_page
+                    .borrow()
+                    .as_ref()
+                    .and_then(|page| page.clone().downcast::<ui::DiagnosticsPage>().ok())
+                    .expect("the diagnostics page")
+            };
+            let stack = ui
+                .diagnostics_nav
+                .ancestor(adw::ViewStack::static_type())
+                .and_downcast::<adw::ViewStack>()
+                .expect("the stack that holds Diagnostics");
+            ui.overlay.set_child(Some(&stack));
+            stack.set_visible_child_name("diagnostics");
+            settle(|| page(&ui).copy_button().is_mapped());
+            let focused = |ui: &Rc<BackendUi>| {
+                let window = ui
+                    .overlay
+                    .root()
+                    .and_downcast::<gtk::Window>()
+                    .expect("window");
+                GtkWindowExt::focus(&window)
+            };
+            page(&ui).copy_button().grab_focus();
+            assert_eq!(focused(&ui), Some(page(&ui).copy_button().upcast()));
+            ui.rebuild_diagnostics_page();
+            assert_eq!(focused(&ui), Some(page(&ui).copy_button().upcast()));
+            page(&ui).report_view().grab_focus();
+            ui.rebuild_diagnostics_page();
+            assert_eq!(focused(&ui), Some(page(&ui).report_view().upcast()));
+            ui.rebuild_diagnostics_page();
+            settle(|| page(&ui).refresh_button().is_sensitive());
+            page(&ui).refresh_button().grab_focus();
+            ui.rebuild_diagnostics_page();
+            assert_eq!(focused(&ui), Some(page(&ui).refresh_button().upcast()));
+            // A refresh that cannot be pressed while the machine is read
+            // hands the focus to the next control rather than losing it.
+            ui.controller.begin_discovery();
+            ui.rebuild_diagnostics_page();
+            assert!(!page(&ui).refresh_button().is_sensitive());
+            assert_eq!(focused(&ui), Some(page(&ui).copy_button().upcast()));
+        });
+    }
+
+    #[test]
+    fn a_service_state_reads_as_its_name_and_an_unknown_one_shows_its_value() {
+        assert_eq!(service_state_label(&ServiceState::Active), "Active");
+        assert_eq!(service_state_label(&ServiceState::Inactive), "Inactive");
+        assert_eq!(service_state_label(&ServiceState::Failed), "Failed");
+        assert_eq!(
+            service_state_label(&ServiceState::Unknown("reloading".into())),
+            "Unknown (reloading)"
+        );
+    }
+
+    #[test]
+    fn a_backend_reports_the_build_of_its_own_snap_only() {
+        let controller = BackendController::detached();
+        let request = controller.begin_discovery();
+        let models = vec![BackendIdentity::new("myna-parakeet", "provider")];
+        controller.complete_discovery(
+            request,
+            Ok(ConnectionSnapshot::new(
+                models.clone(),
+                ActiveBackendState::Connected(models[0].clone()),
+            )),
+        );
+        let build = |name: &str, version: &str| ComponentBuild {
+            name: name.into(),
+            version: version.into(),
+            ..ComponentBuild::default()
+        };
+        let pages = controller.pages();
+        let page = &pages[0];
+        let provider = page.identity().provider().to_owned();
+        let installed = [build("other", "1"), build(&provider, "2")];
+        let report = backend_diagnostic_from(page, &installed, None, None);
+        assert_eq!(report.build.version, "2");
+        assert!(!report.used_for_dictation);
+        let report = backend_diagnostic_from(page, &installed, None, Some(&provider));
+        assert!(report.used_for_dictation);
+    }
 }
