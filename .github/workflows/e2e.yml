@@ -101,7 +101,7 @@ jobs:
           fetch-depth: 0
       - name: Stage the fake-backend snap
         run: fake-snap/dev/prepare.sh
-      - uses: snapcore/action-build@v1
+      - uses: ./.github/actions/snapcraft-build
         id: build
         with:
           path: fake-snap
@@ -135,7 +135,7 @@ jobs:
       - name: Stage the myna snap
         if: steps.cache.outputs.cache-hit != 'true'
         run: myna-snap/dev/prepare.sh
-      - uses: snapcore/action-build@v1
+      - uses: ./.github/actions/snapcraft-build
         if: steps.cache.outputs.cache-hit != 'true'
         id: build
         with:
@@ -175,7 +175,7 @@ jobs:
         run: |
           mkdir -p text-snap/components/model-disfluency-en
           text-snap/dev/prepare.sh
-      - uses: snapcore/action-build@v1
+      - uses: ./.github/actions/snapcraft-build
         if: steps.cache.outputs.cache-hit != 'true'
         id: build
         with:
@@ -253,7 +253,7 @@ jobs:
       - name: Stage the myna-diarization snap
         if: steps.cache.outputs.cache-hit != 'true'
         run: diarization-snap/dev/prepare.sh
-      - uses: snapcore/action-build@v1
+      - uses: ./.github/actions/snapcraft-build
         if: steps.cache.outputs.cache-hit != 'true'
         with:
           path: diarization-snap
@@ -645,7 +645,7 @@ jobs:
           path: under-test
       - name: Stage the field app into the driver snap
         run: install -m 0755 e2e-tests/tools/field-app.py e2e-tests/core-desktop/driver-snap/bin/field-app.py
-      - uses: snapcore/action-build@v1
+      - uses: ./.github/actions/snapcraft-build
         id: driver
         with:
           path: e2e-tests/core-desktop/driver-snap

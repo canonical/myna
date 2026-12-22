@@ -302,61 +302,11 @@ jobs:
           while pgrep -x rm >/dev/null; do sleep 2; done
           df -h /
 
-      # What snapcore/action-build does, with the build base kept between
-      # runs: creating snapcraft's base instance took 1.5 minutes of every
-      # job. The cache holds the exported instance, per snapcraft revision.
-      - name: Install snapcraft and LXD
-        id: snapcraft
-        if: steps.store.outputs.revision == ''
-        run: |
-          sudo groupadd --force --system lxd
-          sudo usermod --append --groups lxd runner
-          sudo snap install lxd
-          sudo lxd init --auto
-          sudo iptables -P FORWARD ACCEPT
-          sudo snap install --channel stable --classic snapcraft
-          echo "revision=$(snap list snapcraft | awk 'NR==2 {print $3}')" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/cache/restore@v6
-        id: lxdbase
-        if: steps.store.outputs.revision == ''
-        with:
-          path: lxd-base.tar
-          key: snapcraft-base-${{ runner.arch }}-${{ steps.snapcraft.outputs.revision }}
-
-      - name: Import the build base
-        if: steps.lxdbase.outputs.cache-hit == 'true'
-        run: |
-          sudo lxc project create snapcraft -c features.images=false -c features.profiles=false || true
-          sudo lxc --project snapcraft import lxd-base.tar || echo "::warning::the cached build base did not import; snapcraft makes its own"
-          rm -f lxd-base.tar
-
-      - name: Build
+      - uses: ./.github/actions/snapcraft-build
         id: build
         if: steps.store.outputs.revision == ''
-        env:
-          SNAPCRAFT_BUILD_INFO: "1"
-        run: |
-          cd ${{ matrix.snap }}-snap
-          sudo -u runner -E snapcraft pack
-          echo "snap=$(find "$PWD" -maxdepth 1 -name '*.snap' | head -1)" >> "$GITHUB_OUTPUT"
-
-      - name: Keep the build base
-        id: keepbase
-        if: steps.store.outputs.revision == '' && steps.lxdbase.outputs.cache-hit != 'true'
-        run: |
-          base=$(sudo lxc --project snapcraft list -f csv -c n | grep '^base-instance-' | head -1)
-          [ -n "$base" ] || exit 0
-          sudo lxc --project snapcraft export "$base" lxd-base.tar --compression zstd
-          sudo chown runner lxd-base.tar
-          ls -l lxd-base.tar
-          echo "saved=true" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/cache/save@v6
-        if: steps.keepbase.outputs.saved == 'true'
         with:
-          path: lxd-base.tar
-          key: snapcraft-base-${{ runner.arch }}-${{ steps.snapcraft.outputs.revision }}
+          path: ${{ matrix.snap }}-snap
 
       # The store's tagger replaces the empty component the snap packed with.
       # Repacked so its bytes differ per build: an identical blob makes the

@@ -83,7 +83,7 @@ jobs:
 
       - name: Stage + build client snap
         run: myna-snap/dev/prepare.sh
-      - uses: snapcore/action-build@v1
+      - uses: ./.github/actions/snapcraft-build
         id: client
         with:
           path: myna-snap
@@ -95,7 +95,7 @@ jobs:
 
       - name: Stage + build fake-backend snap
         run: fake-snap/dev/prepare.sh
-      - uses: snapcore/action-build@v1
+      - uses: ./.github/actions/snapcraft-build
         id: backend
         with:
           path: fake-snap
