@@ -1531,6 +1531,98 @@ async fn a_refused_switch_that_another_engine_took_is_claimed_back() {
     assert_eq!(rig.switches.load(std::sync::atomic::Ordering::SeqCst), 2);
 }
 
+/// The calls ibus-daemon sends an engine that this one ignores are all
+/// answered, and `CreateEngine` names the engine the injector serves.
+#[tokio::test]
+async fn the_engine_answers_the_calls_it_ignores() {
+    let rig = injector_on(0, None).await;
+    let caller = zbus::conn::Builder::address(rig.address.as_str())
+        .unwrap()
+        .build()
+        .await
+        .unwrap();
+    let ours = rig.injector.conn.unique_name().unwrap().to_string();
+    let engine_call = |member: &'static str| {
+        let caller = caller.clone();
+        let ours = ours.clone();
+        async move {
+            caller
+                .call_method(
+                    Some(ours.as_str()),
+                    ENGINE_PATH,
+                    Some(ENGINE_IFACE),
+                    member,
+                    &(),
+                )
+                .await
+                .unwrap_or_else(|e| panic!("{member}: {e}"))
+        }
+    };
+    for member in [
+        "Enable",
+        "Disable",
+        "Reset",
+        "PageUp",
+        "PageDown",
+        "CursorUp",
+        "CursorDown",
+    ] {
+        engine_call(member).await;
+    }
+    caller
+        .call_method(
+            Some(ours.as_str()),
+            ENGINE_PATH,
+            Some(ENGINE_IFACE),
+            "SetCapabilities",
+            &(7u32,),
+        )
+        .await
+        .unwrap();
+    caller
+        .call_method(
+            Some(ours.as_str()),
+            ENGINE_PATH,
+            Some(ENGINE_IFACE),
+            "SetCursorLocation",
+            &(1i32, 2i32, 3i32, 4i32),
+        )
+        .await
+        .unwrap();
+    caller
+        .call_method(
+            Some(ours.as_str()),
+            ENGINE_PATH,
+            Some(ENGINE_IFACE),
+            "PropertyActivate",
+            &("p", 1u32),
+        )
+        .await
+        .unwrap();
+    caller
+        .call_method(
+            Some(ours.as_str()),
+            ENGINE_PATH,
+            Some(ENGINE_IFACE),
+            "CandidateClicked",
+            &(0u32, 1u32, 0u32),
+        )
+        .await
+        .unwrap();
+    let reply = caller
+        .call_method(
+            Some(ours.as_str()),
+            FACTORY_PATH,
+            Some("org.freedesktop.IBus.Factory"),
+            "CreateEngine",
+            &"myna",
+        )
+        .await
+        .unwrap();
+    let path: zbus::zvariant::OwnedObjectPath = reply.body().deserialize().unwrap();
+    assert_eq!(path.as_str(), ENGINE_PATH);
+}
+
 /// Every key the person types passes through to the application: an engine
 /// that answers true swallows it.
 #[tokio::test]
