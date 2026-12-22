@@ -1935,14 +1935,6 @@ msgstr ""
 msgid "Write additional diagnostics to the system log."
 msgstr ""
 
-#: ../myna-control/src/presentation.rs:205
-msgid "Socket path"
-msgstr ""
-
-#: ../myna-control/src/presentation.rs:206
-msgid "Raw Unix socket path used by the transcription service."
-msgstr ""
-
 #: ../myna-control/src/presentation.rs:212
 msgid "Minimum speech before pause commit (seconds)"
 msgstr ""

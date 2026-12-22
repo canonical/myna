@@ -299,10 +299,8 @@ fn reads_the_installed_parakeet_shape_without_per_setting_commands() {
     );
     assert_eq!(snapshot.engines().unwrap().active(), Some("cpu"));
     assert_eq!(
-        snapshot.configuration().get("ws.unix-socket"),
-        Some(&ConfigValue::Text(
-            "/var/snap/myna-parakeet/common/share/provider/myna.sock".into()
-        ))
+        snapshot.configuration().get("shared"),
+        Some(&ConfigValue::Text("user".into()))
     );
     assert_eq!(runner.calls().len(), 6);
     assert_eq!(
@@ -374,7 +372,7 @@ fn modelctl_values_are_the_configuration() {
 stream-arm-seconds: 21
 streaming: false
 verbose: false
-ws.unix-socket: /var/snap/myna-parakeet/common/share/provider/custom.sock
+shared: group
 ";
     let (repository, _) = repository([
         ok(PARAKEET_INFO),
@@ -400,10 +398,8 @@ ws.unix-socket: /var/snap/myna-parakeet/common/share/provider/custom.sock
         Some(&ConfigValue::Integer(21))
     );
     assert_eq!(
-        configuration.get("ws.unix-socket"),
-        Some(&ConfigValue::Text(
-            "/var/snap/myna-parakeet/common/share/provider/custom.sock".into()
-        ))
+        configuration.get("shared"),
+        Some(&ConfigValue::Text("group".into()))
     );
 }
 

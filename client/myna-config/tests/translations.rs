@@ -173,7 +173,6 @@ fn the_model_tab_settings_and_apply_reports_are_translatable() {
         "streaming",
         "sleep-idle-seconds",
         "verbose",
-        "ws.unix-socket",
         "stream-arm-seconds",
         "stream-silence-cut-seconds",
         "stream-force-cut-seconds",

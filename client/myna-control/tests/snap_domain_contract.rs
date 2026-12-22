@@ -271,10 +271,8 @@ fn connections_ignore_content_slots_with_another_content_id() {
 fn modelctl_get_preserves_scalar_values() {
     let config = parse_modelctl_config(MODELCTL_GET).unwrap();
     assert_eq!(
-        config.get("ws.unix-socket"),
-        Some(&ConfigValue::Text(
-            "/var/snap/myna-parakeet/common/share/provider/myna.sock".into()
-        ))
+        config.get("shared"),
+        Some(&ConfigValue::Text("user".into()))
     );
     assert_eq!(config.get("streaming"), Some(&ConfigValue::Boolean(true)));
 

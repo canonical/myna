@@ -201,13 +201,6 @@ pub fn metadata_for(key: &str, value: &ConfigValue) -> PresentationMetadata {
             Validation::Boolean,
             (PresentationGroup::Advanced, Sensitivity::Internal, 100),
         ),
-        "ws.unix-socket" => known(
-            &gettext("Socket path"),
-            &gettext("Raw Unix socket path used by the transcription service."),
-            ControlType::Text,
-            Validation::Text,
-            (PresentationGroup::Advanced, Sensitivity::Internal, 101),
-        ),
         "stream-arm-seconds" => seconds(
             &gettext("Minimum speech before pause commit (seconds)"),
             &gettext("Speech required before a pause can commit a transcript chunk."),
@@ -354,6 +347,11 @@ fn is_sensitive_key(key: &str) -> bool {
     })
 }
 
+/// Keys a package may still carry that nothing reads: the whisper and
+/// nemotron snaps' hooks set `ws.unix-socket` at package scope for their own
+/// launchers, and Settings offers no control for it.
+const RETIRED: [&str; 1] = ["ws.unix-socket"];
+
 pub fn present_configuration(
     configuration: &BackendConfiguration,
     models: Option<&ModelOptions>,
@@ -405,6 +403,7 @@ pub fn present_configuration(
     rows.extend(
         configuration
             .iter()
+            .filter(|(key, _)| !RETIRED.contains(key))
             .filter(|(key, _)| engines.is_none_or(|engines| engines.takes(key)))
             .map(|(key, value)| PresentationRow {
                 key: key.to_owned(),

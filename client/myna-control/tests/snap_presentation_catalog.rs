@@ -40,12 +40,6 @@ fn every_shipped_backend_key_has_explicit_typed_metadata() {
             PresentationGroup::Advanced,
         ),
         (
-            "ws.unix-socket",
-            ControlType::Text,
-            Validation::Text,
-            PresentationGroup::Advanced,
-        ),
-        (
             "stream-arm-seconds",
             ControlType::Number,
             Validation::PositiveNumber,
@@ -150,12 +144,6 @@ fn validation_exactly_matches_current_configure_hooks() {
         ("sleep-idle-seconds", ConfigValue::Number(0.5), false),
         ("sleep-idle-seconds", ConfigValue::Integer(-1), false),
         (
-            "ws.unix-socket",
-            ConfigValue::Text("/run/backend.sock".into()),
-            true,
-        ),
-        ("ws.unix-socket", ConfigValue::Boolean(false), false),
-        (
             "compute-type",
             ConfigValue::Text("backend-value".into()),
             true,
@@ -238,8 +226,18 @@ fn unknown_scalars_and_nested_keys_remain_visible_with_honest_fallbacks() {
 }
 
 #[test]
+fn a_retired_key_still_in_package_scope_is_not_a_row() {
+    let configuration =
+        parse_modelctl_config("ws.unix-socket: /run/provider/myna.sock\nverbose: false\n").unwrap();
+
+    let rows = present_configuration(&configuration, None, None);
+    let keys: Vec<_> = rows.iter().map(|row| row.key()).collect();
+    assert_eq!(keys, ["verbose"]);
+}
+
+#[test]
 fn internal_and_sensitive_mechanisms_are_never_promoted() {
-    for key in ["verbose", "ws.unix-socket"] {
+    for key in ["verbose"] {
         let metadata = metadata_for(key, &ConfigValue::Text(String::new()));
         assert_eq!(metadata.group(), PresentationGroup::Advanced);
         assert_eq!(metadata.sensitivity(), Sensitivity::Internal);
