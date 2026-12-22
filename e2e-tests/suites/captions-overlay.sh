@@ -149,7 +149,7 @@ assert_on "a second setup is on, to stay on" \
     "$EDIT add '${CAPTIONS_GRAPH//cap-es/cap-other}' set enabled-caption-graphs \"['cap-es','cap-other']\""
 assert_soon "the caption shows words" "$(caption_is text '.')"
 session_shot turn-off-before >/dev/null 2>&1
-assert_on "Turn Off is pressed by its name" "python3 -I myna-shot/atspi-press.py 'Turn Off'"
+assert_on "Turn Off is pressed by its name" "myna-shot/press-by-name.sh 'Turn Off' myna-shot/out/shots/${SUITE_NAME:-session}/turn-off-before.png"
 session_shot turn-off-farewell >/dev/null 2>&1
 assert_soon "the stored switch is off for that setup and not the other" \
     "grep '^enabled-caption-graphs=' $STORE | grep -q cap-other && ! grep '^enabled-caption-graphs=' $STORE | grep -q cap-es"
