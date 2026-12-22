@@ -55,7 +55,7 @@ orca_ready() {
 # Past the timeout it is killed by name.
 orca_gone() { ! pgrep -u "$(id -u)" -x orca >/dev/null; }
 orca_quit() {
-    timeout 10 orca --quit >/dev/null 2>&1
+    timeout -k 2 10 orca --quit >/dev/null 2>&1
     wait_until 5 orca_gone && return 0
     echo "orca_quit: Orca ignored --quit, killing it" >&2
     pkill -u "$(id -u)" -x orca

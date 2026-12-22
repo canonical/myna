@@ -59,8 +59,10 @@ may carry a role filter, "name@role" (e.g. "Backend@combo box"); `dump`
 prints the roles.
 """
 
+import faulthandler
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -564,6 +566,10 @@ def keep_tree(step, reason):
 
 def main(steps):
     os.makedirs(OUT_DIR, exist_ok=True)
+    # The suite's step watchdog asks for the stacks with SIGUSR1.
+    faulthandler.register(
+        signal.SIGUSR1, file=open(os.path.join(OUT_DIR, "driver-stack.txt"), "w"), all_threads=True
+    )
     deadline = time.monotonic() + 30
     while app() is None:
         if time.monotonic() > deadline:

@@ -171,7 +171,12 @@ if [ $rc != 0 ]; then
     # What the app itself said while the step waited (a read that failed).
     grep -i "not read\|critical\|warning" out/app.log | tail -5 >&2
 fi
-kill $pid $comp ${agent:-} 2>/dev/null; wait $pid 2>/dev/null
+kill $pid $comp ${agent:-} 2>/dev/null
+# The app ends on SIGTERM; if a screen reader's AT-SPI exit keeps it past 10 s,
+# it is killed, so the step ends and the daemon-side state is read as left.
+for _ in $(seq 100); do kill -0 $pid 2>/dev/null || break; sleep 0.1; done
+kill -9 $pid 2>/dev/null
+wait $pid 2>/dev/null
 if [ -n "${gdbpid:-}" ]; then
     wait $gdbpid 2>/dev/null
     # SIGTRAP is what a fatal critical raises; our own kill ends in SIGTERM.

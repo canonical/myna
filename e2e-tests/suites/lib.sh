@@ -25,7 +25,51 @@ FAILED=0
 # shellcheck disable=SC2034 # used by the suites
 CLIP_WORDS='satisfactor|glad to wait|tomorrow|talk to her|as usual|get away|letters|impulse|four words|devil|wrinkles|his brow'
 
-on() { on_vm "$VM" "$1"; }
+# step_hang_dump: what a step that ran too long was waiting for, kept in the
+# VM's out/ (which the runner pulls): the process tree with the kernel wait
+# of each, and the shot driver's Python stacks (it dumps them on SIGUSR1).
+# shellcheck disable=SC2016 # expands in the VM
+step_hang_dump() {
+    lxc exec "$VM" -- bash -c '
+        out=/home/ubuntu/myna-shot/out; mkdir -p "$out"
+        f=$out/hang-$(date +%H%M%S).txt
+        { echo "== step over '"$1"' s"; date; ps -eo pid,ppid,stat,wchan:28,etime,args --forest | grep -Ev '\[[^]]+\]$' | cut -c1-200
+          pkill -USR1 -f "[s]hot-driver.py"; sleep 2
+          echo "== driver stacks"; cat "$out/driver-stack.txt" 2>/dev/null; } > "$f" 2>&1
+        chown ubuntu: "$f"
+        pkill -x myna-config; pkill -f "[s]hot-driver.py"; true' || true
+}
+
+# on CMD: run it in the VM, at most E2E_STEP_LIMIT s (300). A step that hangs
+# is dumped by step_hang_dump and ended, so the suite fails in minutes with
+# the cause kept, not at the job's cap.
+on() {
+    local limit=${E2E_STEP_LIMIT:-300} pid wd rc hung
+    hung=$(mktemp "${TMPDIR:-/var/tmp}/step-hung.XXXXXX")
+    on_vm "$VM" "$1" <&0 &
+    pid=$!
+    (
+        exec >/dev/null 2>&1
+        sleep "$limit" &
+        trap 'kill $!; exit 0' TERM
+        wait $!
+        echo hung > "$hung"
+        step_hang_dump "$limit"
+        pkill -P "$pid"
+        kill "$pid"
+    ) &
+    wd=$!
+    wait "$pid"
+    rc=$?
+    kill "$wd" 2>/dev/null
+    wait "$wd" 2>/dev/null
+    if [ -s "$hung" ]; then
+        echo "FAIL: a step ran over ${limit} s and was ended; see out/hang-*.txt: ${1:0:120}" >&2
+        rc=124
+    fi
+    rm -f -- "$hung"
+    return $rc
+}
 
 DESKTOP=${DESKTOP:-$E2E_DESKTOP}
 
