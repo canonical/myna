@@ -182,7 +182,19 @@ fn keep_commands(words: &[&str], tags: &mut [usize]) {
 }
 
 const FILLERS: &[&str] = &[
-    "um", "uh", "er", "erm", "ah", "hmm", "mm", "hm", "eh", "like", "you", "know", "basically",
+    "um",
+    "uh",
+    "er",
+    "erm",
+    "ah",
+    "hmm",
+    "mm",
+    "hm",
+    "eh",
+    "like",
+    "you",
+    "know",
+    "basically",
     "literally",
 ];
 /// The words a speaker takes something back with.
