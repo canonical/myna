@@ -177,12 +177,14 @@ export BTN RADIO SWITCH
 # starting gdm3 is the log out and in: the session, the shell and every
 # client of it go, the user manager (PipeWire, the myna daemon) stays. The
 # VM images set disable-user-extensions, which no real desktop has; it is
-# cleared first.
+# cleared once the old session is gone, not before: the running Shell would
+# load the enabled extensions at that moment and start their renderer while
+# gdm3 stops it, and a Shell that dies there makes GNOME disable every
+# extension for the next login.
 # The field app and anything else started from the old session must be
 # started again after it. Waits for the shell to answer and reports the
 # extension's state (1 = active).
 gnome_relogin() {
-    on 'gsettings set org.gnome.shell disable-user-extensions false'
     local _ old new
     old=$(lxc exec "$VM" -- pgrep -u ubuntu -x gnome-shell 2>/dev/null)
     # The old session closes seconds after gdm3 stops; an autologin started
@@ -196,6 +198,7 @@ for _ in $(seq 60); do
     sleep 1
 done
 EOF
+    on 'gsettings set org.gnome.shell disable-user-extensions false'
     lxc exec "$VM" -- systemctl start gdm3
     for _ in $(seq 60); do
         new=$(lxc exec "$VM" -- pgrep -u ubuntu -x gnome-shell 2>/dev/null)

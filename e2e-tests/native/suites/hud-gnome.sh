@@ -57,6 +57,8 @@ assert_on "the extension is still active" "[ \"\$($EXTENSION_INFO | grep -o \"'s
 dict 'mic_stop' >/dev/null 2>&1
 
 echo "-- 4. the Shell's errors"
+# shellcheck disable=SC2016 # expands in the VM
+assert_on "the Shell never crashed" '! journalctl --user --since "$(uptime -s)" --no-pager -o cat | grep -q "GNOME Shell crashed"'
 assert_on "the Shell logged nothing of the extension's" \
     '! journalctl --user --no-pager -o cat | grep -i "myna-shell" | grep -iE "error|exception|JS ERROR"'
 
