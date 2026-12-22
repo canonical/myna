@@ -3,7 +3,8 @@ use myna_control::adapters::snap::modelctl::{
 };
 use myna_control::domain::ConfigValue;
 use myna_control::presentation::{
-    ControlType, PresentationGroup, Sensitivity, Validation, metadata_for, present_configuration,
+    ControlType, PresentationGroup, PresentationRow, Sensitivity, Validation, metadata_for,
+    present_configuration,
 };
 
 #[test]
@@ -172,10 +173,7 @@ fn choices_come_only_from_the_snapshot_and_rows_are_stably_ordered() {
         parse_engine_options(include_str!("fixtures/snap-list-engines-multi.json")).unwrap();
 
     let rows = present_configuration(&configuration, Some(&models), Some(&engines));
-    let keys: Vec<_> = rows
-        .iter()
-        .map(myna_control::presentation::PresentationRow::key)
-        .collect();
+    let keys: Vec<_> = rows.iter().map(PresentationRow::key).collect();
     assert_eq!(
         keys,
         [
@@ -231,18 +229,16 @@ fn a_retired_key_still_in_package_scope_is_not_a_row() {
         parse_modelctl_config("ws.unix-socket: /run/provider/myna.sock\nverbose: false\n").unwrap();
 
     let rows = present_configuration(&configuration, None, None);
-    let keys: Vec<_> = rows.iter().map(|row| row.key()).collect();
+    let keys: Vec<_> = rows.iter().map(PresentationRow::key).collect();
     assert_eq!(keys, ["verbose"]);
 }
 
 #[test]
 fn internal_and_sensitive_mechanisms_are_never_promoted() {
-    for key in ["verbose"] {
-        let metadata = metadata_for(key, &ConfigValue::Text(String::new()));
-        assert_eq!(metadata.group(), PresentationGroup::Advanced);
-        assert_eq!(metadata.sensitivity(), Sensitivity::Internal);
-        assert!(metadata.diagnostics_only());
-    }
+    let metadata = metadata_for("verbose", &ConfigValue::Text(String::new()));
+    assert_eq!(metadata.group(), PresentationGroup::Advanced);
+    assert_eq!(metadata.sensitivity(), Sensitivity::Internal);
+    assert!(metadata.diagnostics_only());
 
     for key in [
         "api-token",
@@ -271,9 +267,7 @@ fn unavailable_options_do_not_create_aspirational_selectors() {
 
     let rows = present_configuration(&configuration, Some(&empty_models), Some(&empty_engines));
     assert_eq!(
-        rows.iter()
-            .map(myna_control::presentation::PresentationRow::key)
-            .collect::<Vec<_>>(),
+        rows.iter().map(PresentationRow::key).collect::<Vec<_>>(),
         ["verbose"]
     );
     assert!(!rows.iter().any(|row| row.key().contains("microphone")));
