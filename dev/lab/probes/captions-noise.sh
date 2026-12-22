@@ -81,12 +81,14 @@ for clip in noise-*.wav; do
     name=${clip%.wav}
     systemd-run --user --quiet --collect --unit="n-$name" python3 "$PWD/cork-player.py" Firefox myna_test_sink "$PWD/$clip"
     : > "out/$name.log"
-    for _ in $(seq 50); do
+    for _ in $(seq 30); do
         up=no; wins | grep -qi aptions && up=yes
         echo "$(captions | jq -c '[.captions[] | select(.id == "cap-tt") | .text, .playing]') window=$up" >> "out/$name.log"
         sleep 0.5
     done
-    systemctl --user stop "n-$name"; sleep 4
+    # The last words stay up 5 s after a source stops; the next clip must not
+    # start before they are gone, or they read as its own.
+    systemctl --user stop "n-$name"; soon 8 gone
     shot "$name"
 done
 tree/dev/dev-up.sh down >/dev/null 2>&1
