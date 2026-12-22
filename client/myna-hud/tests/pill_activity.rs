@@ -31,10 +31,12 @@ fn line(pill: &Pill) -> String {
     label_text(pill.widget().upcast_ref()).unwrap_or_default()
 }
 
-fn pump_for(period: Duration) {
-    let end = Instant::now() + period;
+/// Runs the main loop until `done` holds or `limit` passes; a loaded machine
+/// can hold a one-second tick back well past its second.
+fn pump_until(limit: Duration, mut done: impl FnMut() -> bool) {
+    let end = Instant::now() + limit;
     let context = gtk::glib::MainContext::default();
-    while Instant::now() < end {
+    while Instant::now() < end && !done() {
         context.iteration(false);
         std::thread::sleep(Duration::from_millis(10));
     }
@@ -81,7 +83,7 @@ fn a_long_step_takes_the_line_counts_on_and_gives_it_back() {
             "{first}"
         );
         assert!(!first.contains("Esc"), "no hint where Escape is not held");
-        pump_for(Duration::from_millis(1_300));
+        pump_until(Duration::from_secs(10), || line(&pill) != first);
         let later = line(&pill);
         assert_ne!(later, first, "the elapsed time counts on by itself");
 
