@@ -140,7 +140,7 @@ def acquired(conn: Gio.DBusConnection, _name: str) -> None:
     """Serve the object once the bus is ours."""
     iface = Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0]
     conn.register_object(PATH, iface, call, get, None)
-    GLib.timeout_add(50, levels, conn, iface.get_name())
+    GLib.timeout_add(50, levels, conn, iface.name)
 
 
 def lost(*_args: object) -> None:

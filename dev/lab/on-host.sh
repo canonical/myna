@@ -33,6 +33,11 @@ attempt() {
             [ -f "$f" ] && lxc file push -q --uid 1000 --gid 1000 "$f" "$copy/home/ubuntu/lab/"
         done
     fi
+    # The noble build of the HUD stages the layer-shell library it links; the
+    # other releases' images lack it too.
+    if [ "$release" != noble ] && [ -f "$RUN/push-noble/libgtk4-layer-shell.so.0" ]; then
+        lxc file push -q --uid 1000 --gid 1000 "$RUN/push-noble/libgtk4-layer-shell.so.0" "$copy/home/ubuntu/lab/"
+    fi
     on_vm "$copy" "cd ~/lab && chmod +x * 2>/dev/null; LAB_DESKTOP=$desktop LD_LIBRARY_PATH=\$HOME/lab timeout 300 bash ./$PROBE"
     probe=$?
     echo "probe exit $probe"
