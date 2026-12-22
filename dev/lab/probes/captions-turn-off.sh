@@ -5,7 +5,7 @@
 # the same store and the snap's Parakeet. Push, with --snapshot rig:
 #   myna-desktop myna-captions myna-hud myna-hud-host (not on GNOME),
 #   dev-up.sh the schemas, graphs-edit.py cork-player.py portal-shot.sh
-#   atspi-press.py desktop-lib.sh fixture.wav, and on GNOME the extension's
+#   atspi-press.py press-by-name.sh uinput-keys.py desktop-lib.sh fixture.wav, and on GNOME the extension's
 #   files and metadata.json.
 cd ~/lab || exit 1
 # shellcheck source=dev/lab/probes/desktop-lib.sh
@@ -72,16 +72,9 @@ expect "an app named Firefox plays and the setup has words" soon 90 has_words
 expect "the captions show" soon 20 shown
 sleep 2; shot 1-shown
 captions | jq -c '.captions[] | {id, text}' > out/captions-before.json
-press() {
-    ./atspi-press.py "Turn Off" > out/press.log 2>&1 && return 0
-    # The shell's button has no AT-SPI action: a real pointer clicks where
-    # the screen reader finds it.
-    local x y
-    LAB_SCREEN=$(file out/1-shown.png | sed -n 's/.*PNG image data, \([0-9]*\) x \([0-9]*\).*/\1 \2/p')
-    export LAB_SCREEN
-    read -r x y < <(./atspi-press.py --at "Turn Off") || return 1
-    pointer && m "move $x $y" down up && echo "clicked at $x,$y" >> out/press.log
-}
+press() { ./press-by-name.sh "Turn Off" > out/press.log 2>&1; }
+overview=$(gdbus call --session -d org.gnome.Shell -o /org/gnome/Shell -m org.freedesktop.DBus.Properties.Get org.gnome.Shell OverviewActive 2>&1)
+echo "overview: $overview" > out/overview.txt
 expect "Turn Off is found by its name and pressed" press
 cat out/press.log
 sleep 1.5; shot 2-farewell

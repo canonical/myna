@@ -46,10 +46,10 @@ for i in range(desktop.get_child_count()):
                 print(f"focused {args[0]!r} in {app.get_name()}")
                 sys.exit(0)
             action = node.get_action_iface()
-            if action is None:
+            if action is None or action.get_n_actions() == 0 or not action.do_action(0):
+                # The shell's buttons carry an Action interface with no action.
                 print(f"{args[0]!r} in {app.get_name()} has no action ({node.get_interfaces()})")
                 sys.exit(2)
-            action.do_action(0)
             print(f"pressed {args[0]!r} in {app.get_name()}")
             sys.exit(0)
 print(f"no showing button {args[0]!r}")
