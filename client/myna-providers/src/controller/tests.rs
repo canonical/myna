@@ -119,10 +119,11 @@ fn a_pending_warning_outranks_noise_but_not_an_empty_transcript() {
 
 #[test]
 fn a_warning_that_explains_the_silence_is_told_instead_of_no_speech_detected() {
-    let said = Some("Parakeet cannot follow Korean. Choose Whisper for it in Myna Settings.");
+    let notice = "Parakeet cannot follow Korean. Choose Whisper for it in Myna Settings.";
+    let said = Some(notice);
     assert_eq!(
         completion_indicator_state("", Delivery::Landed, InputQuality::Ok, said, true),
-        IndicatorState::recoverable(said.unwrap())
+        IndicatorState::recoverable(notice)
     );
     assert_eq!(
         completion_indicator_state("", Delivery::Landed, InputQuality::Ok, said, false),
