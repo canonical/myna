@@ -24,6 +24,8 @@
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
 source "$(dirname "$0")/lib.sh"
+# Steps here wait on downloads for up to 25 minutes.
+E2E_STEP_LIMIT=1800
 
 P=onboarding-cancel-$REL
 S=shots/onboarding-cancel
