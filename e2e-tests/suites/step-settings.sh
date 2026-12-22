@@ -30,7 +30,7 @@ STORE='$HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
 HISTORY='$HOME/snap/myna/common/.config/glib-2.0/settings/history.jsonl'
 EDIT="python3 -I myna-shot/graphs-edit.py $STORE"
 MODELS='gdbus call --session --dest com.canonical.Myna.Dictation --object-path /com/canonical/Myna/Dictation --method org.freedesktop.DBus.Properties.Get com.canonical.Myna.Dictation TextModels'
-SAID='Hello, comma, world, smiley, thanks. Yeah.'
+SAID='Hello, comma, there, smiley, thanks. Yeah.'
 
 dict() { on "$LIB; $1"; }
 assert_dict() { # description command
@@ -111,7 +111,7 @@ step 2 "groups: the sentence group types the comma"
 apply "groups" '{"groups":"layout quotes brackets marks sentence"}' '{}'
 dictate groups
 typed_not "groups: the word comma is gone" 'comma'
-typed_is "groups: a comma stands in its place" 'Hello, world'
+typed_is "groups: a comma stands in its place" 'Hello, there'
 typed_is "groups: Yeah. stays" 'Yeah\.'
 evidence groups
 
@@ -121,7 +121,7 @@ dictate table
 typed_not "table: the word smiley is gone" 'smiley'
 typed_is "table: the row's text is typed" ':\)'
 typed_not "table: the word comma is still a command" 'comma'
-typed_is "table: the French row did not change the English comma" 'Hello, world'
+typed_is "table: the French row did not change the English comma" 'Hello, there'
 typed_not "table: the French row's text is not typed" 'XX'
 evidence table
 
@@ -162,7 +162,7 @@ assert_on "Settings stored the groups with the sentence group" \
 assert_on "Settings stored the phrase to remove" "grep -qF '\"remove\":\"Yeah. = ' $STORE"
 dictate settings
 typed_not "settings: the word comma is gone" 'comma'
-typed_is "settings: a comma stands in its place" 'Hello, world'
+typed_is "settings: a comma stands in its place" 'Hello, there'
 typed_not "settings: Yeah. is gone" 'yeah'
 typed_is "settings: the rest is typed" 'smiley, thanks'
 evidence settings
