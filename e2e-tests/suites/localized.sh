@@ -21,6 +21,7 @@ assert_on "snap prints translated headers" \
 catalogs=$(mktemp -d)
 trap 'rm -rf "$catalogs"' EXIT
 mkdir -p "$catalogs/locale/sv/LC_MESSAGES"
+command -v msgfmt >/dev/null || sudo apt-get install -y -q gettext >/dev/null
 msgfmt -o "$catalogs/locale/sv/LC_MESSAGES/myna-config.mo" "$REPO/client/myna-config/po/sv.po"
 if ! { lxc file push -r "$catalogs/locale" "$VM/home/ubuntu/myna-shot/" \
     && lxc exec "$VM" -- chown -R 1000:1000 /home/ubuntu/myna-shot/locale \
