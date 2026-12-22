@@ -1,7 +1,7 @@
 #!/bin/bash
 # Run Myna Settings inside an e2e VM, drive it through AT-SPI
 # (shot-driver.py) and leave screenshots and logs in ./out. By default the
-# app runs under its own Xvfb (x11, 1100x800) on the autologin user's real
+# app runs under its own Xvfb (x11, 1100x800, or SHOT_SCREEN) on the autologin user's real
 # session bus: a Wayland desktop cannot be photographed from inside.
 # `--display real` runs it on the X11 session's own display instead, so the
 # screenshots show the real desktop (panel, theme, pill, notifications).
@@ -102,7 +102,7 @@ if [ -n "$lang" ]; then
     export LANG=$lang
     [ ! -d locale ] || export MYNA_CONFIG_LOCALEDIR=$PWD/locale
 fi
-if [ "$display" = real ]; then runner=(bash -s --); else runner=(xvfb-run -a -s "-screen 0 1100x800x24" bash -s --); fi
+if [ "$display" = real ]; then runner=(bash -s --); else runner=(xvfb-run -a -s "-screen 0 ${SHOT_SCREEN:-1100x800}x24" bash -s --); fi
 "${runner[@]}" "$@" <<'INNER'
 export GDK_BACKEND=x11 GSETTINGS_SCHEMA_DIR=$PWD/schemas
 if [ "$DISPLAY_MODE" = xvfb ]; then
@@ -132,12 +132,18 @@ fi
 [ "$MODE" = stall ] && { python3 cancel-agent.py --hold $pid >> out/agent.log 2>&1 & agent=$!; }
 wid=$(timeout 30 xdotool search --sync --onlyvisible --pid $pid | head -1)
 [ -n "$wid" ] || { echo "shot.sh: no window" >&2; cat out/app.log >&2; kill $pid; exit 4; }
-xdotool windowmove "$wid" 0 0 windowsize "$wid" 1100 800
-# The window has its size once the server says so (1 s at most, as the sleep was).
-for _ in $(seq 20); do
-    xdotool getwindowgeometry "$wid" | grep -q 'Geometry: 1100x800' && break
-    sleep 0.05
-done
+# SHOT_KEEP_SIZE leaves the window the size and place the app and the window
+# manager gave it.
+if [ -z "${SHOT_KEEP_SIZE:-}" ]; then
+    xdotool windowmove "$wid" 0 0 windowsize "$wid" 1100 800
+    # The window has its size once the server says so (1 s at most, as the sleep was).
+    for _ in $(seq 20); do
+        xdotool getwindowgeometry "$wid" | grep -q 'Geometry: 1100x800' && break
+        sleep 0.05
+    done
+else
+    sleep 1
+fi
 OUT_DIR=$PWD/out APP_PID=$pid python3 shot-driver.py "$@"
 rc=$?
 if [ $rc != 0 ]; then
