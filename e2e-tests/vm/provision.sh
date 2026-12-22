@@ -159,6 +159,7 @@ FAKE_SNAP=${E2E_FAKE_SNAP:-$(find "$HERE/../../fake-snap" -maxdepth 1 -name 'myn
 push_fake_snap() { lxc file push --uid 1000 --gid 1000 "$FAKE_SNAP" "$VM/home/ubuntu/myna-fake-backend.snap"; }
 # The rig's packages and PipeWire microphone need nothing from the tree, so
 # they sit before the fake backend and ship in the published image.
+# shellcheck disable=SC2016 # expands in the VM
 stage rig '
     sudo apt-get update -qq
     sudo apt-get install -y gir1.2-gtk-4.0
