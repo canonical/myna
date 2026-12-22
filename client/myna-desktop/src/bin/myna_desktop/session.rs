@@ -6,6 +6,7 @@ use std::sync::Arc;
 use tokio::sync::mpsc;
 
 use myna_audio::{CaptureSource, PipeWireBackend};
+use myna_core::language::ModelFamily;
 use myna_core::{AudioFormat, Commit, SessionConfig};
 use myna_desktop::captions_audio::Recorded;
 use myna_desktop::controller::{ChannelSink, SessionRun};
@@ -242,6 +243,26 @@ pub(super) struct CaptionBackend {
 }
 
 impl CaptionBackend {
+    /// The model a setup runs on: its own, else Myna's, but a setup in a
+    /// language `FunASR` does best never lands on another when it is
+    /// connected, as Whisper on a CPU falls behind live speech there.
+    fn speech_for(&self, graph: &Graph) -> Option<String> {
+        let language = Some(graph.language.clone())
+            .filter(|l| !l.is_empty())
+            .or_else(|| self.language.get());
+        let providers = self.socket.providers();
+        let installed: Vec<ModelFamily> = providers
+            .iter()
+            .filter_map(|p| ModelFamily::from_id(p.id.as_deref()?))
+            .collect();
+        prefer_funasr(
+            graph.model.provider.clone(),
+            self.speech_model.get(),
+            language.as_deref(),
+            &installed,
+        )
+    }
+
     /// `source`, also saved while the developer option asks for it.
     fn recorded(&self, source: CaptureSource, graph: &Graph) -> Recorded<CaptureSource> {
         Recorded::new(source, self.audio_folder.clone(), graph.name.clone())
@@ -272,10 +293,7 @@ impl myna_desktop::captions::CaptionSessions for CaptionBackend {
         target: myna_audio::Target,
         events: mpsc::Sender<OrchestratorEvent>,
     ) -> Session {
-        let wanted = myna_graphs::graphs::model_provider(
-            graph.model.provider.clone(),
-            self.speech_model.get(),
-        );
+        let wanted = self.speech_for(graph);
         let socket = match self.socket.resolve_for(wanted.as_deref()) {
             Ok(provider) => provider.socket,
             Err(e) => return no_backend(e),
@@ -321,10 +339,7 @@ impl myna_desktop::captions::CaptionSessions for CaptionBackend {
         let Some(diar_sock) = diar_sock else {
             return self.start(graph, target, events);
         };
-        let wanted = myna_graphs::graphs::model_provider(
-            graph.model.provider.clone(),
-            self.speech_model.get(),
-        );
+        let wanted = self.speech_for(graph);
         let socket = match self.socket.resolve_for(wanted.as_deref()) {
             Ok(provider) => provider.socket,
             Err(e) => return no_backend(e),
@@ -435,4 +450,63 @@ pub(super) fn failed_file(e: std::io::Error) -> Session {
 pub(super) fn no_backend(e: ResolveError) -> Session {
     let run: SessionRun = Box::pin(async move { Err(BackendError::Resolve(e)) });
     (run, StopHandle::default()).into()
+}
+
+/// [`myna_graphs::graphs::model_provider`], except that a setup naming no
+/// model, in a language `FunASR` is the measured best of among `installed`,
+/// runs on `FunASR`.
+fn prefer_funasr(
+    own: Option<String>,
+    default: Option<String>,
+    language: Option<&str>,
+    installed: &[ModelFamily],
+) -> Option<String> {
+    let funasr = ModelFamily::from_id("myna-funasr")?;
+    let best =
+        language.and_then(|language| myna_core::language::recommend_among(&[language], installed));
+    if own.is_none() && best == Some(funasr) {
+        return Some(funasr.provider_id().to_owned());
+    }
+    myna_graphs::graphs::model_provider(own, default)
+}
+
+#[cfg(test)]
+mod funasr_tests {
+    use super::*;
+
+    fn family(id: &str) -> ModelFamily {
+        ModelFamily::from_id(id).unwrap()
+    }
+
+    #[test]
+    fn chinese_captions_with_no_model_of_their_own_run_on_funasr() {
+        let both = [family("myna-whisper"), family("myna-funasr")];
+        let funasr = family("myna-funasr").provider_id().to_owned();
+        for language in ["zh", "ja", "ko"] {
+            assert_eq!(
+                prefer_funasr(None, Some("myna-whisper".into()), Some(language), &both),
+                Some(funasr.clone()),
+                "{language}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_named_model_other_languages_and_a_missing_funasr_change_nothing() {
+        let both = [family("myna-whisper"), family("myna-funasr")];
+        let whisper = Some("myna-whisper".to_owned());
+        assert_eq!(
+            prefer_funasr(whisper.clone(), None, Some("zh"), &both),
+            whisper
+        );
+        assert_eq!(
+            prefer_funasr(None, whisper.clone(), Some("en"), &both),
+            whisper
+        );
+        assert_eq!(
+            prefer_funasr(None, whisper.clone(), Some("zh"), &[family("myna-whisper")]),
+            whisper
+        );
+        assert_eq!(prefer_funasr(None, whisper.clone(), None, &both), whisper);
+    }
 }
