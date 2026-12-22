@@ -37,8 +37,9 @@ wait_until() {
 }
 
 # Orca listens for keys: from Orca 47 it names itself on the session bus once
-# it does (46 does not, so it gets a pause). A loaded VM can take long for
-# that, and keys pressed before are never spoken.
+# it does (org.gnome.Orca.Service, and Orca1 from Orca 51); 46 does not, so
+# it gets a pause. A loaded VM can take long for that, and keys pressed
+# before are never spoken.
 orca_ready() {
     local major
     session_env
@@ -47,7 +48,7 @@ orca_ready() {
         sleep 5
         return 0
     fi
-    wait_until 120 bash -c 'busctl --user list --no-legend | grep -q "^org.gnome.Orca.Service "'
+    wait_until 120 bash -c 'busctl --user list --no-legend | grep -Eq "^org[.]gnome[.]Orca[0-9]*[.]Service "'
 }
 
 # Quit Orca without waiting on it: Orca 46 can stop answering its own --quit.
