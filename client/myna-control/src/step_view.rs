@@ -900,6 +900,18 @@ mod tests {
     }
 
     #[test]
+    fn every_speech_model_that_writes_no_marks_is_offered_no_spoken_punctuation() {
+        for provider in ["myna-nemotron", "myna-indicconformer"] {
+            let offered = offered_on(provider, vec![]);
+            assert!(
+                !offered.contains(&"text.punctuation".to_owned()),
+                "{provider}"
+            );
+            assert!(offered.contains(&"text.cleanup".to_owned()), "{provider}");
+        }
+    }
+
+    #[test]
     fn a_setup_that_has_the_step_keeps_it_on_a_model_that_never_marks_commands() {
         let steps = vec![GraphStep::new("text.punctuation")];
         let world = commands_world();

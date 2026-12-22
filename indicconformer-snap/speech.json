@@ -4,6 +4,7 @@
   "description": "Best for Hindi",
   "languages": ["hi"],
   "takes_spoken_language": false,
+  "marks_spoken_commands": false,
   "error_rates": {
     "hi": 12.02
   },
