@@ -83,3 +83,4 @@ src/step_options_ui/command_output.rs
 src/step_options_ui/mod.rs
 src/step_options_ui/renderer.rs
 src/step_options_ui/table.rs
+src/switch_wait.rs
