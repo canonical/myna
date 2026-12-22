@@ -42,6 +42,14 @@ fn the_tagger_drops_fillers_and_keeps_what_was_meant() {
             "Hello, comma, world, smiley, thanks. Yeah.",
             "Hello, comma, world, smiley, thanks. Yeah.",
         ),
+        (
+            "I think, banana, we should go.",
+            "I think, banana, we should go.",
+        ),
+        (
+            "Hello world, open quote, hi, close quote, thanks.",
+            "Hello world, open quote, hi, close quote, thanks.",
+        ),
     ] {
         assert_eq!(run(&mut model, said), meant);
     }

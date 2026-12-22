@@ -132,70 +132,119 @@ fn pick(logits: &[[f32; 4]], tau: f32) -> Vec<usize> {
         .collect()
 }
 
-/// What a speaker says to type a mark, a break or an emoji. The model was
-/// not shown these between a speech model's commas, and reads "world,
-/// smiley," as a word and the one that replaces it.
-const COMMANDS: &[&str] = &[
-    "comma",
-    "period",
-    "full stop",
-    "question mark",
-    "exclamation mark",
-    "exclamation point",
-    "colon",
-    "semicolon",
-    "semi colon",
-    "new line",
-    "newline",
-    "new paragraph",
-    "open quote",
-    "close quote",
-    "open quotes",
-    "close quotes",
-    "end quote",
-    "unquote",
-    "open bracket",
-    "close bracket",
-    "open parenthesis",
-    "close parenthesis",
-    "smiley",
-    "smiley face",
-    "smile",
-    "sad face",
-    "thumbs up",
-    "thumbs down",
-    "heart",
-    "fire",
-    "party",
-    "tada",
-    "laughing",
-    "crying",
-    "sunglasses",
-    "rocket",
-];
-
-/// Whether `words` open with a spoken command.
-fn command_at(words: &[&str]) -> bool {
-    let bare = |w: &str| {
-        w.trim_matches(|c: char| !c.is_alphanumeric())
-            .to_lowercase()
-    };
-    COMMANDS.iter().any(|command| {
-        let said: Vec<&str> = command.split(' ').collect();
-        words.len() >= said.len() && words.iter().zip(&said).all(|(w, c)| bare(w) == *c)
+/// Every phrase of the English command tables, the groups that are off
+/// included.
+fn commands() -> &'static [Vec<String>] {
+    static PHRASES: OnceLock<Vec<Vec<String>>> = OnceLock::new();
+    PHRASES.get_or_init(|| {
+        let source = include_str!("../data/builtin/punctuation/commands/en.conf");
+        let table = crate::commands::table::parse(source).unwrap_or_else(|e| {
+            unreachable!("the shipped English table does not parse: {}", e.message)
+        });
+        let said = table.groups.iter().flat_map(|g| g.entries.iter());
+        said.map(|entry| entry.said.clone()).collect()
     })
 }
 
-/// A command is never what a repair takes back or the replacement of one:
-/// a deleted word beside it stays.
-fn keep_beside_commands(words: &[&str], tags: &mut [usize]) {
-    for (i, tag) in tags.iter_mut().enumerate() {
-        if *tag == DELETE
-            && (command_at(words.get(i..).unwrap_or_default())
-                || command_at(words.get(i + 1..).unwrap_or_default()))
-        {
-            *tag = KEEP;
+fn bare(word: &str) -> String {
+    word.trim_matches(|c: char| !c.is_alphanumeric())
+        .to_lowercase()
+}
+
+/// How many words the spoken command starting at `words[at]` takes.
+fn command_len(words: &[&str], at: usize) -> Option<usize> {
+    let rest = words.get(at..)?;
+    commands()
+        .iter()
+        .filter(|said| {
+            rest.len() >= said.len() && rest.iter().zip(*said).all(|(w, s)| bare(w) == *s)
+        })
+        .map(Vec::len)
+        .max()
+}
+
+/// A word of a spoken command is never a repair or a filler.
+fn keep_commands(words: &[&str], tags: &mut [usize]) {
+    let mut at = 0;
+    while at < words.len() {
+        match command_len(words, at) {
+            Some(len) => {
+                for tag in tags.iter_mut().skip(at).take(len) {
+                    if *tag == DELETE {
+                        *tag = KEEP;
+                    }
+                }
+                at += len;
+            }
+            None => at += 1,
         }
+    }
+}
+
+const FILLERS: &[&str] = &[
+    "um", "uh", "er", "erm", "ah", "hmm", "mm", "hm", "eh", "like", "you", "know", "basically",
+    "literally",
+];
+/// The words a speaker takes something back with.
+const CUES: &[&str] = &[
+    "no",
+    "sorry",
+    "wait",
+    "actually",
+    "correction",
+    "rather",
+    "mean",
+    "oh",
+    "scratch",
+    "strike",
+    "delete",
+    "cancel",
+    "oops",
+    "whoops",
+    "pardon",
+    "make",
+];
+/// How far after a deleted run its words are looked for again.
+const ECHO: usize = 4;
+
+/// A run of deleted words stands only when it is a filler, takes something
+/// back with a cue word, or is said again just after it. The model reads
+/// "I think, honestly, we should go" as a repair: nothing in the words says
+/// a speaker took anything back, so what was said stays.
+fn keep_unevidenced(words: &[&str], tags: &mut [usize]) {
+    let mut at = 0;
+    while at < words.len() {
+        if tags.get(at) != Some(&DELETE) {
+            at += 1;
+            continue;
+        }
+        let end = (at..words.len())
+            .find(|&i| tags.get(i) != Some(&DELETE))
+            .unwrap_or(words.len());
+        let run: Vec<String> = words
+            .get(at..end)
+            .unwrap_or_default()
+            .iter()
+            .map(|w| bare(w))
+            .collect();
+        let after: Vec<String> = words
+            .get(end..)
+            .unwrap_or_default()
+            .iter()
+            .take(ECHO)
+            .map(|w| bare(w))
+            .collect();
+        let evidence = run
+            .iter()
+            .all(|w| FILLERS.contains(&w.as_str()) || w.is_empty())
+            || run.iter().any(|w| CUES.contains(&w.as_str()))
+            || run.iter().any(|w| !w.is_empty() && after.contains(w));
+        if !evidence {
+            for tag in tags.iter_mut().take(end).skip(at) {
+                *tag = KEEP;
+            }
+        }
+        at = end;
     }
 }
 
@@ -251,7 +300,8 @@ fn edit(
         return Ok(text.to_owned());
     }
     let mut tags = tag(&words, tau, logits)?;
-    keep_beside_commands(&words, &mut tags);
+    keep_unevidenced(&words, &mut tags);
+    keep_commands(&words, &mut tags);
     Ok(decode(&words, &tags))
 }
 
@@ -462,16 +512,56 @@ impl Model for Tagger {
 mod tests {
     use super::*;
 
+    fn split(text: &str) -> Vec<&str> {
+        text.split_whitespace().collect()
+    }
+
+    fn tags_of(deleted: &[usize], len: usize) -> Vec<usize> {
+        (0..len)
+            .map(|i| if deleted.contains(&i) { DELETE } else { KEEP })
+            .collect()
+    }
+
     #[test]
-    fn a_word_before_or_in_a_spoken_command_is_not_deleted() {
-        let words = ["Hello,", "comma,", "world,", "Smiley,", "thanks."];
-        let mut tags = [KEEP, DELETE, DELETE, DELETE, KEEP];
-        keep_beside_commands(&words, &mut tags);
-        assert_eq!(tags, [KEEP, KEEP, KEEP, KEEP, KEEP]);
-        let words = ["at", "eight,", "no,", "nine", "new", "line"];
-        let mut tags = [KEEP, DELETE, DELETE, KEEP, KEEP, KEEP];
-        keep_beside_commands(&words, &mut tags);
-        assert_eq!(tags, [KEEP, DELETE, DELETE, KEEP, KEEP, KEEP]);
+    fn a_word_of_a_spoken_command_is_not_deleted() {
+        let said = split("Hello, open quote, hi, new line, thanks.");
+        let mut tags = tags_of(&[1, 2, 4], said.len());
+        keep_commands(&said, &mut tags);
+        assert_eq!(tags, tags_of(&[], said.len()));
+        let said = split("a open quoted line");
+        let mut tags = tags_of(&[2], said.len());
+        keep_commands(&said, &mut tags);
+        assert_eq!(tags, tags_of(&[2], said.len()));
+    }
+
+    #[test]
+    fn a_deleted_run_with_nothing_taking_it_back_stays() {
+        for said in [
+            "I think, banana, we should go.",
+            "I think, period, we should go.",
+            "I think, honestly, we should go.",
+        ] {
+            let said = split(said);
+            let mut tags = tags_of(&[0, 1], said.len());
+            keep_unevidenced(&said, &mut tags);
+            assert_eq!(tags, tags_of(&[], said.len()), "{said:?}");
+        }
+    }
+
+    #[test]
+    fn a_filler_a_cue_or_a_restart_is_deleted() {
+        let said = split("We should, uh, ship it.");
+        let mut tags = tags_of(&[2], said.len());
+        keep_unevidenced(&said, &mut tags);
+        assert_eq!(tags, tags_of(&[2], said.len()));
+        let said = split("at eight, no, nine");
+        let mut tags = tags_of(&[1, 2], said.len());
+        keep_unevidenced(&said, &mut tags);
+        assert_eq!(tags, tags_of(&[1, 2], said.len()));
+        let said = split("We should, we could go");
+        let mut tags = tags_of(&[0, 1], said.len());
+        keep_unevidenced(&said, &mut tags);
+        assert_eq!(tags, tags_of(&[0, 1], said.len()));
     }
 
     #[test]
@@ -595,11 +685,11 @@ mod tests {
 
     #[test]
     fn edit_rejoins_on_single_spaces_and_leaves_blank_text_alone() {
-        let plan = |w: usize, _| if w == 1 { DELETE } else { KEEP };
+        let plan = |w: usize, _| if w == 0 { DELETE } else { KEEP };
         let mut windows = Vec::new();
         assert_eq!(
-            edit("w0   w1\tw2", 0.9, fake(plan, &mut windows)).unwrap(),
-            "w0 w2"
+            edit("w0   w1\tw0 w2", 0.9, fake(plan, &mut windows)).unwrap(),
+            "W1 w0 w2"
         );
         assert_eq!(edit("  ", 0.9, fake(plan, &mut windows)).unwrap(), "  ");
     }
