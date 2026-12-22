@@ -108,9 +108,11 @@ ALLOWED: tuple[Allowed, ...] = (
     ),
     Allowed(
         {"operation": "mknod", "name": r"/dev/shm/sem\.\w+"},
-        "tqdm, which model code progress bars load, makes a multiprocessing lock,"
-        " a POSIX semaphore snapd's base template does not let a strict snap"
-        " create outside /dev/shm/snap.NAME.*; tqdm falls back to a thread lock",
+        "faster-whisper's generate_segments builds a tqdm bar, whose write lock"
+        " is a multiprocessing RLock, a POSIX semaphore in /dev/shm/sem.*; snapd's"
+        " base template allows only /dev/shm/snap.NAME.*. tqdm catches the OSError"
+        " (create_mp_lock) and locks with the thread lock alone; traced to"
+        " transcribe.py:1151 with a SemLock hook, and the transcript is unchanged",
     ),
     Allowed(
         {"operation": "unlink", "name": r"/dev/char/\d+:\d+"},
