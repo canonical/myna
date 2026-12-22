@@ -153,7 +153,7 @@ NAUTILUS=$(on "dpkg-query -W -f='\${Version}' nautilus" 2>/dev/null)
 if [ "$DESKTOP" = gnome ] && typed_path_broken "$NAUTILUS"; then
     echo "SKIP: the chooser's typed path: Nautilus $NAUTILUS selects nothing (https://gitlab.gnome.org/GNOME/nautilus/-/work_items/4381)"
 elif [ "$DESKTOP" = gnome ]; then
-    shot waitfor:Diagnostics "tab:Transcribe" "click:Choose File" wait:4 \
+    shot waitfor:Diagnostics "tab:Transcribe" "click:Choose File" "sh:bash -c '$INLIB; wait_until 30 chooser_up'" \
         "sh:mkdir -p out/shots/$SUITE_NAME && \$HOME/myna-shot/portal-shot.sh out/shots/$SUITE_NAME/05-chooser.png" \
         "sh:bash -c '$INLIB; chooser_open_type /home/ubuntu/Music/talk.wav'" wait:1 \
         "sh:bash -c '$INLIB; chooser_open_confirm'" \

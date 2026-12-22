@@ -184,6 +184,38 @@ keys_type() {
 # KWin's active window is the portal's file dialog.
 chooser_active() { kwin_windows | awk '$2 ~ /portal/ && $3 == 1 { found = 1 } END { exit !found }'; }
 
+# The portal's file chooser is on screen: KWin's active window on Plasma,
+# elsewhere an AT-SPI window of the portal (Xfce's GTK chooser is a "file
+# chooser" of xdg-desktop-portal-gtk, GNOME's a Nautilus frame). A moment is
+# left for it to take the keyboard.
+chooser_up() {
+    session_env
+    if [ "${XDG_CURRENT_DESKTOP:-}" = KDE ]; then
+        chooser_active
+    else
+        python3 -I - <<'PY' 2>/dev/null || return 1
+import importlib
+import sys
+
+import gi
+
+gi.require_version("Atspi", "2.0")
+Atspi = importlib.import_module("gi.repository.Atspi")
+desktop = Atspi.get_desktop(0)
+for i in range(desktop.get_child_count()):
+    app = desktop.get_child_at_index(i)
+    name = (app.get_name() if app else "") or ""
+    if not (name.startswith("xdg-desktop-portal") or name == "org.gnome.Nautilus"):
+        continue
+    for j in range(app.get_child_count()):
+        w = app.get_child_at_index(j)
+        if w is not None and w.get_state_set().contains(Atspi.StateType.SHOWING):
+            sys.exit(0)
+sys.exit(1)
+PY
+    fi && sleep 0.5
+}
+
 # In the desktop's file chooser for saving: put the file NAME in folder DIR.
 # Noble's chooser has the name field focused with a suggested name selected,
 # and takes the whole path there, as does Xfce's (GTK 3's); a later one opens

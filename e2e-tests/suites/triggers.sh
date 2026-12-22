@@ -146,7 +146,7 @@ step 3 "a File output picked in the chooser is saved and types nothing"
 shot --polkit allow --monitor "triggers-file-$REL" \
     waitfor:Diagnostics "waitfor:Add Setup" "click:New setup@list item" "waitfor:Delete Setup" \
     "click:Change Type into the app@toggle button" "waitfor:Save to a New File…" \
-    "popclick:Save to a New File…" wait:4 \
+    "popclick:Save to a New File…" "sh:bash -c '$INLIB; wait_until 30 chooser_up'" \
     "sh:mkdir -p out/$S && $PSHOT out/$S/04a-chooser.png" \
     "sh:bash -c '$INLIB; chooser_save /home/ubuntu/Documents dictations.txt'" wait:1 \
     "sh:$PSHOT out/$S/04b-typed.png; bash -c '$INLIB; key enter'" \

@@ -79,7 +79,7 @@ step 1 "picking ~/Desktop/caps.txt in the chooser is the whole grant"
 shot --monitor "file-output-pick-$REL" \
     waitfor:Diagnostics "tab:Captions" "waitfor:Setups" \
     "click:Add Setup" "popclick:Caption a video or call@$BTN" "waitfor:Delete Setup" \
-    "click:Add Output@toggle button" "popclick:Save to a New File…@$BTN" wait:4 \
+    "click:Add Output@toggle button" "popclick:Save to a New File…@$BTN" "sh:bash -c '$INLIB; wait_until 30 chooser_up'" \
     "sh:mkdir -p out/shots/$SUITE_NAME && $PSHOT out/shots/$SUITE_NAME/01-chooser.png" \
     "sh:bash -c '$INLIB; chooser_save /home/ubuntu/Desktop caps.txt'" wait:1 \
     "sh:$PSHOT out/shots/$SUITE_NAME/02-typed.png; bash -c '$INLIB; key enter'" \
@@ -129,7 +129,7 @@ assert_on "the file's length now" "wc -c < $FILE > myna-shot/out/len-before-open
 shot --monitor "file-output-existing-$REL" \
     waitfor:Diagnostics "tab:Captions" "waitfor:Setups" \
     "click:Add Setup" "popclick:Start from scratch@$BTN" "waitfor:Delete Setup" \
-    "click:Add Output@toggle button" "popclick:Add to an Existing File…@$BTN" wait:4 \
+    "click:Add Output@toggle button" "popclick:Add to an Existing File…@$BTN" "sh:bash -c '$INLIB; wait_until 30 chooser_up'" \
     "sh:$PSHOT out/shots/$SUITE_NAME/06-open-chooser.png" \
     "sh:bash -c '$INLIB; chooser_open_type /home/ubuntu/Desktop/caps.txt'" wait:1 \
     "sh:$PSHOT out/shots/$SUITE_NAME/07-open-typed.png; bash -c '$INLIB; chooser_open_confirm'" \

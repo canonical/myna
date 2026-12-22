@@ -258,7 +258,7 @@ shot --monitor "setups-captions-$REL" \
     "click:Add Setup" "popclick:Caption a video or call@$BTN" "waitfor:Delete Setup" \
     "order:$SETUP_PARTS" "waitfor:Firefox" shot:$S/09d-ready-made.png \
     "click:Add Output@toggle button" "popclick:Save to a New File…@$BTN" \
-    wait:4 "sh:mkdir -p out/shots/setups && $PSHOT out/shots/setups/10a-chooser.png" \
+    "sh:bash -c '$INLIB; wait_until 30 chooser_up'" "sh:mkdir -p out/shots/setups && $PSHOT out/shots/setups/10a-chooser.png" \
     "sh:bash -c '$INLIB; chooser_save /home/ubuntu/Desktop captions.txt'" wait:1 \
     "sh:$PSHOT out/shots/setups/10b-typed.png; bash -c '$INLIB; key enter'" \
     "$(poll "grep -qF 'captions.txt' $STORE")" "waitfor:captions.txt" shot:$S/10-captions-setup.png \
