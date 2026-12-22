@@ -4,8 +4,8 @@
 # requires: E2E_TEXT_SNAP
 # Past Dictations, and the text a real dictation types, through the real
 # daemon, the tree's Parakeet and the tree's myna-text, with speech
-# (espeak-ng, slow and low, silence between sentences) played through the
-# virtual microphone. The setup is Clean and tidy: Tidy up speech, Numbers
+# (a recorded voice for the first clip, espeak-ng slow and low for the
+# others) played through the virtual microphone. The setup is Clean and tidy: Tidy up speech, Numbers
 # as digits and Spoken punctuation.
 #
 #   1. Keep a Record off: a dictation writes no history.jsonl and no
@@ -40,9 +40,9 @@ CHECK='python3 -I myna-shot/typed-check.py'
 MODELS='gdbus call --session --dest com.canonical.Myna.Dictation --object-path /com/canonical/Myna/Dictation --method org.freedesktop.DBus.Properties.Get com.canonical.Myna.Dictation TextModels'
 S=shots/past-dictations
 CURLY=$'\u201cpersonali[sz]ed\u201d'
-SHORT='the quick brown fox jumps over twenty three lazy dogs'
-# The model may mishear a word of it ("quick round fox"), never all of these.
-SHORT_HEARD='quick|brown|fox|lazy|dogs'
+# tools/en-sentence.wav: a person saying "the quick brown fox jumps over the
+# lazy dog", recorded for this (espeak-ng's voice was heard as "quick round fox").
+SHORT_HEARD='quick|brown|fox|lazy|dog'
 QUOTE='deliver a quote personalized close quote class'
 READING=(
     'the morning train was late again, so we waited on the cold platform for nearly an hour.'
@@ -134,12 +134,12 @@ assert_dict "the daemon logs at the debug tier" 'daemon_debug on'
 assert_dict "the field app is up" 'field_start'
 use "the Clean and tidy setup is in use" "$TIDY"
 assert_on "precondition: nothing is recorded" "! test -e $HISTORY && ! test -e $AUDIO"
-clip short.wav 0.5 1 "$SHORT"
-SHORT_SECS=$CLIP_SECS
+SHORT_SECS=$(on "python3 -I -c 'import wave; w = wave.open(\"myna-shot/en-sentence.wav\"); print(w.getnframes() / w.getframerate())'" | tail -n1)
+[ -n "$SHORT_SECS" ] || { echo "FAIL: reading the recorded clip's length"; FAILED=1; SHORT_SECS=5; }
 
 step 1 "Keep a Record off: nothing is written"
 assert_on "precondition: the record is off" "! grep -q '^processing-history=true' $STORE"
-dictate off short.wav
+dictate off en-sentence.wav
 evidence off
 assert_on "the dictation reached the field" "grep -qiE '$SHORT_HEARD' myna-shot/out/typed.txt"
 assert_on "no history.jsonl" "! test -e $HISTORY"
@@ -150,7 +150,7 @@ shot waitfor:Diagnostics "click:Past Dictations" "waitfor:Keep a Record" shot:$S
     "click:Keep a Record" "$(poll "grep -q '^processing-history=true' $STORE")" \
     "waitfor:Nothing recorded yet" shot:$S/02-on-empty.png \
     || { echo "switching the record on failed" >&2; FAILED=1; }
-dictate on short.wav
+dictate on en-sentence.wav
 evidence on
 assert_soon "an entry is recorded" "test -s $HISTORY"
 assert_on "one entry" "[ \$(wc -l < $HISTORY) = 1 ]"
@@ -224,13 +224,13 @@ assert_on "history.jsonl is gone" "! test -e $HISTORY"
 assert_on "history-audio/ is gone" "! test -e $AUDIO"
 
 step 5 "Keep a Record switched off: kept entries stay until Clear, and nothing new is written"
-dictate again short.wav
+dictate again en-sentence.wav
 assert_soon "the new dictation is kept, with its recording" "test -s $HISTORY && ls $AUDIO | grep -q wav"
 BEFORE=$(on "wc -l < $HISTORY; ls $AUDIO | wc -l" | tr '\n' ' ')
 shot waitfor:Diagnostics "click:Past Dictations" "click:Keep a Record" \
     "$(poll "! grep -q '^processing-history=true' $STORE")" "click:Back" "waitfor:Not kept" shot:$S/05-off.png \
     || { echo "switching the record off failed" >&2; FAILED=1; }
-dictate stopped short.wav
+dictate stopped en-sentence.wav
 AFTER=$(on "wc -l < $HISTORY; ls $AUDIO | wc -l" | tr '\n' ' ')
 if [ "$BEFORE" = "$AFTER" ]; then echo "PASS: nothing new is written while the record is off ($AFTER)"; else echo "FAIL: the record grew while off: $BEFORE -> $AFTER"; FAILED=1; fi
 evidence forgotten
