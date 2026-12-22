@@ -31,6 +31,7 @@ const ENDONYMS: &[(&str, &str)] = &[
     ("fi", "Suomi"),
     ("fo", "Føroyskt"),
     ("fr", "Français"),
+    ("ga", "Gaeilge"),
     ("gl", "Galego"),
     ("gu", "ગુજરાતી"),
     ("ha", "Hausa"),

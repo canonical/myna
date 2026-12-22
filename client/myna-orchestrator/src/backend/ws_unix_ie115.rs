@@ -402,7 +402,7 @@ mod tests {
     fn decoder_keeps_the_warning_arguments() {
         let frame = json!({"type": "status", "state": "transcribing",
             "warning": "x", "warning_code": "unsupported_language",
-            "warning_args": {"language": "Korean"}});
+            "warning_args": {"language": "ko"}});
         let [TranscriptionEvent::Progress(p)] = &decode_frame(&frame)[..] else {
             panic!("one progress event")
         };
@@ -411,7 +411,7 @@ mod tests {
                 .as_ref()
                 .and_then(|a| a.get("language"))
                 .map(String::as_str),
-            Some("Korean")
+            Some("ko")
         );
     }
 

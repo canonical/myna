@@ -69,10 +69,10 @@ def test_progress_warning_code_names_the_condition_for_the_client():
 def test_progress_warning_args_carry_what_the_clients_sentence_needs():
     assert TranscriptionProgress().warning_args is None
     sent = TranscriptionProgress(
-        warning="x", warning_code="unsupported_language", warning_args={"language": "Korean"}
+        warning="x", warning_code="unsupported_language", warning_args={"language": "ko"}
     )
     wire = event_to_wire(sent)
-    assert wire["data"]["warning_args"] == {"language": "Korean"}
+    assert wire["data"]["warning_args"] == {"language": "ko"}
     assert event_from_wire(wire) == sent
 
 

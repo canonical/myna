@@ -157,9 +157,9 @@ def test_encoder_progress_warning_carries_its_code():
 def test_encoder_carries_the_warning_arguments():
     enc = w.Ie115Encoder()
     progress = TranscriptionProgress(
-        warning="x", warning_code="unsupported_language", warning_args={"language": "Korean"}
+        warning="x", warning_code="unsupported_language", warning_args={"language": "ko"}
     )
-    assert _frame(enc.frames(progress))["warning_args"] == {"language": "Korean"}
+    assert _frame(enc.frames(progress))["warning_args"] == {"language": "ko"}
 
 
 def test_encoder_finals_become_deltas_sharing_the_utterance_item():

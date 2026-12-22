@@ -95,7 +95,7 @@ async def test_a_dictation_types_nothing_and_says_why(streaming):
     assert texts(events) == []
     assert events[-1].text == ""
     warnings = [e for e in events if getattr(e, "warning", None)]
-    assert [w.warning_args for w in warnings] == [{"language": "Korean"}]
+    assert [w.warning_args for w in warnings] == [{"language": "ko"}]
     assert [(w.warning_code, w.warning) for w in warnings] == [
         (
             "unsupported_language",

@@ -93,9 +93,12 @@ pub fn warning_headline(
     match code {
         Some(myna_core::WARNING_UNSUPPORTED_LANGUAGE) => {
             match args.and_then(|args| args.get("language")) {
-                Some(language) => {
+                Some(code) => {
                     tr("Parakeet cannot follow {language}. Choose Whisper for it in Myna Settings.")
-                        .replace("{language}", language)
+                        .replace(
+                            "{language}",
+                            myna_core::language::endonym(code).unwrap_or(code),
+                        )
                 }
                 None => text.to_owned(),
             }
@@ -113,15 +116,14 @@ mod tests {
 
     #[test]
     fn an_unsupported_language_names_the_language_in_the_sentence() {
-        let args =
-            std::collections::BTreeMap::from([("language".to_string(), "Korean".to_string())]);
+        let args = std::collections::BTreeMap::from([("language".to_string(), "ko".to_string())]);
         assert_eq!(
             warning_headline(
                 Some(myna_core::WARNING_UNSUPPORTED_LANGUAGE),
                 Some(&args),
                 "server english"
             ),
-            "Parakeet cannot follow Korean. Choose Whisper for it in Myna Settings."
+            "Parakeet cannot follow 한국어. Choose Whisper for it in Myna Settings."
         );
         assert_eq!(
             warning_headline(

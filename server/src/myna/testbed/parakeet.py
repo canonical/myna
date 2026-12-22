@@ -115,7 +115,6 @@ from myna.testbed.keyword_bias import (
 from myna.testbed.language_guard import (
     Detect,
     LanguageGuard,
-    language_name,
     notice,
     whisper_detector,
 )
@@ -1323,7 +1322,7 @@ class ParakeetAdapter:
                 TranscriptionProgress(
                     warning=notice(language),
                     warning_code=WARNING_UNSUPPORTED_LANGUAGE,
-                    warning_args={"language": language_name(language)},
+                    warning_args={"language": language},
                 )
             )
 
