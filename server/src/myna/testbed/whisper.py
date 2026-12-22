@@ -731,11 +731,7 @@ class FasterWhisperAdapter:
         from myna.testbed.streaming.loop import run_streaming_loop, words_to_segments
         from myna.testbed.streaming.strategies import Hypothesis, LocalAgreement, Word
 
-        options = stream_decode_options(
-            config.language,
-            prompt_with_keywords(config.prompt, config.keywords),
-            self._stream_beam_size,
-        )
+        options = stream_decode_options(config.language, config.prompt, self._stream_beam_size)
         corrector = keyword_corrector(config.keywords)
         # The live passes stay raw: a correction that differs between passes
         # (a merge, a margin near the line) breaks their agreement and stalls
