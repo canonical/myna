@@ -47,8 +47,3 @@ def own_scope_only(environ: Mapping[str, str]) -> bool:
     """Whether the cgroup walk stops at the service scope: AppArmor denies
     the slices above it."""
     return bool(environ.get("SNAP"))
-
-
-def model_component(environ: Mapping[str, str], model: str) -> str | None:
-    """``model-<id>``, the component a snap stages a model in."""
-    return component(environ, f"model-{model}")
