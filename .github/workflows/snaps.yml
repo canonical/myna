@@ -258,10 +258,12 @@ jobs:
 
       # The model components and the snapcraft build instance outgrow the
       # runner's free disk otherwise.
-      # Deleting 30 GB of preinstalled tools took up to 1.8 minutes: it runs
-      # beside the fetch and is waited for before the build.
+      # Deleting 30 GB of preinstalled tools took up to 1.8 minutes. A run that
+      # publishes needs the room for every component; the others pack a few
+      # on a runner with 70 GB free and skip it. It runs beside the fetch and
+      # is waited for before the build.
       - name: Free disk
-        if: steps.store.outputs.revision == ''
+        if: steps.store.outputs.revision == '' && needs.policy.outputs.publish == 'true'
         run: |
           sudo sh -c 'nohup rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL >/dev/null 2>&1 &'
 
@@ -286,7 +288,8 @@ jobs:
 
       # A run that publishes nothing packs the components its smoke test and
       # the e2e jobs use and no others: whisper's snap was 6 GB, four minutes
-      # of packing and another to upload (dev/trim-components.py).
+      # of packing and another to upload, and their hardware components and the
+      # parts that build them are left out too (dev/trim-components.py).
       - name: Pack only the components in use
         if: matrix.model && needs.policy.outputs.publish != 'true' && steps.store.outputs.revision == ''
         run: |
