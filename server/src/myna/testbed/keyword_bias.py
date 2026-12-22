@@ -60,6 +60,21 @@ _WORD = re.compile(r"(\s*)(\W*?)([^\W\d_]+(?:'[^\W\d_]+)*)(\W*)", re.DOTALL)
 _SPECIAL = re.compile(r"<.+>")
 
 
+# A keyword list in a Whisper prompt breaks long decodes when it is long
+# (server/.kb/model-evaluation.md), so only the first few keywords go in.
+PROMPT_KEYWORDS = 8
+
+
+def prompt_with_keywords(prompt: str | None, keywords: Sequence[str]) -> str | None:
+    """``prompt`` followed by the first `PROMPT_KEYWORDS` of ``keywords``, a
+    comma-separated list a decoder reads as previous text; ``prompt`` as it
+    is when there are none."""
+    listed = ", ".join(_text(k) for k in keywords[:PROMPT_KEYWORDS] if _text(k))
+    if not listed:
+        return prompt
+    return f"{prompt.strip()} {listed}." if prompt and prompt.strip() else f"{listed}."
+
+
 def _text(keyword: str) -> str:
     """``keyword`` with its whitespace collapsed to single spaces."""
     return " ".join(keyword.split())

@@ -18,6 +18,7 @@ from myna.testbed.keyword_bias import (
     keyword_bias,
     keyword_corrector,
     near_misses,
+    prompt_with_keywords,
     scored_near_misses,
     sounds_like,
 )
@@ -645,3 +646,15 @@ def test_an_editable_range_does_not_stop_the_search_at_its_first_miss():
     score, _ = _scorer({"pype wire and mina": -10.0, "pype wire and Myna": -10.0})
     found = scored_near_misses(words, ["PipeWire", "Myna"], score, editable=range(3, 4))
     assert found == [(3, 4, " Myna")]
+
+
+def test_a_prompt_gets_the_first_few_keywords_after_it():
+    assert prompt_with_keywords("Hello.", ["Myna", " Pipe  Wire "]) == (
+        "Hello. Myna, Pipe Wire."
+    )
+    assert prompt_with_keywords(None, ["Myna"]) == "Myna."
+    assert prompt_with_keywords("Hello.", []) == "Hello."
+    assert prompt_with_keywords(None, []) is None
+    many = [f"w{i}" for i in range(20)]
+    listed = prompt_with_keywords(None, many) or ""
+    assert listed.count(",") == 8 - 1

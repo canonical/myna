@@ -53,7 +53,12 @@ from myna.core import (
 from myna.core.language import LanguageReport
 from myna.server.lifecycle import GPU_UNAVAILABLE_MESSAGE
 from myna.testbed.adapter import Candidate, runtime_versions
-from myna.testbed.keyword_bias import KeywordCorrector, keyword_corrector, scored_near_misses
+from myna.testbed.keyword_bias import (
+    KeywordCorrector,
+    keyword_corrector,
+    prompt_with_keywords,
+    scored_near_misses,
+)
 from myna.testbed.streaming.strategies import Hypothesis, Word
 
 if TYPE_CHECKING:
@@ -726,7 +731,11 @@ class FasterWhisperAdapter:
         from myna.testbed.streaming.loop import run_streaming_loop, words_to_segments
         from myna.testbed.streaming.strategies import Hypothesis, LocalAgreement, Word
 
-        options = stream_decode_options(config.language, config.prompt, self._stream_beam_size)
+        options = stream_decode_options(
+            config.language,
+            prompt_with_keywords(config.prompt, config.keywords),
+            self._stream_beam_size,
+        )
         corrector = keyword_corrector(config.keywords)
         # The live passes stay raw: a correction that differs between passes
         # (a merge, a margin near the line) breaks their agreement and stalls
@@ -852,8 +861,9 @@ class FasterWhisperAdapter:
         # only the alignment pass produces.
         corrector = keyword_corrector(config.keywords)
         context: deque[int] = deque(maxlen=_CONTEXT_TOKENS)
-        if config.prompt is not None:
-            context.extend(_prompt_tokens(model, config.prompt))
+        prompt = prompt_with_keywords(config.prompt, config.keywords)
+        if prompt is not None:
+            context.extend(_prompt_tokens(model, prompt))
         decoded = False
         processed = 0
         region: list[tuple[Any, list[tuple[Word, Any]], float]] = []
@@ -874,7 +884,7 @@ class FasterWhisperAdapter:
             nonlocal language
             options = batch_decode_options(
                 language,
-                list(context) if decoded else config.prompt,
+                list(context) if decoded else prompt,
                 word_timestamps=word_timestamps,
                 condition_on_previous_text=self._batch_condition_on_previous_text,
                 vad_filter=self._batch_vad_filter,

@@ -59,7 +59,12 @@ from myna.testbed.adapter import Candidate, runtime_versions
 from myna.testbed.amd_npu.decode import Decoder, Tokenizer, Window
 from myna.testbed.amd_npu.engine import NpuEngine, NpuError
 from myna.testbed.amd_npu.frontend import log_mel
-from myna.testbed.keyword_bias import KeywordCorrector, keyword_corrector, scored_near_misses
+from myna.testbed.keyword_bias import (
+    KeywordCorrector,
+    keyword_corrector,
+    prompt_with_keywords,
+    scored_near_misses,
+)
 from myna.testbed.streaming.strategies import Hypothesis, Word
 from myna.testbed.whisper import (
     _LOG_PROB_THRESHOLD,
@@ -323,7 +328,7 @@ class AmdNpuWhisperAdapter:
 
         tokenizer = model.tokenizer
         language = self._language_token(tokenizer, config.language)
-        prompt = (config.prompt or "").strip()
+        prompt = (prompt_with_keywords(config.prompt, config.keywords) or "").strip()
         context = tokenizer.encode(" " + prompt) if prompt else []
         granularity = config.timestamp_granularity
         corrector = keyword_corrector(config.keywords)
