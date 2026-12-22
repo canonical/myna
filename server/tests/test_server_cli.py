@@ -83,8 +83,8 @@ async def test_the_served_fake_says_the_transcript_it_is_given():
         events.append(event)
 
     async def no_audio():
-        return
-        yield
+        for chunk in ():
+            yield chunk
 
     await adapter.run_session(SessionConfig(), no_audio(), emit)
     finals = [e.text for e in events if isinstance(e, TranscriptionFinal)]

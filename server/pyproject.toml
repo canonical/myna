@@ -158,7 +158,19 @@ branch = true
 # _FakeSessionOptions (test_parakeet.py), which mirrors ORT's real
 # SessionOptions signature so a drift in the real one breaks the fake loudly.
 # A parameter the fake deliberately ignores is not dead code.
-ignore_names = ["intra_op_num_threads"]
+#
+# The rest are test-only shapes vulture reads as dead: fixtures requested for
+# their side effect (fake_nvidia, no_nvidia, runtimes), parameters of fakes
+# that mirror a real signature (fs, hf, multilingual).
+ignore_names = [
+    "intra_op_num_threads",
+    "fake_nvidia",
+    "no_nvidia",
+    "runtimes",
+    "fs",
+    "hf",
+    "multilingual",
+]
 
 [tool.ruff]
 src = ["src", "../dev"]
