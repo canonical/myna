@@ -12,6 +12,9 @@
 #   3. an add-on install refused at the polkit prompt puts the button back
 #      and installs nothing; allowed it installs, the row turns to Remove,
 #      and Remove takes it away again
+#   3b. a voice installs from the Voices group with no voice snap on the
+#      machine (one prompt), the snap is connected to Myna and the voice is
+#      listed as installed; removing the snap takes it away
 #   4. Add Setup on the Dictation, Captions and Transcribe pages lists the
 #      ready-made setups and Start from scratch, each adds the setup to the
 #      store, and Escape closes the menu without adding anything
@@ -76,6 +79,27 @@ shot --polkit allow \
     "gone:Remove Translation" "waitfor:Install Translation" shot:$S/05-removed.png \
     || { echo "the add-on removal failed" >&2; FAILED=1; }
 assert_on "myna-translation is gone again" '! snap list myna-translation'
+
+step 3 "(b) a voice installs from the Voices group"
+assert_on "no voice snap is installed" '! snap list myna-piper'
+shot --polkit allow \
+    waitfor:Diagnostics "waitfor:Add Setup" "click:Plugins@list item" \
+    "waitfor:Voices" "waitfor:Piper Voices" "waitfor:Install Norman (English)" \
+    "scrollat:640,450#40" shot:$S/05b-voices.png "click:Install Norman (English)" \
+    "$(slowpoll 'snap list myna-piper')" \
+    "waitfor:Remove Norman (English)" "waitfor:Installed voice" "scrollat:640,450#40" shot:$S/05c-voice-installed.png unnamed \
+    || { echo "the voice install failed" >&2; FAILED=1; }
+assert_on "myna-piper is installed with the Norman voice component" \
+    'snap list --all myna-piper | grep -q myna-piper && snap components myna-piper | grep -q "voice-en-us-norman.*installed"'
+assert_on "Myna is connected to the voice snap" \
+    'snap connections myna | grep -q "myna:backend.*myna-piper:provider"'
+shot --polkit allow \
+    waitfor:Diagnostics "waitfor:Add Setup" "click:Plugins@list item" \
+    "waitfor:Remove Piper Voices" "click:Remove Piper Voices" \
+    "$(slowpoll '! snap list myna-piper')" \
+    "gone:Remove Piper Voices" "waitfor:Install Norman (English)" "scrollat:640,450#40" shot:$S/05d-voice-removed.png \
+    || { echo "the voice removal failed" >&2; FAILED=1; }
+assert_on "the voice snap is gone again" '! snap list myna-piper'
 
 step 4 "Add Setup on the three pages"
 BEFORE=$(on "$(graphs_named 'Clean and tidy')" 2>/dev/null || echo 0)
