@@ -356,13 +356,6 @@ impl DictationObject {
         Ok(())
     }
 
-    /// `StopFile`: end the running `TranscribeFile` job now with the text
-    /// recognised so far, dropping the audio not yet recognised. False when
-    /// no file is being transcribed.
-    fn stop_file(&self) -> bool {
-        self.files.as_ref().is_some_and(|files| files.stop())
-    }
-
     /// Refresh `ModelEngines` and `Features` on demand. Requests coalesce
     /// while a scan runs; no client registration or idle polling is needed.
     fn scan_model_engines(&self) {

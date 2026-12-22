@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use bytes::Bytes;
-use futures_util::{FutureExt, StreamExt};
+use futures_util::StreamExt;
 use gettextrs::gettext;
 use myna_core::activity::Kind;
 use myna_core::diarization::SpeakerTranscript;
@@ -83,7 +83,6 @@ pub struct FileJobs {
     jobs: Mutex<Jobs>,
     announce: Mutex<Option<mpsc::UnboundedSender<FileResult>>>,
     queued: tokio::sync::Notify,
-    stop: tokio::sync::Notify,
 }
 
 impl FileJobs {
@@ -109,22 +108,6 @@ impl FileJobs {
         true
     }
 
-    /// End the running job at once, keeping the text recognised so far, in
-    /// place of waiting for the audio already sent to be recognised. False
-    /// when no job runs.
-    pub fn stop(&self) -> bool {
-        let running = self
-            .jobs
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .running
-            .is_some();
-        if running {
-            self.stop.notify_one();
-        }
-        running
-    }
-
     /// Resolves when a job has been queued since the last wait.
     pub async fn submitted(&self) {
         self.queued.notified().await;
@@ -141,8 +124,6 @@ impl FileJobs {
         };
         jobs.running = Some((job.setup, job.name));
         jobs.pcm = Some(job.pcm);
-        // A stop that arrived after the last job ended is not this one's.
-        let _ = self.stop.notified().now_or_never();
         true
     }
 
@@ -303,6 +284,7 @@ pub async fn run_queued(
     }
     let (events, mut heard) = mpsc::channel::<OrchestratorEvent>(64);
     let Session { run, .. } = session.start(events);
+    tokio::pin!(run);
     let cancel = processor.cancel();
     let mut text = String::new();
     let mut words: Vec<Segment> = Vec::new();
@@ -310,47 +292,27 @@ pub async fn run_queued(
     let mut cancelled = false;
     let mut done = None;
     let mut open = true;
-    {
-        tokio::pin!(run);
-        let mut absorb = |event: OrchestratorEvent, processor: &mut dyn Processor| match event {
-            OrchestratorEvent::Final(piece) => crate::hold::append(&mut text, &piece),
-            OrchestratorEvent::Segments(segs) => words.extend(segs),
-            OrchestratorEvent::Language(language) => processor.heard_language(&language),
-            OrchestratorEvent::Error { failure: f, .. } => {
-                failure.get_or_insert(f.headline);
-            }
-            OrchestratorEvent::Loading
-            | OrchestratorEvent::Ready
-            | OrchestratorEvent::Transcribing
-            | OrchestratorEvent::Snippet(_)
-            | OrchestratorEvent::Unstable(_)
-            | OrchestratorEvent::Done(_)
-            | OrchestratorEvent::AudioDropped
-            | OrchestratorEvent::CaptureLost { .. }
-            | OrchestratorEvent::Warning { .. } => {}
-        };
-        while open || done.is_none() {
-            tokio::select! {
-                event = heard.recv(), if open => match event {
-                    Some(event) => absorb(event, processor),
-                    None => open = false,
-                },
-                result = &mut run, if done.is_none() => done = Some(result),
-                () = async {
-                    match &cancel {
-                        Some(cancel) => cancel.wait().await,
-                        None => std::future::pending().await,
-                    }
-                }, if !cancelled => {
-                    cancelled = true;
-                    break;
+    while open || done.is_none() {
+        tokio::select! {
+            event = heard.recv(), if open => match event {
+                Some(OrchestratorEvent::Final(piece)) => crate::hold::append(&mut text, &piece),
+                Some(OrchestratorEvent::Segments(segs)) => words.extend(segs),
+                Some(OrchestratorEvent::Language(language)) => processor.heard_language(&language),
+                Some(OrchestratorEvent::Error { failure: f, .. }) => {
+                    failure.get_or_insert(f.headline);
                 }
-                () = files.stop.notified() => {
-                    while let Ok(event) = heard.try_recv() {
-                        absorb(event, processor);
-                    }
-                    break;
+                Some(_) => {}
+                None => open = false,
+            },
+            result = &mut run, if done.is_none() => done = Some(result),
+            () = async {
+                match &cancel {
+                    Some(cancel) => cancel.wait().await,
+                    None => std::future::pending().await,
                 }
+            }, if !cancelled => {
+                cancelled = true;
+                break;
             }
         }
     }
@@ -673,50 +635,6 @@ mod tests {
         });
         assert_eq!((result.name.as_str(), result.ok), ("talk.txt", true));
         assert_eq!(text, "Hello there.");
-    }
-
-    /// A stopped job ends while the backend still has audio to recognise:
-    /// what it already said is the text, the rest is dropped.
-    #[test]
-    fn a_stopped_file_keeps_what_was_recognised_and_does_not_wait_for_the_rest() {
-        let files = Arc::new(FileJobs::default());
-        let (tx, mut rx) = mpsc::unbounded_channel();
-        files.announce_on(tx);
-        let (queued, _write) = job("files", "talk.txt");
-        assert!(files.submit(queued));
-        let mut taker = Taker {
-            files: Arc::clone(&files),
-            passed: String::new(),
-        };
-        let mut session = |events: mpsc::Sender<OrchestratorEvent>| {
-            let run: crate::controller::SessionRun = Box::pin(async move {
-                events
-                    .send(OrchestratorEvent::Final("The first part.".into()))
-                    .await
-                    .unwrap();
-                std::future::pending().await
-            });
-            Session::from((run, myna_core::StopHandle::default()))
-        };
-        tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap()
-            .block_on(async {
-                let stopper = async {
-                    while !files.stop() {
-                        tokio::task::yield_now().await;
-                    }
-                };
-                tokio::time::timeout(std::time::Duration::from_secs(5), async {
-                    tokio::join!(run_queued(&files, &mut session, &mut taker, None), stopper)
-                })
-                .await
-                .expect("a stopped job ends without the rest of the audio");
-            });
-        let result = rx.try_recv().expect("a result");
-        assert!(result.ok);
-        assert_eq!(taker.passed, "The first part.");
     }
 
     #[test]
