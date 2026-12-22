@@ -1909,9 +1909,12 @@ pub(crate) mod tests {
         };
         // The quiet counts from when a layout is done, not from when it
         // starts: on a loaded machine a layout and its paint take longer
-        // than the quiet, and what the layout queued has not run yet.
+        // than the quiet, and what the layout queued has not run yet. A
+        // window that is already laid out never lays out again: frames
+        // that pass with no layout in them are the quiet then.
         let last = Rc::new(Cell::new(None));
         let laid_out = Rc::new(Cell::new(false));
+        let frames = Rc::new(Cell::new(0_u32));
         let id = clock.connect_layout({
             let laid_out = Rc::clone(&laid_out);
             move |_| laid_out.set(true)
@@ -1924,15 +1927,21 @@ pub(crate) mod tests {
                 }
             }
         });
+        let counted = clock.connect_update({
+            let frames = Rc::clone(&frames);
+            move |_| frames.set(frames.get() + 1)
+        });
         let start = std::time::Instant::now();
+        let quiet = std::time::Duration::from_millis(150);
         while start.elapsed() < std::time::Duration::from_secs(5)
-            && (last
-                .get()
-                .is_none_or(|at| at.elapsed() < std::time::Duration::from_millis(150))
-                || unallocated(widget))
+            && (last.get().map_or_else(
+                || frames.get() < 3 || start.elapsed() < quiet,
+                |at| at.elapsed() < quiet,
+            ) || unallocated(widget))
         {
             pump(10);
         }
+        clock.disconnect(counted);
         clock.disconnect(id);
         clock.disconnect(painted);
     }
