@@ -276,39 +276,36 @@ fn play_button(path: &std::path::Path) -> gtk::Button {
     button.update_property(&[gtk::accessible::Property::Label(&name)]);
     let file = gio::File::for_path(path);
     button.connect_clicked(move |button| {
-        let window = button.root().and_downcast::<gtk::Window>();
         let toast = button.ancestor(adw::ToastOverlay::static_type());
-        // With no app for the file the launcher can end without a word.
-        if !has_player(&file) {
-            if let Some(overlay) = toast.and_downcast::<adw::ToastOverlay>() {
-                overlay.add_toast(crate::ui::error_toast(&gettextrs::gettext(
-                    "No app is installed to play recordings. Copy Path gives where it is.",
-                )));
+        let show = move |text: String| {
+            if let Some(overlay) = toast.and_downcast_ref::<adw::ToastOverlay>() {
+                overlay.add_toast(crate::ui::error_toast(&text));
             }
+        };
+        // Launched directly: the file portal on Plasma accepts the request
+        // and starts nothing, without an error.
+        let Some(app) = player(&file) else {
+            show(gettextrs::gettext(
+                "No app is installed to play recordings. Copy Path gives where it is.",
+            ));
             return;
+        };
+        let environment = button.display().app_launch_context();
+        if app
+            .launch(std::slice::from_ref(&file), Some(&environment))
+            .is_err()
+        {
+            show(gettextrs::gettext("Could not play the recording"));
         }
-        gtk::FileLauncher::new(Some(&file)).launch(
-            window.as_ref(),
-            gio::Cancellable::NONE,
-            move |result| {
-                if result.is_err() {
-                    if let Some(overlay) = toast.and_downcast::<adw::ToastOverlay>() {
-                        overlay.add_toast(crate::ui::error_toast(&gettextrs::gettext(
-                            "Could not play the recording",
-                        )));
-                    }
-                }
-            },
-        );
     });
     button
 }
 
-/// Whether some app is installed that opens `file`.
-fn has_player(file: &gio::File) -> bool {
+/// The app that opens `file`: the default for its type, else any that can.
+fn player(file: &gio::File) -> Option<gio::AppInfo> {
     let (kind, _) = gio::content_type_guess(file.path(), None::<&[u8]>);
-    gio::AppInfo::default_for_type(&kind, false).is_some()
-        || !gio::AppInfo::all_for_type(&kind).is_empty()
+    gio::AppInfo::default_for_type(&kind, false)
+        .or_else(|| gio::AppInfo::all_for_type(&kind).into_iter().next())
 }
 
 /// Where text starts in a label (`xalign`): the left for a left-to-right
