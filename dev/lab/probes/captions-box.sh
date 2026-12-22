@@ -7,7 +7,10 @@
 #     box fades; the player plays again and the box returns
 # The pointer rests in a corner: a box it is near does not fade.
 # Plasma and Xfce (GNOME draws the boxes in the shell: gnome-captions-boxes.sh).
-# Push myna-captions, fake-daemon.py, atspi-labels.py, pointer.py,
+# The words are asserted from the screenshot's pixels, not AT-SPI: a label
+# the box holds can sit there undrawn. A box shows words when its body holds
+# light text on a mostly dark ground (pixels.py).
+# Push myna-captions, fake-daemon.py, atspi-labels.py, pixels.py, pointer.py,
 # libgtk4-layer-shell.so.0 and desktop-lib.sh.
 cd ~/lab || exit 1
 export LD_LIBRARY_PATH=$PWD
@@ -36,6 +39,18 @@ box_has() { windows | grep -F -- "$1" | grep -qF -- "$2" && ! windows | grep -F 
 box_count() { [ "$(windows | grep -c .)" = "$1" ]; }
 box_up() { wins | grep -qi captions; }
 box_gone() { ! box_up; }
+# How many captions windows show words in a shot taken now (named $1).
+drawn() {
+    local n=0 x y w h light dark total
+    shot "$1" 2>/dev/null
+    while read -r _ x y w h _; do
+        read -r light dark total < <(python3 -I pixels.py "out/$1.png" $((x + 24)) $((y + 50)) $((w - 48)) $((h - 62)))
+        echo "$1: window $x $y $w $h light $light dark $dark of $total" >> out/drawn.log
+        if [ "$light" -ge 300 ] && [ $((dark * 2)) -ge "$total" ]; then n=$((n + 1)); fi
+    done < <(wins | grep -i captions)
+    echo "$n"
+}
+words_drawn() { [ "$(drawn "$1")" = "$2" ]; }
 words_are() { labels | grep -q "$1"; }
 box_up_with() { box_up && words_are "$1"; }
 set_captions "$(two "$(cap a "Talk A" Firefox "first tab" true "Words of the first.")" "$(cap b "Talk B" Mpv "second video" true "Words of the second.")")"
@@ -47,12 +62,15 @@ up captions || { cat out/captions.log; exit 1; }
 # Words nobody changes fade after a quiet spell (6 s), the window's own
 # doing: say them again so the shots see them.
 set_captions "$(two "$(cap a "Talk A" Firefox "first tab" true "Words of the first!")" "$(cap b "Talk B" Mpv "second video" true "Words of the second!")")"
-sleep 1; shot 1-both 2>/dev/null
+sleep 1
+words_drawn 1-both 2; check "two setups playing: both boxes draw their words" $?
 box_count 2; check "two setups playing: two windows" $?
-sleep 7; shot 1b-quiet 2>/dev/null
-box_count 2; check "words nobody changes fade, the boxes stay up" $?
+sleep 7
+words_drawn 1b-quiet 0; check "words nobody changes fade from the screen" $?
+box_count 2; check "and the boxes stay up" $?
 set_captions "$(printf '{"captions":[%s]}' "$(cap b "Talk B" Mpv "second video" true "Words of the second, alone.")")"
-sleep 1; shot 1c-one 2>/dev/null
+sleep 1
+words_drawn 1c-one 1; check "the one setup draws its words" $?
 box_count 1; check "one setup: one box, with its words" $?
 words_are "second, alone"; check "and its words are read" $?
 set_captions "$(two "$(cap a "Talk A" Firefox "first tab" true "Words of the first.")" "$(cap b "Talk B" Mpv "second video" true "Words of the second.")")"
@@ -60,19 +78,23 @@ sleep 2
 box_has "Firefox · first tab" "Words of the first" "Words of the second"; check "one is the first's: its title and only its words" $?
 box_has "Mpv · second video" "Words of the second" "Words of the first"; check "one is the second's: its title and only its words" $?
 set_captions "$(two "$(cap a "Talk A" Firefox "first tab" false "")" "$(cap b "Talk B" Mpv "second video" true "Words of the second.")")"
-sleep 3; shot 2-second 2>/dev/null
+sleep 3
+words_drawn 2-second 1; check "only the second's words are drawn" $?
 box_count 1; check "only the second has words: one window" $?
 box_has "Mpv · second video" "Words of the second" "Words of the first"; check "and it is the second's" $?
-set_captions "$(two "$(cap a "Talk A" Firefox "first tab" false "")" "$(cap b "Talk B" Mpv "second video" false "Words of the second.")")"
-sleep 2; shot 3-paused 2>/dev/null
-box_up_with 'Words of the second'; check "the tab closes: the last words stay" $?
+set_captions "$(two "$(cap a "Talk A" Firefox "first tab" false "")" "$(cap b "Talk B" Mpv "second video" false "Words of the second, last.")")"
+sleep 2
+box_up_with 'second, last'; check "the tab closes: the last words stay" $?
+words_drawn 3-paused 1; check "and they are drawn" $?
 sleep 6; shot 4-faded 2>/dev/null
 box_gone; check "and after the pause the box is gone" $?
 set_captions "$(two "$(cap a "Talk A" Firefox "first tab" true "Words of the first.")" "$(cap b "Talk B" Mpv "second video" true "Words of the second.")")"
-up captions; sleep 3; shot 5-back 2>/dev/null
+up captions; sleep 3
+words_drawn 5-back 2; check "both play again: both boxes draw words" $?
 box_count 2; check "both play again: both boxes return" $?
-set_captions "$(printf '{"captions":[%s]}' "$(cap b "Talk B" Mpv "second video" true "Words of the second.")")"
-sleep 3; shot 6-first-off 2>/dev/null
+set_captions "$(printf '{"captions":[%s]}' "$(cap b "Talk B" Mpv "second video" true "Words of the second, then.")")"
+sleep 3
+words_drawn 6-first-off 1; check "the second's words are drawn" $?
 box_count 1; check "the first setup goes off: only the second's box stays" $?
 pkill -x myna-captions; pkill -f fake-daemon.py
 exit $FAIL

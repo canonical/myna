@@ -28,7 +28,7 @@ J
         n=$(gdbus call --session -d org.kde.KWin -o /Scripting -m org.kde.kwin.Scripting.loadScript "$PWD/$t.js" $t | tr -dc 0-9)
         gdbus call --session -d org.kde.KWin -o /Scripting/Script"$n" -m org.kde.kwin.Script.run >/dev/null
         for _ in $(seq 20); do journalctl --user -b --no-pager -o cat | grep -q "$t " && break; sleep 0.1; done
-        journalctl --user -b --no-pager -o cat | grep -o "$t .*" | cut -d' ' -f2- | sort -u --stable -k1,1
+        journalctl --user -b --no-pager -o cat | grep -o "$t .*" | cut -d' ' -f2- | awk '!seen[$0]++'
         gdbus call --session -d org.kde.KWin -o /Scripting -m org.kde.kwin.Scripting.unloadScript $t >/dev/null
         rm -f $t.js
     else
