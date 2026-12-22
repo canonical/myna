@@ -280,7 +280,11 @@ def test_a_gpu_that_fails_mid_session_finishes_it_on_the_cpu(monkeypatch, stream
         "small", device="cuda", compute_type="float16", streaming=streaming
     )
     fmt = AudioFormat(sample_rate_hz=WHISPER_RATE, channels=1, sample_width_bytes=2)
-    tone = (np.sin(np.arange(3 * WHISPER_RATE) * 0.05) * 8000).astype(np.int16).tobytes()
+    n = 3 * WHISPER_RATE
+    wave = np.sin(np.arange(n) * 0.05) * 8000
+    # Streaming passes take a steady tone for room tone: gap it like words.
+    gapped = np.where((np.arange(n) // 1600) % 10 < 8, wave, 0)
+    tone = (gapped if streaming else wave).astype(np.int16).tobytes()
 
     async def drive():
         events = []

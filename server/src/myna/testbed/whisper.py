@@ -728,6 +728,7 @@ class FasterWhisperAdapter:
         committed/unstable finals while audio is still arriving (FR-001/002);
         end-of-audio resolves the tail (I5) and the loop returns exactly the
         concatenation of committed text (I2) for the terminal done."""
+        from myna.testbed.streaming.coverage import has_speech
         from myna.testbed.streaming.loop import run_streaming_loop, words_to_segments
         from myna.testbed.streaming.strategies import Hypothesis, LocalAgreement, Word
 
@@ -740,6 +741,9 @@ class FasterWhisperAdapter:
         last: dict[str, Any] = {}
 
         def decode(samples: NDArray[np.float32], offset: float) -> Hypothesis:
+            if not has_speech(samples):
+                # Silence and room tone make Whisper write "Thank you." or loop.
+                return Hypothesis(words=[])
             windows: dict[int, tuple[Any, Any]] | None = {} if corrector is not None else None
             segments, info = self._drain(model, samples, options, windows)
             words: list[Word] = []

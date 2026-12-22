@@ -24,7 +24,13 @@ from myna.testbed.whisper import FasterWhisperAdapter
 
 RATE = 16_000
 DURATION_S = 2.0
-PCM_2S = (np.zeros(int(DURATION_S * RATE), dtype=np.int16)).tobytes()
+# Gapped like words, so the streaming passes do not take it for silence.
+_N = int(DURATION_S * RATE)
+PCM_2S = (
+    (np.where((np.arange(_N) // 1600) % 10 < 8, np.sin(np.arange(_N) * 0.05) * 8000, 0))
+    .astype(np.int16)
+    .tobytes()
+)
 
 
 async def _run_ie115_over_socket(

@@ -79,8 +79,11 @@ def adapter_with(*segments) -> FasterWhisperAdapter:
 
 
 async def pcm_audio(seconds: float, chunk_s: float = 0.5):
-    for _ in range(int(seconds / chunk_s)):
-        yield PcmChunk(data=b"\x01\x00" * int(16_000 * chunk_s), format=FORMAT)
+    """Speech-like audio: the streaming passes skip windows that hold none."""
+    pcm = _speech_pcm([(int(seconds / chunk_s) * chunk_s, True)])
+    step = int(16_000 * chunk_s)
+    for first in range(0, len(pcm), step):
+        yield PcmChunk(data=pcm[first : first + step].tobytes(), format=FORMAT)
 
 
 async def run_session(adapter, audio_seconds: float = 1.0, fmt=FORMAT, **config):
