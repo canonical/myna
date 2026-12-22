@@ -237,8 +237,15 @@ shot waitfor:Diagnostics "tab:Transcribe" "$(open_with long.wav)" \
     "click:Stop@$BTN" shot:$S/15-stopping.png "$STOP_RESULT" \
     "waitfor:Saved to ~/Documents/Myna/long.txt" "waitfor:Close@$BTN" shot:$S/16-stopped.png \
     || { echo "Stop did not end the job within 90 s, or the dialog did not settle" >&2; FAILED=1; }
-assert_on "Stop's result arrived within 6 s, after $(on 'cat myna-shot/out/stop-seconds.txt' 2>/dev/null || echo no) s" \
-    'test -s myna-shot/out/stop-seconds.txt && [ "$(cat myna-shot/out/stop-seconds.txt)" -le 6 ]'
+# What Stop waits for is the decode of the region the backend already holds
+# (up to 30 s of audio): 2 to 5 s on a 2 vCPU lab VM, 5 to 12 s on the CI
+# runners of run 51069651958. The drain it replaced took 17 to 63 s, so the
+# promise is that the queue was dropped, which the server logs, and that the
+# wait is a decode, not a drain.
+assert_on "the server dropped the audio queued behind Stop" \
+    'sudo journalctl -u snap.myna-parakeet.server.service -u snap.myna-whisper.server.service --no-pager --since "@$(cut -d. -f1 myna-shot/out/stop-clicked.txt)" | grep -E "commit drops|after the queued audio was dropped" | sed "s/^/  | /"; sudo journalctl -u snap.myna-parakeet.server.service -u snap.myna-whisper.server.service --no-pager --since "@$(cut -d. -f1 myna-shot/out/stop-clicked.txt)" | grep -q "commit drops"'
+assert_on "Stop's result arrived within 15 s, after $(on 'cat myna-shot/out/stop-seconds.txt' 2>/dev/null || echo no) s" \
+    'test -s myna-shot/out/stop-seconds.txt && [ "$(cat myna-shot/out/stop-seconds.txt)" -le 15 ]'
 assert_on "the daemon says the job is over" "$FILE_RESULT | grep -q long"
 daemon_idle
 # The clip is in it forty times. How much a runner gets through before Stop is
