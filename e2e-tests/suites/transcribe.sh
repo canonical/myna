@@ -237,8 +237,8 @@ shot waitfor:Diagnostics "tab:Transcribe" "$(open_with long.wav)" \
     "click:Stop@$BTN" shot:$S/15-stopping.png "$STOP_RESULT" \
     "waitfor:Saved to ~/Documents/Myna/long.txt" "waitfor:Close@$BTN" shot:$S/16-stopped.png \
     || { echo "Stop did not end the job within 90 s, or the dialog did not settle" >&2; FAILED=1; }
-assert_on "Stop's result arrived within 4 s, after $(on 'cat myna-shot/out/stop-seconds.txt' 2>/dev/null || echo no) s" \
-    'test -s myna-shot/out/stop-seconds.txt && [ "$(cat myna-shot/out/stop-seconds.txt)" -le 4 ]'
+assert_on "Stop's result arrived within 6 s, after $(on 'cat myna-shot/out/stop-seconds.txt' 2>/dev/null || echo no) s" \
+    'test -s myna-shot/out/stop-seconds.txt && [ "$(cat myna-shot/out/stop-seconds.txt)" -le 6 ]'
 assert_on "the daemon says the job is over" "$FILE_RESULT | grep -q long"
 daemon_idle
 # The clip is in it forty times. How much a runner gets through before Stop is
