@@ -9,9 +9,11 @@ import pytest
 
 from myna.server.cli import (
     EXIT_CONFIG,
+    REFUSED_FILE,
     build_adapter,
     build_parser,
     main,
+    note_refusal,
     resolve_args,
     turn_away_pending,
 )
@@ -139,6 +141,22 @@ def test_a_server_with_no_model_exits_so_systemd_does_not_restart_it(
 
     assert stopped.value.code == EXIT_CONFIG == 78
     assert "myna-models install model-tiny-ct2" in caplog.text
+
+
+def test_a_refused_start_says_why_beside_the_socket(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("MYNA_MODELS", raising=False)
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "empty"))
+    monkeypatch.setenv("XDG_DATA_DIRS", "")
+
+    with pytest.raises(SystemExit):
+        main(["--socket", str(tmp_path / "s.sock"), "--adapter", "whisper"])
+
+    note = tmp_path / REFUSED_FILE
+    assert "myna-models install model-tiny-ct2" in note.read_text()
+    note_refusal(tmp_path / "s.sock", None)
+    assert not note.exists()
 
 
 def test_connections_queued_on_an_inherited_socket_are_closed_before_exiting(

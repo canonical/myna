@@ -63,6 +63,9 @@ pub enum BackendError {
     Resolve(share::ResolveError),
     Connect(String),
     Handshake(String),
+    /// The provider turned the connection away and said why, in the note it
+    /// leaves beside its socket (a model not installed).
+    Refused(String),
     /// The backend refused the session with a terminal error during the
     /// handshake (e.g. `unsupported_protocol_version`).
     Rejected {
@@ -81,6 +84,7 @@ impl BackendError {
             BackendError::Resolve(e) => e.headline(),
             BackendError::Connect(_) => tr("Model not reachable"),
             BackendError::Handshake(_) => crate::failure::model_not_responding(),
+            BackendError::Refused(why) => why.clone(),
             BackendError::Rejected { code, .. } if code == "unsupported_protocol_version" => {
                 tr("Model not compatible")
             }
@@ -108,6 +112,7 @@ impl fmt::Display for BackendError {
             BackendError::Resolve(e) => write!(f, "{e}"),
             BackendError::Connect(inner) => write!(f, "cannot reach the model: {inner}"),
             BackendError::Handshake(inner) => write!(f, "handshake failed: {inner}"),
+            BackendError::Refused(why) => write!(f, "the model would not start: {why}"),
             BackendError::Rejected { code, message } => {
                 write!(f, "session rejected: {code}: {message}")
             }
@@ -119,6 +124,24 @@ impl fmt::Display for BackendError {
 }
 
 impl std::error::Error for BackendError {}
+
+/// The file a provider that cannot start writes beside its socket before it
+/// turns its queued connections away, and removes once it serves.
+pub const REFUSED_FILE: &str = "refused.txt";
+
+/// A handshake that failed on the socket `socket`: the provider's own reason
+/// when it left one, else `error`.
+pub(crate) fn handshake_failed(socket: &std::path::Path, error: impl fmt::Display) -> BackendError {
+    let why = socket
+        .parent()
+        .and_then(|dir| std::fs::read_to_string(dir.join(REFUSED_FILE)).ok())
+        .map(|text| text.trim().to_owned())
+        .filter(|text| !text.is_empty());
+    match why {
+        Some(why) => BackendError::Refused(why),
+        None => BackendError::Handshake(error.to_string()),
+    }
+}
 
 impl From<share::ResolveError> for BackendError {
     fn from(e: share::ResolveError) -> Self {
@@ -295,8 +318,8 @@ impl BackendHandle {
 
 #[cfg(test)]
 mod tests {
-    use super::BackendError;
     use super::share::{ResolveError, Unusable};
+    use super::{BackendError, REFUSED_FILE, handshake_failed};
 
     #[test]
     fn errors_render_their_details_untranslated() {
@@ -330,6 +353,28 @@ mod tests {
     }
 
     #[test]
+    fn a_handshake_that_fails_beside_a_refusal_note_says_why() {
+        let dir = std::env::temp_dir().join(format!("myna-refused-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let socket = dir.join("myna.sock");
+
+        let plain = handshake_failed(&socket, "closed");
+        assert!(matches!(plain, BackendError::Handshake(_)), "{plain}");
+
+        std::fs::write(
+            dir.join(REFUSED_FILE),
+            "no model installed: run `myna-models install model-tiny-ct2`\n",
+        )
+        .unwrap();
+        let refused = handshake_failed(&socket, "closed");
+        assert_eq!(
+            refused.headline(),
+            "no model installed: run `myna-models install model-tiny-ct2`"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn every_error_has_its_headline() {
         let cases = [
             (
@@ -338,6 +383,10 @@ mod tests {
             ),
             (BackendError::Connect("x".into()), "Model not reachable"),
             (BackendError::Handshake("x".into()), "Model not responding"),
+            (
+                BackendError::Refused("no model installed".into()),
+                "no model installed",
+            ),
             (
                 BackendError::Rejected {
                     code: "unsupported_protocol_version".into(),

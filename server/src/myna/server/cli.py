@@ -39,6 +39,24 @@ LATE_DEVICE_TIMEOUT_S = 30.0
 EXIT_CONFIG = 78
 
 
+REFUSED_FILE = "refused.txt"
+
+
+def note_refusal(socket: Path | None, why: str | None) -> None:
+    """Leave ``why`` beside the socket for the client whose connection is
+    turned away, or remove the note when ``why`` is None (the server is up).
+    Best effort: a share that cannot be written changes nothing else."""
+    if socket is None:
+        return
+    note = socket.parent / REFUSED_FILE
+    with contextlib.suppress(OSError):
+        if why is None:
+            note.unlink(missing_ok=True)
+        else:
+            note.parent.mkdir(parents=True, exist_ok=True)
+            note.write_text(why + "\n")
+
+
 class ConfigExit(SystemExit):
     """Exit EX_CONFIG after logging ``message``; the message stays readable."""
 
@@ -576,6 +594,7 @@ async def serve(args: argparse.Namespace) -> None:
     # Imported here so --help works without the adapter's extra installed.
     try:
         pool = build_pool(args)
+        note_refusal(args.socket, None)
     except ModuleNotFoundError as exc:
         raise SystemExit(
             f"missing dependency ({exc.name}) — install myna with the '{args.adapter}' extra"
@@ -583,6 +602,7 @@ async def serve(args: argparse.Namespace) -> None:
     except ValueError as exc:
         message = f"invalid --adapter {args.adapter} configuration: {exc}"
         log.error("%s", message)
+        note_refusal(args.socket, str(exc))
         from myna.core import systemd_socket
 
         turn_away_pending(systemd_socket())

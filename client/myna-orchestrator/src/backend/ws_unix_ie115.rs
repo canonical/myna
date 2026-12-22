@@ -214,7 +214,7 @@ impl BackendClient for WsUnixIe115Backend {
         myna_core::info_log!("backend", "connected to {}", self.socket_path.display());
         let (mut ws, _resp) = tokio_tungstenite::client_async("ws://localhost/", stream)
             .await
-            .map_err(|e| BackendError::Handshake(e.to_string()))?;
+            .map_err(|e| super::handshake_failed(&self.socket_path, e))?;
 
         // IE115 refuses an optional field a server does not support, so
         // keywords go only where the greeting lists them.

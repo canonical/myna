@@ -57,7 +57,7 @@ impl BackendClient for WsUnixBackend {
         myna_core::info_log!("backend", "connected to {}", self.socket_path.display());
         let (mut ws, _resp) = tokio_tungstenite::client_async(WS_URL, stream)
             .await
-            .map_err(|e| BackendError::Handshake(e.to_string()))?;
+            .map_err(|e| super::handshake_failed(&self.socket_path, e))?;
 
         // Declare protocol + config.
         let start = ClientControl::SessionStart {
@@ -125,7 +125,7 @@ async fn query_capabilities_unbounded(
         .map_err(|e| BackendError::Connect(format!("{}: {e}", socket_path.display())))?;
     let (ws, _resp) = tokio_tungstenite::client_async(WS_URL, stream)
         .await
-        .map_err(|e| BackendError::Handshake(e.to_string()))?;
+        .map_err(|e| super::handshake_failed(socket_path, e))?;
     let (mut write, mut read) = ws.split();
 
     // The greeting is always the first frame; skip it (and any stray
