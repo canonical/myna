@@ -1716,6 +1716,29 @@ async def test_a_spanish_dictation_reports_spanish_and_an_unclear_one_none(strea
         assert events[-1].language == language
 
 
+@pytest.mark.asyncio
+async def test_a_draft_does_not_name_the_language_of_the_commit_after_it():
+    """The window shown while speaking is cut mid-word and can read as another
+    language; run 51091674127 stamped Dutch on an English sentence."""
+    adapter = ParakeetAdapter(streaming=True, stream_partial_cadence_s=0.5)
+
+    class Model(_FakeParakeetModel):
+        def transcribe_words(self, samples, bias=None, *, display=False, on_lost=None):
+            self._text = (
+                "het is niet de een van dat het niet"
+                if display
+                else "it is not the one that we had and it was not"
+            )
+            return super().transcribe_words(samples, bias, display=display, on_lost=on_lost)
+
+    adapter._model = Model()
+    events = await run_session(adapter, audio_seconds=6.0)
+    finals = [e for e in events if isinstance(e, TranscriptionFinal) and e.text]
+    assert finals
+    assert {e.language for e in finals} <= {None, "en"}
+    assert events[-1].language == "en"
+
+
 # ─── The last rung: cut at the quietest point (2026-12-05) ────────────────────
 
 

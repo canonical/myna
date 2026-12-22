@@ -1620,7 +1620,7 @@ class ParakeetAdapter:
                     warning=warning, warning_code=WARNING_MEMORY_PRESSURE
                 )
                 asyncio.run_coroutine_threadsafe(emit_on_loop(progress), event_loop)
-            if words:
+            if words and not display:
                 emit.hear(detect_text("".join(w.text for w in words), _LANGUAGE_SET))
             return Hypothesis(words=[Word(w.text, w.start + offset, w.end + offset) for w in words])
 
