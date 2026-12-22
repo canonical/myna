@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 from myna.core import (
     PHASE_PREPARING,
@@ -106,6 +107,7 @@ class FakeAdapter:
         keywords: bool = False,
         transcript: str | None = None,
         error: str | None = None,
+        record_pcm: str | Path | None = None,
     ) -> None:
         if script is None:
             if error:
@@ -118,6 +120,8 @@ class FakeAdapter:
         self._done_after_audio_ends = done_after_audio_ends
         self._streaming = streaming
         self._keywords = keywords
+        self._record = Path(record_pcm) if record_pcm else None
+        self._sessions = 0
 
     @property
     def candidate(self) -> Candidate:
@@ -142,9 +146,19 @@ class FakeAdapter:
     ) -> None:
         audio_done = asyncio.Event()
 
+        sink = None
+        if self._record is not None:
+            self._record.mkdir(parents=True, exist_ok=True)
+            self._sessions += 1
+            sink = (self._record / f"{self._sessions}.pcm").open("wb")
+
         async def drain_audio() -> None:
-            async for _ in audio:
-                pass
+            async for chunk in audio:
+                if sink is not None:
+                    sink.write(chunk.data)
+                    sink.flush()
+            if sink is not None:
+                sink.close()
             audio_done.set()
 
         drain = asyncio.ensure_future(drain_audio())

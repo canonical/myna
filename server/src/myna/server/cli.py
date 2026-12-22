@@ -178,6 +178,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="fake: end every session with this transcription error",
     )
     parser.add_argument(
+        "--record-pcm",
+        default=None,
+        help="fake: write each session's audio to DIR/N.pcm, raw 16-bit mono at the "
+        "session's rate, for a test that asks what a backend was sent",
+    )
+    parser.add_argument(
         "--stream-cadence-s",
         type=float,
         default=None,
@@ -311,6 +317,7 @@ def build_adapter(args: argparse.Namespace) -> Adapter:
             keywords=True,
             transcript=getattr(args, "transcript", None),
             error=getattr(args, "error", None),
+            record_pcm=getattr(args, "record_pcm", None),
         )
 
     if args.adapter == "whisper":

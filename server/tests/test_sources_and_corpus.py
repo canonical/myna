@@ -122,6 +122,20 @@ async def test_harness_runs_clip_through_fake_adapter(tmp_path):
     assert record.transcript  # terminal done arrived
 
 
+async def test_the_fake_adapter_can_keep_the_audio_it_was_sent(tmp_path):
+    clip = load_manifest(make_manifest(tmp_path))[0]
+    adapter = FakeAdapter(record_pcm=tmp_path / "pcm")
+    await Harness().run(
+        client=LoopbackClient(adapter),
+        candidate=adapter.candidate,
+        source=clip.open_source(),
+    )
+    sent = (tmp_path / "pcm" / "1.pcm").read_bytes()
+    assert len(sent) / (clip.open_source().format.bytes_per_second) == pytest.approx(
+        clip.duration_seconds, abs=0.01
+    )
+
+
 async def test_harness_records_when_each_chunk_was_sent(tmp_path):
     """The feed schedule is what lets a later reader audit pacing."""
     clip = load_manifest(make_manifest(tmp_path))[0]
