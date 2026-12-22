@@ -130,6 +130,8 @@ if [ $rc != 0 ]; then
     suite=$(printf '%s\n' "$@" | sed -n 's|^shot:shots/\([^/]*\)/.*|\1|p' | head -1)
     mkdir -p "out/${suite:+shots/$suite}"
     import -window root "out/${suite:+shots/$suite/00-}failed.png"
+    # What the app itself said while the step waited (a read that failed).
+    grep -i "not read\|critical\|warning" out/app.log | tail -5 >&2
 fi
 kill $pid $comp ${agent:-} 2>/dev/null; wait $pid 2>/dev/null
 exit $rc

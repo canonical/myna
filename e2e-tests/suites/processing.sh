@@ -212,7 +212,7 @@ assert_on "the record is gone" "! test -s $HISTORY"
 
 step 7 "Plugins removes the French model, naming the setup"
 shot --polkit allow --monitor "processing-remove-$REL" \
-    waitfor:Diagnostics "waitfor:Add Setup" "click:Plugins@list item" wait:1 shot:$S/08a-manage-open.png \
+    waitfor:Diagnostics "waitfor:Add Setup" "click:Plugins@list item" settle:1 shot:$S/08a-manage-open.png \
     "waitfor:Remove English → Français" shot:$S/08-manage.png \
     "activate:Remove English → Français" "waitfor:Used by New setup" shot:$S/09-confirm.png \
     "click:Remove#last@$BTN" \
@@ -222,6 +222,9 @@ shot --polkit allow --monitor "processing-remove-$REL" \
 assert_on "the French model is gone" "! $(component_in myna-translation model-translate-en-fr)"
 assert_on "the translation add-on stays" "snap list myna-translation"
 assert_soon "the daemon still has its providers" "$MODELS | grep -q text.numbers"
+# Plugins offers Remove only for an add-on snapd shows installed and connected.
+assert_soon "the translation add-on is still connected" \
+    "snap connections myna | grep -q 'myna:backend.*myna-translation:provider'"
 
 step 8 "Plugins removes a whole add-on"
 shot --polkit allow --monitor "processing-addon-$REL" \
