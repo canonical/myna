@@ -74,7 +74,8 @@
 # SKIPPED, listed in the job summary, and the run fails. Two headers declare a
 # suite that is rightly left out, listed there as not run: `# opt-in` (unless
 # the suite is named) and `# desktops: D...` (on any other desktop). A run in
-# which no suite ran fails too.
+# which no suite ran fails too, unless it is a shard whose suites are all for
+# other desktops.
 # Suites live in suites/; none given runs them all. The build also yields
 # myna-hud-host (the Xfce HUD supervisor, which the dictation suite starts the
 # way the deb's autostart entry does); it is pushed from beside --binary.
@@ -636,7 +637,12 @@ for SUITE in "${SUITES[@]}"; do
     echo "== $SUITE: done rc=$src ($verdict) in $((EPOCHSECONDS - started))s"
     [ "$src" = 0 ] || rc=1
 done
-if [ "$ran" = 0 ]; then
+if [ "$ran" = 0 ] && [ -n "$SHARD" ]; then
+    # Every suite in this shard is for other desktops: the shard check
+    # (--list, test_shards.py) already proves each suite runs in some job.
+    echo "== shard $SHARD has no suite for $TAG"
+    summary "shard $SHARD has no suite for $TAG"
+elif [ "$ran" = 0 ]; then
     echo "== no suite ran on $TAG"
     summary "NO SUITE RAN"
     rc=1
