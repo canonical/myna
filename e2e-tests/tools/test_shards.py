@@ -17,6 +17,9 @@ spec.loader.exec_module(balance)
 # What a shard may cost on any desktop, modelled; run-suite.sh's E2E_SHARDS and
 # the suites' headers are what a re-balance changes.
 LIMIT_S = 13.5 * 60
+# What one shard may spend in suites on any desktop, unless a single suite is
+# longer (onboarding-faults on KDE, 10 min, is its own shard).
+SUITES_S = 8 * 60
 
 
 class ShardTest(unittest.TestCase):
@@ -71,6 +74,15 @@ class ShardTest(unittest.TestCase):
         worst = balance.worst(assign, self.shards, runs, self.suites)
         self.assertLessEqual(
             worst, LIMIT_S, f"{worst / 60:.1f} min: run tools/balance-shards.py --write"
+        )
+
+    def test_no_shard_runs_more_than_eight_minutes_of_suites(self):
+        runs = balance.model(self.suites, balance.read_times())
+        assign = {n: int(i["shard"].group(1)) for n, i in self.suites.items() if n in runs}
+        longest = max(max(r.values()) for r in runs.values())
+        busiest = balance.busiest(assign, runs)
+        self.assertLessEqual(
+            busiest, max(SUITES_S, longest), f"{busiest / 60:.1f} min of suites in one shard"
         )
 
 

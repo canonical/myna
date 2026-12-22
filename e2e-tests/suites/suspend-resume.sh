@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: dictation
-# shard: 13
+# shard: 14
 # Myna after a suspend: the VM is frozen (lxc pause, as a suspend stops the
 # guest's clocks and every process) and thawed, and the guest's wall clock is
 # stepped to the host's, as the RTC and NTP do on a resume.

@@ -93,6 +93,19 @@ def worst(assign, shards, runs, suites):
     return max(shard_costs(assign, shards, runs, suites).values())
 
 
+def busiest(assign, runs):
+    """The most seconds of suites any shard runs on any desktop."""
+    load = collections.Counter()
+    for suite, per_desktop in runs.items():
+        for desktop, seconds in per_desktop.items():
+            load[desktop, assign[suite]] += seconds
+    return max(load.values())
+
+
+def score(assign, shards, runs, suites):
+    return busiest(assign, runs), worst(assign, shards, runs, suites)
+
+
 def balance(shards, runs, suites, seed=0):
     rng = random.Random(seed)
     names = sorted(runs, key=lambda s: -max(runs[s].values(), default=0))
@@ -101,7 +114,7 @@ def balance(shards, runs, suites, seed=0):
         k = min(range(shards), key=load.__getitem__)
         assign[s] = k + 1
         load[k] += max(runs[s].values(), default=0)
-    best = worst(assign, shards, runs, suites)
+    best = score(assign, shards, runs, suites)
     for _ in range(30000):
         s = rng.choice(names)
         before = dict(assign)
@@ -110,7 +123,7 @@ def balance(shards, runs, suites, seed=0):
         else:
             other = rng.choice(names)
             assign[s], assign[other] = assign[other], assign[s]
-        now = worst(assign, shards, runs, suites)
+        now = score(assign, shards, runs, suites)
         if now <= best:
             best = now
         else:
@@ -138,7 +151,7 @@ def main():
             " ".join(f"{d}={c / 60:.1f}m" for d, c in costs.items() if c),
             [s for s in runs if assign[s] == shard],
         )
-    print(f"slowest: {best / 60:.1f} min")
+    print(f"most suites: {best[0] / 60:.1f} min, slowest shard: {best[1] / 60:.1f} min")
     if args.write:
         for name, shard in assign.items():
             path = HERE / "suites" / f"{name}.sh"
