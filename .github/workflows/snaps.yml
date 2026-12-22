@@ -277,6 +277,15 @@ jobs:
         if: steps.store.outputs.revision == ''
         run: ${{ matrix.snap }}-snap/dev/prepare.sh
 
+      # A run that publishes nothing packs the components its smoke test and
+      # the e2e jobs use and no others: whisper's snap was 6 GB, four minutes
+      # of packing and another to upload (dev/trim-components.py).
+      - name: Pack only the components in use
+        if: matrix.model && needs.policy.outputs.publish != 'true' && steps.store.outputs.revision == ''
+        run: |
+          # shellcheck disable=SC2046 # one component per word
+          dev/trim-components.py ${{ matrix.snap }}-snap ${{ matrix.component }} $(e2e-tests/ci-components.sh ${{ matrix.snap }})
+
       - uses: snapcore/action-build@v1
         id: build
         if: steps.store.outputs.revision == ''
