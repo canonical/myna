@@ -363,22 +363,6 @@ fn menu_models(
             );
             describe(radio.upcast_ref(), state);
         }
-        if choice.switching {
-            let cancel = gtk::Button::builder()
-                .label(gettextrs::gettext("Cancel"))
-                .css_classes(["flat"])
-                .valign(gtk::Align::Center)
-                .build();
-            cancel.connect_clicked({
-                let ui = Rc::downgrade(ui);
-                move |_| {
-                    if let Some(hub) = ui.upgrade().and_then(|ui| ui.model_hub()) {
-                        hub.cancel_switch();
-                    }
-                }
-            });
-            cell.append(&cancel);
-        }
         if let Some(best) = &choice.best {
             cell.append(&best_pill(best));
             describe(radio.upcast_ref(), best);

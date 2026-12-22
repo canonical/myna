@@ -49,6 +49,8 @@ pub struct ProcessingUi {
     group: adw::PreferencesGroup,
     /// The note and Cancel for a model switch that waits.
     switch_wait: Rc<crate::switch_wait::SwitchWait>,
+    /// The same note on the other tabs' pages.
+    other_waits: RefCell<Vec<Rc<crate::switch_wait::SwitchWait>>>,
     rows: RefCell<Vec<adw::ActionRow>>,
     pub(crate) served: RefCell<Vec<Served>>,
     /// The speech models that offer a choice of engine, as the daemon
@@ -201,6 +203,7 @@ impl ProcessingUi {
             overlay: overlay.clone(),
             group,
             switch_wait,
+            other_waits: RefCell::default(),
             rows: RefCell::default(),
             served: RefCell::default(),
             engines: RefCell::default(),
@@ -377,6 +380,19 @@ impl ProcessingUi {
                 nav.pop_to_page(&under);
             }
         }
+    }
+
+    /// A note and Cancel for a page of another tab, kept current like the
+    /// Dictation page's.
+    pub(crate) fn switch_wait_for_page(self: &Rc<Self>) -> Rc<crate::switch_wait::SwitchWait> {
+        let ui = Rc::downgrade(self);
+        let wait = crate::switch_wait::SwitchWait::new(move || {
+            if let Some(hub) = ui.upgrade().and_then(|ui| ui.model_hub()) {
+                hub.cancel_switch();
+            }
+        });
+        self.other_waits.borrow_mut().push(Rc::clone(&wait));
+        wait
     }
 
     /// Hold a tab of setups whose pages push on `nav`.
@@ -860,8 +876,11 @@ impl ProcessingUi {
     pub fn models_changed(self: &Rc<Self>) {
         let Some(hub) = self.model_hub() else { return };
         let choices = hub.choices();
-        self.switch_wait
-            .set_switching(choices.iter().any(|c| c.switching));
+        let switching = choices.iter().any(|c| c.switching);
+        self.switch_wait.set_switching(switching);
+        for wait in self.other_waits.borrow().iter() {
+            wait.set_switching(switching);
+        }
         let summary: Vec<_> = choices
             .into_iter()
             .map(|c| (c.snap, c.in_use, c.switching))

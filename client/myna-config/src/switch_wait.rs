@@ -46,6 +46,7 @@ impl SwitchWait {
             .build();
         let text = gtk::Box::new(gtk::Orientation::Vertical, 4);
         text.set_hexpand(true);
+        text.set_valign(gtk::Align::Center);
         text.append(&note);
         text.append(&prompt);
         let button = gtk::Button::builder()

@@ -13,6 +13,13 @@ shot:1-0s.png
 wait:5
 waitfor:Waiting for permission to change the model
 shot:2-5s.png
+tab:Captions
+waitfor:Waiting for permission to change the model
+shot:2b-captions.png
+tab:Transcribe
+waitfor:Waiting for permission to change the model
+shot:2c-transcribe.png
+tab:Dictation
 wait:30
 waitfor:A password or fingerprint prompt may be waiting for you.
 shot:3-35s.png

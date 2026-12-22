@@ -58,6 +58,7 @@ pub(crate) fn install_on(
         Kind::Dictation => {}
     }
     page.add(&intro);
+    page.add(ui.switch_wait_for_page().group());
 
     let group = adw::PreferencesGroup::builder()
         .title(gettextrs::gettext("Setups"))
