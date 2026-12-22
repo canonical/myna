@@ -658,7 +658,7 @@ async def test_a_near_miss_the_npu_nearly_supports_becomes_the_keyword():
 
     assert _text(events) == "I use PipeWire."
     assert len(h.engine.encoded) == 1, "scored over the decoded window, never re-encoded"
-    assert all(d.SOT_PREV not in seq for seq in h.engine.fed), "keywords never prompt"
+    assert h.prompts()[0][:-4] == [d.SOT_PREV, *h.tok.encode(" PipeWire.")], "keywords prompt"
 
 
 async def test_a_near_miss_the_npu_does_not_support_stays_as_heard():
@@ -684,7 +684,11 @@ async def test_the_corrected_text_is_what_the_next_region_is_prompted_with():
     await h.run(pcm, language="en", keywords=("PipeWire",))
 
     assert len(h.engine.encoded) == 2
-    assert h.prompts()[-1][:-4] == [d.SOT_PREV, *h.tok.encode(" I use PipeWire.")]
+    assert h.prompts()[-1][:-4] == [
+        d.SOT_PREV,
+        *h.tok.encode(" PipeWire."),
+        *h.tok.encode(" I use PipeWire."),
+    ]
 
 
 async def test_without_keywords_a_window_costs_no_extra_npu_steps():

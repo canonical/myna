@@ -649,9 +649,7 @@ def test_an_editable_range_does_not_stop_the_search_at_its_first_miss():
 
 
 def test_a_prompt_gets_the_first_few_keywords_after_it():
-    assert prompt_with_keywords("Hello.", ["Myna", " Pipe  Wire "]) == (
-        "Hello. Myna, Pipe Wire."
-    )
+    assert prompt_with_keywords("Hello.", ["Myna", " Pipe  Wire "]) == ("Hello. Myna, Pipe Wire.")
     assert prompt_with_keywords(None, ["Myna"]) == "Myna."
     assert prompt_with_keywords("Hello.", []) == "Hello."
     assert prompt_with_keywords(None, []) is None

@@ -481,8 +481,8 @@ class FasterWhisperAdapter:
             # Whisper can translate→English, but this adapter doesn't wire
             # output_language to the translate task yet — advertise honestly.
             translation=False,
-            # Not a bias: any word list in the prompt breaks the decode
-            # (.kb/model-evaluation.md). Words are corrected after it.
+            # The first few go in the prompt, the rest are corrected after
+            # the decode (.kb/model-evaluation.md).
             keywords=True,
             streaming=self._streaming,
             timestamps=True,
