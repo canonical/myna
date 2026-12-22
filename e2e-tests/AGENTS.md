@@ -296,6 +296,19 @@ and installing again to Done. `E2E_CANCEL_CASES=early,middle` runs
 only those cases, to prove one red. Its shot runs take no `--monitor`: shot.sh
 would wait for the root helper to exit, which in a red run is the point.
 
+The `onboarding-faults` suite (snapshot `bare`, KDE only, like `onboarding-cancel`,
+from which it takes its withheld blob and 8 Mbit limit) proves what onboarding
+says while the network under the model install misbehaves. The VM is shaped
+from the host, on its tap device: LXD's limit for a slow link, an nftables
+`netdev` ingress drop for a cut, never anything inside the guest. Cases:
+`slow-cut` (a moving slow link reads "Downloading ..." and never "Waiting for the
+store"; the cut reads "Waiting for the store", then, after the tracker's stall
+time, "Still waiting for the store" with Cancel and no Install and no failure;
+the link returns and the install finishes by itself) and `never` (the cut
+stays for minutes and the page stays as true; Cancel puts Install back, the
+change ends Undone, and with the link restored Install runs to Done).
+`E2E_FAULT_CASES=slow-cut` runs one case.
+
 The `setups` suite is the one that runs the new features together on the
 real models: from `rig` (no fake backend) with the tree's snap and, through
 `E2E_MYNA_DEB=PATH` (`# requires:`), the tree's myna-config deb installed

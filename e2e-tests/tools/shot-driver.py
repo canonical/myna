@@ -14,6 +14,10 @@ Runs inside the e2e VM under xvfb-run (DISPLAY set). Steps are argv words:
                        one after the focused radio
   waitfor:<name>       wait (<=30 s) until a showing widget has that name
   gone:<name>          wait (<=60 s) until no showing widget has that name
+  retry:<s>:<done>|<offer>=<failure>
+                       wait <= s seconds for a run to end: <done> showing is
+                       fine; <offer> showing must come with the <failure> text
+                       (else fail), and is then pressed, to go on from there
   enabled:<name>       wait (<=60 s) until the widget with that name takes input
   disabled:<name>      wait (<=60 s) until the widget with that name is shown and
                        does not take input
@@ -173,6 +177,27 @@ def find_spec(spec):
     """`name` or `name@role`."""
     name, _, role = spec.rpartition("@") if "@" in spec else (spec, "", "")
     return find(name, (role,) if role else None)
+
+
+def failed_offer(arg):
+    """`<seconds>:<done>|<offer>=<failure>`: wait for a run to end, either
+    with <done> showing or with <offer> showing beside the <failure> text.
+    Returns the offer's widget (to press) in the second case."""
+    seconds, _, rest = arg.partition(":")
+    ends, _, failure = rest.partition("=")
+    done, _, offer = ends.partition("|")
+    deadline = time.monotonic() + float(seconds)
+    while time.monotonic() < deadline:
+        if find_spec(done) is not None:
+            print(f"shot-driver: {done!r} showed with no failure", flush=True)
+            return None
+        node = find_spec(offer)
+        if node is not None:
+            wait_for(failure)
+            print(f"shot-driver: {offer!r} came back after {failure!r}", flush=True)
+            return node
+        time.sleep(0.2)
+    sys.exit(f"shot-driver: neither {done!r} nor {offer!r} showed after {seconds}s")
 
 
 def is_checked(spec):
@@ -499,6 +524,10 @@ def run_step(step):
         if role_of(node) in TOGGLES:
             click_toggle(node)
         else:
+            x_click(node) or do_action(node)
+    elif verb == "retry":
+        node = failed_offer(arg)
+        if node is not None:
             x_click(node) or do_action(node)
     elif verb == "opens":
         # opens:<button>=<item>: click the button until its popover shows

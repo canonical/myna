@@ -320,5 +320,36 @@ class ClickToggle(Patched):
         self.assertEqual(self.keys, [])
 
 
+class FailedOffer(unittest.TestCase):
+    def shown(self, *names):
+        self.saved = (driver.find_spec, driver.wait_for)
+        driver.find_spec = lambda spec: spec if spec in names else None
+        driver.wait_for = lambda spec, **_: spec if spec in names else sys.exit("no " + spec)
+        self.addCleanup(
+            lambda: (
+                setattr(driver, "find_spec", self.saved[0]),
+                setattr(driver, "wait_for", self.saved[1]),
+            )
+        )
+
+    def test_a_run_that_finished_has_nothing_to_press(self):
+        self.shown("Done")
+        self.assertIsNone(driver.failed_offer("5:Done|Install=failed"))
+
+    def test_an_offer_with_its_failure_is_pressed(self):
+        self.shown("Install", "failed")
+        self.assertEqual(driver.failed_offer("5:Done|Install=failed"), "Install")
+
+    def test_an_offer_without_a_failure_is_a_failure(self):
+        self.shown("Install")
+        with self.assertRaises(SystemExit):
+            driver.failed_offer("5:Done|Install=failed")
+
+    def test_a_run_that_never_ends_fails(self):
+        self.shown()
+        with self.assertRaises(SystemExit):
+            driver.failed_offer("0.3:Done|Install=failed")
+
+
 if __name__ == "__main__":
     unittest.main()
