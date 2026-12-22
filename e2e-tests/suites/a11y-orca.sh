@@ -37,7 +37,9 @@ shotstep() { SHOTSTEP=(); [ -z "$SNAP_SHOT" ] || SHOTSTEP=("shot:shots/a11y-orca
 # spoke "text": Orca said this string, its utterances read as one line.
 spoke() { on "grep -qF \"$1\" myna-shot/out/orca-said.txt"; }
 assert_spoke() {
-    if spoke "$2" >/dev/null 2>&1; then echo "PASS: $1"; else echo "FAIL: $1 (Orca never said '$2')"; FAILED=1; fi
+    local said
+    said=$(sed -E 's/[.]( |$)/\1/g' <<< "$2")
+    if spoke "$said" >/dev/null 2>&1; then echo "PASS: $1"; else echo "FAIL: $1 (Orca never said '$said')"; FAILED=1; fi
 }
 # TABS=(...): N Tab presses, a second apart for Orca to speak.
 tabs() { TABS=(); local i; for ((i = 0; i < $1; i++)); do TABS+=("$TAB" wait:1); done; }
@@ -74,5 +76,5 @@ assert_spoke "and says what it does" "Continue to the next onboarding step."
 assert_spoke "the next screen is announced by its title" "Install components"
 assert_spoke "its Back button is a named button" "Back $ROLE."
 assert_spoke "the install button says what it is" "Install all components $ROLE."
-assert_on "and its size is read after it" "grep -aE \"SPEECH OUTPUT: '[0-9]+.{1,2}MB[.]'\" $LOG"
+assert_on "and its size is read after it" "grep -aE \"SPEECH OUTPUT: '[0-9]+.{1,2}MB[.]?'\" $LOG"
 suite_status

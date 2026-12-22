@@ -562,5 +562,7 @@ field_focus() {
 }
 field_clear() { field_action clear; wait_until 5 field_is plain ""; }
 
-# orca_said FILE: the SPEECH OUTPUT lines of an Orca debug log as one line.
-orca_said() { sed -n "s/.*SPEECH OUTPUT: '\(.*\)' *\$/\1/p" "$1" | tr '\n' ' '; }
+# orca_said FILE: the SPEECH OUTPUT lines of an Orca debug log as one line,
+# without the full stops that end a phrase: GNOME's Orca speaks "Next push
+# button." and Plasma's "Next button".
+orca_said() { sed -n "s/.*SPEECH OUTPUT: '\(.*\)' *\$/\1/p" "$1" | tr '\n' ' ' | sed -E 's/[.]( |$)/\1/g'; }
