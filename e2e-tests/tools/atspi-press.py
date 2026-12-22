@@ -47,7 +47,7 @@ for i in range(desktop.get_child_count()):
                 sys.exit(0)
             action = node.get_action_iface()
             if action is None:
-                print(f"{args[0]!r} in {app.get_name()} has no action; interfaces {node.get_interfaces()}")
+                print(f"{args[0]!r} in {app.get_name()} has no action ({node.get_interfaces()})")
                 sys.exit(2)
             action.do_action(0)
             print(f"pressed {args[0]!r} in {app.get_name()}")
