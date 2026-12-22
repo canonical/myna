@@ -118,7 +118,11 @@ pid=$!
 wid=$(timeout 30 xdotool search --sync --onlyvisible --pid $pid | head -1)
 [ -n "$wid" ] || { echo "shot.sh: no window" >&2; cat out/app.log >&2; kill $pid; exit 4; }
 xdotool windowmove "$wid" 0 0 windowsize "$wid" 1100 800
-sleep 1
+# The window has its size once the server says so (1 s at most, as the sleep was).
+for _ in $(seq 20); do
+    xdotool getwindowgeometry "$wid" | grep -q 'Geometry: 1100x800' && break
+    sleep 0.05
+done
 OUT_DIR=$PWD/out APP_PID=$pid python3 shot-driver.py "$@"
 rc=$?
 if [ $rc != 0 ]; then
