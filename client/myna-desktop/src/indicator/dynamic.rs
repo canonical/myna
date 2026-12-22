@@ -54,6 +54,10 @@ impl<N: Indicator> Indicator for DynamicIndicator<N> {
         self.dbus.set_input_levels(levels).await;
     }
 
+    async fn set_backend_warning(&mut self, headline: &str) {
+        self.dbus.set_backend_warning(headline).await;
+    }
+
     async fn set_last_error(&mut self, headline: &str, detail: &str) {
         self.dbus.set_last_error(headline, detail).await;
     }
@@ -79,18 +83,21 @@ mod tests {
     use crate::indicator::readiness::Readiness;
 
     struct Rig {
+        bus: FakeBus,
         indicator: DynamicIndicator<MockIndicator>,
         clients: Arc<ClientRegistry>,
         toasts: Arc<std::sync::Mutex<Vec<IndicatorState>>>,
     }
 
     fn rig() -> Rig {
-        let service = DictationService::new(FakeBus::new());
+        let bus = FakeBus::new();
+        let service = DictationService::new(bus.clone());
         let dbus = DbusIndicator::new(service.bus(), Readiness::default());
         let notify = MockIndicator::new();
         let toasts = notify.log();
         let clients = Arc::new(ClientRegistry::default());
         Rig {
+            bus,
             indicator: DynamicIndicator::new(dbus, notify, Arc::clone(&clients)),
             clients,
             toasts,
@@ -99,6 +106,20 @@ mod tests {
 
     fn last(rig: &Rig) -> Option<IndicatorState> {
         rig.toasts.lock().unwrap().last().cloned()
+    }
+
+    #[tokio::test]
+    async fn the_backend_warning_reaches_the_bus() {
+        let mut rig = rig();
+        rig.indicator
+            .set_backend_warning("Parakeet cannot follow Korean")
+            .await;
+        assert_eq!(
+            rig.bus.property("BackendWarning"),
+            Some(crate::dbus::PropertyValue::Str(
+                "Parakeet cannot follow Korean".into()
+            ))
+        );
     }
 
     #[tokio::test]
