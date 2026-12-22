@@ -270,6 +270,15 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         if: steps.store.outputs.revision == ''
 
+      # SenseVoice comes from modelscope.cn: 10 to 25 minutes from a runner,
+      # for 230 MB. Blobs are named by their sha256, so any earlier cache is safe.
+      - uses: actions/cache@v6
+        if: steps.store.outputs.revision == '' && matrix.snap == 'funasr'
+        with:
+          path: ~/.cache/myna/models/blobs
+          key: model-blobs-funasr-${{ hashFiles('server/src/myna/models/data/speech.json') }}
+          restore-keys: model-blobs-funasr-
+
       - name: Fetch models
         if: steps.store.outputs.revision == '' && matrix.fetch
         run: |
