@@ -43,7 +43,8 @@ const DESKTOP_ENV_ALLOWLIST: &[&str] = &[
     "myna-hud/src/platform.rs",
     "myna-hud/src/clipboard.rs",
     "myna-desktop/src/platform.rs",
-    "myna-platform-linux/src/inject/ibus/address.rs",
+    "myna-platform-linux/src/inject/ibus/address/mod.rs",
+    "myna-platform-linux/src/inject/ibus/address/snap_tests.rs",
 ];
 
 /// Composition-root files in `myna-config/src/` that are permitted to wire
@@ -55,6 +56,7 @@ const MYNA_CONFIG_ADAPTER_ROOTS: &[&str] = &[
     "myna-config/src/lib.rs",
     // Test rig: stands a snap runtime up under the UI.
     "myna-config/src/backend_ui/tests.rs",
+    "myna-config/src/backend_ui/apply/snap_tests.rs",
     // The one place that names the packaging an older daemon must be.
     "myna-config/src/daemon_packaging.rs",
 ];
