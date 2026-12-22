@@ -228,7 +228,7 @@ def classify(suite_log, journal, cpu, stalls, suite=None, tag=None):
     others = [
         x
         for _, x in events
-        if not x.startswith(("PASS:", "FAIL:", "==", "[timing]", "suite had failures", NOTE))
+        if not x.startswith(("PASS:", "FAIL:", "==", "-- ", "[timing]", "suite had failures", NOTE))
         and not JOURNAL.search(x)
         and not DRIVER_STEP.match(x)
         and OTHER.search(x)

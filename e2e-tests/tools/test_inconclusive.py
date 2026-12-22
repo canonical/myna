@@ -97,6 +97,10 @@ class Classify(unittest.TestCase):
         steps = (40, "shot-driver: gone:Changing to FunASR failed")
         self.assertTrue(run(extra=(steps,), stalls=["14:51:19.000 stall 500 ms"])[0])
 
+    def test_a_section_heading_that_says_never_is_not_a_failure(self):
+        heading = (40, "-- 5c. text that cannot be saved: a file output the daemon was never given")
+        self.assertTrue(run(extra=(heading,), stalls=["14:51:19.000 stall 500 ms"])[0])
+
     def test_journal_lines_in_the_output_are_not_failures(self):
         noise = (
             40,
