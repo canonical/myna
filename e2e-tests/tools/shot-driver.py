@@ -33,6 +33,7 @@ Runs inside the e2e VM under xvfb-run (DISPLAY set). Steps are argv words:
   focused:<name>       wait (<=60 s) until the widget ("name@role") has the focus
   caretend:<name>      wait (<=60 s) until the text widget's caret is at the end
   states:<name>        print the AT-SPI states of the widget ("name@role")
+  active               wait (<=30 s) until a window of the app is the active one
   whofocus             print the showing widget that has the focus (name/role)
   wait:<seconds>       sleep
   settle:<seconds>     wait until the showing widgets stop changing (<= seconds)
@@ -513,6 +514,18 @@ def settle(limit, quiet=0.4, poll=0.1):
         time.sleep(poll)
 
 
+def window_active():
+    root = app()
+    for i in range(root.get_child_count()):
+        window = root.get_child_at_index(i)
+        try:
+            if window is not None and window.get_state_set().contains(Atspi.StateType.ACTIVE):
+                return True
+        except Exception:
+            continue
+    return False
+
+
 def keep_tree(step, reason):
     """What the app showed when a step gave up: the screenshot says what it
     looked like, this says which page and which widgets."""
@@ -641,6 +654,8 @@ def run_step(step):
         node = find_spec(arg)
         held = [str(x) for x in Atspi.StateSet.get_states(node.get_state_set())] if node else None
         print(f"shot-driver: states of {arg!r}: {held}", flush=True)
+    elif verb == "active":
+        wait_until("an active window", window_active, timeout=30.0)
     elif verb == "whofocus":
         root = app()
         held = [

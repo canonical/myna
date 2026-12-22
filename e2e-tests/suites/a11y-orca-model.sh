@@ -16,10 +16,10 @@ LOG=myna-shot/out/orca.log
 # Xfce takes screenshots.
 SHOT_DISPLAY=real
 if [ "$DESKTOP" = xubuntu ]; then
-    TAB="sh:xdotool key Tab" RET="sh:xdotool key Return" SNAP_SHOT=1
+    ESC="sh:xdotool key Escape" TAB="sh:xdotool key Tab" RET="sh:xdotool key Return" SNAP_SHOT=1
 else
     # shellcheck disable=SC2016 # expands in the VM
-    TAB='sh:bash -c ". $HOME/myna-shot/dictation-lib.sh; key tab"' RET='sh:bash -c ". $HOME/myna-shot/dictation-lib.sh; key enter"' SNAP_SHOT=''
+    ESC='sh:bash -c ". $HOME/myna-shot/dictation-lib.sh; key escape"' TAB='sh:bash -c ". $HOME/myna-shot/dictation-lib.sh; key tab"' RET='sh:bash -c ". $HOME/myna-shot/dictation-lib.sh; key enter"' SNAP_SHOT=''
 fi
 # shotstep NAME: the screenshot step, where the desktop allows one.
 shotstep() { SHOTSTEP=(); [ -z "$SNAP_SHOT" ] || SHOTSTEP=("shot:shots/a11y-orca/$1.png"); }
@@ -47,7 +47,7 @@ tabs "${MODEL_TABS:-14}"; T2=("${TABS[@]}")
 tabs "${POP_TABS:-3}"; T3=("${TABS[@]}")
 tabs 10; T4=("${TABS[@]}")
 shotstep 20-model; S1=("${SHOTSTEP[@]}")
-shot --polkit allow "waitfor:Add Setup" wait:2 "${T1[@]}" "$RET" "waitfor:Delete Setup" wait:2 "${T2[@]}" \
+shot --polkit allow "waitfor:Add Setup" "$ESC" active wait:2 "${T1[@]}" "$RET" "waitfor:Delete Setup" wait:2 "${T2[@]}" \
     "$RET" wait:2 "${T3[@]}" "$RET" wait:4 "${T4[@]}" "${S1[@]}"
 on "sed \"s/{.*//\" $LOG | grep -a 'SPEECH OUTPUT' > myna-shot/out/orca-speech.txt"
 on '. myna-shot/dictation-lib.sh; orca_said myna-shot/out/orca-speech.txt > myna-shot/out/orca-said.txt'

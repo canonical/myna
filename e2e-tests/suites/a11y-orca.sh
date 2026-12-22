@@ -25,10 +25,10 @@ LOG=myna-shot/out/orca.log
 # Xfce takes screenshots.
 SHOT_DISPLAY=real
 if [ "$DESKTOP" = xubuntu ]; then
-    TAB="sh:xdotool key Tab" RET="sh:xdotool key Return" SNAP_SHOT=1
+    ESC="sh:xdotool key Escape" TAB="sh:xdotool key Tab" RET="sh:xdotool key Return" SNAP_SHOT=1
 else
     # shellcheck disable=SC2016 # expands in the VM
-    TAB='sh:bash -c ". $HOME/myna-shot/dictation-lib.sh; key tab"' RET='sh:bash -c ". $HOME/myna-shot/dictation-lib.sh; key enter"' SNAP_SHOT=''
+    ESC='sh:bash -c ". $HOME/myna-shot/dictation-lib.sh; key escape"' TAB='sh:bash -c ". $HOME/myna-shot/dictation-lib.sh; key tab"' RET='sh:bash -c ". $HOME/myna-shot/dictation-lib.sh; key enter"' SNAP_SHOT=''
 fi
 # What Orca says depends on its version: 46 on noble, 50 after.
 if [ "$REL" = noble ]; then ROLE='push button' LAST=2; else ROLE=button LAST=3; fi
@@ -59,7 +59,7 @@ T1=() T2=()
 tabs 1; T1=("${TABS[@]}")
 tabs "$LAST"; T2=("${TABS[@]}")
 shotstep 01-welcome; S1=("${SHOTSTEP[@]}"); shotstep 02-components; S2=("${SHOTSTEP[@]}")
-shot --polkit allow "waitfor:Next@$BTN" wait:2 "${T1[@]}" "${S1[@]}" \
+shot --polkit allow "waitfor:Next@$BTN" "$ESC" active wait:2 "${T1[@]}" "${S1[@]}" \
     "$RET" "waitfor:Install all components" wait:2 "${T2[@]}" "${S2[@]}"
 # shellcheck disable=SC2016 # expands in the VM
 on '. myna-shot/dictation-lib.sh; session_env; orca --quit >/dev/null 2>&1; for _ in $(seq 30); do pgrep -u $(id -u) -x orca >/dev/null || exit 0; sleep 1; done; exit 1'

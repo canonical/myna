@@ -17,10 +17,10 @@ LOG=myna-shot/out/orca.log
 # Xfce takes screenshots.
 SHOT_DISPLAY=real
 if [ "$DESKTOP" = xubuntu ]; then
-    TAB="sh:xdotool key Tab" RET="sh:xdotool key Return" SNAP_SHOT=1
+    ESC="sh:xdotool key Escape" TAB="sh:xdotool key Tab" RET="sh:xdotool key Return" SNAP_SHOT=1
 else
     # shellcheck disable=SC2016 # expands in the VM
-    TAB='sh:bash -c ". $HOME/myna-shot/dictation-lib.sh; key tab"' RET='sh:bash -c ". $HOME/myna-shot/dictation-lib.sh; key enter"' SNAP_SHOT=''
+    ESC='sh:bash -c ". $HOME/myna-shot/dictation-lib.sh; key escape"' TAB='sh:bash -c ". $HOME/myna-shot/dictation-lib.sh; key tab"' RET='sh:bash -c ". $HOME/myna-shot/dictation-lib.sh; key enter"' SNAP_SHOT=''
 fi
 # What Orca says depends on its version: 46 on noble, 50 after.
 if [ "$REL" = noble ]; then
@@ -54,7 +54,7 @@ assert_on "Orca runs" "for _ in \$(seq 30); do pgrep -u \$(id -u) -x orca >/dev/
 tabs 12; T1=("${TABS[@]}")
 tabs 8; T2=("${TABS[@]}")
 shotstep 10-setups; S1=("${SHOTSTEP[@]}"); shotstep 11-editor; S2=("${SHOTSTEP[@]}")
-shot --polkit allow "waitfor:Add Setup" wait:2 "${T1[@]}" "${S1[@]}" \
+shot --polkit allow "waitfor:Add Setup" "$ESC" active wait:2 "${T1[@]}" "${S1[@]}" \
     "$RET" "waitfor:Delete Setup" wait:2 "${T2[@]}" "${S2[@]}"
 # shellcheck disable=SC2016 # expands in the VM
 on '. myna-shot/dictation-lib.sh; session_env; orca --quit >/dev/null 2>&1; for _ in $(seq 30); do pgrep -u $(id -u) -x orca >/dev/null || exit 0; sleep 1; done; exit 1'
