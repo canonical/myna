@@ -10,6 +10,7 @@ from hypothesis import strategies as st
 np = pytest.importorskip("numpy", reason="adapter extras not installed")
 
 from myna.testbed.keyword_bias import (
+    CORRECT_BELOW_CONFIDENCE,
     ROOT,
     KeywordBias,
     _edits,
@@ -466,3 +467,181 @@ def test_a_sound_alike_the_decoder_nearly_supports_becomes_the_keyword():
     found = scored_near_misses([" Open", " minor", " settings."], ["Myna"], score)
 
     assert found == [(1, 2, " Myna")]
+
+
+# --- Edges the first tests missed, found by mutation testing -----------------
+
+
+def _corrector(*keywords):
+    corrector = keyword_corrector(list(keywords))
+    assert corrector is not None
+    return corrector
+
+
+def _unsure(words):
+    return _corrector("pulseaudio", "iPhone", "Kernel", "Abcdefghij").corrections(
+        words, [0.5] * len(words)
+    )
+
+
+def test_joined_words_keep_the_capital_a_lowercase_keyword_lacks():
+    assert _unsure([" Pulse", " audio"]) == [(0, 2, " Pulseaudio")]
+
+
+def test_joined_words_do_not_capitalise_a_keyword_with_its_own_capital():
+    assert _unsure([" I", "phone"]) == [(0, 2, " iPhone")]
+    assert _unsure([" Iphone"]) == [(0, 1, " iPhone")]
+
+
+def test_a_joined_keyword_keeps_the_first_words_space_and_opening_punctuation():
+    assert _unsure([" (pulse", "audio"]) == [(0, 2, " (pulseaudio")]
+
+
+def test_a_middle_word_may_not_close_with_punctuation():
+    assert _unsure([" pul", " se,", " audio"]) == []
+
+
+def test_a_middle_word_may_not_open_with_punctuation():
+    assert _unsure([" pul", " (se", " audio"]) == []
+
+
+def test_the_last_of_three_words_closes_the_joined_keyword():
+    assert _unsure([" pul", " se", " audio."]) == [(0, 3, " pulseaudio.")]
+
+
+def test_a_word_on_the_edge_of_confidence_is_not_corrected():
+    corrector = _corrector("Kernel")
+    assert corrector.corrections([" kernal"], [CORRECT_BELOW_CONFIDENCE]) == []
+    assert corrector.corrections([" kernal"], [CORRECT_BELOW_CONFIDENCE - 0.01]) == [
+        (0, 1, " Kernel")
+    ]
+
+
+def test_the_closer_of_two_keywords_wins_wherever_it_comes():
+    corrector = _corrector("Abcdefghyz", "Abcdefghiz")
+    found = corrector.corrections([" abcdefghij"], [0.1])
+    assert found == [(0, 1, " Abcdefghiz")]
+
+
+def test_a_keyword_too_different_in_length_does_not_hide_a_later_one():
+    corrector = _corrector("Abcdefghijklmnop", "Kernel")
+    assert corrector.corrections([" kernal"], [0.1]) == [(0, 1, " Kernel")]
+
+
+def test_a_long_word_never_reaches_a_keyword_three_edits_away():
+    corrector = _corrector("Abcdefghij")
+    assert corrector.corrections([" abcdefgxyz"], [0.1]) == []
+
+
+def test_words_before_a_correction_come_through_whole():
+    corrector = _corrector("Kernel")
+    tokens = [" the", " quick", " kernal"]
+    assert corrector.correct(tokens, [0.0, 0.1, 0.2], [0.99, 0.99, 0.1]) == (
+        [" the", " quick", " Kernel"],
+        [0.0, 0.1, 0.2],
+    )
+
+
+def test_words_after_the_last_correction_come_through_whole():
+    corrector = _corrector("Kernel")
+    tokens = [" the", " quick", " brown"]
+    assert corrector.correct(tokens, [0.0, 0.1, 0.2], [0.99] * 3) == (tokens, [0.0, 0.1, 0.2])
+
+
+def test_the_automaton_offers_the_same_arrays_each_time_it_is_asked():
+    bias = _bias("Siobhan")
+    assert bias._offer(ROOT) is bias._offer(ROOT)
+
+
+def test_a_three_letter_keyword_is_a_candidate():
+    assert near_misses([" cut"], ["Cat"]) == [(0, 1, "Cat")]
+
+
+def test_a_two_letter_keyword_is_not_a_candidate():
+    assert near_misses([" ax"], ["Ox"]) == []
+
+
+def test_a_phrase_keyword_is_not_a_candidate():
+    assert near_misses([" newyorks"], ["New York"]) == []
+
+
+def test_three_words_may_be_one_near_miss():
+    assert near_misses([" pu", " l", " sa"], ["Pulse"]) == [(0, 3, "Pulse")]
+
+
+def test_a_word_with_no_letters_does_not_end_the_search_for_longer_runs():
+    assert (0, 2, "Pulse") in near_misses([" -", " pulze"], ["Pulse"])
+
+
+def test_a_sound_alike_is_only_for_a_word_on_its_own():
+    assert near_misses([" miner", " zzzzzzzzzz"], ["Myna"]) == [(0, 1, "Myna")]
+
+
+def test_a_run_that_spells_one_keyword_is_still_tried_against_the_rest():
+    assert near_misses([" pul", " se"], ["Pulse", "Pulsa"]) == [(0, 2, "Pulsa")]
+
+
+def test_a_sound_alike_of_two_keywords_is_a_near_miss_of_both():
+    assert near_misses([" miner"], ["Myna", "Mina"]) == [(0, 1, "Myna"), (0, 1, "Mina")]
+
+
+def test_a_word_may_be_as_long_as_half_the_keyword_longer():
+    assert near_misses([" abcdefghi" + "jkl"], ["Abcdefghi"]) == [(0, 1, "Abcdefghi")]
+    assert near_misses([" abcdefg" + "hij"], ["Abcdefg"]) == [(0, 1, "Abcdefg")]
+
+
+def test_a_two_word_run_is_one_edit_from_a_long_keyword_at_most():
+    assert (0, 2, "Abcdefghij") not in near_misses([" abcd", " xxefghij"], ["Abcdefghij"])
+
+
+def test_a_near_miss_keeps_the_keywords_case_when_the_run_is_lowercase():
+    score, _ = _scorer({"I use mina.": -10.0, "I use myna.": -10.0})
+    assert scored_near_misses([" I", " use", " mina."], ["myna"], score) == [(2, 3, " myna.")]
+
+
+def test_a_capital_keyword_is_not_changed_by_a_capitalised_run():
+    score, _ = _scorer({"Iphon": -10.0, "iPhone": -10.0})
+    assert scored_near_misses([" Iphon"], ["iPhone"], score) == [(0, 1, " iPhone")]
+
+
+def test_a_better_run_that_overlaps_does_not_hide_a_later_one():
+    words = [" pype", " wire", " plumer"]
+    score, _ = _scorer(
+        {
+            "pype wire plumer": -9.0,
+            "PipeWire plumer": -8.0,
+            "pype WirePlumber": -8.5,
+            "pype wire Plummer": -9.5,
+        }
+    )
+    found = scored_near_misses(words, ("PipeWire", "WirePlumber", "Plummer"), score)
+    assert found == [(0, 2, " PipeWire"), (2, 3, " Plummer")]
+
+
+def test_a_run_after_another_is_scored_with_the_words_around_it_unchanged():
+    words = [" I", " use", " pype", " wire", " and", " mina", " today"]
+    score, seen = _scorer({})
+    scored_near_misses(words, ["PipeWire", "Myna"], score)
+    assert "I use pype wire and Myna today" in seen[0]
+    assert seen[0][0] == "I use pype wire and mina today"
+    assert "I use PipeWire and mina today" in seen[0]
+
+
+def test_two_far_apart_near_misses_are_both_taken():
+    words = [" I", " pype", " wire", " and", " mina", " today"]
+    score, _ = _scorer(
+        {
+            "I pype wire and mina today": -10.0,
+            "I PipeWire and mina today": -10.0,
+            "I pype wire and Myna today": -10.0,
+        }
+    )
+    found = scored_near_misses(words, ["PipeWire", "Myna"], score)
+    assert sorted(found) == [(1, 3, " PipeWire"), (4, 5, " Myna")]
+
+
+def test_an_editable_range_does_not_stop_the_search_at_its_first_miss():
+    words = [" pype", " wire", " and", " mina"]
+    score, _ = _scorer({"pype wire and mina": -10.0, "pype wire and Myna": -10.0})
+    found = scored_near_misses(words, ["PipeWire", "Myna"], score, editable=range(3, 4))
+    assert found == [(3, 4, " Myna")]
