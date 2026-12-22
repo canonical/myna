@@ -21,6 +21,7 @@ from myna.core import (
     PcmChunk,
     SessionConfig,
     TranscriptionDone,
+    TranscriptionError,
     TranscriptionEvent,
     TranscriptionFinal,
     TranscriptionProgress,
@@ -64,6 +65,15 @@ def transcript_script(text: str) -> tuple[ScriptStep, ...]:
     )
 
 
+def error_script(message: str) -> tuple[ScriptStep, ...]:
+    """A session the model cannot decode: it ends with one terminal error."""
+    return (
+        ScriptStep(0.0, TranscriptionProgress(phase=PHASE_PREPARING)),
+        ScriptStep(0.05, TranscriptionProgress(phase=PHASE_READY)),
+        ScriptStep(0.05, TranscriptionError(code="internal", message=message)),
+    )
+
+
 def streaming_script() -> tuple[ScriptStep, ...]:
     """The default script with one unstable hypothesis ahead of the first
     committed segment, as a streaming engine sends: what a client in streaming
@@ -95,9 +105,12 @@ class FakeAdapter:
         streaming: bool = False,
         keywords: bool = False,
         transcript: str | None = None,
+        error: str | None = None,
     ) -> None:
         if script is None:
-            if transcript:
+            if error:
+                script = error_script(error)
+            elif transcript:
                 script = transcript_script(transcript)
             else:
                 script = streaming_script() if streaming else default_script()

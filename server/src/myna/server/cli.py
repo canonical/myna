@@ -173,6 +173,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="fake: say this text as one committed segment, whatever the audio",
     )
     parser.add_argument(
+        "--error",
+        default=None,
+        help="fake: end every session with this transcription error",
+    )
+    parser.add_argument(
         "--stream-cadence-s",
         type=float,
         default=None,
@@ -298,6 +303,7 @@ def build_adapter(args: argparse.Namespace) -> Adapter:
             streaming=bool(args.streaming),
             keywords=True,
             transcript=getattr(args, "transcript", None),
+            error=getattr(args, "error", None),
         )
 
     if args.adapter == "whisper":

@@ -122,6 +122,13 @@ class _CrashingAdapter:
         raise RuntimeError("boom")
 
 
+async def test_a_fake_told_to_fail_ends_with_that_error(run_fake):
+    record = await run_fake(FakeAdapter(error="cannot decode"))
+    last = record.events[-1].event
+    assert isinstance(last, TranscriptionError)
+    assert last.message == "cannot decode"
+
+
 async def test_adapter_crash_surfaces_as_error_event(run_fake):
     record = await run_fake(adapter=_CrashingAdapter())
     kinds = [te.event.type for te in record.events]
