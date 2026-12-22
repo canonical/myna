@@ -90,7 +90,28 @@ fcitx5_connected() {
 # has just moved to another fcitx5 tells it of the next focus change only.
 field_fresh() {
     field_clear
-    wait_until 40 field_refocused
+    wait_until 40 field_refocused || { fcitx5_focus_evidence; return 1; }
+}
+# What fcitx5 and the field app looked like when fcitx5 never saw the focus,
+# kept in out/ for the artifacts: who started when, which input method the
+# app was told to use, and what fcitx5 reports.
+fcitx5_focus_evidence() {
+    local out=$HOME/myna-shot/out/fcitx5-focus.txt app
+    {
+        date
+        echo "== fcitx5 debug info"
+        gdbus call --session --dest org.fcitx.Fcitx5 --object-path /controller \
+            --method org.fcitx.Fcitx.Controller1.DebugInfo 2>&1 | head -c 3000
+        echo "== processes"
+        ps -o pid,lstart,args -p "$(pgrep -d, -u "$USER" -f 'fcitx5|field-app|ibus-daemon')" | cut -c1-160
+        app=$(pgrep -u "$USER" -f '[f]ield-app.py' | head -n 1)
+        echo "== field app environment (pid ${app:-none})"
+        [ -z "$app" ] || tr '\0' '\n' < "/proc/$app/environ" | grep -E "IM_MODULE|XMODIFIERS|WAYLAND|DISPLAY"
+        echo "== session environment"
+        systemctl --user show-environment | grep -E "IM_MODULE|XMODIFIERS"
+        echo "== fcitx5 journal"
+        journalctl --user --no-pager -n 40 -o short-precise 2>/dev/null | grep -i "fcitx\|ibus" | cut -c1-200 | tail -n 25
+    } > "$out" 2>&1
 }
 field_refocused() { field_focus other && field_focus plain && sleep 0.3 && fcitx5_sees_focus; }
 
