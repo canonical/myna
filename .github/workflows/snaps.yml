@@ -418,15 +418,25 @@ jobs:
           path: smoke.jsonl
           if-no-files-found: ignore
 
+      # Only the components the e2e jobs sideload: whisper's and parakeet's
+      # snaps carry several GB of others, which took minutes to upload and
+      # again to download for every shard run (e2e-tests/ci-components.sh).
+      - name: Pick what the e2e jobs fetch
+        id: pick
+        run: |
+          mkdir pick
+          cp ${{ matrix.snap }}-snap/*.snap pick/ 2>/dev/null || true
+          cp ${{ matrix.snap }}-snap/released-revision pick/ 2>/dev/null || true
+          for c in $(e2e-tests/ci-components.sh ${{ matrix.snap }}); do
+              cp "${{ matrix.snap }}-snap/${{ matrix.name }}+$c.comp" pick/ 2>/dev/null || true
+          done
+          ls -l pick
+
       - uses: actions/upload-artifact@v7
         with:
           name: snap-${{ matrix.snap }}-${{ matrix.arch }}
           retention-days: 14
-          path: |
-            ${{ matrix.snap }}-snap/*.snap
-            ${{ matrix.snap }}-snap/*.comp
-            ${{ matrix.snap }}-snap/version/version.metainfo.xml
-            ${{ matrix.snap }}-snap/released-revision
+          path: pick/
           if-no-files-found: error
 
       # What a tester runs: dev/bench-edge.sh against the edge snaps.

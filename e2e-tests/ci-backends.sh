@@ -94,33 +94,29 @@ wait_built() {
     say "snaps run $id $1 the backends of $SHA"
 }
 
-# What snaps.yml builds a backend with besides the snap: the components the
-# images install (parakeet, whisper) or the suites sideload. snapd installs a
-# sideloaded revision with only the components given beside it and refuses a
-# store component on it, so each one is the branch's own.
-components() {
-    case $1 in
-        parakeet) echo model-parakeet-int8 ;;
-        whisper) echo model-base ;;
-        funasr) echo model-sensevoice ;;
-        nemotron) echo model-nemotron-en ;;
-        indicconformer) echo model-indicconformer-hi ;;
-        translation) echo model-translate-en-es model-translate-en-fr model-translate-zh-hans-en ;;
-        piper) echo voice-en-us-ljspeech voice-es-es-davefx voice-fr-fr-siwis ;;
-    esac
-}
+# The components of a backend that the e2e jobs sideload, one list for
+# snaps.yml (which uploads only these) and the fetch below.
+components() { "$(dirname "${BASH_SOURCE[0]}")/ci-components.sh" "$1"; }
 
 # Each backend snaps run $id built from this branch's inputs (it builds those
 # that differ from main's, and uploads them), with its components, into
 # BRANCH_DIR. myna-text is the tree's own build in e2e.yml.
 fetch_branch_builds() {
-    local out=${BRANCH_DIR:-branch-backends} s c snap version raw
+    local out=${BRANCH_DIR:-branch-backends} s c p pids snap version raw
+    pids=""
     mkdir -p "$out"
     raw=$(mktemp -d)
+    # Downloaded side by side: one after another they were 12 minutes.
     for s in $BACKENDS; do
         [ "$s" != text ] || continue
-        gh run download "$id" -R "$GITHUB_REPOSITORY" -n "snap-$s-amd64" -D "$raw/$s" >&2 \
-            || fail "cannot download snap-$s-amd64 of snaps run $id"
+        gh run download "$id" -R "$GITHUB_REPOSITORY" -n "snap-$s-amd64" -D "$raw/$s" >&2 &
+        pids="$pids $s:$!"
+    done
+    for p in $pids; do
+        wait "${p#*:}" || fail "cannot download snap-${p%%:*}-amd64 of snaps run $id"
+    done
+    for s in $BACKENDS; do
+        [ "$s" != text ] || continue
         snap=$(find "$raw/$s" -maxdepth 1 -name "myna-${s}_*.snap" | head -1)
         if [ -z "$snap" ]; then
             rm -rf "${raw:?}/$s"
