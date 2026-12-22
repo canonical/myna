@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 13:47+0000\n"
+"POT-Creation-Date: 2026-12-22 14:29+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -235,7 +235,7 @@ msgid "Model Settings"
 msgstr ""
 
 #. TRANSLATORS: the name of a setting of a processing step.
-#: src/app/mod.rs:180 ../myna-control/src/backend_apply.rs:370
+#: src/app/mod.rs:180 ../myna-control/src/backend_apply/mod.rs:370
 #: ../myna-control/src/diagnostics/render.rs:235
 #: ../myna-control/src/presentation.rs:168 src/graph_editor_ui.rs:587
 #: po/task-labels.rs:13
@@ -294,7 +294,7 @@ msgstr ""
 msgid "The model changed while it was being switched on. Try again."
 msgstr ""
 
-#: src/backend_ui/mod.rs:412 src/backend_ui/apply.rs:140
+#: src/backend_ui/mod.rs:412 src/backend_ui/apply/mod.rs:140
 msgid "Wait for the current change to finish."
 msgstr ""
 
@@ -302,118 +302,118 @@ msgstr ""
 msgid "Could not read the installed models."
 msgstr ""
 
-#: src/backend_ui/apply.rs:155
+#: src/backend_ui/apply/mod.rs:155
 msgid "Applying and restarting the model…"
 msgstr ""
 
 #. TRANSLATORS: {setting} is a setting's name on Model Settings, such as "Unload when idle (seconds)".
-#: src/backend_ui/apply.rs:300
+#: src/backend_ui/apply/mod.rs:300
 msgid "Changing “{setting}” failed"
 msgstr ""
 
 #. TRANSLATORS: {setting} is a setting's name on Model Settings, such as "Unload when idle (seconds)".
-#: src/backend_ui/apply.rs:303
+#: src/backend_ui/apply/mod.rs:303
 msgid "Changing “{setting}” could not be confirmed"
 msgstr ""
 
-#: src/backend_ui/apply.rs:361
+#: src/backend_ui/apply/mod.rs:361
 msgid "The model kept a different value than the one you chose."
 msgstr ""
 
-#: src/backend_ui/apply.rs:368
+#: src/backend_ui/apply/mod.rs:368
 msgid "The setting was saved, but the model did not start again."
 msgstr ""
 
-#: src/backend_ui/apply.rs:375
+#: src/backend_ui/apply/mod.rs:375
 msgid "The setting was changed, but it could not be read back."
 msgstr ""
 
-#: src/backend_ui/apply.rs:382
+#: src/backend_ui/apply/mod.rs:382
 msgid "The setting was changed, but reading it back was interrupted."
 msgstr ""
 
-#: src/backend_ui/apply.rs:400 src/backend_ui/apply.rs:439
+#: src/backend_ui/apply/mod.rs:400 src/backend_ui/apply/mod.rs:439
 msgid "The system did not allow the change."
 msgstr ""
 
-#: src/backend_ui/apply.rs:407 src/backend_ui/apply.rs:442
+#: src/backend_ui/apply/mod.rs:407 src/backend_ui/apply/mod.rs:442
 msgid "The model rejected the value."
 msgstr ""
 
-#: src/backend_ui/apply.rs:414 src/backend_ui/apply.rs:445
+#: src/backend_ui/apply/mod.rs:414 src/backend_ui/apply/mod.rs:445
 #: src/backend_ui/switch.rs:251
 msgid "The change could not be made."
 msgstr ""
 
-#: src/backend_ui/apply.rs:436
+#: src/backend_ui/apply/mod.rs:436
 msgid "The change was interrupted after it started."
 msgstr ""
 
-#: src/backend_ui/apply.rs:466
+#: src/backend_ui/apply/mod.rs:466
 msgid "Some operations completed before the apply failed.\n"
 msgstr ""
 
-#: src/backend_ui/apply.rs:470
+#: src/backend_ui/apply/mod.rs:470
 msgid "No privileged operations completed.\n"
 msgstr ""
 
-#: src/backend_ui/apply.rs:472
+#: src/backend_ui/apply/mod.rs:472
 msgid "Completed operations:\n"
 msgstr ""
 
-#: src/backend_ui/apply.rs:483 src/backend_ui/switch.rs:337
+#: src/backend_ui/apply/mod.rs:483 src/backend_ui/switch.rs:337
 #: ../myna-control/src/failure.rs:40
 msgid "Exit status:"
 msgstr ""
 
-#: src/backend_ui/apply.rs:492 src/backend_ui/switch.rs:346
+#: src/backend_ui/apply/mod.rs:492 src/backend_ui/switch.rs:346
 #: ../myna-control/src/failure.rs:48
 msgid "Standard error:"
 msgstr ""
 
-#: src/backend_ui/apply.rs:499
+#: src/backend_ui/apply/mod.rs:499
 msgid "Failure:\n"
 msgstr ""
 
-#: src/backend_ui/apply.rs:503
+#: src/backend_ui/apply/mod.rs:503
 msgid "Reconciliation read-back:\n"
 msgstr ""
 
-#: src/backend_ui/apply.rs:519
+#: src/backend_ui/apply/mod.rs:519
 msgid "Model:"
 msgstr ""
 
-#: src/backend_ui/apply.rs:525
+#: src/backend_ui/apply/mod.rs:525
 msgid "Services: none"
 msgstr ""
 
-#: src/backend_ui/apply.rs:527
+#: src/backend_ui/apply/mod.rs:527
 msgid "Services:"
 msgstr ""
 
-#: src/backend_ui/apply.rs:538
+#: src/backend_ui/apply/mod.rs:538
 msgid "Status: unavailable"
 msgstr ""
 
-#: src/backend_ui/apply.rs:545
+#: src/backend_ui/apply/mod.rs:545
 msgid "Post-failure surface errors:"
 msgstr ""
 
 #. TRANSLATORS: {name} is the model part or snap being downloaded, such as "model-small"; {done} and {total} are sizes such as "210.0 MB".
-#: src/backend_ui/apply.rs:563
+#: src/backend_ui/apply/mod.rs:563
 msgid "Downloading {name}: {done} of {total}"
 msgstr ""
 
-#: src/backend_ui/apply.rs:575
+#: src/backend_ui/apply/mod.rs:575
 msgid "Persisted values could not be read."
 msgstr ""
 
-#: src/backend_ui/apply.rs:598
+#: src/backend_ui/apply/mod.rs:598
 msgid "missing"
 msgstr ""
 
 #. TRANSLATORS: {key} is a setting's key, such as "streaming"; {requested} and {actual} are its values.
-#: src/backend_ui/apply.rs:600
+#: src/backend_ui/apply/mod.rs:600
 msgid "{key}: asked for {requested}, read back {actual}"
 msgstr ""
 
@@ -501,7 +501,7 @@ msgstr ""
 msgid "Diagnostics copied. Paste them into the issue."
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:176 src/processing_ui.rs:1520
+#: src/backend_ui/diagnostics.rs:176 src/processing_ui.rs:1525
 msgid "Could not open the web browser"
 msgstr ""
 
@@ -596,7 +596,7 @@ msgid ""
 "setup's model menu."
 msgstr ""
 
-#: src/backend_ui/page.rs:241 ../myna-control/src/step_view.rs:535
+#: src/backend_ui/page.rs:241 ../myna-control/src/step_view.rs:547
 msgid "Language"
 msgstr ""
 
@@ -783,47 +783,47 @@ msgstr ""
 msgid "several models"
 msgstr ""
 
-#: ../myna-control/src/backend_apply.rs:98
+#: ../myna-control/src/backend_apply/mod.rs:98
 msgid "selector value must be text"
 msgstr ""
 
-#: ../myna-control/src/backend_apply.rs:116
+#: ../myna-control/src/backend_apply/mod.rs:116
 msgid "the model's settings command could not be found"
 msgstr ""
 
-#: ../myna-control/src/backend_apply.rs:371
+#: ../myna-control/src/backend_apply/mod.rs:371
 msgid "the model's restart command could not be built"
 msgstr ""
 
-#: ../myna-control/src/backend_apply.rs:443
+#: ../myna-control/src/backend_apply/mod.rs:443
 #: ../myna-control/src/adapters/snap/modelctl.rs:257
 msgid "value must be a finite number"
 msgstr ""
 
-#: ../myna-control/src/backend_apply.rs:473
+#: ../myna-control/src/backend_apply/mod.rs:473
 msgid "The model's restart could not be confirmed."
 msgstr ""
 
-#: ../myna-control/src/backend_apply.rs:498
+#: ../myna-control/src/backend_apply/mod.rs:498
 msgid "The model did not restart."
 msgstr ""
 
-#: ../myna-control/src/backend_apply.rs:520
+#: ../myna-control/src/backend_apply/mod.rs:520
 msgctxt "service state"
 msgid "active"
 msgstr ""
 
-#: ../myna-control/src/backend_apply.rs:521
+#: ../myna-control/src/backend_apply/mod.rs:521
 msgctxt "service state"
 msgid "inactive"
 msgstr ""
 
-#: ../myna-control/src/backend_apply.rs:522
+#: ../myna-control/src/backend_apply/mod.rs:522
 msgctxt "service state"
 msgid "failed"
 msgstr ""
 
-#: ../myna-control/src/backend_apply.rs:523
+#: ../myna-control/src/backend_apply/mod.rs:523
 msgctxt "service state"
 msgid "unknown"
 msgstr ""
@@ -2019,28 +2019,28 @@ msgstr ""
 msgid "Installing {percent}%"
 msgstr ""
 
-#: ../myna-control/src/step_view.rs:532
+#: ../myna-control/src/step_view.rs:544
 msgid "Clean Up"
 msgstr ""
 
-#: ../myna-control/src/step_view.rs:533
+#: ../myna-control/src/step_view.rs:545
 msgid "Formatting"
 msgstr ""
 
-#: ../myna-control/src/step_view.rs:534
+#: ../myna-control/src/step_view.rs:546
 msgid "Spoken Commands"
 msgstr ""
 
-#: ../myna-control/src/step_view.rs:536
+#: ../myna-control/src/step_view.rs:548
 msgid "Rewriting"
 msgstr ""
 
-#: ../myna-control/src/step_view.rs:537
+#: ../myna-control/src/step_view.rs:549
 #: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:258
 msgid "Vocabulary"
 msgstr ""
 
-#: ../myna-control/src/step_view.rs:538
+#: ../myna-control/src/step_view.rs:550
 msgid "Other"
 msgstr ""
 
@@ -2309,7 +2309,7 @@ msgstr ""
 msgid "Cannot run"
 msgstr ""
 
-#: src/captions_live.rs:139 ../myna-control/src/graphs_view.rs:288
+#: src/captions_live.rs:139 ../myna-control/src/graphs_view.rs:290
 msgid "Modified"
 msgstr ""
 
@@ -2564,43 +2564,52 @@ msgstr ""
 msgid "Named after the recording, saved in {folder}"
 msgstr ""
 
+#. TRANSLATORS: {language} is the language the steps read, such as "English".
+#: ../myna-control/src/graphs_view.rs:301
+msgid "Steps for {language}"
+msgstr ""
+
+#: ../myna-control/src/graphs_view.rs:304
+msgid "Any language"
+msgstr ""
+
 #. TRANSLATORS: {language} is the language dictated, such as "Deutsch".
-#: ../myna-control/src/graphs_view.rs:312
+#: ../myna-control/src/graphs_view.rs:327
 msgid "No step runs in {language}; your words are typed unchanged"
 msgstr ""
 
 #. TRANSLATORS: a link after "Cannot run on <language>"; opens a web page to ask for support.
-#: ../myna-control/src/graphs_view.rs:319
+#: ../myna-control/src/graphs_view.rs:334
 msgid "Ask for it"
 msgstr ""
 
 #. TRANSLATORS: {step} is a processing step, {language} a language. Opens a web page to ask for it.
-#: ../myna-control/src/graphs_view.rs:325
+#: ../myna-control/src/graphs_view.rs:340
 msgid "Ask for {step} in {language} on the web"
 msgstr ""
 
 #. TRANSLATORS: {step} is a processing step, {language} a language. Names a link that asks a plugin for it.
-#: ../myna-control/src/graphs_view.rs:333
+#: ../myna-control/src/graphs_view.rs:348
 msgid "Ask for {step} in {language}"
 msgstr ""
 
 #. TRANSLATORS: {size} is a size such as "5.4 GB".
-#: ../myna-control/src/graphs_view.rs:344
+#: ../myna-control/src/graphs_view.rs:359
 msgid "{size} on disk"
 msgstr ""
 
 #. TRANSLATORS: {size} is a size such as "52 MB".
-#: ../myna-control/src/graphs_view.rs:348
+#: ../myna-control/src/graphs_view.rs:363
 msgid "{size} in memory"
 msgstr ""
 
 #. TRANSLATORS: gigabytes of memory or disk in use.
-#: ../myna-control/src/graphs_view.rs:366
+#: ../myna-control/src/graphs_view.rs:381
 msgid "{n} GB"
 msgstr ""
 
 #. TRANSLATORS: megabytes of memory or disk in use.
-#: ../myna-control/src/graphs_view.rs:369
+#: ../myna-control/src/graphs_view.rs:384
 msgid "{n} MB"
 msgstr ""
 
@@ -2735,54 +2744,54 @@ msgid "{setup} copy"
 msgstr ""
 
 #. TRANSLATORS: a graph's steps, then why it does not run yet.
-#: src/processing_ui.rs:1090 src/processing_ui.rs:1502
+#: src/processing_ui.rs:1090 src/processing_ui.rs:1507
 msgid "{steps} (needs a download)"
 msgstr ""
 
-#: src/processing_ui.rs:1191
+#: src/processing_ui.rs:1196
 msgid "In use."
 msgstr ""
 
 #. TRANSLATORS: appended to a setup's description for screen readers.
-#: src/processing_ui.rs:1199
+#: src/processing_ui.rs:1204
 msgid "Modified from the ready-made setup."
 msgstr ""
 
 #. TRANSLATORS: a setup's name for screen readers when it is the one on.
-#: src/processing_ui.rs:1208
+#: src/processing_ui.rs:1213
 msgid "{setup}, in use"
 msgstr ""
 
 #. TRANSLATORS: said by the screen reader when a setup is picked.
-#: src/processing_ui.rs:1233
+#: src/processing_ui.rs:1238
 msgid "{setup} in use"
 msgstr ""
 
-#: src/processing_ui.rs:1240
+#: src/processing_ui.rs:1245
 msgid "{setup} is experimental and works on English only"
 msgstr ""
 
 #. TRANSLATORS: names the language picker of a setup such as "Write it in another language".
-#: src/processing_ui.rs:1288
+#: src/processing_ui.rs:1293
 msgid "Language for {setup}"
 msgstr ""
 
 #. TRANSLATORS: a toast after deleting a setup; {setup} is its name.
-#: src/processing_ui.rs:1329
+#: src/processing_ui.rs:1334
 msgid "Deleted {setup}"
 msgstr ""
 
 #. TRANSLATORS: names a setup's radio button; {setup} is its name.
-#: src/processing_ui.rs:1373
+#: src/processing_ui.rs:1378
 msgid "Use {setup}"
 msgstr ""
 
-#: src/processing_ui.rs:1491
+#: src/processing_ui.rs:1496
 msgid "No steps"
 msgstr ""
 
 #. TRANSLATORS: a graph's steps, then why some do not run.
-#: src/processing_ui.rs:1506
+#: src/processing_ui.rs:1511
 msgid "{steps} (some steps cannot run)"
 msgstr ""
 
@@ -3117,80 +3126,80 @@ msgstr ""
 msgid "Play Recording"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:285
+#: src/past_dictations_ui/mod.rs:289
 msgid "No app is installed to play recordings. Copy Path gives where it is."
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:297
+#: src/past_dictations_ui/mod.rs:298
 msgid "Could not play the recording"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:389
+#: src/past_dictations_ui/mod.rs:386
 msgid "No changes"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:466
+#: src/past_dictations_ui/mod.rs:463
 msgid "Not all typed: the field lost focus"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:467
+#: src/past_dictations_ui/mod.rs:464
 msgid "Cancelled"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:484
+#: src/past_dictations_ui/mod.rs:481
 msgid "Text"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:492
+#: src/past_dictations_ui/mod.rs:489
 msgid "Copy Text"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:494
+#: src/past_dictations_ui/mod.rs:491
 msgid "Copy Heard"
 msgstr ""
 
 #. TRANSLATORS: {model} answered a processing step in {ms} milliseconds.
-#: src/past_dictations_ui/mod.rs:512
+#: src/past_dictations_ui/mod.rs:509
 msgid "{model}, {ms} ms"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:519
+#: src/past_dictations_ui/mod.rs:516
 msgid "not used for some of it"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:521
+#: src/past_dictations_ui/mod.rs:518
 msgid "not used"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:547
+#: src/past_dictations_ui/mod.rs:544
 msgid "Keep For"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:552
+#: src/past_dictations_ui/mod.rs:549
 msgid "How many"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:556
+#: src/past_dictations_ui/mod.rs:553
 msgid "Minutes"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:557
+#: src/past_dictations_ui/mod.rs:554
 msgid "Days"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:558
+#: src/past_dictations_ui/mod.rs:555
 msgid "Weeks"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:559
+#: src/past_dictations_ui/mod.rs:556
 msgid "Months"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:560
+#: src/past_dictations_ui/mod.rs:557
 msgid "Years"
 msgstr ""
 
-#: src/past_dictations_ui/mod.rs:566
+#: src/past_dictations_ui/mod.rs:563
 msgid "Unit"
 msgstr ""
 

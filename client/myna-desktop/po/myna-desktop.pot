@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 13:47+0000\n"
+"POT-Creation-Date: 2026-12-22 14:29+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -68,11 +68,11 @@ msgstr ""
 msgid "⚠️ Dictation error"
 msgstr ""
 
-#: ../myna-providers/src/controller/mod.rs:620
+#: ../myna-providers/src/controller/mod.rs:644
 msgid "Text field closed"
 msgstr ""
 
-#: ../myna-providers/src/controller/mod.rs:628
+#: ../myna-providers/src/controller/mod.rs:652
 msgid "Dictation cancelled"
 msgstr ""
 

@@ -14,12 +14,12 @@ src/app/mod.rs
 src/app/settings_page.rs
 ../myna-control/src/active_backend.rs
 src/backend_ui/mod.rs
-src/backend_ui/apply.rs
+src/backend_ui/apply/mod.rs
 src/backend_ui/catalog.rs
 src/backend_ui/diagnostics.rs
 src/backend_ui/page.rs
 src/backend_ui/switch.rs
-../myna-control/src/backend_apply.rs
+../myna-control/src/backend_apply/mod.rs
 ../myna-control/src/adapters/snap/modelctl.rs
 ../myna-control/src/failure.rs
 ../myna-control/src/adapters/snap/install_failure.rs
