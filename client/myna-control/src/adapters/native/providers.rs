@@ -89,7 +89,6 @@ fn read(share: &Path) -> Option<Published> {
     let id = env.get("PROVIDER_ID").filter(|id| !id.is_empty())?.clone();
     let role = env
         .get("ROLE")
-        .or_else(|| env.get("MYNA_ROLE"))
         .cloned()
         .unwrap_or_else(|| ROLE_SPEECH.to_owned());
     Some(Published {

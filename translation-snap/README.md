@@ -3,7 +3,7 @@
 `myna-translation` serves Mozilla's Firefox Translations models, one snap
 component per directed language pair, run by bergamot-translator. Its daemon
 is the text snap's, `client/myna-text`, speaking `myna-text-v1` through the
-`inference-provider` share with `MYNA_ROLE=text`; see `text-snap/README.md`
+`inference-provider` share with `ROLE=text`; see `text-snap/README.md`
 for the wire, the model layout and how components are generated.
 
 ## Build
