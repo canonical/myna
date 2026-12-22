@@ -30,7 +30,7 @@ STORE='$HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
 HISTORY='$HOME/snap/myna/common/.config/glib-2.0/settings/history.jsonl'
 EDIT="python3 -I myna-shot/graphs-edit.py $STORE"
 MODELS='gdbus call --session --dest com.canonical.Myna.Dictation --object-path /com/canonical/Myna/Dictation --method org.freedesktop.DBus.Properties.Get com.canonical.Myna.Dictation TextModels'
-SAID='Hello, comma, there, smiley, thanks. Yeah.'
+SAID='Hello, comma, world, smiley, thanks. Yeah.'
 
 dict() { on "$LIB; $1"; }
 assert_dict() { # description command
@@ -104,6 +104,7 @@ apply "plain" '{}' '{}'
 dictate plain
 typed_is "plain: the spoken comma stays a word" 'comma'
 typed_is "plain: the table's word stays" 'smiley'
+typed_is "plain: the tagger keeps the word between spoken commands" 'Hello, comma, world, smiley'
 typed_is "plain: Yeah. stays" 'Yeah\.'
 evidence plain
 
@@ -111,25 +112,9 @@ step 2 "groups: the sentence group types the comma"
 apply "groups" '{"groups":"layout quotes brackets marks sentence"}' '{}'
 dictate groups
 typed_not "groups: the word comma is gone" 'comma'
-typed_is "groups: a comma stands in its place" 'Hello, there'
+typed_is "groups: a comma stands in its place" 'Hello, world'
 typed_is "groups: Yeah. stays" 'Yeah\.'
 evidence groups
-
-step 2b "KNOWN: tagger v1 deletes a word that was said on purpose"
-# "world, smiley," reads to the retrained tagger (1a0a5256b) as a repair, so
-# "world" is dropped from what was said. The step stays until the tagger keeps
-# it; the day it does, it fails to say that the sentence above can go back.
-assert_on "the fake backend says the sentence the tagger damages" \
-    "sudo snap set myna-fake-backend transcript='Hello, comma, world, smiley, thanks. Yeah.'"
-dictate known
-if dict "$(typed) | grep -q 'Hello, world'" >/dev/null 2>&1; then
-    echo "FAIL: the tagger keeps 'world' now: drop this step and swap 'there' back for 'world' in SAID"; FAILED=1
-else
-    echo "KNOWN: the tagger deletes 'world' from 'Hello, world, smiley,' (tagger v1)"
-fi
-evidence known
-assert_on "the fake backend says the words under test again" \
-    "sudo snap set myna-fake-backend transcript='$SAID'"
 
 step 3 "table: a row of the user's own types its text"
 apply "table" '{"groups":"layout quotes brackets marks sentence","table.en":"smiley = :)","table.fr":"comma = XX"}' '{}'
@@ -137,7 +122,7 @@ dictate table
 typed_not "table: the word smiley is gone" 'smiley'
 typed_is "table: the row's text is typed" ':\)'
 typed_not "table: the word comma is still a command" 'comma'
-typed_is "table: the French row did not change the English comma" 'Hello, there'
+typed_is "table: the French row did not change the English comma" 'Hello, world'
 typed_not "table: the French row's text is not typed" 'XX'
 evidence table
 
@@ -178,7 +163,7 @@ assert_on "Settings stored the groups with the sentence group" \
 assert_on "Settings stored the phrase to remove" "grep -qF '\"remove\":\"Yeah. = ' $STORE"
 dictate settings
 typed_not "settings: the word comma is gone" 'comma'
-typed_is "settings: a comma stands in its place" 'Hello, there'
+typed_is "settings: a comma stands in its place" 'Hello, world'
 typed_not "settings: Yeah. is gone" 'yeah'
 typed_is "settings: the rest is typed" 'smiley, thanks'
 evidence settings
