@@ -6,9 +6,15 @@
 //! method is called over D-Bus ([`Poke`]), and `myna-desktop --toggle`
 //! (`/snap/bin/myna.toggle`) connects to a Unix control socket ([`listen`]),
 //! which shortcuts older Myna Settings wrote still run. All feed one channel,
-//! so they share one press/release parity, and a held key's repeats, from any
-//! of them, toggle nothing ([`REPEAT_QUIET`]); every poke still tells the text
+//! so they share one press/release parity; every poke still tells the text
 //! input backend the activation continues ([`ControlTrigger::hear`]).
+//!
+//! Only the socket cannot tell a held key's repeats from presses: a desktop
+//! runs its command again for each, and none sees the release. So a socket
+//! poke close after another socket poke is folded as a repeat
+//! ([`REPEAT_QUIET`]). The portal (`Deactivated`) and D-Bus pokes are single
+//! presses ([`Poke::press`]): each is a toggle at once, and a socket poke
+//! after one is a first press.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -100,7 +106,8 @@ impl Arrival {
 #[derive(Debug, Clone)]
 pub struct Poke {
     tx: mpsc::Sender<Arrival>,
-    last: Arc<Mutex<Option<Instant>>>,
+    /// When the poke before came, and whether it was a single press.
+    last: Arc<Mutex<Option<(Instant, bool)>>>,
     /// Told of every poke, set once the backend exists ([`ControlTrigger::hear`]).
     activation: Arc<Mutex<Activation>>,
     requested: Requested,
@@ -134,16 +141,32 @@ impl Poke {
         self.requested.clone()
     }
 
-    /// A poke for the dictation shortcut's setup.
+    /// A poke from the control socket: what a desktop shortcut's command
+    /// sends on every press and again on every repeat of a held key, with no
+    /// release to tell them apart. A poke close after another socket poke may
+    /// be a repeat and is folded into it (see [`REPEAT_QUIET`]).
     pub fn poke(&self) {
-        self.poke_setup(None);
+        self.send(None, false);
+    }
+
+    /// A press that is one press: the portal's `Activated` (which has its
+    /// `Deactivated` and no repeats) and the `Toggle` methods over D-Bus. It
+    /// is always a toggle, however soon after another poke, and a socket poke
+    /// that follows it is a first press, never its repeat.
+    pub fn press(&self) {
+        self.send(None, true);
+    }
+
+    /// [`Poke::press`] for the setup `setup`.
+    pub fn press_setup(&self, setup: Option<String>) {
+        self.send(setup, true);
     }
 
     /// Never blocks: a full backlog drops the poke. Every poke is the user's
     /// activation, a repeat too, and the backend hears it at once: a held key
     /// may keep focus off the field while the controller is busy elsewhere.
     /// `setup` names the setup that should run if this poke starts a session.
-    pub fn poke_setup(&self, setup: Option<String>) {
+    fn send(&self, setup: Option<String>, single: bool) {
         self.requested.set(setup);
         let activation = self
             .activation
@@ -156,9 +179,13 @@ impl Poke {
             .last
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let gap = last.map(|before| at.duration_since(before));
+        // Only a socket poke after a socket poke can be a repeat.
+        let gap = match *last {
+            Some((before, false)) if !single => Some(at.duration_since(before)),
+            _ => None,
+        };
         myna_core::dbg_log!("trigger", "poke, {gap:?} after the one before");
-        *last = Some(at);
+        *last = Some((at, single));
         let _sent = self.tx.try_send(Arrival { at, gap });
     }
 }
@@ -334,7 +361,7 @@ mod tests {
         let trigger = ControlTrigger::new();
         let (poke, requested) = (trigger.poke(), trigger.poke().requested());
         assert_eq!(requested.get(), None);
-        poke.poke_setup(Some("mine".into()));
+        poke.press_setup(Some("mine".into()));
         assert_eq!(requested.get().as_deref(), Some("mine"));
         poke.poke();
         assert_eq!(requested.get(), None);
@@ -590,6 +617,42 @@ mod tests {
         let pressed = Instant::now();
         assert_eq!(trigger.next_edge().await, Some(TriggerEdge::Release));
         assert_eq!(pressed.elapsed(), REPEAT_FOLLOW_LATE);
+    }
+
+    // A person starts a dictation (portal or D-Bus), then presses the shortcut
+    // 0.6 s later and holds it 1.5 s: its first repeat comes 500 ms after the
+    // press, which a socket poke right after a socket poke would be folded into.
+    #[tokio::test(start_paused = true)]
+    async fn a_held_stop_soon_after_a_single_press_start_is_one_stop() {
+        let mut trigger = ControlTrigger::new();
+        let poke = trigger.poke();
+
+        poke.press();
+        assert_eq!(trigger.next_edge().await, Some(TriggerEdge::Press));
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        poke.poke();
+        assert_eq!(trigger.next_edge().await, Some(TriggerEdge::Release));
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        for _ in 0..20 {
+            poke.poke();
+            tokio::time::sleep(Duration::from_millis(33)).await;
+        }
+        assert!(!has_edge(&mut trigger).await, "a repeat toggled");
+    }
+
+    // A single press is never a repeat, however soon it follows another.
+    #[tokio::test(start_paused = true)]
+    async fn single_presses_in_a_row_each_toggle() {
+        let mut trigger = ControlTrigger::new();
+        let poke = trigger.poke();
+
+        poke.press();
+        assert_eq!(trigger.next_edge().await, Some(TriggerEdge::Press));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        poke.press();
+        assert_eq!(trigger.next_edge().await, Some(TriggerEdge::Release));
+        poke.press();
+        assert_eq!(trigger.next_edge().await, Some(TriggerEdge::Press));
     }
 
     // The controller reads the trigger in a select, so a read dropped while

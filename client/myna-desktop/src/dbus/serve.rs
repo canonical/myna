@@ -268,7 +268,7 @@ impl DictationObject {
             return;
         }
         if let Some(trigger) = &self.trigger {
-            trigger.poke();
+            trigger.press();
         }
     }
 
@@ -302,7 +302,7 @@ impl DictationObject {
     /// the one in use when it starts a session. A setup's own keys call it.
     fn toggle_setup(&self, id: &str) {
         if let Some(trigger) = &self.trigger {
-            trigger.poke_setup(Some(id.to_owned()));
+            trigger.press_setup(Some(id.to_owned()));
         }
     }
 

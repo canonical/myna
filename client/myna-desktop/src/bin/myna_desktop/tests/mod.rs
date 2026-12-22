@@ -313,7 +313,7 @@ fn a_press_runs_the_setup_the_poke_named() {
         id(&live).as_deref(),
         Some(myna_graphs::graphs::DEFAULT_PRESET)
     );
-    poke.poke_setup(Some("clean-and-tidy".into()));
+    poke.press_setup(Some("clean-and-tidy".into()));
     assert_eq!(id(&live).as_deref(), Some("clean-and-tidy"));
     poke.poke();
     assert_eq!(

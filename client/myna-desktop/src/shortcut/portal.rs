@@ -1116,7 +1116,7 @@ async fn listen(
                 }
                 if member == "Activated" {
                     if presses.activated() {
-                        poke.poke();
+                        poke.press();
                     }
                 } else {
                     presses.released();
