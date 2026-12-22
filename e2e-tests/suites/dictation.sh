@@ -152,6 +152,10 @@ dict journal_mark
 dict dictation_toggle
 assert_dict "recording" 'wait_until 10 dictation_state_is recording'
 assert_dict "the first segment lands" "wait_until 10 field_is plain '$FIRST'"
+# Command shortcuts cannot see releases (client/.kb/desktop-integration.md):
+# a press held under 0.8 s after a start reads as the repeats of the start.
+# The portal trigger has no such limit.
+dict 'sleep 1.2'
 dict 'key super+j@1500'
 assert_dict "the held key stops it" 'wait_until 10 dictation_state_is idle'
 assert_dict "and nothing starts again" 'sleep 3; dictation_state_is idle'
