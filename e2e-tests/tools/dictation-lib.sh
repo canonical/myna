@@ -488,11 +488,35 @@ draft_bubble_shows() {
 # The HUD host's log carries no GTK critical (a layout bug the HUD survives).
 hud_log_clean() { ! grep -q 'CRITICAL' "$HOME/myna-shot/out/hud-host.log"; }
 
+# without_icon_race FILE: FILE minus GTK's icon cache race, exactly its three
+# GLib-GObject criticals in a row under one timestamp (GTK #8286, task
+# gtk-icon-cache-race-report): a lookup takes a reference on an icon another
+# thread is finalizing. Any other critical, or a part of the burst alone,
+# stays.
+without_icon_race() {
+    awk '
+        function stamp(l) { return match(l, /\*\*: [0-9:.]+:/) ? substr(l, RSTART, RLENGTH) : "" }
+        function is(l, what) { return l ~ ("^\\(myna-config:[0-9]+\\): GLib-GObject-CRITICAL \\*\\*: [0-9:.]+: " what " failed$") }
+        NF { line[n++] = $0 }
+        END {
+            for (i = 0; i < n; i++) {
+                if (is(line[i], "object_ref: assertion \x27!object_already_finalized\x27") \
+                    && is(line[i + 1], "g_object_ref: assertion \x27G_IS_OBJECT \\(object\\)\x27") \
+                    && is(line[i + 2], "g_object_unref: assertion \x27G_IS_OBJECT \\(object\\)\x27") \
+                    && stamp(line[i]) == stamp(line[i + 1]) && stamp(line[i]) == stamp(line[i + 2])) {
+                    i += 2
+                    continue
+                }
+                print line[i]
+            }
+        }' "$1"
+}
+
 # app_log_clean FILE: Settings' log holds no GTK or GLib critical or warning.
 # Allowed: GTK 4.24's X11 frame-timings warning, exactly that line
-# (task gtk-frame-timings-upstream-followup).
+# (task gtk-frame-timings-upstream-followup), and GTK's icon cache race.
 app_log_clean() {
-    ! grep -v "Theme parser error" "$1" \
+    ! without_icon_race "$1" | grep -v "Theme parser error" \
         | grep -Ev '^\(myna-config:[0-9]+\): Gdk-WARNING \*\*: [0-9:.]+: gdk_frame_timings_submitted\(\) called on submitted frame\.$' \
         | grep -E "CRITICAL|-WARNING|\*\* *\("
 }

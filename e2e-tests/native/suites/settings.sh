@@ -172,6 +172,7 @@ assert_on "the file's comment and its other keys are kept" "grep -qx '# mine' $F
 step 5 "Settings never reached for snapd, pkexec or modelctl"
 assert_on "nothing connected where snapd's socket would be" '[ ! -s myna-shot/out/snapd-trap.log ]'
 assert_on "Settings ran no pkexec, snap or modelctl" '! grep -qiE "pkexec|modelctl|snapd" myna-shot/out/app.log'
-assert_on "Settings logged no GTK critical" '! grep -q CRITICAL myna-shot/out/app.log'
+assert_on "Settings logged no GTK critical" \
+    '. myna-shot/dictation-lib.sh; ! without_icon_race myna-shot/out/app.log | grep -q CRITICAL'
 
 suite_status
