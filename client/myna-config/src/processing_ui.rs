@@ -1115,13 +1115,11 @@ impl ProcessingUi {
                 self.clicked.borrow(),
             );
             let at = kept.len();
-            if intact
-                && old_keys.get(at) == Some(&key)
-                && old_rows
-                    .get(at)
-                    .is_some_and(|r| r.widget_name() == graph.id)
-            {
-                kept.push(old_rows[at].clone());
+            let same = old_rows.get(at).filter(|r| {
+                intact && old_keys.get(at) == Some(&key) && r.widget_name() == graph.id
+            });
+            if let Some(row) = same {
+                kept.push(row.clone());
                 row_keys.push(key);
                 continue;
             }
