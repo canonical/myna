@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Fake Myna daemon for lab probes: one captions setup on the session bus.
 
-`Say(n, title)` shows n speakers (99: no captions at all).
+`Say(n, title)` shows n speakers (99: no captions at all); `Set(json)`
+sets the Captions property as given.
 """
 
 import json
@@ -30,6 +31,7 @@ XML = f"""<node><interface name="{NAME}">
 <method name="Draft">
 <arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/>
 </method>
+<method name="Set"><arg type="s" direction="in"/></method>
 <method name="Say"><arg type="u" direction="in"/><arg type="s" direction="in"/></method>
 </interface></node>"""
 TITLE = "A talk with seven speakers"
@@ -105,6 +107,18 @@ def call(
         )
         names = ("State", "StatusMessage", "Activity", "DraftText", "DraftTail")
         changed = {k: GLib.Variant("s", PROPS[k]) for k in names}
+        conn.emit_signal(
+            None,
+            path,
+            "org.freedesktop.DBus.Properties",
+            "PropertiesChanged",
+            GLib.Variant("(sa{sv}as)", (iface, changed, [])),
+        )
+        invocation.return_value(None)
+        return
+    if method == "Set":
+        (PROPS["Captions"],) = params.unpack()
+        changed = {"Captions": GLib.Variant("s", PROPS["Captions"])}
         conn.emit_signal(
             None,
             path,
