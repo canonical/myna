@@ -9,12 +9,12 @@
 //! so they share one press/release parity; every poke still tells the text
 //! input backend the activation continues ([`ControlTrigger::hear`]).
 //!
-//! Only the socket cannot tell a held key's repeats from presses: a desktop
-//! runs its command again for each, and none sees the release. So a socket
-//! poke close after another socket poke is folded as a repeat
-//! ([`REPEAT_QUIET`]). The portal (`Deactivated`) and D-Bus pokes are single
-//! presses ([`Poke::press`]): each is a toggle at once, and a socket poke
-//! after one is a first press.
+//! A shortcut's command (the socket, or `Toggle` over D-Bus) cannot tell a
+//! held key's repeats from presses: the desktop runs it again for each, and
+//! none sees the release. So a poke close after another is folded as a repeat
+//! ([`REPEAT_QUIET`]), which reads a press made within 0.8 s of the poke
+//! before as that poke's repeat. The portal has `Deactivated` and no repeats:
+//! its pokes are single presses ([`Poke::press`]), each a toggle at once.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -141,31 +141,31 @@ impl Poke {
         self.requested.clone()
     }
 
-    /// A poke from the control socket: what a desktop shortcut's command
-    /// sends on every press and again on every repeat of a held key, with no
-    /// release to tell them apart. A poke close after another socket poke may
+    /// A poke from a desktop shortcut's command (the control socket, or the
+    /// `Toggle` method over D-Bus, which `myna toggle` and `gdbus call` use):
+    /// the command runs on every press and again on every repeat of a held
+    /// key, with no release to tell them apart. A poke close after another may
     /// be a repeat and is folded into it (see [`REPEAT_QUIET`]).
     pub fn poke(&self) {
         self.send(None, false);
     }
 
-    /// A press that is one press: the portal's `Activated` (which has its
-    /// `Deactivated` and no repeats) and the `Toggle` methods over D-Bus. It
-    /// is always a toggle, however soon after another poke, and a socket poke
-    /// that follows it is a first press, never its repeat.
+    /// A press that is one press: the portal's `Activated`, which has its
+    /// `Deactivated` and no repeats. It is always a toggle at once, however
+    /// soon after another poke, and a socket or D-Bus poke that follows it is
+    /// a first press, never its repeat.
     pub fn press(&self) {
         self.send(None, true);
-    }
-
-    /// [`Poke::press`] for the setup `setup`.
-    pub fn press_setup(&self, setup: Option<String>) {
-        self.send(setup, true);
     }
 
     /// Never blocks: a full backlog drops the poke. Every poke is the user's
     /// activation, a repeat too, and the backend hears it at once: a held key
     /// may keep focus off the field while the controller is busy elsewhere.
     /// `setup` names the setup that should run if this poke starts a session.
+    pub fn poke_setup(&self, setup: Option<String>) {
+        self.send(setup, false);
+    }
+
     fn send(&self, setup: Option<String>, single: bool) {
         self.requested.set(setup);
         let activation = self
@@ -361,7 +361,7 @@ mod tests {
         let trigger = ControlTrigger::new();
         let (poke, requested) = (trigger.poke(), trigger.poke().requested());
         assert_eq!(requested.get(), None);
-        poke.press_setup(Some("mine".into()));
+        poke.poke_setup(Some("mine".into()));
         assert_eq!(requested.get().as_deref(), Some("mine"));
         poke.poke();
         assert_eq!(requested.get(), None);
