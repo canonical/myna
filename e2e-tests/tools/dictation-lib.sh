@@ -56,7 +56,9 @@ orca_ready() {
 orca_gone() { ! pgrep -u "$(id -u)" -x orca >/dev/null; }
 orca_quit() {
     timeout -k 2 10 orca --quit >/dev/null 2>&1
-    wait_until 5 orca_gone && return 0
+    # Orca 46 writes its debug log on the way out, which takes longer than
+    # the client waits; killing it before then loses what it said.
+    wait_until 40 orca_gone && return 0
     echo "orca_quit: Orca ignored --quit, killing it" >&2
     pkill -u "$(id -u)" -x orca
     wait_until 5 orca_gone
