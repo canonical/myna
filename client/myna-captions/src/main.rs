@@ -1,8 +1,7 @@
 //! The live-captions window. A separate process from the daemon, which has no
 //! display: it follows the daemon's `Captions` property on the session bus
-//! and shows the words of the switched-on captions graph that has some.
-//! Closing it only closes the window; a graph is switched off in Myna
-//! Settings.
+//! and gives each switched-on captions graph its own box: a window with its
+//! own words, title, place, close button and Turn Off.
 
 mod host;
 mod model;
@@ -67,7 +66,9 @@ fn main() -> glib::ExitCode {
         .application_id(APP_ID)
         .flags(gio::ApplicationFlags::NON_UNIQUE)
         .build();
-    app.connect_activate(move |app| activate(app, host));
+    app.connect_activate(move |app| {
+        activate(app, host);
+    });
     app.run_with_args::<&str>(&[])
 }
 
@@ -80,12 +81,6 @@ fn argument(flag: &str) -> Option<String> {
         }
     }
     None
-}
-
-/// The captions graph to show instead of the one with words, from the
-/// command line's `--graph <id>`.
-fn preferred() -> Option<String> {
-    argument("--graph")
 }
 
 /// Draw the caption in the look the daemon published, when it changed.
@@ -205,16 +200,23 @@ fn title_parts(pill: &gtk::Widget) -> (Option<gtk::Label>, gtk::Box) {
     (title, chip_bar)
 }
 
-/// Let `kind` host `window`: it moves itself by `pill` where it must, and
+/// Let `kind` host the `window` of setup `id`, `slot` boxes up: it moves itself by `pill` where it must, and
 /// takes the keyboard only while a speaker in `chips` is being renamed.
-fn hosted(kind: host::Kind, window: &gtk::Window, pill: &gtk::Widget, chips: &gtk::Box) {
+fn hosted(
+    kind: host::Kind,
+    window: &gtk::Window,
+    pill: &gtk::Widget,
+    chips: &gtk::Box,
+    id: &str,
+    slot: usize,
+) {
     // GTK's own input method, not the session's: through IBus the window
     // would hold an input context that KWin's input method takes for the
     // focused one, and dictated text went to it rather than the field.
     if let Some(settings) = gtk::Settings::default() {
         settings.set_gtk_im_module(Some("gtk-im-context-simple"));
     }
-    let host = Rc::new(host::Host::install(kind, window));
+    let host = Rc::new(host::Host::install(kind, window, id, slot));
     overlay::moves_itself(window, pill, host.mover(), host.resizer());
     // The keyboard comes in as a speaker button is pressed, before its list
     // opens: a layer surface changing its keyboard mode dismisses an open
@@ -284,17 +286,6 @@ fn with_notice(notice: Option<String>, text: String, stable: usize) -> (String, 
         Some(note) => (format!("{note}{text}"), note.len() + stable),
         None => (text, stable),
     }
-}
-
-/// Show what was last published again every so often: words age, and the
-/// farewell ends, without the daemon saying anything.
-fn redraw_often(show: &Rc<dyn Fn(&str)>, last: &Rc<RefCell<String>>) {
-    let (show, last) = (Rc::clone(show), Rc::clone(last));
-    glib::timeout_add_local(std::time::Duration::from_millis(250), move || {
-        let json = last.borrow().clone();
-        show(&json);
-        glib::ControlFlow::Continue
-    });
 }
 
 /// Bring the window up if it is not.
@@ -395,16 +386,112 @@ fn older_words(
     })
 }
 
-fn connect_dbus_proxy(
-    show: &Rc<dyn Fn(&str)>,
-    caption: &overlay::Caption,
-    look: &Rc<RefCell<Option<Look>>>,
-    names: &Rc<RefCell<HashMap<u32, String>>>,
-    shown: &Rc<RefCell<String>>,
-    proxy: &Rc<RefCell<Option<gio::DBusProxy>>>,
-    chrome: &Rc<dyn Fn(&str)>,
-) {
-    let proxy = Rc::clone(proxy);
+/// One setup's box: its own window, words, placement, close and Turn Off.
+struct SetupBox {
+    window: gtk::Window,
+    caption: overlay::Caption,
+    show: Rc<dyn Fn(&str)>,
+    look: Rc<RefCell<Option<Look>>>,
+    chrome: Rc<dyn Fn(&str)>,
+    names: Rc<RefCell<HashMap<u32, String>>>,
+    shown: Rc<RefCell<String>>,
+    farewell: Rc<Cell<Option<std::time::Instant>>>,
+    slot: usize,
+}
+
+/// Every box that is up, one for each setup with Captions on screen, and
+/// what they share: the daemon and the look it publishes.
+struct Boxes {
+    app: adw::Application,
+    host: Option<host::Kind>,
+    proxy: Rc<RefCell<Option<gio::DBusProxy>>>,
+    up: RefCell<Vec<(String, SetupBox)>>,
+    last: RefCell<String>,
+    wire: RefCell<String>,
+    stopped: Cell<bool>,
+}
+
+impl Boxes {
+    /// Open the box of setup `id`.
+    fn add(self: &Rc<Self>, id: &str) {
+        let mut boxes = self.up.borrow_mut();
+        let slot = (0..=boxes.len())
+            .find(|n| boxes.iter().all(|(_, b)| b.slot != *n))
+            .unwrap_or(0);
+        let made = setup_box(&self.app, self.host, id, slot, &self.proxy);
+        if let Some(proxy) = self.proxy.borrow().as_ref() {
+            made.caption
+                .ask_with(older_words(proxy, &made.names, &made.shown));
+        }
+        let wire = self.wire.borrow();
+        follow_look(&made.caption, &made.look, &wire);
+        (made.chrome)(&wire);
+        boxes.push((id.to_owned(), made));
+    }
+
+    /// Show `json`, the setups the daemon says are on: a box for each that
+    /// has none, and none for a setup that went (once it has said so).
+    fn update(self: &Rc<Self>, json: &str) {
+        if self.stopped.get() {
+            return;
+        }
+        self.last.replace(json.to_owned());
+        let on: Vec<String> = model::parse(json)
+            .into_iter()
+            .filter(|c| c.overlay)
+            .map(|c| c.id)
+            .collect();
+        for id in &on {
+            if !self.up.borrow().iter().any(|(had, _)| had == id) {
+                self.add(id);
+            }
+        }
+        let shows: Vec<_> = self
+            .up
+            .borrow()
+            .iter()
+            .map(|(_, b)| Rc::clone(&b.show))
+            .collect();
+        for show in shows {
+            show(json);
+        }
+        self.up.borrow_mut().retain(|(id, b)| {
+            let stays = on.contains(id) || b.farewell.get().is_some();
+            if !stays {
+                b.window.destroy();
+            }
+            stays
+        });
+    }
+
+    /// The daemon is there: the boxes can ask it for older words.
+    fn connected(&self, proxy: &gio::DBusProxy) {
+        for (_, b) in self.up.borrow().iter() {
+            b.caption.ask_with(older_words(proxy, &b.names, &b.shown));
+        }
+    }
+
+    /// The look the daemon publishes, in every box.
+    fn follow(&self, wire: &str) {
+        self.wire.replace(wire.to_owned());
+        for (_, b) in self.up.borrow().iter() {
+            follow_look(&b.caption, &b.look, wire);
+            (b.chrome)(wire);
+        }
+    }
+
+    /// Close every box and stop following the daemon.
+    #[cfg(test)]
+    fn stop(&self) {
+        self.stopped.set(true);
+        for (_, b) in self.up.borrow_mut().drain(..) {
+            b.window.destroy();
+        }
+    }
+}
+
+fn connect_dbus_proxy(boxes: &Rc<Boxes>) {
+    let boxes = Rc::clone(boxes);
     gio::DBusProxy::for_bus(
         gio::BusType::Session,
         gio::DBusProxyFlags::NONE,
@@ -413,94 +500,74 @@ fn connect_dbus_proxy(
         OBJECT_PATH,
         BUS_NAME,
         gio::Cancellable::NONE,
-        glib::clone!(
-            #[strong]
-            proxy,
-            #[strong]
-            show,
-            #[strong]
-            caption,
-            #[strong]
-            look,
-            #[strong]
-            names,
-            #[strong]
-            shown,
-            #[strong]
-            chrome,
-            move |made| {
-                let made = match made {
-                    Ok(made) => made,
-                    Err(e) => {
-                        myna_core::info_log!("captions", "cannot reach the session bus: {e}");
-                        return;
-                    }
-                };
-                caption.ask_with(older_words(&made, &names, &shown));
-                let read = {
-                    let (made, show) = (made.clone(), Rc::clone(&show));
-                    let (caption, look) = (caption.clone(), Rc::clone(&look));
-                    move || {
-                        // No owner is no daemon: nothing to show.
-                        let json = made
-                            .name_owner()
-                            .and_then(|_| made.cached_property("Captions"))
+        move |made| {
+            let made = match made {
+                Ok(made) => made,
+                Err(e) => {
+                    myna_core::info_log!("captions", "cannot reach the session bus: {e}");
+                    return;
+                }
+            };
+            boxes.connected(&made);
+            let read = {
+                let (made, boxes) = (made.clone(), Rc::clone(&boxes));
+                move || {
+                    // No owner is no daemon: nothing to show.
+                    let property = |name| {
+                        made.name_owner()
+                            .and_then(|_| made.cached_property(name))
                             .and_then(|v| v.str().map(str::to_owned))
-                            .unwrap_or_default();
-                        show(&json);
-                        let wire = made
-                            .name_owner()
-                            .and_then(|_| made.cached_property("CaptionsLook"))
-                            .and_then(|v| v.str().map(str::to_owned))
-                            .unwrap_or_default();
-                        follow_look(&caption, &look, &wire);
-                        chrome(&wire);
-                    }
-                };
-                made.connect_local("g-properties-changed", false, {
-                    let read = read.clone();
-                    move |_| {
-                        read();
-                        None
-                    }
-                });
-                made.connect_notify_local(Some("g-name-owner"), {
-                    let read = read.clone();
-                    move |_, _| read()
-                });
-                read();
-                proxy.replace(Some(made));
-            }
-        ),
+                            .unwrap_or_default()
+                    };
+                    boxes.follow(&property("CaptionsLook"));
+                    boxes.update(&property("Captions"));
+                }
+            };
+            made.connect_local("g-properties-changed", false, {
+                let read = read.clone();
+                move |_| {
+                    read();
+                    None
+                }
+            });
+            made.connect_notify_local(Some("g-name-owner"), {
+                let read = read.clone();
+                move |_, _| read()
+            });
+            read();
+            boxes.proxy.replace(Some(made));
+        },
     );
 }
 
-fn activate(app: &adw::Application, host: Option<host::Kind>) {
-    if let Some(window) = app.active_window() {
-        window.present();
-        return;
-    }
-    overlay::install_css();
+/// The box of setup `id`, `slot` boxes up: nothing of any other setup shows
+/// in it.
+fn setup_box(
+    app: &adw::Application,
+    host: Option<host::Kind>,
+    id: &str,
+    slot: usize,
+    proxy: &Rc<RefCell<Option<gio::DBusProxy>>>,
+) -> SetupBox {
     let caption = overlay::Caption::new(overlay::Style::default());
     let (window, title_box, _) = overlay::window(app, "", &caption);
     window.set_default_size(host::DEFAULT_SIZE.0, host::DEFAULT_SIZE.1);
     let (title, chip_bar) = title_parts(&title_box);
     if let Some(kind) = host {
-        hosted(kind, &window, &title_box, &chip_bar);
+        hosted(kind, &window, &title_box, &chip_bar, id, slot);
     }
     let speaker_names: Rc<RefCell<HashMap<u32, String>>> = Rc::default();
     let chip_key: Rc<RefCell<String>> = Rc::default();
-    let (proxy, show_slot): (Rc<RefCell<Option<gio::DBusProxy>>>, RenderSlot) =
-        (Rc::default(), Rc::default());
-    let preferred = preferred();
+    let show_slot: RenderSlot = Rc::default();
     let look: Rc<RefCell<Option<Look>>> = Rc::default();
     let last = Rc::new(RefCell::new(String::new()));
-    // The setup whose words are up.
-    let shown: Rc<RefCell<String>> = Rc::default();
+    // The setup whose words are up: this one.
+    let shown: Rc<RefCell<String>> = Rc::new(RefCell::new(id.to_owned()));
     let closed = close_until_off(&window, &shown);
     let (labels, farewell): (Rc<RefCell<Labels>>, Rc<Cell<Option<std::time::Instant>>>) =
         (Rc::default(), Rc::default());
     let presence = Rc::new(RefCell::new(model::Presence::default()));
+    let id = id.to_owned();
     let show: Rc<dyn Fn(&str)> = {
         let (window, caption, look) = (window.downgrade(), caption.clone(), Rc::clone(&look));
         let closed = Rc::clone(&closed);
@@ -520,14 +587,14 @@ fn activate(app: &adw::Application, host: Option<host::Kind>) {
                 return;
             }
             let mut captions = model::parse(json);
+            captions.retain(|c| c.id == id);
             closed
                 .borrow_mut()
-                .retain(|id| captions.iter().any(|c| c.id == *id));
+                .retain(|closed| captions.iter().any(|c| c.id == *closed));
             captions.retain(|c| !closed.borrow().contains(&c.id));
-            let chosen = model::choose(&captions, preferred.as_deref());
+            let chosen = model::choose(&captions, None);
             // Being read: it stays as it is until its reader is done.
-            let reading = |c: &model::Caption| c.id == *shown.borrow();
-            if caption.scrolled() && chosen.is_some_and(reading) {
+            if caption.scrolled() && chosen.is_some() {
                 return;
             }
             caption.to_latest();
@@ -539,13 +606,12 @@ fn activate(app: &adw::Application, host: Option<host::Kind>) {
                 || (window.is_visible() && caption.held());
             let notice = presence.borrow().notice(now).map(|n| format!("{n}\n"));
             let names_snap = speaker_names.borrow().clone();
-            match model::view_with_names(&captions, preferred.as_deref(), &names_snap)
-                .filter(|_| up)
-            {
+            match model::view_with_names(&captions, None, &names_snap).filter(|_| up) {
                 Some(view) => {
                     if let Some(label) = &title {
                         label.set_text(&view.title);
                     }
+                    window.set_title(Some(&format!("Captions \u{2013} {}", view.title)));
                     sync_speaker_chips(
                         &chip_bar,
                         &chip_key,
@@ -568,19 +634,48 @@ fn activate(app: &adw::Application, host: Option<host::Kind>) {
         })
     };
     show_slot.replace(Some(Rc::clone(&show)));
-    redraw_often(&show, &last);
-    overlay::on_turn_off(&window, turn_off(&proxy, &shown, &farewell, &show_slot));
-    connect_dbus_proxy(
-        &show,
-        &caption,
-        &look,
-        &speaker_names,
-        &shown,
-        &proxy,
-        &say_labels(&window, &labels),
-    );
-    // The application is held while the window is hidden for want of captions.
+    overlay::on_turn_off(&window, turn_off(proxy, &shown, &farewell, &show_slot));
+    let chrome = say_labels(&window, &labels);
+    SetupBox {
+        window,
+        caption,
+        show,
+        look,
+        chrome,
+        names: speaker_names,
+        shown,
+        farewell,
+        slot,
+    }
+}
+
+fn activate(app: &adw::Application, host: Option<host::Kind>) -> Rc<Boxes> {
+    overlay::install_css();
+    let boxes = Rc::new(Boxes {
+        app: app.clone(),
+        host,
+        proxy: Rc::default(),
+        up: RefCell::default(),
+        last: RefCell::default(),
+        wire: RefCell::default(),
+        stopped: Cell::new(false),
+    });
+    // Words age, and a farewell ends, without the daemon saying anything.
+    glib::timeout_add_local(std::time::Duration::from_millis(250), {
+        let boxes = Rc::downgrade(&boxes);
+        move || {
+            let Some(boxes) = boxes.upgrade().filter(|b| !b.stopped.get()) else {
+                return glib::ControlFlow::Break;
+            };
+            let json = boxes.last.borrow().clone();
+            boxes.update(&json);
+            glib::ControlFlow::Continue
+        }
+    });
+    connect_dbus_proxy(&boxes);
+    // The application is held while no box is up for want of captions.
     std::mem::forget(app.hold());
+    boxes
 }
 
 #[cfg(test)]
@@ -712,6 +807,16 @@ mod tests {
         }
     }
 
+    /// The window and caption of the box of setup `id`, once it is up.
+    fn box_of(boxes: &Rc<Boxes>, id: &str) -> (gtk::Window, overlay::Caption) {
+        until("its box opens", || {
+            boxes.up.borrow().iter().any(|(had, _)| had == id)
+        });
+        let boxes = boxes.up.borrow();
+        let (_, b) = boxes.iter().find(|(had, _)| had == id).unwrap();
+        (b.window.clone(), b.caption.clone())
+    }
+
     /// The window against a daemon on the bus: the words it publishes, and
     /// those it only gives when asked.
     #[test]
@@ -721,12 +826,8 @@ mod tests {
             let (asked, publish) = (&daemon.asked, |json: String| daemon.publish(&json));
 
             let app = application();
-            activate(&app, None);
-            let window = app.windows().into_iter().next().expect("the window");
-            let caption = all(window.upcast_ref())
-                .into_iter()
-                .find_map(|w| w.downcast::<overlay::Caption>().ok())
-                .expect("the caption");
+            let boxes = activate(&app, None);
+            let (_, caption) = box_of(&boxes, "talk");
             until("the published words show", || caption.reads() == ["Now."]);
             until("the window is up", || caption.height() > 0);
 
@@ -748,11 +849,15 @@ mod tests {
             caption.scroll(1.0);
             assert!(caption.scrolled());
             publish(captions("other", "Someone else.", 0));
-            until("another setup is not held back", || {
-                caption.reads() == ["Someone else."]
+            let (_, other) = box_of(&boxes, "other");
+            until("another setup has a box of its own", || {
+                other.reads() == ["Someone else."]
+            });
+            until("the setup that went has none", || {
+                boxes.up.borrow().len() == 1
             });
 
-            window.destroy();
+            boxes.stop();
         });
     }
 
@@ -801,13 +906,9 @@ mod tests {
         on_gtk_thread(|| {
             let daemon = Daemon::new(captions("talk", "Now.", 0));
             let app = application();
-            activate(&app, None);
-            let window = app.windows().into_iter().next().expect("the window");
+            let boxes = activate(&app, None);
+            let (window, caption) = box_of(&boxes, "talk");
             until("the window is up", || window.is_visible());
-            let caption = all(window.upcast_ref())
-                .into_iter()
-                .find_map(|w| w.downcast::<overlay::Caption>().ok())
-                .expect("the caption");
 
             caption.hold(Some(false), Some(false));
             window.close();
@@ -822,12 +923,68 @@ mod tests {
             );
 
             daemon.publish(r#"{"captions":[]}"#);
-            until("the setup is off", || !window.is_visible());
+            until("the setup is off", || boxes.up.borrow().is_empty());
             daemon.publish(&captions("talk", "Again.", 0));
+            let (window, caption) = box_of(&boxes, "talk");
             until("it comes back with its setup", || {
                 window.is_visible() && caption.reads() == ["Again."]
             });
-            window.destroy();
+            boxes.stop();
+        });
+    }
+
+    fn two(first: &str, second: &str) -> String {
+        format!(
+            r#"{{"captions":[
+            {{"id":"a","name":"Setup a","source":"Firefox","stream":"tab one",
+              "status":"listening","text":"{first}","stable":{},"playing":true}},
+            {{"id":"b","name":"Setup b","source":"Mpv","stream":"video two",
+              "status":"listening","text":"{second}","stable":{},"playing":true}}]}}"#,
+            first.len(),
+            second.len()
+        )
+    }
+
+    fn titled(window: &gtk::Window) -> String {
+        all(window.upcast_ref())
+            .into_iter()
+            .filter_map(|w| w.downcast::<gtk::Label>().ok())
+            .map(|l| l.text().to_string())
+            .find(|t| t.contains('\u{b7}'))
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn two_setups_playing_have_two_boxes_each_with_its_own_title_words_and_close() {
+        on_gtk_thread(|| {
+            let daemon = Daemon::new(two("First words.", "Second words."));
+            let app = application();
+            let boxes = activate(&app, None);
+            let (first, one) = box_of(&boxes, "a");
+            let (second, two_) = box_of(&boxes, "b");
+            until("each box has its words", || {
+                one.reads() == ["First words."] && two_.reads() == ["Second words."]
+            });
+            until("both are up", || first.is_visible() && second.is_visible());
+            assert_eq!(titled(&first), "Firefox \u{b7} tab one");
+            assert_eq!(titled(&second), "Mpv \u{b7} video two");
+
+            two_.hold(Some(false), Some(false));
+            second.close();
+            daemon.publish(&two("First words.", "More second."));
+            let start = std::time::Instant::now();
+            until("the redraw timer comes round", || {
+                start.elapsed().as_millis() > 600
+            });
+            assert!(!second.is_visible(), "a closed box stays closed");
+            assert!(first.is_visible(), "the other box is not closed with it");
+
+            daemon.publish(&captions("a", "Alone.", 0));
+            until("the setup that went has no box", || {
+                boxes.up.borrow().len() == 1
+            });
+            until("the other keeps its words", || one.reads() == ["Alone."]);
+            boxes.stop();
         });
     }
 
@@ -850,12 +1007,8 @@ mod tests {
                 r#"{"labels":{"turn_off":"Apagar","off_notice":"Subtitulos apagados."}}"#,
             );
             let app = application();
-            activate(&app, None);
-            let window = app.windows().into_iter().next().expect("the window");
-            let caption = all(window.upcast_ref())
-                .into_iter()
-                .find_map(|w| w.downcast::<overlay::Caption>().ok())
-                .expect("the caption");
+            let boxes = activate(&app, None);
+            let (window, caption) = box_of(&boxes, "talk");
             until("the words show", || caption.reads() == ["Um."]);
             let button = turn_off_button(&window);
             until("the daemon's words are on it", || {
@@ -880,7 +1033,7 @@ mod tests {
                 "nothing left to press while it says so"
             );
             until("the box goes", || !window.is_visible());
-            window.destroy();
+            boxes.stop();
         });
     }
 
@@ -895,13 +1048,9 @@ mod tests {
             };
             let daemon = Daemon::new(quiet(true));
             let app = application();
-            activate(&app, None);
-            let window = app.windows().into_iter().next().expect("the window");
+            let boxes = activate(&app, None);
+            let (window, caption) = box_of(&boxes, "talk");
             until("the window is up", || window.is_visible());
-            let caption = all(window.upcast_ref())
-                .into_iter()
-                .find_map(|w| w.downcast::<overlay::Caption>().ok())
-                .expect("the caption");
             caption.hold(Some(false), Some(true));
             daemon.publish(&quiet(false));
             let start = std::time::Instant::now();
@@ -911,7 +1060,7 @@ mod tests {
             assert!(window.is_visible(), "the control has focus");
             caption.hold(Some(false), Some(false));
             until("it goes once nothing holds it", || !window.is_visible());
-            window.destroy();
+            boxes.stop();
         });
     }
 }

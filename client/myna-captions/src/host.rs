@@ -27,6 +27,8 @@ use x11rb::wrapper::ConnectionExt as _;
 pub(crate) const DEFAULT_SIZE: (i32, i32) = (720, 162);
 /// How far above the bottom of the screen the window starts.
 const DEFAULT_BOTTOM_GAP: i32 = 160;
+/// The space between boxes first stacked.
+const BOX_GAP: i32 = 8;
 
 /// A host the captions can be, by its `--host` name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,6 +90,13 @@ impl Place {
         format!("{} {} {} {}\n", self.x, self.y, self.width, self.height)
     }
 
+    /// Raised by `slot` boxes' heights, so boxes first shown together do not
+    /// lie on one another.
+    pub(crate) fn stacked(self, slot: usize, screen: (i32, i32)) -> Self {
+        let rise = i32::try_from(slot).unwrap_or(0) * (self.height + BOX_GAP);
+        self.moved_by(0, -rise, screen)
+    }
+
     /// Bottom centre of a `screen` wide and high.
     pub(crate) fn default_on(screen: (i32, i32)) -> Self {
         let (width, height) = DEFAULT_SIZE;
@@ -134,8 +143,25 @@ impl Place {
     }
 }
 
-/// Where the place is written down between runs.
-fn place_file() -> PathBuf {
+/// Where the place of the box of setup `id` is written down between runs.
+fn place_file(id: &str) -> PathBuf {
+    let safe: String = id
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    glib::user_config_dir()
+        .join("myna")
+        .join(format!("captions-window-{safe}"))
+}
+
+/// Where the one window's place was kept before each setup had its own.
+fn shared_place_file() -> PathBuf {
     glib::user_config_dir().join("myna").join("captions-window")
 }
 
@@ -171,16 +197,34 @@ pub(crate) enum Host {
 }
 
 impl Host {
-    /// Take over `window` before it is first shown.
-    pub(crate) fn install(kind: Kind, window: &gtk::Window) -> Self {
-        Self::install_keeping(kind, window, place_file())
+    /// Take over the box of setup `id` before it is first shown; the first
+    /// time, `slot` boxes are above it.
+    pub(crate) fn install(kind: Kind, window: &gtk::Window, id: &str, slot: usize) -> Self {
+        let file = place_file(id);
+        let first = if file.exists() {
+            None
+        } else {
+            saved_place(&shared_place_file())
+        };
+        Self::install_keeping(kind, window, file, first, slot)
     }
 
-    /// As `install`, with the place kept in `file`.
-    fn install_keeping(kind: Kind, window: &gtk::Window, file: PathBuf) -> Self {
+    /// As `install`, with the place kept in `file`, starting from `first`
+    /// when none is kept there.
+    fn install_keeping(
+        kind: Kind,
+        window: &gtk::Window,
+        file: PathBuf,
+        first: Option<Place>,
+        slot: usize,
+    ) -> Self {
         let (monitor, size) = screen().map_or((None, (1280, 800)), |(m, s)| (Some(m), s));
         let place = saved_place(&file)
-            .unwrap_or_else(|| Place::default_on(size))
+            .unwrap_or_else(|| {
+                first
+                    .unwrap_or_else(|| Place::default_on(size))
+                    .stacked(slot, size)
+            })
             .within(size);
         let host = match kind {
             Kind::X11 => Self::X11(X11::install(window, place)),
@@ -642,6 +686,20 @@ mod tests {
         );
     }
 
+    #[test]
+    fn boxes_first_shown_together_stack_and_each_setup_keeps_its_own_file() {
+        let first = Place::default_on((1280, 800));
+        let second = first.stacked(1, (1280, 800));
+        assert_eq!(second.x, first.x);
+        assert_eq!(second.y, first.y - first.height - BOX_GAP);
+        assert_eq!(first.stacked(0, (1280, 800)), first);
+        let high = first.stacked(40, (1280, 800));
+        assert_eq!(high.y, 0, "never off the top of the screen");
+        assert_ne!(place_file("a"), place_file("b"));
+        assert_eq!(place_file("a/../b"), place_file("a_.._b"));
+        assert_ne!(place_file("a"), shared_place_file());
+    }
+
     /// The window's own X11 properties, read over a connection of the test's.
     fn property(x11: &X11, name: u32, kind: impl Into<u32>) -> Vec<u32> {
         let (conn, ..) = x11.conn.as_ref().expect("an X11 display");
@@ -667,7 +725,7 @@ mod tests {
             drop(std::fs::remove_file(&file));
 
             let window = gtk::Window::new();
-            let host = Host::install_keeping(Kind::X11, &window, file.clone());
+            let host = Host::install_keeping(Kind::X11, &window, file.clone(), None, 0);
             let Host::X11(x11) = &host else {
                 panic!("an X11 host");
             };
