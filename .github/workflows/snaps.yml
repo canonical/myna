@@ -371,10 +371,25 @@ jobs:
 
       # psutil is compiled, so the pyz is built per architecture. Whisper
       # builds it even when its snap is reused: the tester bundle needs it.
+      # The runner's mirror sometimes serves 85 kB/s: the 94 MB of ffmpeg took
+      # 18 min in run 51091674006 and three 2-minute attempts were not enough
+      # in a later one. The packages are cached; an attempt that stalls is cut
+      # and resumes from the partial download.
+      - uses: actions/cache@v6
+        if: matrix.model && (steps.store.outputs.revision == '' || matrix.snap == 'whisper')
+        with:
+          path: ~/apt-archives
+          key: apt-archives-bench-${{ runner.os }}-${{ runner.arch }}
+
       - name: Build myna-bench
         if: matrix.model && (steps.store.outputs.revision == '' || matrix.snap == 'whisper')
         run: |
-          sudo apt-get update && sudo apt-get install -y ffmpeg python3-venv
+          mkdir -p ~/apt-archives/partial
+          for attempt in 1 2 3 4 5 6; do
+              sudo timeout 60 apt-get update || true
+              sudo timeout 150 apt-get -o "Dir::Cache::archives=$HOME/apt-archives" install -y --no-install-recommends ffmpeg python3-venv && break
+              [ "$attempt" -lt 6 ] || exit 1
+          done
           dev/build-bench.sh
 
       - uses: actions/cache@v6
