@@ -145,11 +145,6 @@ const MARKER_DIR: &str = "myna-desktop";
 /// File name of the marker inside [`MARKER_DIR`].
 const MARKER_FILE: &str = "portal-shortcut";
 
-/// Whether the confirmed-binding marker exists for this environment.
-pub fn shortcut_confirmed() -> bool {
-    Confirmation::new(marker_path()).confirmed()
-}
-
 /// Path of the confirmed-binding marker, or `None` if the environment has no
 /// per-user config directory.
 ///
