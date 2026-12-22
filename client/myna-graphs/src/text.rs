@@ -48,7 +48,11 @@ impl Class {
     }
 }
 
-/// A language and how it is written; no script matches any.
+/// The language a model declares when it takes text in any language.
+pub const ANY_LANGUAGE: &str = "any";
+
+/// A language and how it is written; no script matches any. The language
+/// `*` expects text in any language: a step that declares `any`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Tongue {
     pub language: String,
@@ -68,9 +72,19 @@ impl Tongue {
         }
     }
 
+    /// Text in a language nobody told us: only a step that takes any
+    /// language reads it.
+    pub fn unknown() -> Self {
+        Self {
+            language: "?".into(),
+            script: None,
+        }
+    }
+
     /// Whether text of type `text` is acceptable where `self` is expected.
     pub fn accepts(&self, text: &Tongue) -> bool {
-        self.language == text.language && (self.script.is_none() || self.script == text.script)
+        (self.language == "*" || self.language == text.language)
+            && (self.script.is_none() || self.script == text.script)
     }
 }
 
@@ -133,7 +147,13 @@ pub fn implementations(cap: &Capability) -> Option<Vec<(Implementation, Params)>
     let class = Class::parse(&cap.class)?;
     let covered = |key: &str| cap.covers.get(key).cloned().unwrap_or_default();
     let mut found = Vec::new();
-    for language in covered("language") {
+    for declared in covered("language") {
+        // A model that takes any language reads and writes whatever it is given.
+        let language = if declared == ANY_LANGUAGE {
+            "*".to_owned()
+        } else {
+            declared
+        };
         let targets = match class {
             Class::Edit | Class::Format => vec![language.clone()],
             Class::Translate | Class::Transcode => covered("to"),
@@ -548,6 +568,39 @@ mod tests {
         assert_eq!(tasks(&plan[0], &impls), ["en>en"]);
         let plan = solve(&[step("text.cleanup", None)], &Tongue::parse("fr"), &impls);
         assert_eq!(plan[0], Outcome::Skipped(Skip::Unreachable));
+    }
+
+    #[test]
+    fn spanish_speech_keeps_english_steps_off_it_unless_a_step_takes_any_language() {
+        let spanish = Tongue::parse("es");
+        let english = [tidy("en")];
+        let plan = solve(&[step("text.cleanup", None)], &spanish, &english);
+        assert_eq!(plan[0], Outcome::Skipped(Skip::Unreachable));
+        let plan = solve(
+            &[step("text.cleanup", None)],
+            &Tongue::parse("en"),
+            &english,
+        );
+        assert!(matches!(plan[0], Outcome::Runs { .. }));
+
+        let any = cap("text.cleanup", "edit", &[("language", &["any"])]);
+        let (imp, params) = implementations(&any).unwrap().remove(0);
+        assert_eq!(params["language"], "*");
+        for language in ["es", "en", "zh-mixed"] {
+            let plan = solve(
+                &[step("text.cleanup", None)],
+                &Tongue::parse(language),
+                std::slice::from_ref(&imp),
+            );
+            let Outcome::Runs { produces, .. } = &plan[0] else {
+                panic!("{language}: {plan:?}");
+            };
+            assert_eq!(
+                produces,
+                &Tongue::parse(language),
+                "text keeps its language"
+            );
+        }
     }
 
     #[test]

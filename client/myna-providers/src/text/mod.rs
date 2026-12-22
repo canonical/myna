@@ -47,7 +47,14 @@ pub async fn process(
     progress: Option<&dyn Progress>,
 ) -> Processed {
     let planned = plan(graph, language, catalog);
-    let skipped = planned.len() < wanted(graph, language, catalog);
+    let wanted = wanted(graph, language, catalog);
+    let skipped = planned.len() < wanted;
+    myna_core::dbg_log!(
+        "process",
+        "text heard in {}: {} of {wanted} steps run",
+        language.filter(|l| !l.is_empty()).unwrap_or("no language"),
+        planned.len()
+    );
     let missing = if skipped {
         missing(graph, language, catalog)
     } else {

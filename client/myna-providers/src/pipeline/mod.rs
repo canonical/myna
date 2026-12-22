@@ -355,8 +355,10 @@ impl Pipeline {
         let catalog = self.catalog.borrow().clone();
         if record {
             crate::hold::append(&mut self.record.heard, &text);
-            self.record.language =
-                myna_settings::language::dictated(language.as_deref()).to_string();
+            self.record.language = match language.as_deref().filter(|l| !l.is_empty()) {
+                Some(heard) => myna_settings::language::dictated(Some(heard)).to_string(),
+                None => String::new(),
+            };
         }
         let done = process(
             graph,
@@ -367,6 +369,9 @@ impl Pipeline {
         )
         .await;
         (self.skipped, self.missing, self.silent) = (done.skipped, done.missing, done.silent);
+        // A draft comes before the model has said what language it hears:
+        // that is waiting, not a step that cannot run.
+        self.skipped &= record || language.as_deref().is_some_and(|l| !l.is_empty());
         if !self.missing.is_empty() {
             self.look_again();
         }

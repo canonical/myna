@@ -397,6 +397,43 @@ async fn a_checked_answer_is_typed_and_a_bad_one_is_not() {
     assert_eq!(bad.process("um so we go".into()).await, "um so we go");
 }
 
+/// A provider of one cleanup model that takes any language and answers
+/// "Hola." only to a run told the text is in Spanish or in no language.
+fn provider_of_any_language(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("myna-any-{}-{name}", std::process::id()));
+    drop(std::fs::remove_dir_all(&dir));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("s.sock");
+    let listener = UnixListener::bind(&path).unwrap();
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let (read, mut write) = stream.into_split();
+            let mut line = String::new();
+            BufReader::new(read).read_line(&mut line).await.unwrap();
+            let reply = if line.contains("capabilities") {
+                r#"{"protocol":"myna-text-v1","models":[{"id":"t","task":"text.cleanup","class":"edit","covers":{"language":["any"]}}]}"#.to_owned()
+            } else if line.contains(r#""language":"es""#) || line.contains(r#""language":"""#) {
+                r#"{"text":"Hola."}"#.to_owned()
+            } else {
+                r#"{"text":"Wrong."}"#.to_owned()
+            };
+            write
+                .write_all(format!("{reply}\n").as_bytes())
+                .await
+                .unwrap();
+        }
+    });
+    path
+}
+
+#[tokio::test]
+async fn a_step_that_takes_any_language_runs_on_spanish_told_it_is_spanish() {
+    let tidy = vec![GraphStep::new("text.cleanup")];
+    let mut any = pipeline(Some(provider_of_any_language("es")), tidy).await;
+    any.heard_language("es");
+    assert_eq!(any.process("um hola".into()).await, "Hola.");
+}
+
 #[tokio::test]
 async fn the_language_the_model_heard_routes_the_steps_over_the_setting() {
     let tidy = vec![GraphStep::new("text.cleanup")];
@@ -413,6 +450,31 @@ async fn the_language_the_model_heard_routes_the_steps_over_the_setting() {
     assert_eq!(heard.record.language, "es");
     heard.prepare();
     assert_eq!(heard.heard, None, "the next dictation starts afresh");
+}
+
+#[tokio::test]
+async fn text_in_no_known_language_gets_no_language_steps_but_the_any_language_ones() {
+    let tidy = vec![GraphStep::new("text.cleanup")];
+    let mut english = pipeline(Some(provider("unset-en", "So we go.")), tidy.clone()).await;
+    english.started.1 = None;
+    assert_eq!(
+        english.process("um so we go".into()).await,
+        "um so we go",
+        "no language heard or set: an English step does not run on a guess"
+    );
+    assert!(english.problem().is_some(), "heard as said, and told");
+    assert_eq!(
+        english.process_draft("um so we go".into()).await,
+        "um so we go"
+    );
+    assert_eq!(
+        english.problem(),
+        None,
+        "a draft before the language is heard is waiting, not a step that cannot run"
+    );
+    let mut any = pipeline(Some(provider_of_any_language("unset")), tidy).await;
+    any.started.1 = None;
+    assert_eq!(any.process("um hola".into()).await, "Hola.");
 }
 
 /// A translator from Japanese that counts the warm-up calls it gets.

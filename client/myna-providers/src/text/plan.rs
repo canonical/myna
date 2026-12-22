@@ -47,6 +47,8 @@ pub fn steps(graph: &Graph) -> Vec<Step> {
 #[derive(Debug)]
 pub struct Planned {
     pub(super) models: Vec<usize>,
+    /// What the text is in, which a model that takes any language is told.
+    pub(super) language: String,
     pub(super) options: BTreeMap<String, String>,
 }
 
@@ -85,9 +87,33 @@ pub fn preferring(graph: &Graph, catalog: &Catalog) -> Vec<Implementation> {
     implementations
 }
 
+/// The type of text heard in `language`. With none heard or set, the desktop's
+/// language is no guess to run a language's steps on: only a step that takes
+/// any language reads it.
+fn heard_as(language: Option<&str>) -> Tongue {
+    match language.filter(|language| !language.is_empty()) {
+        Some(language) => myna_settings::language::dictated(Some(language)),
+        None => Tongue::unknown(),
+    }
+}
+
+/// `model`'s parameters, a model that takes any language told the one the
+/// text is in.
+fn params_for(model: &super::catalog::Model, language: &str) -> BTreeMap<String, String> {
+    let mut params = model.params.clone();
+    if params.get("language").is_some_and(|said| said == "*") {
+        let known = language != Tongue::unknown().language;
+        params.insert(
+            "language".into(),
+            if known { language } else { "" }.to_owned(),
+        );
+    }
+    params
+}
+
 /// The runnable steps.
 pub fn plan(graph: &Graph, language: Option<&str>, catalog: &Catalog) -> Vec<Planned> {
-    let input = myna_settings::language::dictated(language);
+    let input = heard_as(language);
     let on = graph.steps.iter().filter(|step| step.on);
     let implementations = preferring(graph, catalog);
     let outcomes = text::solve(&steps(graph), &input, &implementations);
@@ -101,6 +127,7 @@ pub fn plan(graph: &Graph, language: Option<&str>, catalog: &Catalog) -> Vec<Pla
             {
                 Some(Planned {
                     models: hops.iter().map(|h| h.implementation).collect(),
+                    language: input.language.clone(),
                     options: step.params.clone(),
                 })
             } else {
@@ -114,7 +141,7 @@ pub fn plan(graph: &Graph, language: Option<&str>, catalog: &Catalog) -> Vec<Pla
 /// whose text is already what they make have nothing to do and are not
 /// failures.
 pub fn wanted(graph: &Graph, language: Option<&str>, catalog: &Catalog) -> usize {
-    let input = myna_settings::language::dictated(language);
+    let input = heard_as(language);
     let implementations = preferring(graph, catalog);
     text::solve(&steps(graph), &input, &implementations)
         .iter()
@@ -133,7 +160,7 @@ pub async fn warm(graph: &Graph, language: Option<&str>, found: &Catalog) {
             let call = Call::Warm {
                 model: model.id.clone(),
                 task: model.task.clone(),
-                params: model.params.clone(),
+                params: params_for(model, &step.language),
                 options: step.options.clone(),
             };
             if let Err(e) = wire::ask(&model.socket, call, WARM_WITHIN).await {
@@ -146,7 +173,7 @@ pub async fn warm(graph: &Graph, language: Option<&str>, found: &Catalog) {
 /// The steps that would run on `language` but for a model not installed:
 /// each step's task and the component that is to be installed.
 pub fn missing(graph: &Graph, language: Option<&str>, catalog: &Catalog) -> Vec<(String, String)> {
-    let input = myna_settings::language::dictated(language);
+    let input = heard_as(language);
     let on = graph.steps.iter().filter(|step| step.on);
     let implementations = preferring(graph, catalog);
     let outcomes = text::solve(&steps(graph), &input, &implementations);
@@ -275,7 +302,7 @@ pub async fn run(
         let call = Call::Run {
             model: model.id.clone(),
             task: model.task.clone(),
-            params: model.params.clone(),
+            params: params_for(model, &step.language),
             options: step.options.clone(),
             text: text.clone(),
             deadline_ms: u64::try_from(left.as_millis()).unwrap_or(u64::MAX),

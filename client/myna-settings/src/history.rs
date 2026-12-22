@@ -51,7 +51,7 @@ pub struct Entry {
     /// What each step did to the whole dictation, in the order of the chain.
     pub steps: Vec<Step>,
     /// The language the steps ran on: what the speech model heard, else the
-    /// spoken-language setting, else the system's. Empty in older records.
+    /// spoken-language setting. Empty when neither said, and in older records.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub language: String,
     pub outcome: Outcome,
