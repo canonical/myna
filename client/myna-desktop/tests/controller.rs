@@ -68,6 +68,54 @@ fn build(
         .build()
 }
 
+/// The stop press ends the audio a tail later, and the indicator (which
+/// plays the stop cue) leaves Recording only then, so the cue is not in the
+/// recording.
+#[tokio::test]
+async fn the_stop_press_ends_capture_a_tail_later_and_the_cue_follows() {
+    const TAIL: Duration = Duration::from_millis(200);
+    let indicator = MockIndicator::new();
+    let log = indicator.log();
+    let seen = Arc::new(Mutex::new(None));
+    let seen2 = Arc::clone(&seen);
+    let session = move |tx: mpsc::Sender<OrchestratorEvent>| -> (SessionRun, StopHandle) {
+        let stop = StopHandle::default();
+        let (stop2, log, seen) = (stop.clone(), Arc::clone(&log), Arc::clone(&seen2));
+        let started = std::time::Instant::now();
+        let run: SessionRun = Box::pin(async move {
+            tokio::time::sleep(TAIL / 2).await;
+            let early =
+                stop2.is_stopped() || log.lock().unwrap().contains(&IndicatorState::Finalizing);
+            while !stop2.is_stopped() {
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+            *seen.lock().unwrap() = Some((started.elapsed(), early));
+            drop(tx.send(OrchestratorEvent::Done("hi".into())).await);
+            Ok(SessionOutcome::Completed {
+                transcript: "hi".into(),
+            })
+        });
+        (run, stop)
+    };
+    let mut controller = DesktopController::builder()
+        .trigger(ScriptedTrigger::new([
+            TriggerEdge::Press,
+            TriggerEdge::Release,
+        ]))
+        .injector(MockInjector::new())
+        .indicator(indicator)
+        .session(session)
+        .stop_tail(TAIL)
+        .build();
+    controller.run().await;
+    let (elapsed, early) = seen.lock().unwrap().take().expect("the session ended");
+    assert!(elapsed >= TAIL, "stopped after {elapsed:?}");
+    assert!(
+        !early,
+        "the stop or the Finalizing state (and its cue) came inside the tail"
+    );
+}
+
 /// Regression (manual test report, 2026-07-31; found while fixing the
 /// focus-loss bugs — confirmed present even in the pre-2026-07-31 code, so
 /// independent of those fixes): a `Transcribing` liveness ping that lands in

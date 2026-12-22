@@ -406,6 +406,8 @@ pub(super) struct DriveState {
     pub(super) focus_open: bool,
     pub(super) ending: Ending,
     pub(super) utterance: Utterance,
+    /// When a stop press takes effect, after the capture tail.
+    pub(super) release_at: Option<tokio::time::Instant>,
 }
 
 impl DriveState {
@@ -415,6 +417,7 @@ impl DriveState {
             focus_open: true,
             ending: Ending::None,
             utterance: Utterance::default(),
+            release_at: None,
         }
     }
 }
@@ -465,6 +468,17 @@ pub(super) async fn handle_focus_event(
     }
 }
 
+/// The stop press takes effect: capture ends and the utterance finalizes.
+pub(super) async fn finish_release(
+    stop: &StopHandle,
+    state: &mut DictationState,
+    indicator: &mut dyn Indicator,
+) {
+    myna_core::info_log!("ctrl", "release: graceful stop, finalizing");
+    stop.stop();
+    enter_finalizing(state, indicator).await;
+}
+
 pub(super) async fn handle_trigger_edge(
     edge: Option<TriggerEdge>,
     target: &mut dyn Target,
@@ -472,6 +486,7 @@ pub(super) async fn handle_trigger_edge(
     state: &mut DictationState,
     indicator: &mut dyn Indicator,
     drive: &mut DriveState,
+    tail: std::time::Duration,
 ) {
     if edge.is_some() {
         // The key that sent it may have taken focus briefly.
@@ -479,13 +494,17 @@ pub(super) async fn handle_trigger_edge(
     }
     match edge {
         Some(TriggerEdge::Release) => {
-            myna_core::info_log!("ctrl", "release: graceful stop, finalizing");
-            stop.stop();
-            enter_finalizing(state, indicator).await;
             // Stop reading the trigger for this utterance: any
             // further edges (the next push-to-talk cycle) belong to
             // the next session, not this finalizing one.
             drive.trigger_open = false;
+            if tail.is_zero() {
+                finish_release(stop, state, indicator).await;
+            } else {
+                // The session keeps listening, and the stop cue (which
+                // follows Finalizing) waits, so it is not in the tail.
+                drive.release_at = Some(tokio::time::Instant::now() + tail);
+            }
         }
         Some(TriggerEdge::Press) => {} // ignore an extra press while recording
         None => {

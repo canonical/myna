@@ -3,6 +3,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+/// How long capture goes on after the stop press: the last word is often
+/// still being said as the key comes up.
+const STOP_TAIL: Duration = Duration::from_millis(250);
+
 use futures_util::future::{BoxFuture, FutureExt};
 use tokio::sync::mpsc;
 
@@ -327,6 +331,7 @@ pub(super) async fn run_controller(
             }),
         ))
         .preedit(live.preedit.clone())
+        .stop_tail(STOP_TAIL)
         .auto_stop(live.auto_stop.clone())
         .processor(wired.pipeline);
     let builder = match &pump_bus {

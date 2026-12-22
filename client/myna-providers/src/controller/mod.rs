@@ -45,7 +45,7 @@ pub use state::{
 };
 
 use routing::{
-    DriveState, Held, RouteFlags, Utterance, enter_finalizing, handle_auto_stop,
+    DriveState, Held, RouteFlags, Utterance, enter_finalizing, finish_release, handle_auto_stop,
     handle_focus_event, handle_sleep, handle_trigger_edge, report_failure, retirement, route_event,
     wait_cancel,
 };
@@ -76,6 +76,7 @@ pub struct DesktopController {
     preedit: Live<bool>,
     auto_stop: Live<AutoStop>,
     skew: Skew,
+    stop_tail: Duration,
     /// Backend warnings already shown once this daemon run (deduped by
     /// `code`, falling back to `headline`).
     warned: BTreeSet<String>,
@@ -112,6 +113,7 @@ pub struct DesktopControllerBuilder<T = (), I = (), N = (), S = ()> {
     preedit: Live<bool>,
     auto_stop: Live<AutoStop>,
     skew: Skew,
+    stop_tail: Duration,
     processor: Option<Box<dyn Processor>>,
     draft: Option<Box<dyn DraftView>>,
     retire: Vec<watch::Receiver<bool>>,
@@ -127,6 +129,7 @@ impl Default for DesktopControllerBuilder {
             preedit: Live::default(),
             auto_stop: Live::default(),
             skew: sleep::system_skew(),
+            stop_tail: Duration::ZERO,
             processor: None,
             draft: None,
             retire: Vec::new(),
@@ -155,6 +158,7 @@ impl<T, I, N, S> DesktopControllerBuilder<T, I, N, S> {
             preedit: self.preedit,
             auto_stop: self.auto_stop,
             skew: self.skew,
+            stop_tail: self.stop_tail,
             processor: self.processor,
             draft: self.draft,
             retire: self.retire,
@@ -174,6 +178,7 @@ impl<T, I, N, S> DesktopControllerBuilder<T, I, N, S> {
             preedit: self.preedit,
             auto_stop: self.auto_stop,
             skew: self.skew,
+            stop_tail: self.stop_tail,
             processor: self.processor,
             draft: self.draft,
             retire: self.retire,
@@ -193,6 +198,7 @@ impl<T, I, N, S> DesktopControllerBuilder<T, I, N, S> {
             preedit: self.preedit,
             auto_stop: self.auto_stop,
             skew: self.skew,
+            stop_tail: self.stop_tail,
             processor: self.processor,
             draft: self.draft,
             retire: self.retire,
@@ -212,6 +218,7 @@ impl<T, I, N, S> DesktopControllerBuilder<T, I, N, S> {
             preedit: self.preedit,
             auto_stop: self.auto_stop,
             skew: self.skew,
+            stop_tail: self.stop_tail,
             processor: self.processor,
             draft: self.draft,
             retire: self.retire,
@@ -245,6 +252,15 @@ impl<T, I, N, S> DesktopControllerBuilder<T, I, N, S> {
     #[must_use]
     pub fn skew(mut self, skew: impl Fn() -> Duration + Send + Sync + 'static) -> Self {
         self.skew = Arc::new(skew);
+        self
+    }
+
+    /// How long capture goes on after the stop press, before the session is
+    /// told to stop and the stop cue can sound: a word still being said as
+    /// the key came up is finished in the audio. None by default.
+    #[must_use]
+    pub fn stop_tail(mut self, tail: Duration) -> Self {
+        self.stop_tail = tail;
         self
     }
 
@@ -290,6 +306,7 @@ impl
             preedit: self.preedit,
             auto_stop: self.auto_stop,
             skew: self.skew,
+            stop_tail: self.stop_tail,
             warned: BTreeSet::new(),
             processor: self.processor.unwrap_or_else(|| Box::new(Unprocessed)),
             draft: self.draft.unwrap_or_else(|| Box::new(NoDraftView)),
@@ -434,6 +451,7 @@ impl DesktopController {
         supports_preedit: bool,
     ) -> DrivenUtterance {
         let tapped = stats_open;
+        let stop_tail = self.stop_tail;
         let cancel = self.processor.cancel();
         let indicator = &mut self.indicator;
         let trigger = &mut self.trigger;
@@ -478,8 +496,14 @@ impl DesktopController {
                     trigger.resync().await;
                     drive.trigger_open = false;
                 }
+                () = async { tokio::time::sleep_until(drive.release_at.unwrap_or_else(tokio::time::Instant::now)).await },
+                    if drive.release_at.is_some() && done.is_none() =>
+                {
+                    drive.release_at = None;
+                    finish_release(&stop, state, indicator.as_mut()).await;
+                }
                 edge = trigger.next_edge(), if drive.trigger_open && done.is_none() => {
-                    handle_trigger_edge(edge, target, &stop, state, indicator.as_mut(), &mut drive).await;
+                    handle_trigger_edge(edge, target, &stop, state, indicator.as_mut(), &mut drive, stop_tail).await;
                 }
                 changed = stats.changed(), if stats_open && done.is_none() => {
                     if changed.is_err() {
