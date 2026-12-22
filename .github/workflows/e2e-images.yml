@@ -4,16 +4,31 @@
 # nightly E2E run, because the images hold the store's latest/edge snaps,
 # and whenever what provisioning does changes. E2E falls back to
 # provisioning when there is no image for its hash.
+# e2e.yml calls it for every run (`missing_only`): a branch that changes what
+# provisioning builds has no image, and builds the ones it needs here, beside
+# the snap builds, so the shards import them instead of provisioning for 12-18
+# minutes each. Where the hash has an image, the job is a manifest lookup.
 name: E2E images
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # Named: in a called workflow github.workflow is the caller's.
+  group: e2e-images-${{ github.event.pull_request.head.ref || github.ref }}
   cancel-in-progress: true
 
 on:
   schedule:
     - cron: "17 1 * * *"
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      missing_only:
+        description: Build only the images whose hash has none yet
+        type: boolean
+        default: false
+      fast:
+        description: Only the desktop a pull request's own pushes run
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -25,14 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { desktop: gnome, release: noble }
-          - { desktop: gnome, release: resolute }
-          - { desktop: gnome, release: stonking }
-          - { desktop: xubuntu, release: noble }
-          - { desktop: xubuntu, release: resolute }
-          - { desktop: kde, release: resolute }
-          - { desktop: kde, release: stonking }
+        include: ${{ fromJSON(inputs.fast && '[{"desktop":"gnome","release":"resolute"}]' || '[{"desktop":"gnome","release":"noble"},{"desktop":"gnome","release":"resolute"},{"desktop":"gnome","release":"stonking"},{"desktop":"xubuntu","release":"noble"},{"desktop":"xubuntu","release":"resolute"},{"desktop":"kde","release":"resolute"},{"desktop":"kde","release":"stonking"}]') }}
     name: image (${{ matrix.desktop }}, ${{ matrix.release }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -41,24 +49,49 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v6
-      - uses: canonical/setup-lxd@v1
+      # Called by e2e.yml: nothing to build when main (or an earlier run of
+      # this branch) already published this hash.
+      - name: Is there an image for this hash?
+        id: have
+        env:
+          MISSING_ONLY: ${{ inputs.missing_only }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$MISSING_ONLY" = true ] && e2e-tests/vm/image.sh exists --release ${{ matrix.release }} --desktop ${{ matrix.desktop }}; then
+            echo "have=true" >> "$GITHUB_OUTPUT"
+            echo "image for ${{ matrix.desktop }} ${{ matrix.release }}: already published" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+      - if: steps.have.outputs.have != 'true'
+        uses: canonical/setup-lxd@v1
         with:
           channel: 6/stable
       # The export is the pool driver's own stream, so this is the pool the
       # e2e jobs import into.
-      - run: lxc storage create e2e btrfs size=60GiB
+      - if: steps.have.outputs.have != 'true'
+        run: lxc storage create e2e btrfs size=60GiB
+      # A failure here costs the shards their image, not the run: each falls
+      # back to provisioning, as it did before this job existed. A pull
+      # request from a fork cannot publish and takes that path too.
       - name: Provision
+        id: provision
+        if: steps.have.outputs.have != 'true'
+        continue-on-error: ${{ inputs.missing_only == true }}
         run: dev/timed.sh e2e-tests/vm/provision.sh --release ${{ matrix.release }} --desktop ${{ matrix.desktop }}
         env:
           E2E_POOL: e2e
       - name: Publish
+        if: steps.have.outputs.have != 'true' && steps.provision.outcome == 'success'
+        continue-on-error: ${{ inputs.missing_only == true }}
         run: dev/timed.sh e2e-tests/vm/image.sh push --release ${{ matrix.release }} --desktop ${{ matrix.desktop }}
         env:
           E2E_POOL: e2e
           GITHUB_TOKEN: ${{ github.token }}
+      - if: always() && inputs.missing_only == true && steps.provision.outcome == 'failure'
+        run: echo "::warning title=e2e image::no image for ${{ matrix.desktop }} ${{ matrix.release }}; its shards provision themselves"
       # Each push leaves the previous manifest untagged; keep the newest few
       # versions of the package.
       - name: Prune old versions
+        if: steps.have.outputs.have != 'true' && steps.provision.outcome == 'success'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -67,5 +100,5 @@ jobs:
           gh api --paginate "/orgs/$GITHUB_REPOSITORY_OWNER/packages/container/$PKG/versions" --jq '.[] | [.id, .created_at] | @tsv' \
             | sort -k2 -r | tail -n +6 | cut -f1 \
             | while read -r id; do gh api -X DELETE "/orgs/$GITHUB_REPOSITORY_OWNER/packages/container/$PKG/versions/$id"; done
-      - if: failure()
+      - if: failure() && steps.have.outputs.have != 'true'
         run: lxc list; lxc storage info e2e; df -h

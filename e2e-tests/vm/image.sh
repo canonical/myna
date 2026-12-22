@@ -9,10 +9,11 @@
 # content of the files that decide what provisioning builds, so a change to
 # them misses the image and falls back to provisioning.
 #
-# Usage: image.sh ref|push|pull --release noble|resolute|stonking [--desktop gnome|xubuntu|kde]
-#   ref   print the artifact's reference
-#   push  publish the provisioned VM (a GITHUB_TOKEN with packages: write)
-#   pull  import it: exit 1 when there is none, nothing is changed then
+# Usage: image.sh ref|exists|push|pull --release noble|resolute|stonking [--desktop gnome|xubuntu|kde]
+#   ref     print the artifact's reference
+#   exists  exit 0 when the registry holds it, 1 when not
+#   push    publish the provisioned VM (a GITHUB_TOKEN with packages: write)
+#   pull    import it: exit 1 when there is none, nothing is changed then
 # E2E_POOL, the pool the VM is imported into, must use the exporter's driver
 # (btrfs in CI): the export is the driver's own stream.
 set -euo pipefail
@@ -32,7 +33,7 @@ while [ $# -gt 0 ]; do
     case $1 in
         --release) RELEASE=$2; shift 2 ;;
         --desktop) E2E_DESKTOP=$2; shift 2 ;;
-        -h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "unknown option $1" >&2; exit 2 ;;
     esac
 done
@@ -70,6 +71,10 @@ ensure_oras() {
 
 case $CMD in
     ref) echo "$REF" ;;
+    exists)
+        ensure_oras
+        "$ORAS" manifest fetch "$REF" >/dev/null 2>&1
+        ;;
     push)
         ensure_oras
         snapshots "$VM" | grep -qx rig || { echo "$VM has no rig snapshot: provision it first" >&2; exit 1; }
@@ -119,5 +124,5 @@ case $CMD in
         snapshots "$VM" | grep -qx rig || { echo "$REF has no rig snapshot" >&2; lxc delete --force "$VM"; exit 1; }
         echo "== imported $REF"
         ;;
-    *) echo "usage: image.sh ref|push|pull --release R [--desktop D]" >&2; exit 2 ;;
+    *) echo "usage: image.sh ref|exists|push|pull --release R [--desktop D]" >&2; exit 2 ;;
 esac
