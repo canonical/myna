@@ -44,8 +44,19 @@ m "move 2 2"
 host=x11; [ "$LAB_DESKTOP" != kde ] || host=layer-shell
 ./myna-captions --host "$host" > out/captions.log 2>&1 &
 up captions || { cat out/captions.log; exit 1; }
-sleep 3; shot 1-both 2>/dev/null
+# Words nobody changes fade after a quiet spell (6 s), the window's own
+# doing: say them again so the shots see them.
+set_captions "$(two "$(cap a "Talk A" Firefox "first tab" true "Words of the first!")" "$(cap b "Talk B" Mpv "second video" true "Words of the second!")")"
+sleep 1; shot 1-both 2>/dev/null
 box_count 2; check "two setups playing: two windows" $?
+sleep 7; shot 1b-quiet 2>/dev/null
+box_count 2; check "words nobody changes fade, the boxes stay up" $?
+set_captions "$(printf '{"captions":[%s]}' "$(cap b "Talk B" Mpv "second video" true "Words of the second, alone.")")"
+sleep 1; shot 1c-one 2>/dev/null
+box_count 1; check "one setup: one box, with its words" $?
+words_are "second, alone"; check "and its words are read" $?
+set_captions "$(two "$(cap a "Talk A" Firefox "first tab" true "Words of the first.")" "$(cap b "Talk B" Mpv "second video" true "Words of the second.")")"
+sleep 2
 box_has "Firefox · first tab" "Words of the first" "Words of the second"; check "one is the first's: its title and only its words" $?
 box_has "Mpv · second video" "Words of the second" "Words of the first"; check "one is the second's: its title and only its words" $?
 set_captions "$(two "$(cap a "Talk A" Firefox "first tab" false "")" "$(cap b "Talk B" Mpv "second video" true "Words of the second.")")"
