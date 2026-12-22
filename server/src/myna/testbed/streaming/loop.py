@@ -889,7 +889,7 @@ class _StreamingRun:
         hyp, self.last_hyp = self.last_hyp, None
         cut = self.last_decode_end
         self.last_decode_end = self.window.end
-        decision = hyp and self.strategy.boundary_commit(hyp, cut, cut - self.window.overlap / RATE)
+        decision = hyp and boundary_commit(hyp, cut, cut - self.window.overlap / RATE)
         if decision:
             if await self.commit(decision.commit_words):
                 self.last_unstable = ""
