@@ -656,3 +656,16 @@ def test_a_prompt_gets_the_first_few_keywords_after_it():
     many = [f"w{i}" for i in range(20)]
     listed = prompt_with_keywords(None, many) or ""
     assert listed.count(",") == 8 - 1
+
+
+def test_a_keyword_with_its_possessive_is_not_a_near_miss():
+    assert near_misses([" became", " Newsome's", " wife"], ["Newsome"]) == []
+    assert near_misses([" became", " Newsome\u2019s", " wife"], ["Newsome"]) == []
+    assert near_misses([" became", " Newsome", " wife"], ["Newsome"]) == []
+    assert near_misses([" a", " Newsomes", " wife"], ["Newsome"]) == [(1, 2, "Newsome")]
+
+
+def test_the_corrector_leaves_a_keyword_with_its_possessive_alone():
+    corrector = keyword_corrector(["Congal", "Newsome"])
+    for word in (" Congal's", " Newsome\u2019s"):
+        assert corrector.corrections([" army", word, " wife"], [1.0, 0.3, 1.0]) == []

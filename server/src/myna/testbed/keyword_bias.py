@@ -234,6 +234,8 @@ class KeywordCorrector:
         space, before, core, after = match.groups()
         folded = _fold(core)
         keyword = self._spellings.get(folded)
+        if keyword is None and _possessive_stem(core) in self._spellings:
+            return None
         if keyword is None and confidence < CORRECT_BELOW_CONFIDENCE:
             keyword = self._nearest(folded)
         if keyword is None or keyword == core:
@@ -410,6 +412,15 @@ def sounds_like(words: Sequence[str], keyword: str) -> bool:
     return sound is not None and _sound(words[0]) == sound
 
 
+_POSSESSIVE = re.compile(r"[^\w]*(\w+)['\u2019]s\W*")
+
+
+def _possessive_stem(word: str) -> str | None:
+    """The folded letters of ``word`` before its 's, or None without one."""
+    match = _POSSESSIVE.fullmatch(word)
+    return _fold(_letters(match.group(1))) if match else None
+
+
 def near_misses(words: Sequence[str], keywords: Sequence[str]) -> list[tuple[int, int, str]]:
     """(first word, end word, keyword) for each run of one to three ``words``
     a one-word keyword could have been heard as: one word within ~40% edits
@@ -437,7 +448,7 @@ def near_misses(words: Sequence[str], keywords: Sequence[str]) -> list[tuple[int
                 continue
             heard = _sound(words[w0]) if listening and count == 1 else None
             for fold, keyword in folds.items():
-                if fold == core:
+                if fold == core or (count == 1 and _possessive_stem(words[w0]) == fold):
                     continue
                 if heard is not None and sounds[fold] == heard:
                     out.append((w0, w0 + count, keyword))
