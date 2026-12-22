@@ -59,7 +59,10 @@ dict 'mic_stop' >/dev/null 2>&1
 
 echo "-- 4. the Shell's errors"
 # shellcheck disable=SC2016 # expands in the VM
-assert_on "the Shell never crashed" '! journalctl --user --since "$(uptime -s)" --no-pager -o cat | grep -q "GNOME Shell crashed"'
+# The Shell's own teardown abort at logout (tiling-assistant, no Myna code in
+# it) is not ours: shell_crashes_unexplained keeps every other crash.
+assert_on "the Shell never crashed (but for its own teardown abort at logout)" \
+    '. myna-shot/dictation-lib.sh; ! journalctl --user --since "$(uptime -s)" --no-pager -o cat | shell_crashes_unexplained | grep -q .'
 assert_on "the Shell logged nothing of the extension's" \
     '! journalctl --user --no-pager -o cat | grep -i "myna-shell" | grep -iE "error|exception|JS ERROR"'
 

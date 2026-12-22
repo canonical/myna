@@ -513,6 +513,35 @@ draft_bubble_shows() {
     [ -n "$height" ] && [ "$height" -gt 100 ]
 }
 
+# shell_crashes_unexplained: reads the Shell's journal (journalctl -o cat) and
+# prints each "GNOME Shell crashed" line that is not the Shell's own teardown
+# abort: tiling-assistant@ubuntu.com's PanelIndicator is destroyed from the
+# collector once the Panel is disposed, and gjs then aborts ("mismatched
+# hold/release on main loop") or the heap is found corrupt, as the session
+# ends. It happens with no Myna extension installed (task
+# shell-teardown-tiling-assistant-abort). A crash stays when that signature
+# is not in the 600 lines before it, or when a frame of Myna's extension is
+# within 600 before or 80 after.
+shell_crashes_unexplained() {
+    awk '
+        { line[NR] = $0 }
+        END {
+            for (i = 1; i <= NR; i++) {
+                if (line[i] !~ /GNOME Shell crashed/)
+                    continue
+                upstream = 0; mine = 0
+                for (j = (i > 600 ? i - 600 : 1); j <= (i + 80 < NR ? i + 80 : NR); j++) {
+                    if (j < i && line[j] ~ /offending signal was destroy on Gjs_extension_layoutsManager_PanelIndicator/)
+                        upstream = 1
+                    if (line[j] ~ /extensions\/myna-shell@/ && line[j] !~ /already installed/)
+                        mine = 1
+                }
+                if (!upstream || mine)
+                    print line[i]
+            }
+        }'
+}
+
 # The HUD host's log carries no GTK critical (a layout bug the HUD survives).
 hud_log_clean() { ! grep -q 'CRITICAL' "$HOME/myna-shot/out/hud-host.log"; }
 
