@@ -144,7 +144,8 @@ pub fn event_to_indicator(
 ///
 /// Dropped text (refused on `commit` or lost when a held blip expired at
 /// `release`), and an empty transcript after a focus loss, report "Focus lost";
-/// an unended empty transcript reports "No speech detected"; otherwise any
+/// an unended empty transcript reports "No speech detected", unless a warning
+/// `explains_silence`; otherwise any
 /// unshown backend warning outranks the noise notice, and a clean insertion
 /// hides the indicator.
 pub fn completion_indicator_state(
@@ -152,12 +153,16 @@ pub fn completion_indicator_state(
     delivery: Delivery,
     quality: InputQuality,
     warning: Option<&str>,
+    explains_silence: bool,
 ) -> IndicatorState {
     match (delivery, transcript.trim().is_empty()) {
         (Delivery::Dropped, _) | (Delivery::FocusLost, true) => {
             IndicatorState::recoverable(gettext("Focus lost"))
         }
-        (_, true) => IndicatorState::recoverable(gettext("No speech detected")),
+        (_, true) => match warning {
+            Some(headline) if explains_silence => IndicatorState::recoverable(headline),
+            _ => IndicatorState::recoverable(gettext("No speech detected")),
+        },
         _ => match warning {
             Some(headline) => IndicatorState::recoverable(headline),
             None if quality == InputQuality::Noisy => {

@@ -661,6 +661,7 @@ impl DesktopController {
                     ending.delivery(utterance.buffer.dropped()),
                     quality_of(stats),
                     warning.map(|w| w.headline.as_str()),
+                    warning.is_some_and(|w| w.explains_silence),
                 );
                 if let Some(warning) = warning {
                     if completion == IndicatorState::recoverable(warning.headline.as_str()) {

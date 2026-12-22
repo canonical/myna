@@ -158,10 +158,13 @@ pub(super) async fn route_event(
         myna_core::info_log!("ctrl", "backend warning: {}", notice.detail);
         *serving = Some(Some(notice.headline.clone()));
         let key = code.clone().unwrap_or_else(|| notice.headline.clone());
-        if warning.is_none() && !warned.contains(&key) {
+        // Why no text came: told every time, not once per run.
+        let explains_silence = code.as_deref() == Some(myna_core::WARNING_UNSUPPORTED_LANGUAGE);
+        if warning.is_none() && (explains_silence || !warned.contains(&key)) {
             *warning = Some(PendingWarning {
                 key,
                 headline: notice.headline.clone(),
+                explains_silence,
             });
         }
     }
@@ -264,6 +267,9 @@ pub(super) struct PendingWarning {
     /// Its wire code, or its headline when it came without one.
     pub(super) key: String,
     pub(super) headline: String,
+    /// The warning is the reason the transcript is empty, so it, not "No
+    /// speech detected", is what a person is told.
+    pub(super) explains_silence: bool,
 }
 
 /// Committed text buffered for coalesced insertion, for one utterance.

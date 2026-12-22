@@ -104,15 +104,32 @@ fn stale_liveness_events_after_finalizing_do_not_clobber_the_indicator() {
 fn a_pending_warning_outranks_noise_but_not_an_empty_transcript() {
     let gpu = Some("Using the CPU: GPU unavailable");
     assert_eq!(
-        completion_indicator_state("hello", Delivery::Landed, InputQuality::Noisy, gpu),
+        completion_indicator_state("hello", Delivery::Landed, InputQuality::Noisy, gpu, false),
         IndicatorState::recoverable("Using the CPU: GPU unavailable")
     );
     assert_eq!(
-        completion_indicator_state("", Delivery::Landed, InputQuality::Ok, gpu),
+        completion_indicator_state("", Delivery::Landed, InputQuality::Ok, gpu, false),
         IndicatorState::recoverable("No speech detected")
     );
     assert_eq!(
-        completion_indicator_state("hello", Delivery::Dropped, InputQuality::Ok, gpu),
+        completion_indicator_state("hello", Delivery::Dropped, InputQuality::Ok, gpu, false),
+        IndicatorState::recoverable("Focus lost")
+    );
+}
+
+#[test]
+fn a_warning_that_explains_the_silence_is_told_instead_of_no_speech_detected() {
+    let said = Some("Parakeet cannot follow Korean. Choose Whisper for it in Myna Settings.");
+    assert_eq!(
+        completion_indicator_state("", Delivery::Landed, InputQuality::Ok, said, true),
+        IndicatorState::recoverable(said.unwrap())
+    );
+    assert_eq!(
+        completion_indicator_state("", Delivery::Landed, InputQuality::Ok, said, false),
+        IndicatorState::recoverable("No speech detected")
+    );
+    assert_eq!(
+        completion_indicator_state("", Delivery::FocusLost, InputQuality::Ok, said, true),
         IndicatorState::recoverable("Focus lost")
     );
 }
@@ -120,15 +137,21 @@ fn a_pending_warning_outranks_noise_but_not_an_empty_transcript() {
 #[test]
 fn completion_over_a_noisy_input_maps_to_the_noise_notice() {
     assert_eq!(
-        completion_indicator_state("all done", Delivery::Landed, InputQuality::Noisy, None),
+        completion_indicator_state(
+            "all done",
+            Delivery::Landed,
+            InputQuality::Noisy,
+            None,
+            false
+        ),
         IndicatorState::recoverable("Background noise is high")
     );
     assert_eq!(
-        completion_indicator_state("", Delivery::Landed, InputQuality::Noisy, None),
+        completion_indicator_state("", Delivery::Landed, InputQuality::Noisy, None, false),
         IndicatorState::recoverable("No speech detected")
     );
     assert_eq!(
-        completion_indicator_state("", Delivery::FocusLost, InputQuality::Noisy, None),
+        completion_indicator_state("", Delivery::FocusLost, InputQuality::Noisy, None, false),
         IndicatorState::recoverable("Focus lost")
     );
 }
@@ -197,15 +220,15 @@ fn done_waits_for_target_release_before_touching_the_indicator() {
 #[test]
 fn completion_indicator_state_splits_on_empty_transcript() {
     assert_eq!(
-        completion_indicator_state("", Delivery::Landed, InputQuality::Ok, None),
+        completion_indicator_state("", Delivery::Landed, InputQuality::Ok, None, false),
         IndicatorState::recoverable("No speech detected")
     );
     assert_eq!(
-        completion_indicator_state("   ", Delivery::Landed, InputQuality::Ok, None),
+        completion_indicator_state("   ", Delivery::Landed, InputQuality::Ok, None, false),
         IndicatorState::recoverable("No speech detected")
     );
     assert_eq!(
-        completion_indicator_state("hello", Delivery::Landed, InputQuality::Ok, None),
+        completion_indicator_state("hello", Delivery::Landed, InputQuality::Ok, None, false),
         IndicatorState::Hidden
     );
 }
@@ -215,16 +238,16 @@ fn completion_indicator_state_splits_on_empty_transcript() {
 #[test]
 fn completion_indicator_state_focus_lost_overrides_empty_transcript_message() {
     assert_eq!(
-        completion_indicator_state("", Delivery::FocusLost, InputQuality::Ok, None),
+        completion_indicator_state("", Delivery::FocusLost, InputQuality::Ok, None, false),
         IndicatorState::recoverable("Focus lost")
     );
     assert_eq!(
-        completion_indicator_state("   ", Delivery::FocusLost, InputQuality::Ok, None),
+        completion_indicator_state("   ", Delivery::FocusLost, InputQuality::Ok, None, false),
         IndicatorState::recoverable("Focus lost"),
         "whitespace-only transcript still counts as empty"
     );
     assert_eq!(
-        completion_indicator_state("hello", Delivery::FocusLost, InputQuality::Ok, None),
+        completion_indicator_state("hello", Delivery::FocusLost, InputQuality::Ok, None, false),
         IndicatorState::Hidden,
         "captured text hides the indicator even if focus was later lost"
     );
@@ -297,11 +320,11 @@ fn dropped_text_outranks_the_reason_the_utterance_ended() {
 #[test]
 fn dropped_text_is_reported_however_much_was_transcribed() {
     assert_eq!(
-        completion_indicator_state("hello", Delivery::Dropped, InputQuality::Ok, None),
+        completion_indicator_state("hello", Delivery::Dropped, InputQuality::Ok, None, false),
         IndicatorState::recoverable("Focus lost")
     );
     assert_eq!(
-        completion_indicator_state("hello", Delivery::Dropped, InputQuality::Noisy, None),
+        completion_indicator_state("hello", Delivery::Dropped, InputQuality::Noisy, None, false),
         IndicatorState::recoverable("Focus lost"),
         "what never landed outranks the noise notice"
     );

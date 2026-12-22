@@ -51,7 +51,7 @@ pub use control::{ClientControl, ServerControl};
 pub use events::{
     Disposition, ERROR_OUT_OF_MEMORY, ErrorData, PHASE_PREPARING, PHASE_READY, PHASE_TRANSCRIBING,
     Progress, Segment, StreamingMode, TranscriptionEvent, TranscriptionFinal,
-    WARNING_GPU_UNAVAILABLE, WARNING_MEMORY_PRESSURE, WireError,
+    WARNING_GPU_UNAVAILABLE, WARNING_MEMORY_PRESSURE, WARNING_UNSUPPORTED_LANGUAGE, WireError,
 };
 pub use mode::{EffectiveMode, ModeSource, effective_mode, streams_by_default};
 pub use protocol::PROTOCOL_VERSION;
