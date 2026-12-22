@@ -109,6 +109,9 @@ pub struct Line {
     /// `reads` is one of several the speech model may report, so what the
     /// step reads is what is heard.
     pub heard: bool,
+    /// The one language the step's own implementation reads, when it is not
+    /// every language.
+    pub for_language: Option<String>,
 }
 
 /// What the text a graph's steps read is in: one language, or any the
@@ -297,11 +300,19 @@ fn lines_on(graph: &Graph, dictated: &Tongue, world: &World) -> Vec<Line> {
                     reads: here,
                     providers,
                     heard: false,
+                    for_language: None,
                 };
             }
+            let mut for_language = None;
             let (state, providers) = match outcomes.next() {
                 Some(Outcome::Runs { hops, produces, .. }) => {
                     reads = produces;
+                    for_language = hops
+                        .iter()
+                        .filter(|hop| !hop.inserted)
+                        .filter_map(|hop| world.implementations.get(hop.implementation))
+                        .map(|i| i.accepts.language.clone())
+                        .find(|language| language != "*");
                     let owners = hops
                         .iter()
                         .filter_map(|hop| world.owners.get(hop.implementation));
@@ -339,6 +350,7 @@ fn lines_on(graph: &Graph, dictated: &Tongue, world: &World) -> Vec<Line> {
                 reads: here,
                 providers,
                 heard: false,
+                for_language,
             }
         })
         .collect()
@@ -945,6 +957,7 @@ mod tests {
                     reads: Tongue::parse("en"),
                     providers: BTreeSet::new(),
                     heard: false,
+                    for_language: None,
                 },
             }),
         };

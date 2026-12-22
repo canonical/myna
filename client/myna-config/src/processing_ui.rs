@@ -1094,8 +1094,13 @@ impl ProcessingUi {
             };
             let own_keys =
                 myna_control::graphs_view::own_keys(graph).map(crate::shortcut_ui::key_label);
-            let line =
-                myna_control::graphs_view::subtitle(&what, own_keys.as_deref(), graph.modified());
+            let language = myna_control::graphs_view::assumed_language(&lines);
+            let line = myna_control::graphs_view::subtitle(
+                &what,
+                Some(&language),
+                own_keys.as_deref(),
+                graph.modified(),
+            );
             let large = gtk::Settings::default()
                 .is_some_and(|s| myna_control::graphs_view::large_text(s.gtk_xft_dpi()));
             let shown = myna_control::graph_edit::steps(graph, &dictated, &world, |_| false);

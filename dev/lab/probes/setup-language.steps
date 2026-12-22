@@ -1,0 +1,4 @@
+# The setups list says the language each setup's steps assume.
+waitfor:Diagnostics
+waitfor:Add Setup
+shot:1-setups.png
