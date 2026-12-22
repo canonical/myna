@@ -74,9 +74,9 @@ suite as not run.
 
 ## Shards
 
-CI splits each desktop's suites over `E2E_SHARDS` (12) jobs, each importing the
+CI splits each desktop's suites over `E2E_SHARDS` (14) jobs, each importing the
 provisioned image by itself, so a run takes about the longest shard (modelled
-12.6 min) rather than the sum; GNOME's suites alone are 95 min. A suite names
+12.4 min) rather than the sum; GNOME's suites alone are 95 min. A suite names
 its shard in a `# shard: N` header (1 to `E2E_SHARDS` in `run-suite.sh`) and
 `run-suite.sh --shard N` runs those; a suite without one fails every shard, so
 none falls between jobs. `tools/balance-shards.py --write` assigns the headers

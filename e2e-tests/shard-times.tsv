@@ -1,7 +1,8 @@
 # Seconds each suite took on a desktop (mean over its releases), from the
 # [timing] lines of Ready run 50994165977 (canonical/myna). '-' = not run there.
 # tools/balance-shards.py reads this to assign the `# shard: N` headers.
-# Estimates, no run yet: dictation-language-guard, onboarding-faults.
+# Estimates, no run yet: dictation-language-guard, onboarding-faults,
+# a11y-orca-model, daemon-interrupted.
 # suite	gnome	xubuntu	kde
 a11y-orca	-	128	-
 a11y-orca-setups	-	211	-
@@ -42,3 +43,5 @@ transcribe-speakers	157	182	156
 triggers	145	147	132
 dictation-language-guard	150	150	150
 onboarding-faults	-	-	330
+a11y-orca-model	150	150	150
+daemon-interrupted	120	120	120

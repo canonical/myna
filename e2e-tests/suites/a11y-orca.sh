@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: bare
-# shard: 3
+# shard: 2
 # What Orca says on the first-run screens, with the keyboard only. Orca runs
 # in the session with its debug log on, Settings on the real display, keys
 # from xdotool; the assertions read the SPEECH OUTPUT lines. Xfce is where

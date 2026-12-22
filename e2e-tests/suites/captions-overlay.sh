@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # snapshot: rig
 # desktops: gnome
-# shard: 11
+# shard: 13
 # requires: E2E_MYNA_DEB
 # The captions overlay on a real GNOME session, from the stored setup to the
 # pixels, on the real models: what a person sees when a captions setup's

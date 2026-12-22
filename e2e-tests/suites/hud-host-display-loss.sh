@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # snapshot: dictation
 # desktops: kde
-# shard: 2
+# shard: 13
 # The HUD host outlives its compositor. KWin crashes (SEGV, as a bug in it
 # does) and systemd starts it again within seconds; the host used to take the
 # lost display for the end of the session and stay gone until the next login,

@@ -452,10 +452,10 @@ jobs:
       missing_only: true
       fast: ${{ github.event_name == 'pull_request' && !inputs.full }}
 
-  # Each desktop's suites run in twelve shards (`# shard: N` in each suite,
+  # Each desktop's suites run in fourteen shards (`# shard: N` in each suite,
   # E2E_SHARDS in run-suite.sh), assigned by e2e-tests/tools/balance-shards.py
   # from the suite times of run 50994165977 so that the slowest shard, setup
-  # and prepares included, models at about 12.6 minutes: a shard is 3 minutes
+  # and prepares included, models at about 12.4 minutes: a shard is 3 minutes
   # of job setup and image import, 2.7 minutes per snapshot two suites or more
   # of it share, and its suites. GNOME's suites alone are 95 minutes. Re-run the
   # tool when suites are added or their times move; its test fails a shard
@@ -474,7 +474,7 @@ jobs:
         release: ${{ fromJSON(github.event_name == 'pull_request' && !inputs.full && '["resolute"]' || '["noble", "resolute", "stonking"]') }}
         desktop: ${{ fromJSON(github.event_name == 'pull_request' && !inputs.full && '["gnome"]' || '["gnome", "xubuntu", "kde"]') }}
         # An upgrade run is the one suite, which shard 1 holds.
-        shard: ${{ fromJSON(inputs.upgrade_channel && '["1"]' || '["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"]') }}
+        shard: ${{ fromJSON(inputs.upgrade_channel && '["1"]' || '["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14"]') }}
         exclude:
           - { desktop: xubuntu, release: resolute }
           - { desktop: xubuntu, release: stonking }

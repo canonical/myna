@@ -95,7 +95,7 @@ if [ -z "${E2E_CHARLIE_DIR:-}" ] && [ -z "${GITHUB_ACTIONS:-}" ]; then
     charlie=${MYNA_CHARLIE_EVALS:-$HOME/myna-charlie-evals}
     [ ! -f "$charlie/manifest.json" ] || export E2E_CHARLIE_DIR=$charlie
 fi
-E2E_SHARDS=12
+E2E_SHARDS=14
 while [ $# -gt 0 ]; do
     case $1 in
         --release) REL=$2; shift 2 ;;
