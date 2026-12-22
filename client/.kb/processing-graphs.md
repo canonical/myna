@@ -89,7 +89,7 @@ A captions setup with Read aloud (`captions_speech.rs`) reads sentences as the s
 
 ## Spoken retractions
 
-`myna_core::retraction` is the one rule for "scratch that", shared by the cleanup step, the hold and the `edit` check. Its cues and lead-ins are `myna-core/data/retraction/<tag>.conf` (built in: the daemon cannot read the text snap's tables), with `[examples]` the tests run, retracting and literal for every cue; non-English files are `status = draft` and are not applied until a speaker reviews them. Reviewed tables are matched whatever the language, each cue with its own file's lead-ins; unspaced scripts have none. A cue with no mark before it (a model that punctuates nothing mid-dictation) is typed as said: it reads the same as "I had to scratch that", and a wrong deletion loses speech. The cleanup step that applies it covers English only.
+`myna_core::retraction` is the one rule for "scratch that", shared by the cleanup step, the hold and the `edit` check. Its cues and lead-ins are `myna-core/data/retraction/<tag>.conf` (built in: the daemon cannot read the text snap's tables), with `[examples]` the tests run, retracting and literal for every cue; non-English files are `status = draft` and are not applied until a speaker reviews them. Reviewed tables are matched whatever the language, each cue with its own file's lead-ins; a lead-in written with a comma ("não,") counts only with a mark after it; unspaced scripts have none. A cue with no mark before it (a model that punctuates nothing mid-dictation) is typed as said: it reads the same as "I had to scratch that", and a wrong deletion loses speech. The cleanup step that applies it covers English only.
 
 ## Step settings and long steps
 

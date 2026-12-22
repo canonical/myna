@@ -40,6 +40,9 @@ const CLOSERS: &[char] = &['"', '\'', ')', ']', '\u{201d}', '\u{2019}', '\u{bb}'
 struct Table {
     cues: Vec<Vec<String>>,
     lead_ins: Vec<String>,
+    /// Lead-ins only with a mark after them, written `não,` in the file:
+    /// "não, apaga isso" takes back, "não apaga isso" says not to delete.
+    marked_lead_ins: Vec<String>,
     abbreviations: Vec<String>,
 }
 
@@ -56,6 +59,9 @@ impl Table {
                 None if section == "cues" => {
                     table.cues.push(line.split_whitespace().map(bare).collect());
                 }
+                None if section == "lead-ins" && marked(line) => {
+                    table.marked_lead_ins.push(bare(line));
+                }
                 None if section == "lead-ins" => table.lead_ins.push(bare(line)),
                 None if section == "abbreviations" => table.abbreviations.push(line.to_owned()),
                 None => {}
@@ -65,7 +71,8 @@ impl Table {
     }
 
     fn is_lead_in(&self, token: &str) -> bool {
-        self.lead_ins.contains(&bare(token))
+        let word = bare(token);
+        self.lead_ins.contains(&word) || (marked(token) && self.marked_lead_ins.contains(&word))
     }
 
     /// How many of `tokens`, from the first, are one of the cues: the last
@@ -283,6 +290,15 @@ mod tests {
     #[test]
     fn an_abbreviation_does_not_end_the_sentence() {
         assert_eq!(run("Ask Dr. Smith about it. Scratch that. Fine."), "Fine.");
+    }
+
+    #[test]
+    fn a_lead_in_written_with_a_mark_counts_only_with_one() {
+        let table = [Table::parse("[cues]\napaga isso\n[lead-ins]\nnão,\n")];
+        assert_eq!(run_in(&table, "Um. Dois. Não, apaga isso."), "Um.");
+        assert_eq!(run_in(&table, "Um. Dois. Não. Apaga isso."), "Um.");
+        let asked = "Um. Dois. Não apaga isso.";
+        assert_eq!(run_in(&table, asked), asked);
     }
 
     #[test]
