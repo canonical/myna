@@ -7,6 +7,10 @@
 # any, `branch-backends`; prints the E2E_* variables that name them, one
 # NAME=VALUE a line on stdout (the progress goes to stderr).
 #
+# It also waits for the tree's myna snap (the `myna-snap` job), so a shard's
+# own setup overlaps its build. LATE_BACKENDS=0 (an upgrade run) leaves the
+# backends out.
+#
 # Reads GH_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID and E2E_ZH_DIR (where the
 # translation snap goes); LATE_DIR (default ci-late) is where it downloads.
 set -euo pipefail
@@ -35,21 +39,24 @@ newest_id() {
         | sort | tail -1 | cut -f2
 }
 
-# The meta artifact exists once the job succeeded; a job that ended any other
-# way will never leave one.
-waited=$SECONDS
-until [ -n "$(newest_id backends-meta)" ]; do
-    conclusion=$(ghr "$API/jobs?per_page=30" --paginate \
-        --jq '.jobs[] | select(.name | endswith("backends-build")) | .conclusion // empty') || conclusion=
-    conclusion=${conclusion%%$'\n'*}
-    case $conclusion in
-        failure|cancelled|timed_out)
-            say "the backends-build job $conclusion: no backend of this commit to test"
-            exit 1 ;;
-    esac
-    sleep 15
-done
-say "the branch's backends are built, $((SECONDS - waited)) s waited"
+# wait_for ARTIFACT JOB: until this attempt has an ARTIFACT, failing when JOB
+# (the one that makes it) ended without one: an artifact exists once its job
+# succeeded.
+wait_for() {
+    local waited=$SECONDS conclusion
+    until [ -n "$(newest_id "$1")" ]; do
+        conclusion=$(ghr "$API/jobs?per_page=30" --paginate \
+            --jq ".jobs[] | select(.name | endswith(\"$2\")) | .conclusion // empty") || conclusion=
+        conclusion=${conclusion%%$'\n'*}
+        case $conclusion in
+            failure|cancelled|timed_out)
+                say "the $2 job $conclusion: no $1 of this commit to test"
+                exit 1 ;;
+        esac
+        sleep 15
+    done
+    say "$1 is there, $((SECONDS - waited)) s waited"
+}
 
 # fetch NAME DIR: the artifact by its id, resolved again on each try, since
 # the download of a stale id fails with 404.
@@ -72,6 +79,13 @@ fetch() {
 }
 
 mkdir -p "$DIR"
+# The tree's myna snap, built by the job of that name while the shards boot.
+wait_for myna-snap myna-snap
+fetch myna-snap "$DIR/myna-snap"
+echo "E2E_MYNA_SNAP=$(ls "$PWD"/"$DIR"/myna-snap/myna_*_amd64.snap)"
+[ "${LATE_BACKENDS:-1}" = 1 ] || exit 0
+
+wait_for backends-meta backends-build
 fetch backends-meta "$DIR/meta"
 BUILT=$(tr -d '\n' < "$DIR/meta/branch")
 [ -n "$BUILT" ] || { say "none built: main's stand"; exit 0; }

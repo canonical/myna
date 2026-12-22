@@ -461,7 +461,7 @@ jobs:
   # tool when suites are added or their times move; its test fails a shard
   # over 13.5 minutes.
   e2e:
-    needs: [changes, fake-backend, myna-snap, text-snap, myna-deb, diarization-snap, config-binary, images, backends, store-inputs]
+    needs: [changes, fake-backend, text-snap, myna-deb, diarization-snap, config-binary, images, backends, store-inputs]
     # `backends-build` is not a need: the shards start without it.
     # An upgrade run builds neither of the two it does not use; every other
     # need must have succeeded.
@@ -497,10 +497,6 @@ jobs:
         with:
           name: fake-backend-snap
           path: fake-snap
-      - uses: actions/download-artifact@v8
-        with:
-          name: myna-snap
-          path: myna-snap
       - uses: actions/download-artifact@v8
         with:
           name: config-binary
@@ -572,8 +568,7 @@ jobs:
           [ -f image-pull.rc ] || { echo "the image pull never finished"; exit 1; }
           [ "$(cat image-pull.rc)" != 0 ] || echo "imported=1" >> "$GITHUB_OUTPUT"
       - run: |
-          E2E_MYNA_SNAP=$(ls "$PWD"/myna-snap/myna_*_amd64.snap) \
-            make e2e E2E_RELEASE=${{ matrix.release }} E2E_DESKTOP=${{ matrix.desktop }} \
+          make e2e E2E_RELEASE=${{ matrix.release }} E2E_DESKTOP=${{ matrix.desktop }} \
               E2E_ARGS="--binary $PWD/config-binary/myna-config ${{ inputs.upgrade_channel && '' || format('--shard {0}', matrix.shard) }}" \
               ${{ inputs.upgrade_channel && 'SUITES=upgrade' || '' }}
         env:
@@ -584,7 +579,8 @@ jobs:
           E2E_CHANNEL_IS_COMMIT: ${{ needs.backends.outputs.own }}
           # The branch's own backend builds, taken before the first suite that
           # installs backends (run-suite.sh), not before the job starts.
-          E2E_LATE_INPUTS: ${{ !inputs.upgrade_channel && format('{0}/e2e-tests/ci-late.sh', github.workspace) || '' }}
+          E2E_LATE_INPUTS: ${{ format('{0}/e2e-tests/ci-late.sh', github.workspace) }}
+          LATE_BACKENDS: ${{ inputs.upgrade_channel && '0' || '1' }}
           GH_TOKEN: ${{ github.token }}
       - if: always()
         uses: actions/upload-artifact@v7
@@ -708,7 +704,7 @@ jobs:
 
   e2e-result:
     if: always()
-    needs: [changes, e2e, backends-build]
+    needs: [changes, e2e, backends-build, myna-snap]
     name: ${{ github.event_name == 'pull_request' && !inputs.full && 'e2e-fast-result' || 'e2e-result' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -721,10 +717,11 @@ jobs:
           RUN: ${{ needs.changes.outputs.run }}
           E2E: ${{ needs.e2e.result }}
           BUILD: ${{ needs.backends-build.result }}
+          MYNA: ${{ needs.myna-snap.result }}
         run: |
-          echo "changes=$CHANGES run=$RUN e2e=$E2E backends-build=$BUILD"
+          echo "changes=$CHANGES run=$RUN e2e=$E2E backends-build=$BUILD myna-snap=$MYNA"
           [ "$CHANGES" = success ] || exit 1
-          [ "$RUN" = false ] || { [ "$E2E" = success ] && [ "$BUILD" = success ]; }
+          [ "$RUN" = false ] || { [ "$E2E" = success ] && [ "$BUILD" = success ] && [ "$MYNA" = success ]; }
       - if: always()
         uses: actions/checkout@v6
         with:

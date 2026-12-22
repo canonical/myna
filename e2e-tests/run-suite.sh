@@ -510,7 +510,7 @@ required_met() {
         [ -z "${!alt:-}" ] || return 0
         # What the late inputs may still set counts as met until they are in.
         if [ -n "$late_pending" ]; then
-            case $alt in E2E_PARAKEET_* | E2E_WHISPER_* | E2E_FUNASR_* | E2E_NEMOTRON_* | E2E_INDICCONFORMER_*) return 0 ;; esac
+            case $alt in E2E_MYNA_SNAP | E2E_PARAKEET_* | E2E_WHISPER_* | E2E_FUNASR_* | E2E_NEMOTRON_* | E2E_INDICCONFORMER_*) return 0 ;; esac
         fi
     done
     return 1
