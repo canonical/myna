@@ -35,11 +35,6 @@ pub fn can_switch_connections() -> bool {
     PROFILE.get().can_switch_connections
 }
 
-/// Settings and the daemon update apart, so Diagnostics names both builds.
-pub fn has_version_skew() -> bool {
-    PROFILE.get().has_version_skew
-}
-
 /// What stands where an Install button would, for a runtime that installs
 /// nothing.
 pub fn not_installed() -> gtk::Label {
