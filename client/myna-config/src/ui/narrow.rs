@@ -428,12 +428,16 @@ pub(crate) mod audit {
                     let high = x.y() + x.height() - 2.0 > y.y() && y.y() + y.height() - 2.0 > x.y();
                     if wide && high {
                         found.push(format!(
-                            "{} {:?} lies on {} {:?} in {}",
+                            "{} {:?} at {:?} lies on {} {:?} at {:?} in {} {}x{}",
                             a.type_().name(),
                             a.widget_name(),
+                            (x.x(), x.y(), x.width(), x.height()),
                             b.type_().name(),
                             b.widget_name(),
+                            (y.x(), y.y(), y.width(), y.height()),
                             parent.type_().name(),
+                            parent.width(),
+                            parent.height(),
                         ));
                     }
                 }
