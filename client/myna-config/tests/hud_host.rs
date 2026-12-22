@@ -711,6 +711,44 @@ fn a_session_that_is_closing_ends_the_host_without_the_wait() {
     rig.ends_with_its_hud(host);
 }
 
+/// A host a script or service started has no `XDG_SESSION_ID`: logind names
+/// the user's graphical session in its user file, and a logout is told from a
+/// crash by that session just the same.
+#[test]
+fn a_host_outside_the_session_finds_it_and_ends_with_it() {
+    use std::os::unix::fs::MetadataExt;
+    let mut rig = Rig::new("outside", WELL_BEHAVED, "3000");
+    let sessions = rig.dir.join("sessions");
+    let users = rig.dir.join("users");
+    std::fs::create_dir(&sessions).unwrap();
+    std::fs::create_dir(&users).unwrap();
+    std::fs::write(sessions.join("9"), "STATE=active\n").unwrap();
+    let uid = std::fs::metadata("/proc/self").unwrap().uid();
+    std::fs::write(users.join(uid.to_string()), "STATE=active\nDISPLAY=9\n").unwrap();
+    let socket = rig.dir.join("wayland-test");
+    let compositor = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    let host = rig.restart_host_on(&[
+        ("WAYLAND_DISPLAY", socket.to_str().unwrap()),
+        ("XDG_SESSION_ID", ""),
+        ("MYNA_HUD_HOST_SESSIONS", sessions.to_str().unwrap()),
+        ("MYNA_HUD_HOST_USERS", users.to_str().unwrap()),
+        ("MYNA_HUD_HOST_DISPLAY_WAIT_MS", "60000"),
+    ]);
+    compositor.set_nonblocking(true).unwrap();
+    let client = loop {
+        if let Ok((client, _)) = compositor.accept() {
+            break client;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    };
+    rig.daemon_up();
+    rig.wait_for("start", |log| Rig::count(log, "start") == 1);
+
+    std::fs::write(sessions.join("9"), "STATE=closing\n").unwrap();
+    drop((client, compositor));
+    rig.ends_with_its_hud(host);
+}
+
 #[test]
 fn a_host_with_no_display_runs_on() {
     let rig = Rig::new("no-display", WELL_BEHAVED, "3000");

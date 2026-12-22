@@ -5,6 +5,7 @@
 use std::cell::RefCell;
 use std::io::Read;
 use std::os::fd::{AsRawFd, RawFd};
+use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
@@ -379,12 +380,38 @@ fn display_wait() -> Duration {
         .map_or(DISPLAY_RETURN_LIMIT, Duration::from_millis)
 }
 
+/// The logind session this host belongs to, read once while its display is
+/// still there: `XDG_SESSION_ID`, which a host started inside the session
+/// has, else the one logind names the user's graphical session
+/// (`DISPLAY=` in `/run/systemd/users/UID`), for a host started outside it by
+/// a service or a script. (`MYNA_HUD_HOST_USERS` stands in for that
+/// directory.)
+fn own_session() -> Option<&'static str> {
+    static ID: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    ID.get_or_init(|| {
+        if let Some(id) = std::env::var("XDG_SESSION_ID")
+            .ok()
+            .filter(|id| !id.is_empty())
+        {
+            return Some(id);
+        }
+        let dir = std::env::var_os("MYNA_HUD_HOST_USERS")
+            .map_or_else(|| PathBuf::from("/run/systemd/users"), PathBuf::from);
+        let uid = std::fs::metadata("/proc/self").ok()?.uid();
+        let user = std::fs::read_to_string(dir.join(uid.to_string())).ok()?;
+        user.lines()
+            .find_map(|line| line.strip_prefix("DISPLAY="))
+            .map(str::to_owned)
+    })
+    .as_deref()
+}
+
 /// Whether logind says this session is over: its state file is gone or says
 /// it is closing. A compositor that crashed leaves the session active; a
 /// logout does not, and the host need not wait out the display's return.
 /// (`MYNA_HUD_HOST_SESSIONS` stands in for `/run/systemd/sessions`.)
 fn session_over() -> bool {
-    let Ok(id) = std::env::var("XDG_SESSION_ID") else {
+    let Some(id) = own_session() else {
         return false;
     };
     let dir = std::env::var_os("MYNA_HUD_HOST_SESSIONS")
@@ -410,6 +437,7 @@ fn watch_display(
     let Some(display) = display else {
         return;
     };
+    own_session();
     let (supervisors, env) = (Rc::clone(supervisors), Rc::clone(env));
     glib::source::unix_fd_add_local(
         display.fd(),
@@ -449,7 +477,7 @@ fn await_display(
                 }
             }
         } else if session_over() {
-            log("the session is closing; it has ended");
+            log("the session has ended: logind says it is closing");
             end(&supervisors);
         } else if let Some(left) = left.checked_sub(DISPLAY_RETURN_POLL) {
             await_display(&supervisors, kind, &env, left);
