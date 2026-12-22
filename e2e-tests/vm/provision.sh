@@ -5,7 +5,8 @@
 # declare:
 #
 #   bare             desktop up, no myna snaps, no user-daemons flag
-#   components-only  flag on, myna + myna-parakeet installed from latest/edge,
+#   components-only  flag on, myna + myna-parakeet installed from latest/edge
+#                    (E2E_BACKEND_CHANNEL: the channel CI's suites use),
 #                    backend not connected
 #   installed        components-only plus myna-whisper (a second backend to
 #                    switch to), myna:backend connected to parakeet and the
@@ -138,10 +139,14 @@ if [ -n "${E2E_UPGRADE:-}" ]; then
     sudo snap refresh || true'
 fi
 stage bare "$BARE"
-stage components-only '
+# The channel the backends in the image come from: CI's images are built from
+# the one the suites refresh to (latest/edge/main), so a shard has little to
+# refresh. Locally the release channel, as before.
+CHANNEL=${E2E_BACKEND_CHANNEL:-latest/edge}
+stage components-only "
     sudo snap set system experimental.user-daemons=true
-    sudo snap install --edge myna
-    sudo snap install --edge myna-parakeet'
+    sudo snap install --channel=$CHANNEL myna
+    sudo snap install --channel=$CHANNEL myna-parakeet"
 # What Settings runs to make IBus KWin's input method; Xfce and GNOME have one.
 # With IBus already KWin's, `ibus start` waits out its timeout; and it exits 1
 # now and then when the session bus is still coming up, so it is tried again.
@@ -150,7 +155,7 @@ IM_ON=''
     for _ in 1 2 3; do ibus_up || timeout 60 ibus start --type kde-wayland; ibus_up && break; sleep 2; done
     ibus_up'
 stage installed "
-    sudo snap install --edge myna-whisper
+    sudo snap install --channel=$CHANNEL myna-whisper
     sudo snap connect myna:backend myna-parakeet:provider
     systemctl --user restart snap.myna.myna.service
     systemctl --user is-active snap.myna.myna.service
@@ -221,10 +226,10 @@ CONF
     sudo usermod -aG pipewire ubuntu
     systemctl --user restart pipewire pipewire-pulse wireplumber'
 
-stage translation '
-    sudo snap install --edge myna-translation
-    sudo snap install --edge myna-translation+model-translate-en-es
-    sudo snap install --edge myna-translation+model-translate-en-de'
+stage translation "
+    sudo snap install --channel=$CHANNEL myna-translation
+    sudo snap install --channel=$CHANNEL myna-translation+model-translate-en-es
+    sudo snap install --channel=$CHANNEL myna-translation+model-translate-en-de"
 
 if [ -n "$FAKE_SNAP" ]; then
     stage dictation '
