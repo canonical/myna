@@ -169,6 +169,7 @@ if wanted never; then
         "sh:! curl -s -o /dev/null --max-time 6 https://api.snapcraft.io/v2/snaps/info/core" \
         "sh:$STEP wait-idle 120" "sh:$STEP undone $(printf '%q' "$base")" \
         "sh:touch out/link-back" "sh:sleep 8" \
+        "sh:sudo sh -c 'cp /var/cache/e2e-held/* /var/lib/snapd/cache/ 2>/dev/null; true'" \
         "click:Install all components" "gone:Install all components" \
         "burst:$P-retry:10:1500:How to dictate" \
         "waitfor:Done@$BTN" "shot:$S/never-5-done.png" \
