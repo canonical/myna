@@ -4,7 +4,7 @@ import asyncio
 
 import numpy as np
 import pytest
-from tests.testbed.test_parakeet import _FakeParakeetModel
+from testbed.test_parakeet import _FakeParakeetModel
 
 from myna.core import AudioFormat, PcmChunk, SessionConfig
 from myna.core.events import Disposition, TranscriptionFinal
