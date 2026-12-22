@@ -353,11 +353,18 @@ mod tests {
     /// that the workflow does not build would fail to install from it.
     #[test]
     fn every_addon_settings_offers_is_a_snap_the_release_builds() {
-        let workflow = std::fs::read_to_string(concat!(
+        let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../.github/workflows/snaps.yml"
-        ))
-        .expect("read snaps.yml");
+        );
+        // The deb's source package carries no .github: the check is the tree's.
+        let Ok(workflow) = std::fs::read_to_string(path) else {
+            assert!(
+                !std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../.git")).exists(),
+                "snaps.yml is missing from a git checkout"
+            );
+            return;
+        };
         let built: Vec<String> = workflow
             .lines()
             .find_map(|line| line.trim().strip_prefix("snap: ["))
