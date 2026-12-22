@@ -648,7 +648,7 @@ def test_a_graceful_finish_after_backpressure_delivers_every_byte_in_order(
     scenario.run(main)
 
 
-def test_an_ie115_commit_that_drops_the_queue_ends_on_what_the_adapter_took(scenario):
+def test_an_ie115_commit_that_drops_the_queue_ends_on_what_the_adapter_took(scenario, caplog):
     """A stopped file asks the server to finish what it holds, not to
     recognise the half minute still queued behind it."""
     path = scenario.path
@@ -665,7 +665,10 @@ def test_an_ie115_commit_that_drops_the_queue_ends_on_what_the_adapter_took(scen
             await ws.close()
         assert b"".join(adapter.sessions[0]) == b""
 
-    scenario.run(main)
+    with caplog.at_level("INFO", logger="myna.core.transport_ws"):
+        scenario.run(main)
+    assert "commit drops" in caplog.text
+    assert "after the queued audio was dropped" in caplog.text
 
 
 def test_the_server_buffers_at_most_one_unread_websocket_frame(scenario):

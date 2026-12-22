@@ -51,6 +51,7 @@ import logging
 import os
 import socket
 import sys
+import time
 import weakref
 from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -163,6 +164,7 @@ class _Ingress:
         self._closed = False
         self._aborted = False
         self._session: asyncio.Future[None] | None = None
+        self.dropped_at: float | None = None
         self._putters: list[asyncio.Future[None]] = []
         self._getters: list[asyncio.Future[None]] = []
 
@@ -208,6 +210,8 @@ class _Ingress:
     def drop_audio(self) -> None:
         """Discard the queued audio, keeping boundaries, so the adapter
         finishes on what it has already taken."""
+        _log.info("commit drops %d queued bytes", self._bytes)
+        self.dropped_at = time.monotonic()
         self._items = deque(item for item in self._items if isinstance(item, _Boundary))
         self._bytes = 0
         self._wake(self._putters)
@@ -889,4 +893,10 @@ class _Utterance:
     async def emit(self, event: TranscriptionEvent) -> None:
         if event.type in _TERMINAL:
             self.terminal_seen = True
+            if self._ingress.dropped_at is not None:
+                _log.info(
+                    "%s %.1f s after the queued audio was dropped",
+                    event.type,
+                    time.monotonic() - self._ingress.dropped_at,
+                )
         await self._send_all(self._encoder.frames(event, audio_seconds=self.seconds))
