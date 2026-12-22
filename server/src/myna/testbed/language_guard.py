@@ -258,3 +258,5 @@ class LanguageGuard:
         async for chunk in audio:
             self.feed(chunk.data)
             yield chunk
+        # The last decode must not race a verdict still being worked out.
+        await self.settled()
