@@ -137,7 +137,11 @@ wait_ready() {
 # is over, and stays in the list: a retry after a download error must pass).
 wait_snapd_idle() {
     # shellcheck disable=SC2016 # expands in the VM
+    # A test VM never auto-refreshes: an edge publish mid-run otherwise
+    # starts an auto-refresh that refuses the next install ("has
+    # auto-refresh change in progress"). Explicit refreshes still run.
     lxc exec "$1" -- bash -c 'snap wait system seed.loaded
+snap refresh --hold >/dev/null
 for _ in $(seq 300); do
     [ -z "$(snap changes | awk "NR>1 && \$2 != \"Done\" && \$2 != \"Hold\" && \$2 != \"Error\" && \$2 != \"Undone\"")" ] && exit 0
     sleep 5

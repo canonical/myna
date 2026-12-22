@@ -232,6 +232,7 @@ export BTN RADIO SWITCH
 # once the old Shell is gone. Set before, a system extension (Myna's is in
 # /usr/local/share) loads in the Shell that is being stopped and starts its
 # renderer there: the native hud-gnome run 51132563005 lost its Shell to that.
+# shellcheck disable=SC2120 # the extensions list is optional
 gnome_relogin() {
     local _ old new enable=${1:-}
     old=$(lxc exec "$VM" -- pgrep -u ubuntu -x gnome-shell 2>/dev/null)
