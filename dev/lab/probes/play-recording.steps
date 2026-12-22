@@ -1,0 +1,17 @@
+# Play Recording hands a past dictation's WAV to the default player. A stub
+# player registered for audio/x-wav writes the path it was given and the
+# probe prints it, so the launch is proven where no real player is installed.
+# Plasma does not launch the stub from Settings (gio open does): unproven
+# there without a real player. Seeds one entry beside the settings store.
+sh:d=$HOME/snap/myna/common/.config/glib-2.0/settings; mkdir -p $d/history-audio; python3 -c "import wave; w=wave.open('$d/history-audio/1.wav','wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(bytes(32000)); w.close()"; printf '%s\n' '{"time":1766000000,"heard":"seeded words here","typed":"Seeded words here.","chain":["",""],"steps":[],"outcome":"typed","model":"myna-parakeet","audio":"1.wav"}' > $d/history.jsonl
+sh:a=$HOME/.local/share/applications; mkdir -p $a $HOME/.local/bin; printf '#!/bin/sh\necho "$1" > "$HOME/played.txt"\n' > $HOME/.local/bin/stub-player; chmod +x $HOME/.local/bin/stub-player; printf '[Desktop Entry]\nType=Application\nName=Stub Player\nExec=%s/.local/bin/stub-player %%f\nMimeType=audio/x-wav;audio/wav;\nCategories=AudioVideo;Player;\n' "$HOME" > $a/stub-player.desktop; printf '[Default Applications]\naudio/x-wav=stub-player.desktop\naudio/wav=stub-player.desktop\n' > $HOME/.config/mimeapps.list; (update-desktop-database $a; kbuildsycoca6 || kbuildsycoca5) >/dev/null 2>&1; rm -f $HOME/played.txt
+waitfor:Add Setup
+click:Past Dictations
+wait:2
+click:Seeded words here.
+wait:1
+click:Play Recording
+wait:2
+sh:cat $HOME/played.txt; true
+shot:1-played.png
+dump
