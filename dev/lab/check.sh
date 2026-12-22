@@ -121,7 +121,7 @@ esac
 
 phase "run on $TARGETS"
 rc=0
-ssh "$HOST" "bash $ROOT/run/$NAME/on-host.sh $ROOT $NAME $SNAP '$KEEP' $(basename "$PROBE") $TARGETS" || rc=$?
+ssh "$HOST" "LAB_PROBE_TIMEOUT=${LAB_PROBE_TIMEOUT:-300} bash $ROOT/run/$NAME/on-host.sh $ROOT $NAME $SNAP '$KEEP' $(basename "$PROBE") $TARGETS" || rc=$?
 
 mkdir -p "$OUT"
 rsync -a --delete "$HOST:$ROOT/run/$NAME/out/" "$OUT/"

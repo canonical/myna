@@ -38,7 +38,7 @@ attempt() {
     if [ "$release" != noble ] && [ -f "$RUN/push-noble/libgtk4-layer-shell.so.0" ]; then
         lxc file push -q --uid 1000 --gid 1000 "$RUN/push-noble/libgtk4-layer-shell.so.0" "$copy/home/ubuntu/lab/"
     fi
-    on_vm "$copy" "cd ~/lab && chmod +x * 2>/dev/null; LAB_DESKTOP=$desktop LD_LIBRARY_PATH=\$HOME/lab timeout 300 bash ./$PROBE"
+    on_vm "$copy" "cd ~/lab && chmod +x * 2>/dev/null; LAB_DESKTOP=$desktop LD_LIBRARY_PATH=\$HOME/lab timeout ${LAB_PROBE_TIMEOUT:-300} bash ./$PROBE"
     probe=$?
     echo "probe exit $probe"
     echo "[$copy $((EPOCHSECONDS - t0))s] probe done"
