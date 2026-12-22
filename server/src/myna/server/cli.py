@@ -214,6 +214,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-batch-condition-on-previous-text)",
     )
     parser.add_argument(
+        "--language-guard-model",
+        default=None,
+        help="faster-whisper model directory for the language guard (parakeet): a session "
+        "whose first speech is twice in the same language Parakeet cannot follow says "
+        "'[Korean speech]' instead of writing invented words. Off without it",
+    )
+    parser.add_argument(
         "--stream-arm-s",
         type=float,
         default=None,
@@ -353,6 +360,7 @@ def build_adapter(args: argparse.Namespace) -> Adapter:
             stream_partial_tail_s=_default_if_none(
                 getattr(args, "stream_partial_tail_s", None), PARTIAL_TAIL_S
             ),
+            language_guard_model=getattr(args, "language_guard_model", None),
         )
 
     if args.adapter == "nemotron":

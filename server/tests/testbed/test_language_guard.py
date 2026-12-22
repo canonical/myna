@@ -1,0 +1,131 @@
+"""The language guard: when a session says a language cannot be followed."""
+
+import asyncio
+
+import numpy as np
+import pytest
+from tests.testbed.test_parakeet import _FakeParakeetModel
+
+from myna.core import AudioFormat, PcmChunk, SessionConfig
+from myna.core.events import Disposition, TranscriptionFinal
+from myna.testbed.language_guard import LanguageGuard, verdict
+from myna.testbed.parakeet import ParakeetAdapter
+
+FORMAT = AudioFormat(sample_rate_hz=16_000, channels=1, sample_width_bytes=2)
+
+
+def test_two_agreeing_confident_windows_outside_parakeet_flag_the_language():
+    assert verdict(("ko", 0.93), ("ko", 0.81)) == "ko"
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        (("ko", 0.93), ("ja", 0.95)),  # they disagree
+        (("ko", 0.93), ("ko", 0.79)),  # one is unsure
+        (("en", 0.99), ("en", 0.99)),  # Parakeet follows it
+        (("mt", 0.99), ("mt", 0.99)),  # so does Maltese
+    ],
+)
+def test_anything_less_flags_nothing(first, second):
+    assert verdict(first, second) is None
+
+
+def tone(seconds: float, loud: float = 0.2) -> bytes:
+    t = np.arange(int(seconds * 16_000)) / 16_000
+    return (np.sin(2 * np.pi * 220 * t) * loud * 32767).astype("<i2").tobytes()
+
+
+async def audio_of(*parts: bytes):
+    for part in parts:
+        for i in range(0, len(part), 16_000):
+            yield PcmChunk(data=part[i : i + 16_000], format=FORMAT)
+
+
+async def run(adapter, *parts: bytes, **config):
+    events = []
+
+    async def emit(e):
+        events.append(e)
+
+    cfg = SessionConfig(audio_format=FORMAT, language="en", **config)
+    await adapter.run_session(cfg, audio_of(*parts), emit)
+    return events
+
+
+def texts(events):
+    return [
+        e.text
+        for e in events
+        if isinstance(e, TranscriptionFinal) and e.disposition == Disposition.COMMITTED
+    ]
+
+
+@pytest.mark.asyncio
+async def test_the_windows_count_from_the_first_speech_not_from_the_start():
+    seen = []
+
+    def detect(window):
+        seen.append(len(window))
+        return "ko", 0.9
+
+    guard = LanguageGuard(detect)
+    async for _ in guard.watch(audio_of(bytes(2 * 16_000 * 2), tone(6.5))):
+        pass
+    assert await guard.settled() == "ko"
+    assert seen == [48_000, 48_000]
+    assert guard.marker == "[Korean speech]"
+
+
+@pytest.mark.asyncio
+async def test_a_batch_session_in_a_language_it_cannot_follow_says_so_not_nonsense():
+    adapter = ParakeetAdapter(streaming=False, language_detector=lambda w: ("ko", 0.95))
+    adapter._model = _FakeParakeetModel("invented english words")
+    events = await run(adapter, tone(8.0))
+    assert texts(events) == ["[Korean speech]"]
+    assert events[-1].text == "[Korean speech]"
+
+
+@pytest.mark.asyncio
+async def test_a_supported_language_is_transcribed_as_before():
+    adapter = ParakeetAdapter(streaming=False, language_detector=lambda w: ("de", 0.99))
+    adapter._model = _FakeParakeetModel("guten tag")
+    assert texts(await run(adapter, tone(8.0))) == ["guten tag"]
+
+
+@pytest.mark.asyncio
+async def test_a_detector_that_fails_never_stops_the_dictation():
+    def broken(window):
+        raise RuntimeError("no model")
+
+    adapter = ParakeetAdapter(streaming=False, language_detector=broken)
+    adapter._model = _FakeParakeetModel("hello there")
+    assert texts(await run(adapter, tone(8.0))) == ["hello there"]
+
+
+@pytest.mark.asyncio
+async def test_without_a_detector_nothing_listens():
+    adapter = ParakeetAdapter(streaming=False)
+    adapter._model = _FakeParakeetModel("hello there")
+    assert texts(await run(adapter, tone(8.0))) == ["hello there"]
+
+
+@pytest.mark.asyncio
+async def test_a_streaming_session_commits_the_marker_once_and_no_invented_words():
+    adapter = ParakeetAdapter(
+        streaming=True, language_detector=lambda w: ("ja", 0.97), stream_partial_cadence_s=0.5
+    )
+    adapter._model = _FakeParakeetModel("invented english words")
+    events = []
+
+    async def emit(e):
+        events.append(e)
+
+    async def slow():
+        async for chunk in audio_of(tone(10.0)):
+            yield chunk
+            await asyncio.sleep(0.03)
+
+    await adapter.run_session(SessionConfig(audio_format=FORMAT, language="en"), slow(), emit)
+    assert texts(events) == ["[Japanese speech]"]
+    assert "invented" not in events[-1].text

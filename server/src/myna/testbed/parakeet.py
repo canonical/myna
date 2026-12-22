@@ -111,6 +111,7 @@ from myna.testbed.keyword_bias import (
     near_misses,
     sounds_like,
 )
+from myna.testbed.language_guard import Detect, LanguageGuard, whisper_detector
 from myna.testbed.streaming.coverage import (
     LOUD_GAP_S,
     RETRY_PADS,
@@ -1260,6 +1261,8 @@ class ParakeetAdapter:
         stream_force_cut_s: float = SC_FORCE_CUT_S,
         stream_partial_cadence_s: float = PARTIAL_CADENCE_S,
         stream_partial_tail_s: float = PARTIAL_TAIL_S,
+        language_guard_model: str | None = None,
+        language_detector: Detect | None = None,
     ) -> None:
         if device not in ("cpu", "cuda"):
             raise ValueError(f"device must be cpu or cuda, got {device!r}")
@@ -1289,6 +1292,19 @@ class ParakeetAdapter:
             raise ValueError("stream_partial_tail_s must be >= 0 (0 = whole window)")
         self._model: _ParakeetOnnx | None = None
         self._model_lock = asyncio.Lock()
+        self._guard_model = language_guard_model
+        self._detector = language_detector
+
+    async def _new_guard(self) -> LanguageGuard | None:
+        """A listener for one session, when a language detector is configured
+        and loads; a detector that does not never stops a dictation."""
+        if self._detector is None and self._guard_model:
+            try:
+                self._detector = await asyncio.to_thread(whisper_detector, self._guard_model)
+            except Exception:
+                logging.getLogger(__name__).exception("language guard unavailable")
+                self._guard_model = None
+        return LanguageGuard(self._detector) if self._detector is not None else None
 
     @property
     def streaming(self) -> bool:
@@ -1401,11 +1417,16 @@ class ParakeetAdapter:
             else:
                 await emit(TranscriptionProgress(phase=PHASE_READY))
 
+            guard = await self._new_guard()
+            if guard is not None:
+                audio = guard.watch(audio)
+
             if config.streams(self._streaming):
                 await self._run_streaming_session(
                     model,
                     audio,
                     emit,
+                    guard=guard,
                     bias=bias,
                     timestamp_granularity=config.timestamp_granularity,
                     early=config.commit == COMMIT_EARLY,
@@ -1426,6 +1447,10 @@ class ParakeetAdapter:
             if text is None:
                 await emit(TranscriptionDone(text=""))
                 return
+            if guard is not None and await guard.settled():
+                text = guard.marker
+                lost.clear()
+                segments.clear()
             if lost and not text.strip():
                 await emit(speech_lost_error())
                 return
@@ -1512,6 +1537,7 @@ class ParakeetAdapter:
         audio: AsyncIterator[PcmChunk],
         sink: EventSink,
         *,
+        guard: LanguageGuard | None = None,
         bias: KeywordBias | None = None,
         timestamp_granularity: str | None = None,
         early: bool = False,
@@ -1537,6 +1563,7 @@ class ParakeetAdapter:
         # once per session; nothing downstream depends on its timing).
         event_loop = asyncio.get_running_loop()
         lost: list[float] = []
+        marked: list[None] = []
 
         async def emit_on_loop(event: TranscriptionProgress) -> None:
             await emit(event)
@@ -1544,6 +1571,15 @@ class ParakeetAdapter:
         def decode(
             samples: NDArray[np.float32], offset: float, *, display: bool = False
         ) -> Hypothesis:
+            if guard is not None and guard.language is not None:
+                # A language Parakeet cannot follow: one marker for the span,
+                # shown as a draft and committed once, then nothing.
+                if display or not marked:
+                    if not display:
+                        marked.append(None)
+                    span = len(samples) / PARAKEET_RATE
+                    return Hypothesis(words=[Word(guard.marker, offset, offset + span)])
+                return Hypothesis(words=[])
             majflt_before = sample_majflt()
             words = model.transcribe_words(
                 samples, bias, display=display, on_lost=None if display else lost.append
