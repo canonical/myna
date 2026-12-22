@@ -184,11 +184,11 @@ for s in "${SUITES[@]}"; do
     if ! for_desktop "$FILE"; then
         echo "== $s: not run on $E2E_DESKTOP"
         summary "native suite \`$s\` not run on $E2E_DESKTOP"
-    elif has_inputs "$FILE"; then
-        todo+=("$s")
     elif grep -qx '# opt-in' "$FILE" && [ -z "$NAMED" ]; then
         echo "== $s: not run, opt-in"
         summary "native suite \`$s\` not run, opt-in"
+    elif has_inputs "$FILE"; then
+        todo+=("$s")
     else
         echo "== $s: SKIPPED, an input it requires is not set; the run fails"
         summary "native suite \`$s\` SKIPPED"
