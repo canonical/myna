@@ -300,7 +300,7 @@ jobs:
       # of packing and another to upload, and their hardware components and the
       # parts that build them are left out too (dev/trim-components.py).
       - name: Pack only the components in use
-        if: matrix.model && needs.policy.outputs.publish != 'true' && steps.store.outputs.revision == ''
+        if: (matrix.model || matrix.snap == 'translation') && needs.policy.outputs.publish != 'true' && steps.store.outputs.revision == ''
         run: |
           # shellcheck disable=SC2046 # one component per word
           dev/trim-components.py ${{ matrix.snap }}-snap ${{ matrix.component }} $(e2e-tests/ci-components.sh ${{ matrix.snap }})
