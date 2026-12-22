@@ -119,6 +119,11 @@ impl DraftBubble {
         self.scroller.set_max_content_height(max_height(screen));
     }
 
+    /// Whether the bubble is up, draining or not.
+    pub fn is_shown(&self) -> bool {
+        self.shown.get()
+    }
+
     /// Show `markup`; it grows out of the pill when it was not up.
     pub fn show(&self, markup: &str) {
         self.generation.set(self.generation.get() + 1);
