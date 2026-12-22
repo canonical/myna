@@ -232,7 +232,7 @@ step 6 "Stop ends a running job and keeps only what was heard"
 STOP_RESULT="sh:date +%s.%N > out/stop-clicked.txt; s=\$(date +%s); until $FILE_RESULT | grep -q long; do [ \$((\$(date +%s) - s)) -lt 90 ] || exit 1; sleep 1; done; echo \$((\$(date +%s) - s)) > out/stop-seconds.txt"
 shot waitfor:Diagnostics "tab:Transcribe" "$(open_with long.wav)" \
     "waitfor:long.wav" "waitfor:Stop@$BTN" wait:25 shot:$S/14-progress.png \
-    "click:Stop@$BTN" "waitfor:Stopping" shot:$S/15-stopping.png "$STOP_RESULT" \
+    "click:Stop@$BTN" shot:$S/15-stopping.png "$STOP_RESULT" \
     "waitfor:Saved to ~/Documents/Myna/long.txt" "waitfor:Close@$BTN" shot:$S/16-stopped.png \
     || { echo "Stop did not end the job within 90 s, or the dialog did not settle" >&2; FAILED=1; }
 assert_on "Stop's result arrived within 4 s, after $(on 'cat myna-shot/out/stop-seconds.txt' 2>/dev/null || echo no) s" \

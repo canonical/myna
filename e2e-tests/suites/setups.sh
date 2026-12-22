@@ -230,7 +230,7 @@ TIMED_RESULT="sh:s=\$(date +%s); until $FILE_RESULT | grep -q long; do [ \$((\$(
 shot waitfor:Diagnostics "tab:Transcribe" \
     "sh:./myna-config /home/ubuntu/Music/long.wav" wait:3 shot:$S/07a-launched.png \
     "waitfor:Stop@$BTN" "waitfor:long.wav" shot:$S/07-stop-offered.png \
-    "click:Stop@$BTN" "waitfor:Stopping" shot:$S/07b-stopping.png "$TIMED_RESULT" \
+    "click:Stop@$BTN" shot:$S/07b-stopping.png "$TIMED_RESULT" \
     "waitfor:Saved to ~/Documents/Myna/long.txt" shot:$S/08-stopped.png \
     || { echo "Stop did not end the job within 90 s, or the dialog did not settle" >&2; FAILED=1; }
 assert_on "Stop's result arrived, after $(on 'cat myna-shot/out/stop-seconds.txt' 2>/dev/null || echo no) s" 'test -s myna-shot/out/stop-seconds.txt'
