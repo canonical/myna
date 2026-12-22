@@ -348,6 +348,43 @@ pub fn used_by(
 mod tests {
     use super::*;
 
+    /// A release tag publishes the snaps `snaps.yml` builds to `latest/edge`,
+    /// the channel a release deb installs from: an add-on Settings offers
+    /// that the workflow does not build would fail to install from it.
+    #[test]
+    fn every_addon_settings_offers_is_a_snap_the_release_builds() {
+        let workflow = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../.github/workflows/snaps.yml"
+        ))
+        .expect("read snaps.yml");
+        let built: Vec<String> = workflow
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("snap: ["))
+            .and_then(|rest| rest.strip_suffix(']'))
+            .expect("the snap list in snaps.yml")
+            .split(',')
+            .map(|short| {
+                let short = short.trim();
+                if short == "myna" {
+                    short.to_owned()
+                } else {
+                    format!("myna-{short}")
+                }
+            })
+            .collect();
+        let mut offered: Vec<&str> = Vec::new();
+        offered.extend(myna_graphs::text::CURATED.iter().copied());
+        offered.extend(myna_core::voice_wire::CURATED.iter().copied());
+        offered.extend(myna_core::diarization::CURATED.iter().copied());
+        for provider in offered {
+            assert!(
+                built.iter().any(|name| name == provider),
+                "{provider} is offered as an add-on but snaps.yml does not build it"
+            );
+        }
+    }
+
     #[test]
     fn an_addon_download_is_a_text_model_or_a_voice_of_its_own_kind() {
         assert!(is_addon("myna-text") && is_addon("myna-piper") && !is_addon("myna"));
