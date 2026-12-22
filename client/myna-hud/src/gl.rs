@@ -84,34 +84,7 @@ mod epoxy {
         fn epoxy_glDisable(cap: GLenum);
         fn epoxy_glBlendFunc(sfactor: GLenum, dfactor: GLenum);
         fn epoxy_glGetString(name: GLenum) -> *const GLubyte;
-        fn epoxy_glReadPixels(x: GLint, y: GLint, width: GLsizei, height: GLsizei, format: GLenum, type_: GLenum, pixels: *mut std::ffi::c_void);
     }
-}
-
-/// Read the current framebuffer back as RGBA8, row-major from the bottom
-/// left (GL's origin). Used by the render check (`examples/render_check.rs`)
-/// to assert the ribbon actually lit pixels — the one failure mode that
-/// compiles cleanly and shows as an empty overlay.
-///
-/// # Safety
-/// A GL context must be current.
-#[expect(unsafe_code, reason = "OpenGL framebuffer readback via libepoxy FFI")]
-pub unsafe fn read_pixels(width: i32, height: i32) -> Vec<u8> {
-    let mut buffer =
-        vec![0u8; usize::try_from(width.saturating_mul(height).saturating_mul(4)).unwrap_or(0)];
-    // SAFETY: caller guarantees a GL context is current; buffer holds width * height * 4 RGBA8 bytes.
-    unsafe {
-        (epoxy::epoxy_glReadPixels)(
-            0,
-            0,
-            width,
-            height,
-            gl::RGBA,
-            gl::UNSIGNED_BYTE,
-            buffer.as_mut_ptr().cast::<std::ffi::c_void>(),
-        );
-    }
-    buffer
 }
 
 /// The quad's corners in `[0, 1]` — [`vertex_shader`] maps them to clip
