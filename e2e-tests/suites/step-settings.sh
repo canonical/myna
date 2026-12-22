@@ -115,6 +115,22 @@ typed_is "groups: a comma stands in its place" 'Hello, there'
 typed_is "groups: Yeah. stays" 'Yeah\.'
 evidence groups
 
+step 2b "KNOWN: tagger v1 deletes a word that was said on purpose"
+# "world, smiley," reads to the retrained tagger (1a0a5256b) as a repair, so
+# "world" is dropped from what was said. The step stays until the tagger keeps
+# it; the day it does, it fails to say that the sentence above can go back.
+assert_on "the fake backend says the sentence the tagger damages" \
+    "sudo snap set myna-fake-backend transcript='Hello, comma, world, smiley, thanks. Yeah.'"
+dictate known
+if dict "$(typed) | grep -q 'Hello, world'" >/dev/null 2>&1; then
+    echo "FAIL: the tagger keeps 'world' now: drop this step and swap 'there' back for 'world' in SAID"; FAILED=1
+else
+    echo "KNOWN: the tagger deletes 'world' from 'Hello, world, smiley,' (tagger v1)"
+fi
+evidence known
+assert_on "the fake backend says the words under test again" \
+    "sudo snap set myna-fake-backend transcript='$SAID'"
+
 step 3 "table: a row of the user's own types its text"
 apply "table" '{"groups":"layout quotes brackets marks sentence","table.en":"smiley = :)","table.fr":"comma = XX"}' '{}'
 dictate table
