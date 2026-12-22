@@ -54,6 +54,7 @@ on '. myna-shot/dictation-lib.sh; session_env; (setsid orca --replace --debug --
 # Orca's debug file is buffered: its first line can come long after it spoke,
 # so wait for the process now and read the file once Orca has quit.
 assert_on "Orca runs" "for _ in \$(seq 30); do pgrep -u \$(id -u) -x orca >/dev/null && exit 0; sleep 1; done; exit 1"
+assert_on "Orca is ready to hear the keys" ". myna-shot/dictation-lib.sh; orca_ready"
 
 # One Settings run: each shot call starts its own, with a fresh focus.
 echo "-- 1. Welcome, then Install components, by keyboard"
