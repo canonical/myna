@@ -1,6 +1,8 @@
 #!/usr/bin/python3 -I
 """Press the showing button NAME in any application, by its accessible name:
 what a screen reader user would do. Usage: atspi-press.py [--at] NAME
+With --focus, give the button the keyboard focus and press nothing: the way
+to a button the toolkit gives no action (the shell's), then Enter.
 With --at, print the button's centre on the screen ("X Y") and press nothing,
 for a button that has no action (the shell's) and a real pointer to click."""
 
@@ -23,8 +25,9 @@ def walk(node):
             yield from walk(child)
 
 
-args = [a for a in sys.argv[1:] if a != "--at"]
+args = [a for a in sys.argv[1:] if not a.startswith("--")]
 where = "--at" in sys.argv
+focus = "--focus" in sys.argv
 desktop = Atspi.get_desktop(0)
 for i in range(desktop.get_child_count()):
     app = desktop.get_child_at_index(i)
@@ -38,9 +41,13 @@ for i in range(desktop.get_child_count()):
                 box = node.get_extents(Atspi.CoordType.SCREEN)
                 print(box.x + box.width // 2, box.y + box.height // 2)
                 sys.exit(0)
+            if focus:
+                node.get_component_iface().grab_focus()
+                print(f"focused {args[0]!r} in {app.get_name()}")
+                sys.exit(0)
             action = node.get_action_iface()
             if action is None:
-                print(f"{args[0]!r} in {app.get_name()} has no action")
+                print(f"{args[0]!r} in {app.get_name()} has no action; interfaces {node.get_interfaces()}")
                 sys.exit(2)
             action.do_action(0)
             print(f"pressed {args[0]!r} in {app.get_name()}")
