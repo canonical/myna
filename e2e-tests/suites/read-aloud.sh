@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# snapshot: rig
+# snapshot: translation
 # shard: 2
 # Read aloud on the installed snaps, on the real models: the ready-made
 # Interpreter types English and speaks Spanish in a myna-piper voice;

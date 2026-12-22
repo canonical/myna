@@ -16,13 +16,17 @@
 #                    Chinese one, whose speakers get another model
 #   rig              localized plus the dictation suite's rig: a virtual
 #                    PipeWire microphone and GTK4 for the field fixture
+#   translation      rig plus myna-translation and its English to Spanish and
+#                    German pairs, installed and not connected: what the
+#                    suites that translate would each install (37 s)
 #   dictation        rig plus the fake backend snap (a scripted transcript)
 #                    connected to myna:backend. Needs the snap built: `make
 #                    snap-fake`, or E2E_FAKE_SNAP=PATH; without it the stage
 #                    is skipped.
 #
-# Everything up to `rig` is independent of the tree under test, and is what
-# image.sh publishes; `dictation` is the only stage that is not.
+# Everything up to `translation` is independent of the tree under test, and
+# is what image.sh publishes; `dictation` is the only stage that is not. It
+# is built on `translation` and removes it again.
 #
 # run-suite.sh copies one per suite and leaves the VM itself untouched;
 # reprovision on a new edge revision or a stale image with --force.
@@ -217,8 +221,15 @@ CONF
     sudo usermod -aG pipewire ubuntu
     systemctl --user restart pipewire pipewire-pulse wireplumber'
 
+stage translation '
+    sudo snap install --edge myna-translation
+    sudo snap install --edge myna-translation+model-translate-en-es
+    sudo snap install --edge myna-translation+model-translate-en-de'
+
 if [ -n "$FAKE_SNAP" ]; then
     stage dictation '
+    # Built on the translation stage; the dictation suites expect it absent.
+    ! snap list myna-translation >/dev/null 2>&1 || sudo snap remove --purge myna-translation
     sudo snap install --dangerous myna-fake-backend.snap
     rm myna-fake-backend.snap
     sudo snap disconnect myna:backend

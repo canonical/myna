@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# snapshot: rig
+# snapshot: translation
 # desktops: gnome
 # shard: 14
 # requires: E2E_MYNA_DEB

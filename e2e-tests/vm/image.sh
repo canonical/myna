@@ -82,7 +82,7 @@ case $CMD in
         tmp=$(mktemp -d "$RUN_DIR/image.XXXXXX")
         trap 'rm -rf "$tmp"' EXIT
         # Only the stages the artifact promises: a later one (dictation) is the tree's.
-        for s in $(snapshots "$VM" | grep -vxE 'bare|components-only|installed|localized|rig'); do
+        for s in $(snapshots "$VM" | grep -vxE 'bare|components-only|installed|localized|rig|translation'); do
             lxc delete "$VM/$s"
         done
         lxc export "$VM" "$tmp/vm.tar.zst" --optimized-storage --compression zstd
