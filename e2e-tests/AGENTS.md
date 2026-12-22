@@ -316,8 +316,8 @@ FLEURS, CC-BY-4.0) through the virtual microphone into the field app. English
 goes first because the first dictation after a start loses its opening seconds
 to the model load. The English field holds the sentence. For Korean the pill's
 `StatusMessage` must say "Parakeet cannot follow Korean" (instead of "No speech
-detected") and the field must stay empty. (The daemon's `BackendWarning`
-property stays empty in this flow, unexplained: see the task graph.) Each state is photographed
+detected") and the field must stay empty. The daemon's
+`BackendWarning` property must carry the same sentence. Each state is photographed
 (`screenshots/dictation-language-guard`). The guard's verdict is in the server
 log (`language guard heard ...`).
 

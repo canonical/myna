@@ -94,6 +94,8 @@ dict 'CHECKPOINT_SUITE=dictation-language-guard checkpoint 01-korean-notice'
 dict 'dictation_prop StatusMessage | tee myna-shot/out/notice-korean.txt'
 assert_dict "Korean: the notice says Parakeet cannot follow Korean" \
     'dictation_prop StatusMessage | grep -q "Parakeet cannot follow Korean"'
+assert_dict "Korean: the daemon's BackendWarning says so too" \
+    'dictation_prop BackendWarning | grep -q "Parakeet cannot follow Korean"'
 if [ -n "$HOSTED" ]; then
     assert_dict "Korean: the pill shows the notice" 'wait_until 10 pill_shows'
 fi
