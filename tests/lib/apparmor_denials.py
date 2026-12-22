@@ -107,6 +107,12 @@ ALLOWED: tuple[Allowed, ...] = (
         " environ and takes it as unset; snapd's base template lacks the rule",
     ),
     Allowed(
+        {"operation": "mknod", "name": r"/dev/shm/sem\.\w+"},
+        "tqdm, which model code progress bars load, makes a multiprocessing lock,"
+        " a POSIX semaphore snapd's base template does not let a strict snap"
+        " create outside /dev/shm/snap.NAME.*; tqdm falls back to a thread lock",
+    ),
+    Allowed(
         {"operation": "unlink", "name": r"/dev/char/\d+:\d+"},
         "NVIDIA's user-space libraries (CUDA, nvidia-smi) try to replace their"
         " /dev/char/<major>:<minor> symlinks, which the driver package already"

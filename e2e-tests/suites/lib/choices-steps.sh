@@ -1,38 +1,11 @@
 #!/usr/bin/env bash
-# snapshot: rig
-# shard: 11
-# requires: E2E_MYNA_DEB E2E_TEXT_SNAP E2E_TEXT_COMP
-# Every step, output and model Settings offers that no other suite picks,
-# picked on the installed snap and deb in a real desktop session, on the real
-# models, and what it does seen in the typed text, the clipboard or the
-# file (a person's "I picked it and nothing happened").
-#
-#   1. a dictation with no steps hears the clip as said (the control for 2)
-#   2. a dictation setup of Tidy up speech, Numbers as digits, Email and web
-#      addresses, Spoken punctuation and Emoji changes each thing it names
-#   3. Translate to Spanish, then to German, on the same speech
-#   4. a dictation setup with three outputs at once: it types, copies to
-#      the clipboard and writes the file
-#   5. a file setup on Whisper with a step: the saved text has the step's
-#      effect; with the clipboard as its output, the clipboard has it
-#
-# Choices that are not picked here, and where each is proved: the model per
-# dictation setup and the named microphone (choices), the shortcuts and the
-# File and Read aloud outputs (triggers, read-aloud), Steps' install and
-# removal (processing), a captions setup's app, Translate and File refusal
-# (setups, captions-overlay, file-output). Captions on Whisper cannot be
-# picked (the menu greys a batch-only model). Not proved on a build: Runs on CPU
-# or GPU (no GPU in the VM). Offered nowhere any more: a captions or
-# dictation input that is an output monitor, and the captions Type,
-# Clipboard and Read aloud outputs.
-set -uo pipefail
+# Shared by the choices-steps-* suites: the helpers, the clip and the rig
+# (step 0), which each part sets up for itself from the same snapshot.
 # shellcheck source=e2e-tests/suites/lib.sh
-source "$(dirname "$0")/lib.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
-REPO=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+REPO=$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)
 LIB='. myna-shot/dictation-lib.sh'
-SUITE_NAME=choices-steps
-export SUITE_NAME
 S=shots/choices-steps
 # shellcheck disable=SC2016 # expands in the VM
 STORE='$HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
@@ -189,98 +162,3 @@ on "systemctl --user restart snap.myna.myna.service; true" >/dev/null 2>&1
 assert_soon "the daemon is idle" "$LIB && wait_until 60 dictation_state_is idle"
 
 assert_on "the record of past dictations is on" "sed -i '\$a processing-history=true' $STORE && grep -q '^processing-history=true' $STORE"
-step 1 "no steps: the clip is heard as said"
-use "a setup with no steps types" control "" "$TYPE"
-dictate control steps.wav
-evidence control
-typed_lacks "the control has no address joined" '@'
-typed_has "the control has its emoji in words" 'thumbs up emoji'
-typed_has "the control has its spoken line break" 'new line'
-
-step 2 "Tidy up speech, Numbers, Addresses, Spoken punctuation and Emoji"
-use "a setup of the five steps types" five "$TIDY,$NUMBERS,$ADDRESSES,$PUNCT,$EMOJI" "$TYPE"
-dictate five steps.wav
-evidence five
-# The speech model sometimes writes "at example.com" as one word, which no
-# step can read as an address, so what Addresses did is a note.
-on "grep -qE '[a-z]+@example\\.(com|org)' myna-shot/out/typed.txt" >/dev/null 2>&1 \
-    && echo "PASS: Email and web addresses joined an address" || echo "note: no address was joined, the speech model may have run its words together"
-assert_on "the record lists each of the five steps" \
-    "for s in myna-disfluency-en myna-numbers-en myna-addresses-en myna-commands myna-emoji-en; do tail -n1 $HISTORY | grep -q \$s || { echo missing \$s; exit 1; }; done"
-typed_has "Emoji turned its words into the picture" '👍'
-# The speech model writes some numbers in figures itself, and which varies
-# from run to run, so what Numbers did is a note, not a failure.
-on "grep -qE 'half past 4|3\\.5 out of 10' myna-shot/out/typed.txt" >/dev/null 2>&1 \
-    && echo "PASS: Numbers as digits wrote figures" || echo "note: no figure in the text, the speech model may have written the words it was given"
-typed_lacks "Spoken punctuation took the line break out of the words" 'new line'
-assert_on "and typed a line break" "[ \"\$(wc -l < myna-shot/out/typed.txt)\" -ge 2 ]"
-typed_lacks "Tidy up speech dropped the repeated word" 'on on'
-on "grep -q 'on on' myna-shot/out/typed-control.txt" >/dev/null 2>&1 \
-    || echo "note: the control did not hear the repeat, so Tidy up speech had none to drop"
-
-step 2b "Emoji alone"
-use "a setup of Emoji alone types" emoji "$EMOJI" "$TYPE"
-dictate emoji steps.wav
-evidence emoji
-typed_has "the emoji is typed" '👍'
-typed_has "and the sentences before it" 'half past'
-
-step 3 "Translate to Spanish, then German"
-use "a setup translating to Spanish types" es "$TO_ES" "$TYPE"
-dictate es steps.wav
-evidence es
-typed_has "Spanish: Spanish words" 'martes|gracias|Cuesta|Escrib'
-typed_lacks "Spanish: none of the English sentences" 'I paid|We meet|Thank you|It costs'
-cp_es=$(on 'cp myna-shot/out/typed.txt myna-shot/out/typed-es.txt; cat myna-shot/out/typed.txt')
-use "a setup translating to German types" de "$TO_DE" "$TYPE"
-dictate de steps.wav
-evidence de
-typed_has "German: German words" 'Dienstag|Dank|kostet|Schreib'
-typed_lacks "German: none of the English sentences" 'I paid|We meet|Thank you|It costs'
-assert_on "German is not the Spanish text" '! cmp -s myna-shot/out/typed.txt myna-shot/out/typed-es.txt'
-echo "spanish: $cp_es"
-
-step 4 "three outputs at once: typed, on the clipboard, in a file"
-CLIPBOARD_SINK=',{"sink":{"kind":"clipboard"}}'
-# shellcheck disable=SC2016 # expands in the VM
-OUTFILE='$HOME/Documents/Myna/three.txt'
-GRANTED=$(printf '{"sink":{"kind":"file","path":"/home/ubuntu/Documents/Myna/three.txt","grant":"@GRANT@"}}')
-assert_on "the file is shared with the daemon and the setup names all three outputs" \
-    "$EDIT add \"\$(python3 myna-shot/grant-file.py $OUTFILE '$(setup three "$EMOJI" "$TYPE$CLIPBOARD_SINK,$GRANTED")')\" set active-dictation-graph \"'three'\""
-dictate three steps.wav
-evidence three
-typed_has "typed, with the step" '👍'
-typed_lacks "and not in words" 'thumbs up emoji'
-assert_dict "the field is cleared, then pasted into" 'field_clear && field_focus other && field_focus plain && key ctrl+v'
-assert_dict "the clipboard holds the dictation, with the step" "held() { field_get plain | grep -q '👍'; }; wait_until 20 held"
-assert_wait "the file holds it, with the step" "grep -q '👍' $OUTFILE"
-
-step 5 "a file setup on Whisper with Numbers and Translate"
-assert_on "the dictation setups are taken away" "$EDIT set active-dictation-graph \"'control'\" && $EDIT remove three"
-on 'cp myna-shot/speech.wav Documents/amount.wav; cp myna-shot/speech.wav Documents/other.wav'
-FILE_SETUP='{"id":"file-whisper","name":"Whisper to Spanish","kind":"file","model":{"provider":"myna-whisper"},"steps":[{"task":"text.numbers","on":true},{"task":"text.translate","on":true,"params":{"to":"es"}}],"outputs":[]}'
-assert_on "the file setup is stored" "sed -i '/^graphs=/d' $STORE && $EDIT add '$FILE_SETUP'"
-assert_soon "the daemon is idle" "$LIB && wait_until 60 dictation_state_is idle"
-shot --polkit allow --monitor "choices-steps-file-$REL" \
-    waitfor:Diagnostics "tab:Transcribe" \
-    "sh:./myna-config /home/ubuntu/Documents/amount.wav" \
-    "$(slowpoll "test -s $DOCS/amount.txt")" \
-    "waitfor:Saved to ~/Documents/Myna/amount.txt" shot:$S/05-saved.png \
-    || { echo "the file did not save" >&2; FAILED=1; }
-assert_on "the text file is Spanish, none of it English" \
-    "grep -qiE '$ES_WORDS' $DOCS/amount.txt && ! grep -qiE '$EN_WORDS' $DOCS/amount.txt && cat $DOCS/amount.txt"
-on "cp $DOCS/amount.txt myna-shot/out/file-steps.txt" >/dev/null 2>&1
-FILE_CLIP='{"id":"file-clip","name":"To the clipboard","kind":"file","model":{"provider":"myna-whisper"},"steps":[{"task":"text.numbers","on":true},{"task":"text.translate","on":true,"params":{"to":"es"}}],"outputs":[{"sink":{"kind":"clipboard"}}]}'
-assert_on "the file setup with the clipboard alone is stored" "sed -i '/^graphs=/d' $STORE && $EDIT add '$FILE_CLIP'"
-shot --polkit allow --monitor "choices-steps-file-clip-$REL" \
-    waitfor:Diagnostics "tab:Transcribe" \
-    "sh:./myna-config /home/ubuntu/Documents/other.wav" \
-    "$(slowpoll "$FILE_RESULT | grep -q other")" \
-    "waitfor:Copied to the clipboard" shot:$S/06-copied.png \
-    || { echo "the file was not reported as copied" >&2; FAILED=1; }
-assert_dict "the field is cleared, then pasted into" 'field_clear && field_focus other && field_focus plain && key ctrl+v'
-assert_dict "the clipboard holds the Spanish text" "held() { field_get plain | grep -qiE '$ES_WORDS'; }; wait_until 20 held"
-assert_dict "and none of the English words" "! field_get plain | grep -qiE '$EN_WORDS'"
-evidence file
-
-suite_status

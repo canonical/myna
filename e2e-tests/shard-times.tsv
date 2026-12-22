@@ -16,7 +16,9 @@ captions-overlay	214	-	-
 captions-read-aloud	111	-	-
 captions-read-aloud-only	292	-	-
 choices	249	222	227
-choices-steps	532	534	545
+choices-steps-text	311	311	311
+choices-steps-translate	286	286	286
+choices-steps-outputs	193	193	193
 diagnostics-drift	53	55	46
 dictation	118	119	120
 fcitx5	155	-	126

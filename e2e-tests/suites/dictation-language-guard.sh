@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: rig
-# shard: 2
+# shard: 8
 # shellcheck disable=SC2016  # the commands expand in the VM
 # requires: E2E_PARAKEET_SNAP E2E_PARAKEET_COMP E2E_MYNA_SNAP E2E_MYNA_DEB
 # What a person gets from the tree's Parakeet when they speak a language it

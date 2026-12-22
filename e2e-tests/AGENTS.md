@@ -74,9 +74,9 @@ suite as not run.
 
 ## Shards
 
-CI splits each desktop's suites over `E2E_SHARDS` (14) jobs, each importing the
+CI splits each desktop's suites over `E2E_SHARDS` (16) jobs, each importing the
 provisioned image by itself, so a run takes about the longest shard (modelled
-12.4 min) rather than the sum; GNOME's suites alone are 95 min. A suite names
+11.1 min) rather than the sum; GNOME's suites alone are 95 min. A suite names
 its shard in a `# shard: N` header (1 to `E2E_SHARDS` in `run-suite.sh`) and
 `run-suite.sh --shard N` runs those; a suite without one fails every shard, so
 none falls between jobs. `tools/balance-shards.py --write` assigns the headers
@@ -419,8 +419,9 @@ and no `E2E_DIARIZATION_SNAP` it installs the snap and its component from the
 store instead (a `# requires:` word `A|B` is met by either), which proves what
 a person gets from the store.
 
-The `choices-steps` suite (`# requires: E2E_MYNA_DEB E2E_TEXT_SNAP E2E_TEXT_COMP`,
-snapshot `rig`, GNOME) picks what no other suite does, on the real models and
+The `choices-steps-text`, `choices-steps-translate` and `choices-steps-outputs` suites
+(`# requires: E2E_MYNA_DEB E2E_TEXT_SNAP E2E_TEXT_COMP`, snapshot `rig`, each
+setting itself up from `suites/lib/choices-steps.sh`; one suite took 9 min) picks what no other suite does, on the real models and
 the tree's myna-text, with espeak-ng clips played into the virtual microphone:
 no steps (the control), then Tidy up speech, Numbers as digits, Email and web
 addresses, Emoji and Spoken punctuation in one setup, Translate to Spanish
@@ -595,7 +596,7 @@ one fail (git history and the plan's tasks; no run log names another):
 | Suite | Sentences | Failed for the voice |
 |---|---|---|
 | `past-dictations` | `the quick brown fox jumps over twenty three lazy dogs`; `deliver a quote personalized close quote class`; a stutter (`so so yeah, that looks good. i have like two two ...`); an 8-sentence reading (the morning train ...) | "quick round fox" for the first, 2026-12-15 (now matched on any of five words) |
-| `choices-steps` | 12 one-line sentences, one per step: an email, an emoji, "new line", numbers, a date, a decimal, a phone number, three fillers | none recorded |
+| `choices-steps-*` | 12 one-line sentences, one per step: an email, an emoji, "new line", numbers, a date, a decimal, a phone number, three fillers | none recorded |
 | `choices` | `The purple elephant ordered seventeen umbrellas.` (the clipboard-only file setup) | none recorded |
 | `transcribe-speakers` | two voices taking turns, made with two espeak-ng voices | none recorded; the voices are the test, not replaceable by one |
 
