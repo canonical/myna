@@ -49,7 +49,9 @@ assert_on "Orca is installed" "command -v orca || { sudo apt-get update -qq && s
 on 'mkdir -p myna-shot/out'
 # shellcheck disable=SC2016 # expands in the VM
 on '. myna-shot/dictation-lib.sh; session_env; (setsid orca --replace --debug --debug-file="$HOME/myna-shot/out/orca.log" >myna-shot/out/orca.out 2>&1 </dev/null &)'
-assert_on "Orca speaks" "for _ in \$(seq 30); do grep -aq 'Screen reader on' $LOG && exit 0; sleep 1; done; exit 1"
+# Orca's debug file is buffered: its first line can come long after it spoke,
+# so wait for the process now and read the file once Orca has quit.
+assert_on "Orca runs" "for _ in \$(seq 30); do pgrep -u \$(id -u) -x orca >/dev/null && exit 0; sleep 1; done; exit 1"
 
 # One Settings run: each shot call starts its own, with a fresh focus.
 echo "-- 1. Welcome, then Install components, by keyboard"
@@ -59,6 +61,9 @@ tabs "$LAST"; T2=("${TABS[@]}")
 shotstep 01-welcome; S1=("${SHOTSTEP[@]}"); shotstep 02-components; S2=("${SHOTSTEP[@]}")
 shot --polkit allow "waitfor:Next@$BTN" wait:2 "${T1[@]}" "${S1[@]}" \
     "$RET" "waitfor:Install all components" wait:2 "${T2[@]}" "${S2[@]}"
+# shellcheck disable=SC2016 # expands in the VM
+on '. myna-shot/dictation-lib.sh; session_env; orca --quit >/dev/null 2>&1; for _ in $(seq 30); do pgrep -u $(id -u) -x orca >/dev/null || exit 0; sleep 1; done; exit 1'
+assert_on "Orca spoke" "grep -aq 'Screen reader on' $LOG"
 on "sed \"s/{.*//\" $LOG | grep -a 'SPEECH OUTPUT' > myna-shot/out/orca-speech.txt"
 # What Orca said, as one line: it splits a phrase into utterances on some
 # desktops (Orca 50 says 'Next' then 'button.').
