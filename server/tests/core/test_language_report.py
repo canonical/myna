@@ -73,6 +73,14 @@ def test_spanish_is_told_from_portuguese_and_a_short_english_reply_is_named():
     assert detect_text("Merci beaucoup.") is None
 
 
+def test_no_prefix_of_an_english_sentence_is_named_hungarian():
+    """ "Minya is a" scored hu (a, is) and the verdict stuck for the whole
+    dictation, so its English steps never ran (history 1797003850)."""
+    words = ["Minya", "is", "a", "speech", "to", "text", "application."]
+    for n in range(1, len(words) + 1):
+        assert detect_text(" ".join(words[:n])) in (None, "en"), words[:n]
+
+
 def test_a_text_that_is_not_clear_names_no_language():
     assert detect_text("Hello") is None
     assert detect_text("Myna Parakeet Nemotron") is None
