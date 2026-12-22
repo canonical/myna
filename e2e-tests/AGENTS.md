@@ -309,6 +309,16 @@ stays for minutes and the page stays as true; Cancel puts Install back, the
 change ends Undone, and with the link restored Install runs to Done).
 `E2E_FAULT_CASES=slow-cut` runs one case.
 
+The `dictation-language-guard` suite (`# requires: E2E_PARAKEET_SNAP
+E2E_PARAKEET_COMP E2E_MYNA_DEB`, snapshot `rig`) sideloads the tree's Parakeet
+and dictates a Korean sentence (`tools/ko-sentence.wav`, FLEURS, CC-BY-4.0) and
+an English one through the virtual microphone into the field app. English
+goes first because the first dictation after a start loses its opening seconds
+to the model load. The Korean field must hold exactly `[Korean speech]`, the
+English one the sentence, and both are photographed
+(`shots/dictation-language-guard`). The guard's verdict is in the server log
+(`language guard heard ...`).
+
 The `setups` suite is the one that runs the new features together on the
 real models: from `rig` (no fake backend) with the tree's snap and, through
 `E2E_MYNA_DEB=PATH` (`# requires:`), the tree's myna-config deb installed
