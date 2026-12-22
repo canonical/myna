@@ -7,8 +7,10 @@
 # the same store and the snap's Parakeet. Push, with --snapshot rig:
 #   myna-desktop myna-captions myna-hud myna-hud-host (not on GNOME),
 #   dev-up.sh the schemas, graphs-edit.py cork-player.py portal-shot.sh
-#   atspi-press.py desktop-lib.sh fixture.wav, and on GNOME the extension's
-#   files and metadata.json.
+#   atspi-press.py desktop-lib.sh fixture.wav, libgtk4-layer-shell.so.0 (the
+#   images lack it: without it the HUD and the captions window cannot start
+#   and "window=no" says nothing about the product), and on GNOME the
+#   extension's files and metadata.json.
 cd ~/lab || exit 1
 # shellcheck source=dev/lab/probes/desktop-lib.sh
 source ./desktop-lib.sh
@@ -63,6 +65,11 @@ player() { systemd-run --user --quiet --collect --unit="$1" python3 "$PWD/cork-p
 if [ "$LAB_DESKTOP" != gnome ]; then
     pkill -x myna-hud-host; pkill -x myna-hud; pkill -x myna-captions; sleep 1
     MYNA_HUD_BINARY=$PWD/myna-hud MYNA_CAPTIONS_BINARY=$PWD/myna-captions ./myna-hud-host > out/host.log 2>&1 &
+    sleep 3
+    if grep -q 'error while loading' out/host.log; then
+        echo "probe: the host's windows cannot start: $(grep -m1 'error while loading' out/host.log)"
+        exit 2
+    fi
 fi
 
 if [ "$LAB_DESKTOP" = gnome ]; then
