@@ -123,7 +123,7 @@ if [ ${#SUITES[@]} = 0 ]; then
         ALL=("${SUITES[@]}") SUITES=()
         for s in "${ALL[@]}"; do
             n=$(sed -n 's/^# shard: //p' "$HERE/suites/$s.sh")
-            case $n in [1-9]) [ "$n" -le "$E2E_SHARDS" ] ;; *) false ;; esac \
+            case $n in [1-9]|[1-9][0-9]) [ "$n" -le "$E2E_SHARDS" ] ;; *) false ;; esac \
                 || { echo "suite $s needs a '# shard: N' header, N in 1..$E2E_SHARDS (has '$n')" >&2; exit 2; }
             [ "$n" != "$SHARD" ] || SUITES+=("$s")
         done
