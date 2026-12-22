@@ -336,13 +336,26 @@ def x_click(node):
     if (at := centre()) is None:
         return False
     ox, oy, width, height = window_content()
+    # A window can be taller than the screen: what lies below the screen's
+    # edge is in the window and cannot be clicked.
+    screen = subprocess.run(
+        ["xdotool", "getdisplaygeometry"], capture_output=True, text=True, check=True
+    ).stdout.split()
+    width = min(width, int(screen[0]) - ox)
+    height = min(height, int(screen[1]) - oy)
+    # Not at the very edge either: a row half cut off moves out of reach
+    # with the next change of layout above it.
+    edge = min(60, height // 6)
+    previous = None
     for _ in range(40):
         cx, cy = at
         if 0 <= cx < width and 0 <= cy < height:
-            break
+            if edge <= cy < height - edge or at == previous:
+                break
+        previous = at
         # Wheel over the content, in the target's column, towards it.
         x = ox + min(max(cx, 1), width - 1)
-        pointer_do(x, oy + height // 2, "click", "5" if cy >= height else "4")
+        pointer_do(x, oy + height // 2, "click", "5" if cy >= height - edge else "4")
         time.sleep(0.1)
         if (at := centre()) is None:
             return False
