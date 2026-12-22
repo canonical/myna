@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Tests for field_has_once in dictation-lib.sh: python3 -I e2e-tests/tools/test_field_has_once.py"""
+"""Tests for field_has_once in dictation-lib.sh (python3 -I this file)."""
 
 import json
 import subprocess
