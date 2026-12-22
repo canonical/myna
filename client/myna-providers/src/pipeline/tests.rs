@@ -468,6 +468,7 @@ async fn a_word_that_names_no_language_keeps_the_one_last_detected() {
 
     let mut spanish = pipeline(Some(provider("lone-es", "Period.")), tidy.clone()).await;
     spanish.started.1 = None;
+    spanish.system = Some("en".into());
     spanish.heard_language("es");
     spanish.prepare();
     assert_eq!(
@@ -492,9 +493,14 @@ async fn a_word_that_names_no_language_keeps_the_one_last_detected() {
 #[tokio::test]
 async fn the_first_word_with_nothing_detected_is_in_the_system_language() {
     let tidy = vec![GraphStep::new("text.cleanup")];
-    let mut first = pipeline(Some(provider("first", "OK.")), tidy).await;
-    first.started.1 = None;
-    assert_eq!(first.process("ok".into()).await, "OK.");
+    let mut english = pipeline(Some(provider("first-en", "OK.")), tidy.clone()).await;
+    english.started.1 = None;
+    english.system = Some("en".into());
+    assert_eq!(english.process("ok".into()).await, "OK.");
+    let mut spanish = pipeline(Some(provider("first-es", "OK.")), tidy).await;
+    spanish.started.1 = None;
+    spanish.system = Some("es".into());
+    assert_eq!(spanish.process("ok".into()).await, "ok");
 }
 
 #[tokio::test]

@@ -139,6 +139,8 @@ pub struct Pipeline {
     /// The language last detected, kept past the dictation for text that
     /// names none, such as "period." said alone.
     recent: Option<(String, Instant)>,
+    /// The system language when it is not the session's, for a test.
+    system: Option<String>,
     /// Whether dictations are recorded, and this one so far.
     /// Seconds a dictation is kept in the record; none while not recording.
     history: Live<Option<u64>>,
@@ -230,6 +232,7 @@ impl Pipeline {
             started: (None, None),
             heard: None,
             recent: None,
+            system: None,
             history,
             record: Entry::default(),
             record_to: history::path(),
@@ -348,11 +351,17 @@ impl Pipeline {
         let (Some(graph), setting) = &self.started.clone() else {
             return text;
         };
-        let language = &self
-            .heard
-            .clone()
-            .or_else(|| self.recently_heard())
-            .or_else(|| setting.clone());
+        let language = &Some(
+            self.heard
+                .clone()
+                .or_else(|| self.recently_heard())
+                .or_else(|| setting.clone().filter(|l| !l.is_empty()))
+                .unwrap_or_else(|| {
+                    self.system
+                        .clone()
+                        .unwrap_or_else(|| myna_settings::language::spoken(None))
+                }),
+        );
         // The providers are asked when a dictation starts; text that comes
         // before they have answered waits a moment rather than skip its steps.
         if self.catalog.borrow().models.is_empty() && !(self.sources)().is_empty() {
