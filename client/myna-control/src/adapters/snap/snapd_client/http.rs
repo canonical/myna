@@ -87,17 +87,33 @@ fn read_some(
     start: Instant,
     deadline: Instant,
     context: SnapdTimeoutContext,
+    cancellation: &CancellationToken,
 ) -> Result<usize, SnapdError> {
     loop {
+        if cancellation.is_cancelled() {
+            return Err(SnapdError::Cancelled);
+        }
+        // Short slices, so a wait on snapd's polkit prompt (minutes) ends
+        // when the user cancels.
+        let slice = remaining(deadline, start, context)?.min(CANCEL_POLL);
         stream
-            .set_read_timeout(Some(remaining(deadline, start, context)?))
+            .set_read_timeout(Some(slice))
             .map_err(|error| transport_err(error, start, context))?;
         match stream.read(scratch) {
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::Interrupted
+                        | io::ErrorKind::WouldBlock
+                        | io::ErrorKind::TimedOut
+                ) => {}
             other => return other.map_err(|error| transport_err(error, start, context)),
         }
     }
 }
+
+/// How long a read waits before it looks at the cancellation again.
+const CANCEL_POLL: Duration = Duration::from_millis(100);
 
 #[expect(
     clippy::needless_pass_by_value,
@@ -224,6 +240,7 @@ fn read_header_block(
             ctx.start,
             ctx.deadline,
             ctx.timeout_context,
+            ctx.cancellation,
         )?;
         if bytes == 0 {
             return Err(SnapdError::Protocol {
@@ -265,6 +282,7 @@ fn read_content_length_body(
             ctx.start,
             ctx.deadline,
             ctx.timeout_context,
+            ctx.cancellation,
         )?;
         if bytes == 0 {
             return Err(SnapdError::Protocol {
@@ -307,6 +325,7 @@ fn read_chunked_body(
                     ctx.start,
                     ctx.deadline,
                     ctx.timeout_context,
+                    ctx.cancellation,
                 )?;
                 if bytes == 0 {
                     return Err(SnapdError::Protocol {
@@ -346,6 +365,7 @@ fn read_until_close_body(
             ctx.start,
             ctx.deadline,
             ctx.timeout_context,
+            ctx.cancellation,
         )?;
         if bytes == 0 {
             return Ok(body);
@@ -609,9 +629,38 @@ mod tests {
             start,
             start + Duration::from_secs(10),
             SnapdTimeoutContext::Request,
+            &CancellationToken::new(),
         );
         poker.join().unwrap();
         assert_eq!(read, Ok(2));
+    }
+
+    /// snapd answers a connect only once polkit has: a read that waits on a
+    /// prompt nobody answers must end when the user cancels.
+    #[test]
+    fn a_cancel_ends_a_read_that_waits_on_a_prompt() {
+        let (mut reader, _silent) = UnixStream::pair().unwrap();
+        let token = CancellationToken::new();
+        let canceller = {
+            let token = token.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(250));
+                token.cancel();
+            })
+        };
+        let start = Instant::now();
+        let mut scratch = [0u8; 8];
+        let read = read_some(
+            &mut reader,
+            &mut scratch,
+            start,
+            start + Duration::from_secs(600),
+            SnapdTimeoutContext::Request,
+            &token,
+        );
+        canceller.join().unwrap();
+        assert_eq!(read, Err(SnapdError::Cancelled));
+        assert!(start.elapsed() < Duration::from_secs(5));
     }
 
     #[test]
