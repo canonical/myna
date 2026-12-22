@@ -7,6 +7,15 @@ use std::time::Duration;
 /// still being said as the key comes up.
 const STOP_TAIL: Duration = Duration::from_millis(250);
 
+/// `STOP_TAIL`, or the milliseconds `MYNA_STOP_TAIL_MS` names: the lab runs
+/// a control without the tail.
+fn stop_tail() -> Duration {
+    std::env::var("MYNA_STOP_TAIL_MS")
+        .ok()
+        .and_then(|ms| ms.parse().ok())
+        .map_or(STOP_TAIL, Duration::from_millis)
+}
+
 use futures_util::future::{BoxFuture, FutureExt};
 use tokio::sync::mpsc;
 
@@ -331,7 +340,7 @@ pub(super) async fn run_controller(
             }),
         ))
         .preedit(live.preedit.clone())
-        .stop_tail(STOP_TAIL)
+        .stop_tail(stop_tail())
         .auto_stop(live.auto_stop.clone())
         .processor(wired.pipeline);
     let builder = match &pump_bus {
