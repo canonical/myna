@@ -318,8 +318,11 @@ impl OnboardingUi {
                     .and_then(|page| page.tag())
                     .and_then(|tag| step_named(&tag));
                 if let (Some(ui), Some(step)) = (ui.upgrade(), step) {
-                    ui.step.set(step);
+                    let moved = ui.step.replace(step) != step;
                     ui.render();
+                    if moved {
+                        focus_page(navigation, &ui.window.forward_button());
+                    }
                 }
             }
         });
@@ -735,4 +738,44 @@ impl Drop for OnboardingUi {
             source.remove();
         }
     }
+}
+
+/// Hand the window's focus to the first control of the page just shown, and
+/// say which page it is. The navigation view leaves focus on the button that
+/// was pressed, which is gone, and Orca 51 does not speak a title change, so
+/// without both a screen reader says nothing of the new page.
+fn focus_page(navigation: &adw::NavigationView, forward: &gtk::Button) {
+    let Some(page) = navigation.visible_page() else {
+        return;
+    };
+    // The view moves focus itself when the transition ends, so ours comes
+    // after, not while the page is still sliding in.
+    let forward = forward.clone();
+    let handler = Rc::new(Cell::new(None));
+    handler.set(Some(page.connect_shown({
+        let handler = Rc::clone(&handler);
+        move |page| {
+            if let Some(id) = handler.take() {
+                page.disconnect(id);
+            }
+            // The header bar's Back is not the page; a page with nothing to
+            // act on leaves the window's Next, which carries it forward.
+            let content = page
+                .child()
+                .and_then(|toolbar| toolbar.downcast::<adw::ToolbarView>().ok())
+                .and_then(|toolbar| toolbar.content());
+            if !content.is_some_and(|c| c.child_focus(gtk::DirectionType::TabForward)) {
+                forward.grab_focus();
+            }
+            if myna_freedesktop::bus::a11y_bus_available()
+                && let Some(window) = page.root().and_then(|r| r.downcast::<gtk::Window>().ok())
+                && let Some(title) = window.title()
+                && let Some(focused) = GtkWindowExt::focus(&window)
+            {
+                // Orca drops an announcement from the window itself as one
+                // from a defunct object.
+                focused.announce(&title, gtk::AccessibleAnnouncementPriority::Medium);
+            }
+        }
+    })));
 }
