@@ -559,3 +559,6 @@ field_focus() {
     wait_until 20 field_is focus "$1" && wait_until 20 field_is active true
 }
 field_clear() { field_action clear; wait_until 5 field_is plain ""; }
+
+# orca_said FILE: the SPEECH OUTPUT lines of an Orca debug log as one line.
+orca_said() { sed -n "s/.*SPEECH OUTPUT: '\(.*\)' *\$/\1/p" "$1" | tr '\n' ' '; }

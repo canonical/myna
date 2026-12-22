@@ -526,11 +526,22 @@ and builds the deb there too; see the script's header.
 
 ## Orca
 
-`a11y-orca` (Xubuntu only: X11, so xdotool keys reach Orca) runs the distro's
-Orca with `--debug-file` and asserts on its `SPEECH OUTPUT` lines while
-Settings is driven by Tab and Return. Every `shot` call starts a new
-Settings, so one call holds the whole walk. Key echo ("tab") shows in the
-log; assert on what follows it. Wayland sessions need uinput keys instead.
+`a11y-orca` and `a11y-orca-setups` run the distro's Orca with `--debug-file`
+and assert on its `SPEECH OUTPUT` lines while Settings is driven by Tab and
+Return. Every `shot` call starts a new Settings, so one call holds the whole
+walk. Key echo ("tab") shows in the log; assert on what follows it.
+
+- Settings runs on the session's own display (`SHOT_DISPLAY=real`; on a
+  Wayland session that is Xwayland, whose `DISPLAY` and `XAUTHORITY` shot.sh
+  takes from the user manager).
+- Xfce sends keys with xdotool; GNOME and Plasma send them through the
+  virtual keyboard (`keys_start`, `key tab`) so the compositor hands them to
+  Orca. Only Xfce can take screenshots.
+- Orca 50 (resolute and later) splits a phrase into utterances ("Next",
+  "button.") and says "button" for "push button", so the suites read the
+  speech as one line (`orca_said`) and keep the phrases per release.
+  Verified: noble on Xfce; resolute on GNOME and Plasma. Xfce on resolute
+  and GNOME or Plasma on noble have not been run.
 
 ## Synthesized clips
 

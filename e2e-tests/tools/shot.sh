@@ -42,9 +42,11 @@ glib-compile-schemas schemas/
 # The session's environment, as a desktop launch hands it to an app: the data
 # dirs (the myna-config deb's extension copy is under /usr/share/gnome, which
 # only the GNOME session lists) and the desktop, which picks Myna's platform
-# profile. On the real display the input method and session type come too.
+# profile. On the real display the input method, session type and the display
+# itself come too (a Wayland session's X display is not in a plain ssh or lxc
+# exec environment).
 vars='XDG_DATA_DIRS\|XDG_CURRENT_DESKTOP'
-[ "$display" = xvfb ] || vars="$vars\\|XDG_SESSION_TYPE\\|GTK_IM_MODULE\\|QT_IM_MODULE\\|XMODIFIERS"
+[ "$display" = xvfb ] || vars="$vars\\|XDG_SESSION_TYPE\\|GTK_IM_MODULE\\|QT_IM_MODULE\\|XMODIFIERS\\|DISPLAY\\|XAUTHORITY"
 eval "$(systemctl --user show-environment | sed -n "s/^\\($vars\\)=/export \\1=/p")"
 
 cleanup() {
