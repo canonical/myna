@@ -39,10 +39,12 @@ def test_a_translator_edit_changes_only_that_phrase() -> None:
     edited = po.replace(
         f"msgstr {conf_po.quote('nouvelle ligne')}", f"msgstr {conf_po.quote('à la ligne')}", 1
     )
-    assert conf_po.from_po(edited) == text.replace(first, first.replace("nouvelle ligne", "à la ligne", 1), 1)
+    assert conf_po.from_po(edited) == text.replace(
+        first, first.replace("nouvelle ligne", "à la ligne", 1), 1
+    )
 
 
 def test_other_languages_show_the_english_phrase() -> None:
     en = (COMMANDS / "en.conf").read_text(encoding="utf-8")
     po = conf_po.to_po((COMMANDS / "es.conf").read_text(encoding="utf-8"), "es", en)
-    assert "msgid \"new line\"" in po
+    assert 'msgid "new line"' in po

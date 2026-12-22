@@ -118,7 +118,7 @@ def from_po(po: str) -> str:
 
 def main(argv: list[str]) -> int:
     if len(argv) != 4 or argv[1] not in {"export", "import"}:
-        print(__doc__)
+        sys.stderr.write(__doc__ or "")
         return 2
     source, target = Path(argv[2]), Path(argv[3])
     target.mkdir(parents=True, exist_ok=True)
