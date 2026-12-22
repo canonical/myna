@@ -17,6 +17,11 @@ fn compiled_catalogs_translate_the_window_in_french_and_chinese_and_not_farsi() 
     .expect("run dev-locales.sh (needs msgfmt from gettext)");
     assert!(status.success());
 
+    assert!(
+        gettextrs::setlocale(gettextrs::LocaleCategory::LcAll, "en_US.UTF-8").is_some(),
+        "en_US.UTF-8 is not installed (`locale -a` lacks it): gettext reads no catalog \
+         without it; run `locale-gen en_US.UTF-8`"
+    );
     // Any locale but C lets LANGUAGE pick the catalog.
     #[expect(unsafe_code, reason = "isolated integration test environment")]
     // SAFETY: this binary has one test, with no other environment readers;

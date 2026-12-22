@@ -53,6 +53,9 @@ apt-retry install --yes --no-install-recommends \
   gettext \
   locales
 locale-gen en_US.UTF-8
+# A layer once came up with an empty locale archive (2026-12-20): fail the
+# launch here, not a test's French reading English.
+locale -a | grep -qix 'en_US.utf8' || { echo "setup-base: en_US.UTF-8 is not in the locale archive" >&2; exit 1; }
 . /etc/os-release
 if [ "$VERSION_CODENAME" != noble ]; then
   apt-retry install --yes --no-install-recommends libgtk4-layer-shell-dev sway mutter
