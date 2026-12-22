@@ -641,7 +641,10 @@ async fn preedits_around_the_first_voice(before: &str, after: &str) -> Vec<Strin
         let run: SessionRun = Box::pin(async move {
             drop(tx.send(OrchestratorEvent::Unstable(before)).await);
             tokio::time::sleep(Duration::from_millis(20)).await;
-            tap.send_modify(|s| s.last_voice = Some(Duration::from_millis(900)));
+            tap.send_modify(|s| {
+                s.last_voice = Some(Duration::from_millis(900));
+                s.last_speech = s.last_voice;
+            });
             tokio::time::sleep(Duration::from_millis(20)).await;
             drop(tx.send(OrchestratorEvent::Unstable(after)).await);
             drop(tx.send(OrchestratorEvent::Final("done".into())).await);

@@ -253,19 +253,7 @@ async fn stats_track_voice_activity() {
             .collect()
     };
     let quiet = |ms: usize| level(3, ms);
-    // Syllables: 120 ms of speech, 120 ms of a quieter one, as speech moves.
-    let speech: Vec<u8> = (0..4)
-        .flat_map(|_| {
-            [
-                level(328, 120),
-                level(120, 120),
-                level(328, 120),
-                level(120, 120),
-            ]
-            .concat()
-        })
-        .take(32_000)
-        .collect();
+    let speech = level(328, 1_000);
     let backend = ScriptedBackend::new(vec![
         Step::Bytes(quiet(300)),
         Step::Bytes(speech),

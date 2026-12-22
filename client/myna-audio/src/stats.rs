@@ -44,4 +44,10 @@ pub struct AudioStats {
     /// captured audio, not wall-clock, so a stalled device does not read as
     /// a silent user.
     pub last_voice: Option<Duration>,
+    /// Capture time at which voice that also moves like speech was last
+    /// heard: its loudness rises and falls at syllable rate, as steady noise
+    /// and breath do not. Always at or before `last_voice`, and later in
+    /// coming: a word needs about half a second of it. For where noise
+    /// must not stand for a speaker, such as a lone word with no voice yet.
+    pub last_speech: Option<Duration>,
 }

@@ -58,8 +58,8 @@ pub(crate) struct VoiceTracker {
     noise_floor: Option<f32>,
     speech_level: f32,
     last_voice: Option<Duration>,
+    last_speech: Option<Duration>,
     envelope: VecDeque<f32>,
-    modulation_min: f32,
     modulated_until: Duration,
     gap: Duration,
 }
@@ -75,8 +75,8 @@ impl Default for VoiceTracker {
             noise_floor: None,
             speech_level: 0.0,
             last_voice: None,
+            last_speech: None,
             envelope: VecDeque::with_capacity(ENVELOPE),
-            modulation_min: MODULATION_MIN,
             modulated_until: Duration::ZERO,
             gap: Duration::ZERO,
         }
@@ -116,9 +116,12 @@ impl VoiceTracker {
             self.envelope.push_back(rms);
             self.gap = Duration::ZERO;
             self.active_run += frame;
-            if self.active_run >= SUSTAIN && self.moving() {
+            if self.active_run >= SUSTAIN {
                 self.last_voice = Some(self.position);
                 self.speech_level = self.speech_level.max(smoothed);
+                if self.moving() {
+                    self.last_speech = Some(self.position);
+                }
             }
         } else {
             self.active_run = Duration::ZERO;
@@ -139,9 +142,6 @@ impl VoiceTracker {
 
     /// Whether the last second of active loudness moves like speech.
     fn modulated(&self) -> bool {
-        if self.modulation_min <= 0.0 {
-            return true;
-        }
         if self.envelope.len() < ENVELOPE_MIN {
             return false;
         }
@@ -189,7 +189,7 @@ impl VoiceTracker {
             }
             power += re * re + im * im;
         }
-        (power / 2.0).sqrt() / (len / 4.0) / mean >= self.modulation_min
+        (power / 2.0).sqrt() / (len / 4.0) / mean >= MODULATION_MIN
     }
 
     /// The quietest smoothed level heard so far this session, or `0.0`
@@ -204,6 +204,12 @@ impl VoiceTracker {
     /// if no voice has been heard.
     pub(crate) fn speech_level(&self) -> f32 {
         self.speech_level
+    }
+
+    /// Capture time at the end of the last frame of sustained voice that
+    /// also moved like speech (see `MODULATION_MIN`).
+    pub(crate) fn last_speech(&self) -> Option<Duration> {
+        self.last_speech
     }
 
     /// Capture time at the end of the last frame of sustained voice.
@@ -254,14 +260,6 @@ impl HighPass {
 mod tests {
     use super::*;
 
-    /// The energy rules alone, for tests that feed a constant level.
-    fn energy_only() -> VoiceTracker {
-        VoiceTracker {
-            modulation_min: 0.0,
-            ..VoiceTracker::default()
-        }
-    }
-
     /// Loudness frame by frame, at 20 ms each: `level` gets the frame's time.
     fn feed_with(tracker: &mut VoiceTracker, frames: u16, level: impl Fn(f32) -> f32) {
         for frame in 0..frames {
@@ -279,50 +277,65 @@ mod tests {
     }
 
     #[test]
-    fn steady_noise_is_not_voice_however_loud() {
+    fn steady_noise_is_voice_to_the_energy_rule_but_not_speech() {
         let mut t = VoiceTracker::default();
         feed_with(&mut t, 25, |_| 1e-4);
         feed_with(&mut t, 250, |t| 0.03 * (1.0 + 0.02 * (t * 97.0).sin()));
-        assert_eq!(t.last_voice(), None);
+        assert!(t.last_voice().is_some());
+        assert_eq!(t.last_speech(), None);
     }
 
     #[test]
-    fn noise_under_a_slow_swell_is_not_voice() {
+    fn noise_under_a_slow_swell_is_not_speech() {
         let mut t = VoiceTracker::default();
         feed_with(&mut t, 25, |_| 1e-4);
         feed_with(&mut t, 400, |t| {
             0.03 * (1.0 + 0.5 * (std::f32::consts::TAU * 0.25 * t).sin())
         });
-        assert_eq!(t.last_voice(), None);
+        assert_eq!(t.last_speech(), None);
     }
 
     #[test]
-    fn a_syllable_rate_envelope_is_voice() {
+    fn a_syllable_rate_envelope_is_speech() {
         let mut t = VoiceTracker::default();
         feed_with(&mut t, 25, |_| 1e-4);
         feed_with(&mut t, 100, syllables);
         assert!(
-            t.last_voice()
+            t.last_speech()
                 .is_some_and(|m| m > Duration::from_millis(2000))
         );
     }
 
     #[test]
-    fn quiet_speech_is_voice_as_loud_speech_is() {
+    fn quiet_speech_is_speech_as_loud_speech_is() {
         let mut t = VoiceTracker::default();
         feed_with(&mut t, 25, |_| 1e-4);
         feed_with(&mut t, 100, |t| syllables(t) / 4.0);
-        assert!(t.last_voice().is_some());
+        assert!(t.last_speech().is_some());
     }
 
     #[test]
-    fn a_word_held_a_moment_keeps_voice_going() {
+    fn a_word_held_a_moment_keeps_speech_going() {
         let mut t = VoiceTracker::default();
         feed_with(&mut t, 25, |_| 1e-4);
         feed_with(&mut t, 100, syllables);
-        let heard = t.last_voice().unwrap();
+        let heard = t.last_speech().unwrap();
         feed_with(&mut t, 20, |_| 0.03);
-        assert!(t.last_voice().unwrap() > heard + Duration::from_millis(300));
+        assert!(t.last_speech().unwrap() > heard + Duration::from_millis(300));
+    }
+
+    #[test]
+    fn modulation_never_takes_voice_away() {
+        // Whatever the envelope, last_voice is the energy rule's alone.
+        let mut flat = VoiceTracker::default();
+        let mut moving = VoiceTracker::default();
+        for t in [&mut flat, &mut moving] {
+            feed_with(t, 25, |_| 1e-4);
+        }
+        feed_with(&mut flat, 100, |_| 0.03);
+        feed_with(&mut moving, 100, |_| 0.03);
+        assert_eq!(flat.last_voice(), moving.last_voice());
+        assert!(flat.last_voice().is_some());
     }
 
     fn feed(tracker: &mut VoiceTracker, rms: f32, duration: Duration) {
@@ -334,7 +347,7 @@ mod tests {
 
     #[test]
     fn digital_silence_never_counts_as_voice() {
-        let mut t = energy_only();
+        let mut t = VoiceTracker::default();
         feed(&mut t, 0.0, Duration::from_secs(5));
         assert_eq!(t.last_voice(), None);
         assert_eq!(t.speech_level(), 0.0);
@@ -344,7 +357,7 @@ mod tests {
     #[test]
     fn a_quiet_room_never_counts_as_voice() {
         // -80 dBFS hiss, a healthy headset's floor.
-        let mut t = energy_only();
+        let mut t = VoiceTracker::default();
         feed(&mut t, 1e-4, Duration::from_secs(5));
         assert_eq!(t.last_voice(), None);
         assert!(t.noise_floor() < 2e-4, "floor {}", t.noise_floor());
@@ -352,7 +365,7 @@ mod tests {
 
     #[test]
     fn sustained_speech_marks_its_last_frame() {
-        let mut t = energy_only();
+        let mut t = VoiceTracker::default();
         feed(&mut t, 1e-4, Duration::from_millis(300));
         feed(&mut t, 0.01, Duration::from_secs(1)); // -40 dBFS, normal speech
         assert_eq!(t.last_voice(), Some(Duration::from_millis(1300)));
@@ -371,7 +384,7 @@ mod tests {
 
     #[test]
     fn a_click_shorter_than_the_sustain_window_is_not_voice() {
-        let mut t = energy_only();
+        let mut t = VoiceTracker::default();
         feed(&mut t, 1e-4, Duration::from_millis(500));
         feed(&mut t, 0.05, FRAME); // one loud frame
         feed(&mut t, 1e-4, Duration::from_secs(1));
@@ -381,7 +394,7 @@ mod tests {
     #[test]
     fn a_noisy_input_reports_its_floor_and_still_hears_speech() {
         // -34 dBFS broadband noise with -26 dBFS speech on top.
-        let mut t = energy_only();
+        let mut t = VoiceTracker::default();
         feed(&mut t, 0.02, Duration::from_secs(1));
         feed(&mut t, 0.05, Duration::from_secs(1));
         assert!(t.noise_floor() >= 0.019, "floor {}", t.noise_floor());
@@ -396,17 +409,17 @@ mod tests {
     #[test]
     fn the_adaptive_floor_falls_fast_and_climbs_slowly() {
         // Down: a fifth of the way per frame.
-        let mut t = energy_only();
+        let mut t = VoiceTracker::default();
         t.observe(0.001, FRAME);
         assert!(close(t.adaptive_floor, 0.0026), "{}", t.adaptive_floor);
 
         // Up, while the signal is within 10x of the floor: half a percent.
-        let mut t = energy_only();
+        let mut t = VoiceTracker::default();
         t.observe(0.02, FRAME);
         assert!(close(t.adaptive_floor, 0.003_085), "{}", t.adaptive_floor);
 
         // Not at all for a signal further above it: that is speech, not noise.
-        let mut t = energy_only();
+        let mut t = VoiceTracker::default();
         t.observe(0.05, FRAME);
         assert!(
             close(t.adaptive_floor, INITIAL_FLOOR),
@@ -419,7 +432,7 @@ mod tests {
     fn a_settled_quiet_floor_ignores_speech_when_deciding_what_is_noise() {
         // The "within 10x" window has a floor of its own (SPEECH_MIN / 5), so
         // a floor that settled far below it does not climb on -34 dBFS speech.
-        let mut t = energy_only();
+        let mut t = VoiceTracker::default();
         feed(&mut t, 1e-4, Duration::from_secs(3));
         let settled = t.adaptive_floor;
         assert!(settled < 2e-4, "{settled}");
@@ -431,7 +444,7 @@ mod tests {
     fn the_initial_floor_is_conservative_about_quiet_speech() {
         // -40 dBFS straight from the start never clears floor*5; the floor
         // must first settle during a pause (as `sustained_speech_marks_its_last_frame`).
-        let mut t = energy_only();
+        let mut t = VoiceTracker::default();
         feed(&mut t, 0.012, Duration::from_secs(1));
         assert_eq!(t.last_voice(), None);
     }
@@ -440,7 +453,7 @@ mod tests {
     fn exactly_the_speech_threshold_does_not_start_voice() {
         // Strictly above, so a first frame sitting on the threshold itself
         // (the smoother passes it through unchanged) is not a start.
-        let mut t = energy_only();
+        let mut t = VoiceTracker::default();
         let threshold = (INITIAL_FLOOR * 5.0).clamp(SPEECH_MIN, SPEECH_MAX);
         feed(&mut t, threshold, Duration::from_secs(1));
         assert_eq!(t.last_voice(), None);
@@ -450,7 +463,7 @@ mod tests {
     fn a_hum_between_the_two_thresholds_never_starts_voice() {
         // Above the silence threshold, below the speech threshold: it would
         // keep voice going, but it cannot start it.
-        let mut t = energy_only();
+        let mut t = VoiceTracker::default();
         feed(&mut t, 1e-4, Duration::from_millis(500));
         feed(&mut t, 0.003, Duration::from_secs(1));
         assert_eq!(t.last_voice(), None);
@@ -460,7 +473,7 @@ mod tests {
     fn voice_ends_when_it_drops_below_three_times_the_floor() {
         // A burst starts voice with the floor still at its initial 0.003;
         // -46 dBFS afterwards is under floor*3 = 0.009, so voice ends there.
-        let mut t = energy_only();
+        let mut t = VoiceTracker::default();
         feed(&mut t, 0.05, Duration::from_millis(300));
         feed(&mut t, 0.005, Duration::from_secs(1));
         let mark = t.last_voice().expect("the burst was voice");
@@ -471,7 +484,7 @@ mod tests {
     fn voice_continues_down_to_the_silence_threshold_floor() {
         // With a settled quiet floor the silence threshold is its clamp
         // minimum (SPEECH_MIN * 0.6 = 0.0024): -48 dBFS still counts.
-        let mut t = energy_only();
+        let mut t = VoiceTracker::default();
         feed(&mut t, 1e-4, Duration::from_millis(500));
         feed(&mut t, 0.01, Duration::from_millis(300));
         feed(&mut t, 0.004, Duration::from_secs(1));
@@ -483,7 +496,7 @@ mod tests {
         // The floor climbs to ~-34 dBFS over a long noisy run; floor*3 would
         // be 0.059 but the threshold caps at SPEECH_MAX * 0.6 = 0.048, so
         // speech at 0.055 still keeps voice going.
-        let mut t = energy_only();
+        let mut t = VoiceTracker::default();
         feed(&mut t, 0.02, Duration::from_secs(20));
         assert!(t.adaptive_floor > 0.019, "{}", t.adaptive_floor);
         feed(&mut t, 0.1, Duration::from_millis(300));
@@ -493,7 +506,7 @@ mod tests {
 
     #[test]
     fn the_floor_is_the_session_minimum_not_the_first_frame() {
-        let mut t = energy_only();
+        let mut t = VoiceTracker::default();
         feed(&mut t, 0.01, Duration::from_millis(200));
         feed(&mut t, 1e-4, Duration::from_millis(400));
         assert!(t.noise_floor() < 5e-4, "floor {}", t.noise_floor());

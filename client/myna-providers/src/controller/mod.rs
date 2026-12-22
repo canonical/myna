@@ -497,7 +497,7 @@ impl DesktopController {
                         let flags = RouteFlags {
                             ending: drive.ending,
                             preedit: preedit.get() && supports_preedit && held.processor.types(),
-                            unvoiced: tapped && stats.borrow().last_voice.is_none(),
+                            unvoiced: tapped && stats.borrow().last_speech.is_none(),
                             warned,
                         };
                         drive.ending = route_event(ev, target, indicator.as_mut(), state, flags, &mut drive.utterance, &mut held).await;
