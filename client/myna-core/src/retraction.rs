@@ -384,4 +384,24 @@ mod tests {
         assert!(!takes_back_previous("Scratch"));
         assert!(!takes_back_previous(""));
     }
+
+    #[test]
+    fn the_public_mask_marks_what_survives() {
+        let tokens = ["One.", "Two.", "Scratch", "that.", "Three."];
+        assert_eq!(keep(&tokens), [true, false, false, false, true]);
+        assert_eq!(keep(&["Plain", "words"]), [true, true]);
+    }
+
+    #[test]
+    fn only_the_abbreviations_section_lists_abbreviations() {
+        let table = Table::parse("[abbreviations]\netc.\n[other]\nnot-one.\n");
+        assert_eq!(table.abbreviations, ["etc."]);
+    }
+
+    #[test]
+    fn a_word_is_read_without_its_marks_brackets_and_quotes() {
+        assert_eq!(bare("(Word)"), "word");
+        assert_eq!(bare("[word],"), "word");
+        assert_eq!(bare("\u{201c}Word\u{201d}"), "word");
+    }
 }
