@@ -112,8 +112,11 @@ another chance at the framing collapse described in
 
 ## Language detector
 
-The snap carries Whisper base (CTranslate2) under `usr/share/myna/language-detector`,
-staged by `dev/download-models.sh` from the same pin the Whisper snap ships. A
-session whose first speech is twice in one language Parakeet does not follow
-commits `[Korean speech]` instead of invented words (`myna.testbed.language_guard`).
-Each launcher passes `--language-guard-model`; there is no switch.
+The snap carries Whisper base cut to language identification, int8 ONNX,
+about 50 MB, under `usr/share/myna/language-detector`. `dev/download-models.sh`
+makes it with `dev/language-detector/export_whisper_lid_onnx.py` (torch in the
+script's own uv environment) and caches it in `~/.cache/myna/models`. A session
+whose first speech is twice in one language Parakeet does not follow says so
+(`myna.testbed.language_guard`): a dictation types nothing and is told, a file
+or captions commit `[Korean speech]`. Each launcher passes
+`--language-guard-model`; there is no switch.

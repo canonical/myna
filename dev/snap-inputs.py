@@ -45,7 +45,7 @@ PIPER = "piper"
 FETCHER = ["dev/myna-models", "server/src/myna/models"]
 MODEL_SCRIPTS = {
     "whisper": FETCHER,
-    "parakeet": ["dev/model-pin.sh", "dev/parakeet", *FETCHER],
+    "parakeet": ["dev/model-pin.sh", "dev/parakeet", "dev/language-detector", *FETCHER],
     "funasr": FETCHER,
     "nemotron": ["dev/model-pin.sh", "dev/nemotron", *FETCHER],
     "indicconformer": ["dev/model-pin.sh", "dev/indicconformer", *FETCHER],

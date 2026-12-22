@@ -84,6 +84,7 @@ from myna.core import (
     PHASE_READY,
     WARNING_GPU_UNAVAILABLE,
     WARNING_MEMORY_PRESSURE,
+    WARNING_UNSUPPORTED_LANGUAGE,
     AudioFormat,
     Capabilities,
     Disposition,
@@ -111,7 +112,7 @@ from myna.testbed.keyword_bias import (
     near_misses,
     sounds_like,
 )
-from myna.testbed.language_guard import Detect, LanguageGuard, whisper_detector
+from myna.testbed.language_guard import Detect, LanguageGuard, notice, whisper_detector
 from myna.testbed.streaming.coverage import (
     LOUD_GAP_S,
     RETRY_PADS,
@@ -1295,16 +1296,30 @@ class ParakeetAdapter:
         self._guard_model = language_guard_model
         self._detector = language_detector
 
-    async def _new_guard(self) -> LanguageGuard | None:
+    async def _new_guard(self, config: SessionConfig, emit: EventSink) -> LanguageGuard | None:
         """A listener for one session, when a language detector is configured
-        and loads; a detector that does not never stops a dictation."""
+        and loads; a detector that does not never stops a dictation. A session
+        that says nothing of when it commits is a dictation: its text lands in
+        a field, so it gets a notice and no text. Files and captions get the
+        marker line."""
         if self._detector is None and self._guard_model:
             try:
                 self._detector = await asyncio.to_thread(whisper_detector, self._guard_model)
             except Exception:
                 logging.getLogger(__name__).exception("language guard unavailable")
                 self._guard_model = None
-        return LanguageGuard(self._detector) if self._detector is not None else None
+        if self._detector is None:
+            return None
+        silent = config.commit is None
+
+        async def tell(language: str) -> None:
+            await emit(
+                TranscriptionProgress(
+                    warning=notice(language), warning_code=WARNING_UNSUPPORTED_LANGUAGE
+                )
+            )
+
+        return LanguageGuard(self._detector, silent=silent, on_flag=tell if silent else None)
 
     @property
     def streaming(self) -> bool:
@@ -1419,7 +1434,7 @@ class ParakeetAdapter:
             else:
                 await emit(TranscriptionProgress(phase=PHASE_READY))
 
-            guard = await self._new_guard()
+            guard = await self._new_guard(config, emit)
             if guard is not None:
                 audio = guard.watch(audio)
 
@@ -1450,6 +1465,9 @@ class ParakeetAdapter:
                 await emit(TranscriptionDone(text=""))
                 return
             if guard is not None and await guard.settled():
+                if guard.silent:
+                    await emit(TranscriptionDone(text=""))
+                    return
                 text = guard.marker
                 lost.clear()
                 segments.clear()
@@ -1574,8 +1592,11 @@ class ParakeetAdapter:
             samples: NDArray[np.float32], offset: float, *, display: bool = False
         ) -> Hypothesis:
             if guard is not None and guard.language is not None:
-                # A language Parakeet cannot follow: one marker for the span,
-                # shown as a draft and committed once, then nothing.
+                # A language Parakeet cannot follow: a dictation gets no text;
+                # the rest get one marker for the span, shown as a draft and
+                # committed once, then nothing.
+                if guard.silent:
+                    return Hypothesis(words=[])
                 if display or not marked:
                     if not display:
                         marked.append(None)

@@ -20,10 +20,18 @@ models="$repo_root/dev/myna-models"
 "$models" install --link --dest "$snap_dir/components" model-parakeet-int8
 
 # The language detector rides in the snap itself, not in a component: Whisper
-# base, whose first decoder step names the language of a session's first
-# speech (myna.testbed.language_guard). It is the same pinned weights the
-# Whisper snap ships as model-base.
-"$models" install --link --dest "$snap_dir/detector" model-base-ct2
+# base cut down to language identification and quantized to int8 ONNX, about
+# 50 MB (myna.testbed.language_guard). It is made here from the pinned
+# checkpoint, like the float exports below, and restaged when the pin moves.
+detector_stamp="$("$repo_root/dev/language-detector/export_whisper_lid_onnx.py" --stamp)"
+detector_cache="${XDG_CACHE_HOME:-$HOME/.cache}/myna/models/whisper-base-lid-onnx"
+if ! pin_is_current "$detector_cache" "$detector_stamp"; then
+    rm -rf "$detector_cache"
+    "$repo_root/dev/language-detector/export_whisper_lid_onnx.py" "$detector_cache"
+fi
+rm -rf "$snap_dir/detector"
+mkdir -p "$snap_dir/detector"
+cp -a "$detector_cache/." "$snap_dir/detector/"
 
 # The float exports are made here, from NVIDIA's checkpoint, rather than
 # downloaded: the registry pins the checkpoint and records the stamp the

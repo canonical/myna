@@ -75,6 +75,7 @@ PHASE_TRANSCRIBING = "transcribing"  # audio being processed
 # text is the server's own English
 WARNING_MEMORY_PRESSURE = "memory_pressure"  # decoding is thrashing, not failing
 WARNING_GPU_UNAVAILABLE = "gpu_unavailable"  # a GPU engine is serving on the CPU
+WARNING_UNSUPPORTED_LANGUAGE = "unsupported_language"  # speech the model cannot follow
 
 
 # Disposition enum for streaming mode (T04, feature 007-streaming-mode)

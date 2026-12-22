@@ -30,11 +30,13 @@ above. No model was retrained.
 Language detector
 -----------------
 
-usr/share/myna/language-detector: the CTranslate2 conversion of OpenAI's
-Whisper base published as Systran/faster-whisper-base on Hugging Face
-(https://huggingface.co/Systran) under the MIT License. The original weights
-are Copyright (c) 2022 OpenAI, MIT License (https://github.com/openai/whisper).
-Only its language detection is used. No model was retrained.
+usr/share/myna/language-detector: OpenAI's Whisper base
+(https://huggingface.co/openai/whisper-base) under the MIT License, Copyright
+(c) 2022 OpenAI (https://github.com/openai/whisper). Canonical Ltd. cut it
+down to language identification (the encoder and the first decoder step,
+read at the language tokens) and quantized it to int8 ONNX with
+dev/language-detector/export_whisper_lid_onnx.py in the Myna source tree.
+No model was retrained.
 
 Runtimes
 --------

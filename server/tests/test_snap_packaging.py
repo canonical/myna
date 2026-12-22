@@ -1005,8 +1005,16 @@ ORT_PINNING_SNAPS: set[str] = set()
 # shipped 4 threads on every machine in the first place. Anything leaving
 # this set needs process-control adding to its snap. nemotron's 2 is a
 # budget as much as a measurement: captions run for hours beside everything
-# else, and 4 threads spun for 4.6x the CPU at the same latency.
-THREAD_CAPPED_ADAPTERS = {"parakeet.py", "funasr.py", "nemotron.py", "indicconformer.py"}
+# else, and 4 threads spun for 4.6x the CPU at the same latency. The language
+# guard's 2 keeps its two windows from taking threads off the Parakeet decode
+# it runs beside (inside parakeet's snap, which lacks process-control already).
+THREAD_CAPPED_ADAPTERS = {
+    "parakeet.py",
+    "funasr.py",
+    "nemotron.py",
+    "indicconformer.py",
+    "language_guard.py",
+}
 
 
 def test_pinning_daemons_plug_process_control(snap) -> None:
@@ -1242,7 +1250,7 @@ def test_the_parakeet_snap_ships_its_language_detector_and_points_every_engine_a
 
     assert '--language-guard-model "$SNAP/usr/share/myna/language-detector"' in launcher
     assert "usr/share/myna/language-detector/" in recipe
-    assert "ctranslate2" in recipe, "the prune gate must import the detector's runtime"
+    assert (REPO_ROOT / "dev/language-detector/export_whisper_lid_onnx.py").is_file()
 
 
 TESTBED = REPO_ROOT / "server" / "src" / "myna" / "testbed"

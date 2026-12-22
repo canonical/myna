@@ -32,9 +32,6 @@ parakeet = [
     # Capped at 1.27.x for sherpa-onnx's VERS_1.27.0 symbol version; sherpa is
     # gone, but lifting the cap moves the runtime the perf baseline measured.
     "onnxruntime>=1.27,<1.28",
-    # Only its language detector: the warning for speech Parakeet cannot follow
-    # (myna.testbed.language_guard).
-    "faster-whisper>=1.2.1",
 ]
 # Nemotron cache-aware streaming via ONNX Runtime (no torch): the same
 # runtime pin as parakeet, whose snap runtime it would share.
@@ -205,6 +202,7 @@ select = ["E", "W", "F", "I", "UP", "B", "C90", "S", "SIM", "RET", "PT", "RUF", 
 "../dev/nemotron/export_nemotron_onnx.py" = ["T201"]
 "../dev/parakeet/export_parakeet_onnx.py" = ["T201"]
 "../dev/parakeet/fetch_parakeet_onnx.py" = ["T201"]
+"../dev/language-detector/export_whisper_lid_onnx.py" = ["T201"]
 "../dev/patch_cov.py" = ["T201"]
 "../dev/plugin_eval.py" = ["T201"]
 "../dev/plugin_eval_record.py" = ["T201"]

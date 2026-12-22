@@ -17,10 +17,10 @@ model directory, or without ``faster_whisper``, nothing changes.
 from __future__ import annotations
 
 import asyncio
-import importlib
+import json
 import logging
-from collections.abc import AsyncIterator, Callable
-from typing import Any
+from collections.abc import AsyncIterator, Awaitable, Callable
+from pathlib import Path
 
 import numpy as np
 from numpy.typing import NDArray
@@ -32,9 +32,11 @@ log = logging.getLogger(__name__)
 RATE = 16_000
 WINDOW_S = 3.0
 MIN_PROBABILITY = 0.8
-# Speech starts where three seconds have half their frames this loud: a
-# cue or a click is not it, and a quiet voice (an RMS of 0.02) is.
-_ONSET_RMS = 0.006
+# Speech starts where three seconds have half their frames within 20 dB of the
+# loud ones heard so far: a cue or a click is not it, and a quiet voice is
+# (recordings run from 0.001 to 0.1 RMS).
+_LOUD_FRACTION = 0.1
+_FLOOR_RMS = 1e-4
 _FRAME = 480
 _SUSTAIN = 100
 _SUSTAIN_LOUD = 50
@@ -101,6 +103,16 @@ _NAMES = {
     "sw": "Swahili",
 }
 
+
+def language_name(code: str) -> str:
+    return _NAMES.get(code, code.upper())
+
+
+def notice(code: str) -> str:
+    """What a person is told when dictation hears ``code``."""
+    return f"Parakeet cannot follow {language_name(code)}. Choose Whisper for it in Myna Settings."
+
+
 # (language, probability) of one window of audio.
 Detect = Callable[[NDArray[np.float32]], tuple[str, float]]
 
@@ -113,16 +125,47 @@ def verdict(first: tuple[str, float], second: tuple[str, float]) -> str | None:
     return None
 
 
+_N_FFT = 400
+_HOP = 160
+_FRAMES = 3000
+_WINDOW = np.hanning(_N_FFT + 1)[:-1].astype(np.float32)
+
+
+def log_mel(window: NDArray[np.float32], filters: NDArray[np.float32]) -> NDArray[np.float32]:
+    """Whisper's input: the log-mel spectrogram of 30 s, zero-padded."""
+    audio = np.zeros(_FRAMES * _HOP, dtype=np.float32)
+    audio[: min(len(window), len(audio))] = window[: len(audio)]
+    padded = np.pad(audio, _N_FFT // 2, mode="reflect")
+    starts = np.arange(_FRAMES) * _HOP
+    frames = padded[starts[:, None] + np.arange(_N_FFT)] * _WINDOW
+    power = np.abs(np.fft.rfft(frames, axis=1)) ** 2
+    mel = np.log10(np.maximum(filters @ power.T, 1e-10))
+    mel = np.maximum(mel, mel.max() - 8.0)
+    scaled: NDArray[np.float32] = ((mel + 4.0) / 4.0).astype(np.float32)
+    return scaled[None]
+
+
 def whisper_detector(model_dir: str, threads: int = 2) -> Detect:
-    """Whisper's language detector from a faster-whisper model directory."""
-    whisper: Any = importlib.import_module("faster_whisper")
-    model: Any = whisper.WhisperModel(
-        model_dir, device="cpu", compute_type="int8", cpu_threads=threads
-    )
+    """Whisper base's language detector from the directory
+    ``dev/language-detector/export_whisper_lid_onnx.py`` writes."""
+    import onnxruntime as ort
+
+    root = Path(model_dir)
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = threads
+    options.inter_op_num_threads = 1
+    encoder = ort.InferenceSession(str(root / "encoder.int8.onnx"), options)
+    decoder = ort.InferenceSession(str(root / "decoder.int8.onnx"), options)
+    codes: list[str] = json.loads((root / "languages.json").read_text(encoding="utf-8"))
+    filters = np.load(root / "mel-filters.npy")
 
     def detect(window: NDArray[np.float32]) -> tuple[str, float]:
-        language, probability, _ = model.detect_language(audio=window)
-        return str(language), float(probability)
+        encoded = encoder.run(None, {"mel": log_mel(window, filters)})[0]
+        logits = decoder.run(None, {"encoded": encoded})[0][0].astype(np.float64)
+        probabilities = np.exp(logits - logits.max())
+        probabilities /= probabilities.sum()
+        best = int(probabilities.argmax())
+        return codes[best], float(probabilities[best])
 
     return detect
 
@@ -130,11 +173,20 @@ def whisper_detector(model_dir: str, threads: int = 2) -> Detect:
 class LanguageGuard:
     """One session's listener: feed it the audio, read ``language`` later."""
 
-    def __init__(self, detect: Detect) -> None:
+    def __init__(
+        self,
+        detect: Detect,
+        *,
+        silent: bool = False,
+        on_flag: Callable[[str], Awaitable[None]] | None = None,
+    ) -> None:
+        """``silent``: the session shows no text for the flagged speech (a
+        dictation, where text lands in someone's field); ``on_flag`` hears the
+        language once, as soon as it is known."""
         self._detect = detect
+        self.silent = silent
+        self._on_flag = on_flag
         self._buffer = np.zeros(0, dtype=np.int16)
-        self._scanned = 0
-        self._loud = np.zeros(0, dtype=bool)
         self._speech_from: int | None = None
         self._started = False
         self._task: asyncio.Task[None] | None = None
@@ -142,8 +194,7 @@ class LanguageGuard:
 
     @property
     def marker(self) -> str:
-        name = _NAMES.get(self.language or "", (self.language or "").upper())
-        return f"[{name} speech]"
+        return f"[{language_name(self.language or '')} speech]"
 
     def feed(self, pcm: bytes) -> None:
         if self._started:
@@ -152,17 +203,7 @@ class LanguageGuard:
             [self._buffer, np.frombuffer(pcm[: len(pcm) // 2 * 2], dtype="<i2")]
         )
         if self._speech_from is None:
-            usable = len(self._buffer) // _FRAME * _FRAME
-            fresh = self._buffer[self._scanned : usable].reshape(-1, _FRAME)
-            level = np.sqrt(((fresh / 32768.0) ** 2).mean(1))
-            self._loud = np.concatenate([self._loud, level > _ONSET_RMS])
-            self._scanned = usable
-            if len(self._loud) >= _SUSTAIN:
-                run = np.convolve(self._loud, np.ones(_SUSTAIN, dtype=int), "valid")
-                held = np.flatnonzero(run >= _SUSTAIN_LOUD)
-                if len(held):
-                    first = int(held[0]) + int(np.argmax(self._loud[held[0] :]))
-                    self._speech_from = first * _FRAME
+            self._find_onset()
         if (
             self._speech_from is not None
             and len(self._buffer) - self._speech_from >= 2 * WINDOW_S * RATE
@@ -172,6 +213,19 @@ class LanguageGuard:
             self._buffer = np.zeros(0, dtype=np.int16)
             step = int(WINDOW_S * RATE)
             self._task = asyncio.ensure_future(self._decide([audio[:step], audio[step : 2 * step]]))
+
+    def _find_onset(self) -> None:
+        usable = len(self._buffer) // _FRAME * _FRAME
+        if usable < _SUSTAIN * _FRAME:
+            return
+        frames = self._buffer[:usable].reshape(-1, _FRAME) / 32768.0
+        level = np.sqrt((frames**2).mean(1))
+        loud = level > max(_LOUD_FRACTION * float(np.percentile(level, 90)), _FLOOR_RMS)
+        run = np.convolve(loud, np.ones(_SUSTAIN, dtype=int), "valid")
+        held = np.flatnonzero(run >= _SUSTAIN_LOUD)
+        if len(held):
+            first = int(held[0]) + int(np.argmax(loud[held[0] :]))
+            self._speech_from = first * _FRAME
 
     async def _decide(self, windows: list[NDArray[np.int16]]) -> None:
         def run() -> str | None:
@@ -189,6 +243,8 @@ class LanguageGuard:
 
         try:
             self.language = await asyncio.to_thread(run)
+            if self.language and self._on_flag is not None:
+                await self._on_flag(self.language)
         except Exception:
             log.exception("language guard: the detector failed; the session goes on without it")
 

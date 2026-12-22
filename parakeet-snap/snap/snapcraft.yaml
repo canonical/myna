@@ -144,7 +144,7 @@ parts:
       site=$(echo "$CRAFT_PART_INSTALL"/lib/python3.*/site-packages)
       # onnxruntime itself stays - it is this snap's whole runtime. Only its
       # build-time tooling and numpy's test suite go.
-      export PRUNE_GATE="import onnxruntime, numpy, ctranslate2, faster_whisper; assert onnxruntime.InferenceSession"
+      export PRUNE_GATE="import onnxruntime, numpy; assert onnxruntime.InferenceSession"
       "$CRAFT_PROJECT_DIR/dev/prune-runtime.sh" "$site" "$CRAFT_PART_INSTALL/bin/python3"
       rm -f "$CRAFT_PART_INSTALL"/bin/pip* "$CRAFT_PART_INSTALL"/bin/onnxruntime_test
 
@@ -186,14 +186,15 @@ parts:
       install -D --mode=644 /usr/share/doc/nvidia-utils-580/copyright \
           "$CRAFT_PART_INSTALL/usr/share/doc/nvidia-utils-580/copyright"
 
-  # The language detector (Whisper base, CTranslate2 int8): a session whose
-  # first speech is in a language Parakeet cannot follow says so instead of
-  # writing invented words. dev/download-models.sh stages detector/.
+  # The language detector (Whisper base cut to language identification, int8
+  # ONNX): a session whose first speech is in a language Parakeet cannot
+  # follow says so instead of writing invented words. dev/download-models.sh
+  # stages detector/ from dev/language-detector/export_whisper_lid_onnx.py.
   language-detector:
     plugin: dump
     source: detector
     organize:
-      "model-base-ct2/*": usr/share/myna/language-detector/
+      "*": usr/share/myna/language-detector/
 
   # Model weights as components. Populate components/ with
   # ./dev/download-models.sh before packing; `prime: [-*]` keeps them out of

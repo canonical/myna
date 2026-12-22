@@ -78,12 +78,29 @@ async def test_the_windows_count_from_the_first_speech_not_from_the_start():
 
 
 @pytest.mark.asyncio
-async def test_a_batch_session_in_a_language_it_cannot_follow_says_so_not_nonsense():
+async def test_a_file_in_a_language_it_cannot_follow_says_so_not_nonsense():
     adapter = ParakeetAdapter(streaming=False, language_detector=lambda w: ("ko", 0.95))
     adapter._model = _FakeParakeetModel("invented english words")
-    events = await run(adapter, tone(8.0))
+    events = await run(adapter, tone(8.0), commit="end")
     assert texts(events) == ["[Korean speech]"]
     assert events[-1].text == "[Korean speech]"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("streaming", [False, True])
+async def test_a_dictation_types_nothing_and_says_why(streaming):
+    adapter = ParakeetAdapter(streaming=streaming, language_detector=lambda w: ("ko", 0.95))
+    adapter._model = _FakeParakeetModel("invented english words")
+    events = await run(adapter, tone(8.0))
+    assert texts(events) == []
+    assert events[-1].text == ""
+    warnings = [e for e in events if getattr(e, "warning", None)]
+    assert [(w.warning_code, w.warning) for w in warnings] == [
+        (
+            "unsupported_language",
+            "Parakeet cannot follow Korean. Choose Whisper for it in Myna Settings.",
+        )
+    ]
 
 
 @pytest.mark.asyncio
@@ -111,7 +128,7 @@ async def test_without_a_detector_nothing_listens():
 
 
 @pytest.mark.asyncio
-async def test_a_streaming_session_commits_the_marker_once_and_no_invented_words():
+async def test_captions_commit_the_marker_once_after_the_verdict():
     adapter = ParakeetAdapter(
         streaming=True, language_detector=lambda w: ("ja", 0.97), stream_partial_cadence_s=0.5
     )
@@ -126,9 +143,14 @@ async def test_a_streaming_session_commits_the_marker_once_and_no_invented_words
             yield chunk
             await asyncio.sleep(0.03)
 
-    await adapter.run_session(SessionConfig(audio_format=FORMAT, language="en"), slow(), emit)
-    assert texts(events) == ["[Japanese speech]"]
-    assert "invented" not in events[-1].text
+    config = SessionConfig(audio_format=FORMAT, language="en", commit="early")
+    await adapter.run_session(config, slow(), emit)
+    said = texts(events)
+    # Captions commit early, before the guard has heard enough: those words
+    # are Parakeet's own. From the verdict on, the marker and nothing else.
+    assert said[-1] == "[Japanese speech]"
+    assert said.count("[Japanese speech]") == 1
+    assert "invented" not in said[-1]
 
 
 @pytest.mark.asyncio
@@ -142,10 +164,10 @@ async def test_the_detector_loaded_from_a_directory_goes_with_the_idle_unload(mo
     monkeypatch.setattr("myna.testbed.parakeet.whisper_detector", load)
     adapter = ParakeetAdapter(streaming=False, language_guard_model="/detector")
     adapter._model = _FakeParakeetModel("invented")
-    assert texts(await run(adapter, tone(8.0))) == ["[Korean speech]"]
+    assert texts(await run(adapter, tone(8.0), commit="end")) == ["[Korean speech]"]
     await adapter.unload()
     adapter._model = _FakeParakeetModel("invented")
-    await run(adapter, tone(8.0))
+    await run(adapter, tone(8.0), commit="end")
     assert loads == ["/detector", "/detector"]
 
 
