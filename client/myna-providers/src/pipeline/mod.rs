@@ -136,6 +136,9 @@ pub struct Pipeline {
     /// The language the speech model last reported for this dictation; it
     /// outranks the spoken-language setting `started` carries.
     heard: Option<String>,
+    /// A different language the model reported once since `heard`: it takes
+    /// over when reported again, so one odd window does not turn the steps off.
+    changing: Option<String>,
     /// The language last detected, kept past the dictation for text that
     /// names none, such as "period." said alone.
     recent: Option<(String, Instant)>,
@@ -231,6 +234,7 @@ impl Pipeline {
             catalog: std::sync::Arc::new(tokio::sync::watch::Sender::new(Catalog::default())),
             started: (None, None),
             heard: None,
+            changing: None,
             recent: None,
             system: None,
             history,
@@ -486,6 +490,7 @@ impl Processor for Pipeline {
         };
         self.started = (graph, self.language.get());
         self.heard = None;
+        self.changing = None;
         self.record = Entry::default();
         if let Some(activity) = &self.activity {
             activity.begin_dictation();
@@ -510,8 +515,14 @@ impl Processor for Pipeline {
 
     fn heard_language(&mut self, language: &str) {
         if self.heard.as_deref() == Some(language) {
+            self.changing = None;
             return;
         }
+        if self.heard.is_some() && self.changing.as_deref() != Some(language) {
+            self.changing = Some(language.to_owned());
+            return;
+        }
+        self.changing = None;
         self.heard = Some(language.to_owned());
         self.recent = Some((language.to_owned(), Instant::now()));
         // The route for what is heard was not known when the dictation

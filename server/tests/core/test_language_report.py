@@ -93,3 +93,58 @@ def test_the_wire_carries_the_language_of_committed_text_and_completion_only_whe
     done = encoder.frames(TranscriptionDone(text="hola", language="es"))[-1]
     assert delta["language"] == done["language"] == "es"
     assert "language" not in Ie115Encoder().frames(TranscriptionDone(text="hi"))[-1]
+
+
+_ENGLISH = (
+    "We meet on on Tuesday. Dear Sam, New Line, thanks. It costs 25 euros and 50 cents. "
+    "The meeting is at half past four on the third of March."
+)
+_DUTCH = "het is niet de een van dat het niet de een van dat het is niet"
+
+
+async def _quiet(event):
+    return None
+
+
+def test_english_text_with_digits_and_a_spoken_command_is_english():
+    assert detect_text(" Dear Sam, New Line, thanks. It costs 25 euros and 50 cents.") == "en"
+    assert detect_text(_ENGLISH) == "en"
+
+
+def test_one_odd_window_does_not_change_the_language_held():
+    report = LanguageReport(_quiet)
+    report.see(_ENGLISH)
+    assert report.language == "en"
+    report.see("de een niet het van is")
+    report.see(_DUTCH)
+    assert report.language == "en", "one window of another language is not a switch"
+    report.see(_ENGLISH)
+    report.see(_DUTCH)
+    assert report.language == "en", "nor is one that an English window separates from the next"
+
+
+def test_two_windows_in_a_row_of_another_language_switch_it():
+    report = LanguageReport(_quiet)
+    report.see(_ENGLISH)
+    report.see(_DUTCH)
+    report.see(_DUTCH)
+    assert report.language == "nl"
+
+
+def test_a_short_window_never_switches_a_held_language():
+    report = LanguageReport(_quiet)
+    report.see(_ENGLISH)
+    for _ in range(3):
+        report.see("het is niet de een")
+    assert report.language == "en"
+
+
+def test_the_tail_fragment_that_read_as_dutch_in_ci_keeps_english():
+    """Run 158034045976: the decode of " Point five out of ten." named nl and
+    the commit before it, English, went out with that label."""
+    report = LanguageReport(_quiet)
+    report.see(
+        " The meeting is at half past four on the 3rd of March. The score was 3.5 out of ten."
+    )
+    report.see(" Point five out of ten.")
+    assert report.language == "en"

@@ -453,6 +453,24 @@ async fn the_language_the_model_heard_routes_the_steps_over_the_setting() {
 }
 
 #[tokio::test]
+async fn one_window_of_another_language_does_not_turn_the_steps_off() {
+    let tidy = vec![GraphStep::new("text.cleanup")];
+    let mut p = pipeline(Some(provider("odd-window", "So we go.")), tidy).await;
+    p.heard_language("en");
+    p.heard_language("nl");
+    assert_eq!(p.heard.as_deref(), Some("en"));
+    assert_eq!(p.process("um so we go".into()).await, "So we go.");
+    p.heard_language("en");
+    p.heard_language("nl");
+    p.heard_language("nl");
+    assert_eq!(
+        p.heard.as_deref(),
+        Some("nl"),
+        "told twice, it is another language"
+    );
+}
+
+#[tokio::test]
 async fn a_word_that_names_no_language_keeps_the_one_last_detected() {
     let tidy = vec![GraphStep::new("text.cleanup")];
     let mut english = pipeline(Some(provider("lone-en", "Period.")), tidy.clone()).await;

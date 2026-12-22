@@ -97,7 +97,7 @@ from myna.core import (
     TranscriptionFinal,
     TranscriptionProgress,
 )
-from myna.core.language import LanguageReport, detect_text
+from myna.core.language import LanguageReport
 from myna.core.session import COMMIT_EARLY
 from myna.server.lifecycle import GPU_UNAVAILABLE_MESSAGE, MemoryPressureMonitor, sample_majflt
 from myna.testbed.adapter import Candidate, runtime_versions
@@ -1485,7 +1485,7 @@ class ParakeetAdapter:
                 await emit(speech_partly_lost(lost))
             # Batch mode is degenerate streaming (I7): one committed final.
             heard = LanguageReport(emit)
-            heard.hear(detect_text(text, _LANGUAGE_SET))
+            heard.see(text, _LANGUAGE_SET)
             segs = tuple(segments)
             await heard(
                 TranscriptionFinal(text=text, segments=segs, disposition=Disposition.COMMITTED)
@@ -1621,7 +1621,8 @@ class ParakeetAdapter:
                 )
                 asyncio.run_coroutine_threadsafe(emit_on_loop(progress), event_loop)
             if words and not display:
-                emit.hear(detect_text("".join(w.text for w in words), _LANGUAGE_SET))
+                window = "".join(w.text for w in words)
+                _log.info("language window %r: %s", window[:120], emit.see(window, _LANGUAGE_SET))
             return Hypothesis(words=[Word(w.text, w.start + offset, w.end + offset) for w in words])
 
         segments: list[Segment] = []

@@ -36,6 +36,27 @@ class LanguageReport:
     def __init__(self, emit: EventSink) -> None:
         self._emit = emit
         self.language: str | None = None
+        self._pending: str | None = None
+
+    def see(self, text: str, among: frozenset[str] | None = None) -> str:
+        """Name the language from a window of the model's own text, and say
+        what was decided. The first language needs a clear detection; a change
+        from the one already held needs ``SWITCH_WORDS`` words of it twice in
+        a row, since one odd window (digits, a spoken command, a name) reads as
+        another language and then steers the client's steps."""
+        found = detect_text(text, among)
+        words = len(_LETTERS.findall(text))
+        if found is None or found == self.language:
+            self._pending = None
+            return f"{found}, kept {self.language}"
+        if self.language is None:
+            self.language = found
+            return f"{found}, first"
+        if words >= SWITCH_WORDS and self._pending == found:
+            self.language, self._pending = found, None
+            return f"{found}, switched after two windows"
+        self._pending = found if words >= SWITCH_WORDS else None
+        return f"{found} over {words} words, kept {self.language}"
 
     def hear(self, tag: str | None) -> None:
         """The model heard ``tag``; an unknown or empty one changes nothing."""
@@ -79,6 +100,8 @@ use({code: text.split() for code, text in WORDS.items()})
 MIN_SCORE = 1.0
 MIN_WORDS = 2
 MARGIN = 0.8
+# Words of another language, in two windows running, before a held one changes.
+SWITCH_WORDS = 8
 _LETTERS = re.compile(r"[^\W\d_]+", re.UNICODE)
 _GREEK = re.compile(r"[Ͱ-Ͽ]")
 _CYRILLIC = re.compile(r"[Ѐ-ӿ]")
