@@ -1,7 +1,9 @@
 #!/bin/bash
-# Lab probe (GNOME only): how many caption boxes the extension places for two
-# setups playing. Push myna-shell.tar (`tar -C extensions -cf myna-shell.tar
-# myna-shell`), fake-daemon.py and portal-shot.sh.
+# Lab probe (GNOME only): the caption boxes the extension places for two
+# setups playing: both titles are on the shell's accessibility tree, and a
+# screenshot is kept. Push myna-shell.tar (`tar -C extensions -cf
+# myna-shell.tar myna-shell`), fake-daemon.py, atspi-labels.py and
+# portal-shot.sh.
 cd ~/lab || exit 1
 uuid=myna-shell@canonical.com
 dir=$HOME/.local/share/gnome-shell/extensions
@@ -33,3 +35,10 @@ gdbus call --session -d com.canonical.Myna.Dictation -o /com/canonical/Myna/Dict
     "{\"captions\":[$(cap a "Talk A" Firefox "first tab" "Words of the first."),$(cap b "Talk B" Mpv "second video" "Words of the second.")]}" >/dev/null
 sleep 8
 ./portal-shot.sh out/1-two-setups.png
+FAIL=0
+shell_labels=$(python3 atspi-labels.py gnome-shell 2>&1)
+for want in "Firefox · first tab" "Mpv · second video" "Words of the first." "Words of the second."; do
+    if grep -qF -- "$want" <<<"$shell_labels"; then echo "PASS: the shell shows $want"; else echo "FAIL: the shell shows $want"; FAIL=1; fi
+done
+[ "$FAIL" = 0 ] || echo "$shell_labels" | head -30
+exit $FAIL
