@@ -8,7 +8,7 @@
 # and an English one (tools/en-sentence.wav, first, to load the model), played
 # through the virtual microphone into the field app. The Korean dictation leaves
 # the field empty and tells the person, through the pill's StatusMessage
-# (the HUD's pill), that Parakeet cannot follow Korean; the English one is typed
+# (the HUD's pill), that Parakeet cannot follow 한국어 (the language's own name); the English one is typed
 # as it always was. Each state is photographed.
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
@@ -92,10 +92,10 @@ dict dictation_toggle
 assert_dict "Korean: the pill turns to a notice" 'wait_until 60 dictation_state_is notice'
 dict 'CHECKPOINT_SUITE=dictation-language-guard checkpoint 01-korean-notice'
 dict 'dictation_prop StatusMessage | tee myna-shot/out/notice-korean.txt'
-assert_dict "Korean: the notice says Parakeet cannot follow Korean" \
-    'dictation_prop StatusMessage | grep -q "Parakeet cannot follow Korean"'
+assert_dict "Korean: the notice says Parakeet cannot follow Korean, in its own name" \
+    'dictation_prop StatusMessage | grep -q "Parakeet cannot follow 한국어"'
 assert_dict "Korean: the daemon's BackendWarning says so too" \
-    'dictation_prop BackendWarning | grep -q "Parakeet cannot follow Korean"'
+    'dictation_prop BackendWarning | grep -q "Parakeet cannot follow 한국어"'
 if [ -n "$HOSTED" ]; then
     assert_dict "Korean: the pill shows the notice" 'wait_until 10 pill_shows'
 fi
