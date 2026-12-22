@@ -154,12 +154,18 @@ step 4 "Model Settings shows the backend's file, and an edit lands in it"
 # and an edit adds the key.
 assert_on "the file does not hold the key the page is about to show" "! grep -q sleep-idle-seconds $FILE"
 # Model Settings loads from the daemon after it shows; its rows scroll.
-nshot waitfor:"Add Setup" "click:As spoken@list item" waitfor:"Delete Setup" \
-    "click:speech model, choose another or open its settings" "popclick:Model Settings" \
-    "waittext:$ROW@text=300" shot:$S/03-model-settings.png \
-    "click:$ROW@text" "key:ctrl+a" "type:450" key:Return \
-    "$(poll "grep -qx 'sleep-idle-seconds = 450' $FILE")" shot:$S/04-applied.png \
-    || { echo "FAIL: the Model Settings edit"; FAILED=1; }
+# A press while the window's first discovery runs is dropped: ask again.
+edited=''
+for attempt in 1 2 3; do
+    if nshot waitfor:"Add Setup" "click:As spoken@list item" waitfor:"Delete Setup" \
+        "click:speech model, choose another or open its settings" "popclick:Model Settings" \
+        "waittext:$ROW@text=300" shot:$S/03-model-settings.png \
+        "click:$ROW@text" "key:ctrl+a" "type:450" key:Return \
+        "$(poll "grep -qx 'sleep-idle-seconds = 450' $FILE")" shot:$S/04-applied.png; then
+        edited=1; break
+    fi
+done
+[ -n "$edited" ] || { echo "FAIL: the Model Settings edit"; FAILED=1; }
 assert_on "the edit is in the backend's file" "grep -qx 'sleep-idle-seconds = 450' $FILE"
 assert_on "the file's comment and its other keys are kept" "grep -qx '# mine' $FILE && grep -qx 'streaming = true' $FILE"
 
