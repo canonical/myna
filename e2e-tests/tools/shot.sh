@@ -8,12 +8,13 @@
 # run-suite.sh pushes this directory and the binary to ~/myna-shot and runs
 # it as the user (suites/lib.sh `shot`).
 #
-# Usage: shot.sh [--display xvfb|real] [--polkit allow|deny|cancel] [--monitor NAME] [--lang LOCALE] [step ...]
+# Usage: shot.sh [--display xvfb|real] [--polkit allow|deny|cancel|stall] [--monitor NAME] [--lang LOCALE] [step ...]
 #   --display D     xvfb (default) or real (DISPLAY and XAUTHORITY from the
 #                   caller; an X11 desktop session)
 #   --polkit MODE   answer snapd's and the pkexec --apply-plan and --set-up
 #                   prompts with a temporary rule; cancel answers through
-#                   cancel-agent.py, like pressing Cancel
+#                   cancel-agent.py, like pressing Cancel; stall asks and
+#                   never answers (cancel-agent.py --hold), a prompt nobody sees
 #   --monitor NAME  log processes, snapd changes and the journal to
 #                   out/NAME-{monitor,journal}.log
 #   --lang LOCALE   run the app in LOCALE (LANG) instead of the session's;
@@ -33,7 +34,7 @@ while [ $# -gt 0 ]; do
         *) break ;;
     esac
 done
-case $mode in none|allow|deny|cancel) ;; *) echo "shot.sh: bad --polkit $mode" >&2; exit 2 ;; esac
+case $mode in none|allow|deny|cancel|stall) ;; *) echo "shot.sh: bad --polkit $mode" >&2; exit 2 ;; esac
 case $display in xvfb|real) ;; *) echo "shot.sh: bad --display $display" >&2; exit 2 ;; esac
 rule=/etc/polkit-1/rules.d/49-myna-shot.rules
 monitor_pids=()
@@ -61,7 +62,7 @@ cleanup() {
 trap cleanup EXIT
 
 if [ "$mode" != none ]; then
-    case $mode in allow) result=YES ;; deny) result=NO ;; cancel) result=AUTH_ADMIN ;; esac
+    case $mode in allow) result=YES ;; deny) result=NO ;; cancel | stall) result=AUTH_ADMIN ;; esac
     # A binary outside /usr/bin carries no Myna action, so pkexec asks for
     # org.freedesktop.policykit.exec: answered for this binary only.
     sudo tee "$rule" >/dev/null <<RULES
@@ -113,6 +114,7 @@ fi
 ./myna-config >> out/app.log 2>&1 &
 pid=$!
 [ "$MODE" = cancel ] && { python3 cancel-agent.py $pid >> out/agent.log 2>&1 & agent=$!; }
+[ "$MODE" = stall ] && { python3 cancel-agent.py --hold $pid >> out/agent.log 2>&1 & agent=$!; }
 wid=$(timeout 30 xdotool search --sync --onlyvisible --pid $pid | head -1)
 [ -n "$wid" ] || { echo "shot.sh: no window" >&2; cat out/app.log >&2; kill $pid; exit 4; }
 xdotool windowmove "$wid" 0 0 windowsize "$wid" 1100 800

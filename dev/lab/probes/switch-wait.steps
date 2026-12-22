@@ -1,0 +1,21 @@
+# A model switch that waits on a polkit prompt nobody answers (#68): the
+# page says so after 3 s, adds the prompt hint after 30 s, and Cancel ends
+# it. Run with: --files dev/lab/probes/switch-wait.polkit,e2e-tests/tools/cancel-agent.py
+waitfor:Diagnostics
+waitfor:As you speak
+waitfor:Add Setup
+click:As spoken@list item
+waitfor:Delete Setup
+click:speech model, choose another or open its settings@toggle button
+popclick:Whisper@radio button
+click:Back
+shot:1-0s.png
+wait:5
+waitfor:Waiting for permission to change the model
+shot:2-5s.png
+wait:30
+waitfor:A password or fingerprint prompt may be waiting for you.
+shot:3-35s.png
+click:Cancel
+gone:Waiting for permission to change the model
+shot:4-cancelled.png

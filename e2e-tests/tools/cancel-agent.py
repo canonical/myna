@@ -1,7 +1,9 @@
 #!/usr/bin/python3
 """A polkit authentication agent for one process that dismisses every prompt.
 
-Usage: cancel-agent.py PID
+Usage: cancel-agent.py [--hold] PID
+
+With --hold the prompt is never answered, as one on a screen nobody watches.
 
 Answers BeginAuthentication with org.freedesktop.PolicyKit1.Error.Cancelled,
 which polkitd records as the user dismissing the dialog; snapd then fails the
@@ -12,7 +14,8 @@ import sys
 
 from gi.repository import Gio, GLib
 
-PID = int(sys.argv[1])
+HOLD = "--hold" in sys.argv
+PID = int(sys.argv[-1])
 PATH = "/com/canonical/Myna/ShotCancelAgent"
 
 XML = """
@@ -34,8 +37,14 @@ def start_time(pid):
         return int(f.read().rsplit(")", 1)[1].split()[19])
 
 
+HELD = []
+
+
 def on_call(_conn, _sender, _path, _iface, method, params, invocation):
-    if method == "BeginAuthentication":
+    if method == "BeginAuthentication" and HOLD:
+        print(f"cancel-agent: holding {params[0]}", flush=True)
+        HELD.append(invocation)
+    elif method == "BeginAuthentication":
         print(f"cancel-agent: dismissing {params[0]}", flush=True)
         invocation.return_dbus_error(
             "org.freedesktop.PolicyKit1.Error.Cancelled", "dismissed by e2e"

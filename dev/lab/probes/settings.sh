@@ -12,7 +12,10 @@ mapfile -t steps < <(grep -v '^[[:space:]]*\(#\|$\)' settings.steps)
 # method, without which Settings opens in onboarding.
 display=xvfb
 [ "$LAB_DESKTOP" != xubuntu ] || display=real
-./shot.sh --display $display --polkit allow "${steps[@]}"
+# A *.polkit file beside the steps names another answer (allow, stall...).
+polkit=allow
+for f in ./*.polkit; do [ ! -f "$f" ] || polkit=$(cat "$f"); done
+./shot.sh --display $display --polkit "$polkit" "${steps[@]}"
 rc=$?
 if [ $rc = 0 ]; then echo "PASS: every step"; else echo "FAIL: the last step above (rc $rc)"; tail -20 out/app.log; fi
 exit $rc
