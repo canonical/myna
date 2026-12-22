@@ -184,20 +184,27 @@ export BTN RADIO SWITCH
 # The field app and anything else started from the old session must be
 # started again after it. Waits for the shell to answer and reports the
 # extension's state (1 = active).
+# gnome_relogin [LIST]: LIST, a gsettings array, is set as enabled-extensions
+# once the old Shell is gone. Set before, a system extension (Myna's is in
+# /usr/local/share) loads in the Shell that is being stopped and starts its
+# renderer there: the native hud-gnome run 51132563005 lost its Shell to that.
 gnome_relogin() {
-    local _ old new
+    local _ old new enable=${1:-}
     old=$(lxc exec "$VM" -- pgrep -u ubuntu -x gnome-shell 2>/dev/null)
     # The old session closes seconds after gdm3 stops; an autologin started
     # while it lingers never registers and gdm3 falls back to the greeter.
-    lxc exec "$VM" -- sh -s <<'EOF'
+    lxc exec "$VM" -- sh -s "$old" <<'EOF'
 systemctl stop gdm3
 for _ in $(seq 60); do
     loginctl list-sessions --no-legend | awk '$3 == "ubuntu" {print $1}' |
         while read -r s; do loginctl show-session "$s" -p Class --value; done |
-        grep -qx user || exit 0
+        grep -qx user || break
     sleep 1
 done
+# The session record goes before the Shell has finished dying.
+[ -z "$1" ] || for _ in $(seq 30); do kill -0 "$1" 2>/dev/null || break; sleep 1; done
 EOF
+    [ -z "$enable" ] || on "gsettings set org.gnome.shell enabled-extensions \"$enable\""
     on 'gsettings set org.gnome.shell disable-user-extensions false'
     lxc exec "$VM" -- systemctl start gdm3
     for _ in $(seq 60); do

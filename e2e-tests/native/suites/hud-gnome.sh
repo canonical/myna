@@ -31,8 +31,9 @@ assert_on "metadata.json is in the shared extensions directory" "test -s /usr/lo
 assert_on "no snap path in the extension's metadata" "! grep -q snap /usr/local/share/gnome-shell/extensions/$UUID/metadata.json"
 
 echo "-- 2. a fresh login with the extension enabled"
-on "gsettings set org.gnome.shell enabled-extensions \"['$UUID']\""
-gnome_relogin
+# Enabled once the old Shell is gone: a running Shell would load the extension
+# and start its renderer while the session ends.
+gnome_relogin "['$UUID']"
 assert_on "the Shell reports the extension active (state 1)" "[ \"\$($EXTENSION_INFO | grep -o \"'state': <[0-9.]*>\" | grep -o '[0-9]' | head -1)\" = 1 ]"
 
 echo "-- 3. a dictation with the extension up"
