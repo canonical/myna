@@ -240,7 +240,7 @@ impl HudWindow {
     fn fit_size(&self) {
         self.draft.fit_height(self.monitor_height());
         let (_, natural, _, _) = self.pill.widget().measure(gtk::Orientation::Horizontal, -1);
-        let draft = if self.draft.widget().is_visible() {
+        let draft = if self.draft_up() {
             let (_, natural, _, _) = self
                 .draft
                 .widget()
@@ -253,13 +253,18 @@ impl HudWindow {
         let (minimum, natural, ..) = self.window.measure(gtk::Orientation::Vertical, width);
         // The bubble's scroller asks for little at minimum and for its text,
         // up to its cap, at natural.
-        let wanted = if self.draft.widget().is_visible() {
-            natural
-        } else {
-            minimum
-        };
+        let wanted = if self.draft_up() { natural } else { minimum };
         self.window
             .set_default_size(width, RESTING_HEIGHT.max(wanted));
+    }
+
+    /// Whether the bubble counts toward the window's size: held, or still
+    /// draining. Not [`gtk::Widget::is_visible`] alone, which is false for
+    /// every widget of a window that is not shown yet: a draft that arrives
+    /// before the pill maps would size the window without its bubble, and
+    /// nothing sizes it again.
+    fn draft_up(&self) -> bool {
+        self.draft.is_shown() || self.draft.widget().is_visible()
     }
 
     /// The width of the monitor the window is on, else of the narrowest.
