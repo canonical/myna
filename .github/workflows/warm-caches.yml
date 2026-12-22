@@ -1,0 +1,86 @@
+# The caches the snap builds restore, saved from main. A branch reads the
+# caches of its own ref and of the default branch, and every landing is a new
+# auto/land-* ref, so a cache only that ref saved is cold for the next one.
+# Saved here under the keys snaps.yml and the snapcraft-build action use: a
+# push to main, daily, and by hand. A hit saves nothing.
+name: Warm caches
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/warm-caches.yml
+      - .github/actions/snapcraft-build/**
+      - server/src/myna/models/data/speech.json
+  schedule:
+    - cron: "41 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Snapcraft's LXD build base, per snapcraft revision and architecture.
+  build-base:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - name: A snap with nothing in it, on the base every backend uses
+        run: |
+          mkdir -p warm/snap
+          cat > warm/snap/snapcraft.yaml <<'YAML'
+          name: myna-warm
+          base: core24
+          version: "0"
+          summary: Builds nothing, to make snapcraft's build base
+          description: Builds nothing, to make snapcraft's build base.
+          grade: devel
+          confinement: strict
+          parts:
+            nothing:
+              plugin: nil
+          YAML
+      - uses: ./.github/actions/snapcraft-build
+        with:
+          path: warm
+
+  # funasr's SenseVoice blobs (modelscope.cn, 10 to 33 minutes from a runner)
+  # and the apt packages of the benchmark tool (a mirror at 85 kB/s).
+  downloads:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            dev
+            server
+      - if: matrix.arch == 'amd64'
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/myna/models/blobs
+          key: model-blobs-funasr-${{ hashFiles('server/src/myna/models/data/speech.json') }}
+          restore-keys: model-blobs-funasr-
+      - if: matrix.arch == 'amd64'
+        run: dev/myna-models install --link --dest "$RUNNER_TEMP/funasr" model-sensevoice-onnx
+      - uses: actions/cache@v6
+        with:
+          path: ~/apt-archives
+          key: apt-archives-bench-${{ runner.os }}-${{ runner.arch }}
+      - name: Download the bench tool's packages
+        run: |
+          mkdir -p ~/apt-archives/partial
+          for attempt in 1 2 3 4 5 6; do
+              sudo timeout 60 apt-get update || true
+              sudo timeout 150 apt-get -o "Dir::Cache::archives=$HOME/apt-archives" install -y --download-only --no-install-recommends ffmpeg python3-venv && break
+              [ "$attempt" -lt 6 ] || exit 1
+          done
