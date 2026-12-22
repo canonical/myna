@@ -247,6 +247,14 @@ fn decode_frame(value: &Value) -> Vec<TranscriptionEvent> {
                 phase: phase.to_string(),
                 warning: text("warning"),
                 warning_code: text("warning_code"),
+                warning_args: value
+                    .get("warning_args")
+                    .and_then(Value::as_object)
+                    .map(|args| {
+                        args.iter()
+                            .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned())))
+                            .collect()
+                    }),
             })]
         }
         Some(TRANSCRIPTION_DELTA) => {
@@ -388,6 +396,23 @@ mod tests {
         );
         let ready = decode_frame(&json!({"type": "status", "state": "ready"}));
         assert!(matches!(&ready[0], TranscriptionEvent::Progress(p) if p.phase == PHASE_READY));
+    }
+
+    #[test]
+    fn decoder_keeps_the_warning_arguments() {
+        let frame = json!({"type": "status", "state": "transcribing",
+            "warning": "x", "warning_code": "unsupported_language",
+            "warning_args": {"language": "Korean"}});
+        let [TranscriptionEvent::Progress(p)] = &decode_frame(&frame)[..] else {
+            panic!("one progress event")
+        };
+        assert_eq!(
+            p.warning_args
+                .as_ref()
+                .and_then(|a| a.get("language"))
+                .map(String::as_str),
+            Some("Korean")
+        );
     }
 
     #[test]

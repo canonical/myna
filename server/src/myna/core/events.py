@@ -111,13 +111,15 @@ class TranscriptionProgress:
     ``warning`` (T10) is an optional, human-readable, non-terminal notice,
     debounced to once per session by the emitter; ``None`` on every other
     progress event. ``warning_code`` names its condition (``WARNING_*``) for a
-    client that words it in the user's language."""
+    client that words it in the user's language, and ``warning_args`` carries
+    the values that sentence needs (``language`` for an unsupported one)."""
 
     type: ClassVar[str] = "transcription.progress"
     snippet: str | None = None
     phase: str = PHASE_TRANSCRIBING
     warning: str | None = None
     warning_code: str | None = None
+    warning_args: dict[str, str] | None = None
 
 
 @dataclass(frozen=True)

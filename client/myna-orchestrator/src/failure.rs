@@ -85,8 +85,21 @@ pub fn model_connection_lost() -> String {
 
 /// The headline for a backend warning: worded here for the conditions the wire
 /// names, the server's own text for any other.
-pub fn warning_headline(code: Option<&str>, text: &str) -> String {
+pub fn warning_headline(
+    code: Option<&str>,
+    args: Option<&std::collections::BTreeMap<String, String>>,
+    text: &str,
+) -> String {
     match code {
+        Some(myna_core::WARNING_UNSUPPORTED_LANGUAGE) => {
+            match args.and_then(|args| args.get("language")) {
+                Some(language) => {
+                    tr("Parakeet cannot follow {language}. Choose Whisper for it in Myna Settings.")
+                        .replace("{language}", language)
+                }
+                None => text.to_owned(),
+            }
+        }
         Some(myna_core::WARNING_GPU_UNAVAILABLE) => tr("Using the CPU: GPU unavailable"),
         Some(myna_core::WARNING_MEMORY_PRESSURE) => tr("Dictation is slow: low memory"),
         _ => text.to_owned(),
@@ -97,6 +110,29 @@ pub fn warning_headline(code: Option<&str>, text: &str) -> String {
 mod tests {
     use super::*;
     use myna_core::AudioFormat;
+
+    #[test]
+    fn an_unsupported_language_names_the_language_in_the_sentence() {
+        let args =
+            std::collections::BTreeMap::from([("language".to_string(), "Korean".to_string())]);
+        assert_eq!(
+            warning_headline(
+                Some(myna_core::WARNING_UNSUPPORTED_LANGUAGE),
+                Some(&args),
+                "server english"
+            ),
+            "Parakeet cannot follow Korean. Choose Whisper for it in Myna Settings."
+        );
+        assert_eq!(
+            warning_headline(
+                Some(myna_core::WARNING_UNSUPPORTED_LANGUAGE),
+                None,
+                "server english"
+            ),
+            "server english",
+            "without the language the server's own text stands"
+        );
+    }
 
     #[test]
     fn every_capture_fault_has_its_headline() {
@@ -160,8 +196,8 @@ mod tests {
             transcription_failed(),
             model_not_responding(),
             model_connection_lost(),
-            warning_headline(Some(myna_core::WARNING_GPU_UNAVAILABLE), ""),
-            warning_headline(Some(myna_core::WARNING_MEMORY_PRESSURE), ""),
+            warning_headline(Some(myna_core::WARNING_GPU_UNAVAILABLE), None, ""),
+            warning_headline(Some(myna_core::WARNING_MEMORY_PRESSURE), None, ""),
             Failure::audio_lost(&CaptureError::Overloaded(1.0)).headline,
         ];
         for fault in [

@@ -110,6 +110,26 @@ fn both_domains_load_through_default_data_dirs() {
             "IT-REACH",
             "the orchestrator catalog is reached through the same data dirs"
         );
+        let args =
+            std::collections::BTreeMap::from([("language".to_string(), "Korean".to_string())]);
+        assert_eq!(
+            myna_orchestrator::failure::warning_headline(
+                Some(myna_core::WARNING_UNSUPPORTED_LANGUAGE),
+                Some(&args),
+                "server english",
+            ),
+            "IT-NOLANG Korean",
+            "the notice is the catalog's sentence with the language put in"
+        );
+        assert_eq!(
+            myna_orchestrator::failure::warning_headline(
+                Some(myna_core::WARNING_GPU_UNAVAILABLE),
+                None,
+                "server english",
+            ),
+            "Using the CPU: GPU unavailable",
+            "a sentence the catalog does not have falls back to English"
+        );
         return;
     }
     let base = tmpdir("xdg");
@@ -131,7 +151,13 @@ fn both_domains_load_through_default_data_dirs() {
         &msgfmt,
         &base.join("po"),
         myna_orchestrator::i18n::GETTEXT_DOMAIN,
-        &[("Model not reachable", "IT-REACH")],
+        &[
+            ("Model not reachable", "IT-REACH"),
+            (
+                "Parakeet cannot follow {language}. Choose Whisper for it in Myna Settings.",
+                "IT-NOLANG {language}",
+            ),
+        ],
     ) {
         eprintln!("skipping: msgfmt could not compile the catalogs");
         return;

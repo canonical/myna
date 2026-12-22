@@ -92,6 +92,9 @@ pub struct Progress {
     pub warning: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub warning_code: Option<String>,
+    /// The values the code's sentence needs, such as the `language`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warning_args: Option<std::collections::BTreeMap<String, String>>,
 }
 
 /// A GPU engine is serving on the CPU: its driver could not be loaded.
@@ -119,6 +122,7 @@ impl Progress {
             phase: phase.into(),
             warning: None,
             warning_code: None,
+            warning_args: None,
         }
     }
 

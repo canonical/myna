@@ -112,7 +112,13 @@ from myna.testbed.keyword_bias import (
     near_misses,
     sounds_like,
 )
-from myna.testbed.language_guard import Detect, LanguageGuard, notice, whisper_detector
+from myna.testbed.language_guard import (
+    Detect,
+    LanguageGuard,
+    language_name,
+    notice,
+    whisper_detector,
+)
 from myna.testbed.streaming.coverage import (
     LOUD_GAP_S,
     RETRY_PADS,
@@ -1315,7 +1321,9 @@ class ParakeetAdapter:
         async def tell(language: str) -> None:
             await emit(
                 TranscriptionProgress(
-                    warning=notice(language), warning_code=WARNING_UNSUPPORTED_LANGUAGE
+                    warning=notice(language),
+                    warning_code=WARNING_UNSUPPORTED_LANGUAGE,
+                    warning_args={"language": language_name(language)},
                 )
             )
 

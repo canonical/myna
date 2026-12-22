@@ -154,6 +154,14 @@ def test_encoder_progress_warning_carries_its_code():
     assert frame["warning_code"] == "gpu_unavailable"
 
 
+def test_encoder_carries_the_warning_arguments():
+    enc = w.Ie115Encoder()
+    progress = TranscriptionProgress(
+        warning="x", warning_code="unsupported_language", warning_args={"language": "Korean"}
+    )
+    assert _frame(enc.frames(progress))["warning_args"] == {"language": "Korean"}
+
+
 def test_encoder_finals_become_deltas_sharing_the_utterance_item():
     enc = w.Ie115Encoder()
     d1 = _frame(enc.frames(TranscriptionFinal(text="one")))

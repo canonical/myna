@@ -66,6 +66,16 @@ def test_progress_warning_code_names_the_condition_for_the_client():
     assert event_from_wire(wire).warning_code == WARNING_GPU_UNAVAILABLE
 
 
+def test_progress_warning_args_carry_what_the_clients_sentence_needs():
+    assert TranscriptionProgress().warning_args is None
+    sent = TranscriptionProgress(
+        warning="x", warning_code="unsupported_language", warning_args={"language": "Korean"}
+    )
+    wire = event_to_wire(sent)
+    assert wire["data"]["warning_args"] == {"language": "Korean"}
+    assert event_from_wire(wire) == sent
+
+
 def test_unknown_event_is_ignored_not_rejected():
     """Additive compat (2026-07-06): a new server-side event type must not
     break a deployed client — the decoder returns None and callers skip it."""

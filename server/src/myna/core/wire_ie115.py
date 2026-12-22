@@ -358,6 +358,8 @@ class Ie115Encoder:
                 frame["warning"] = event.warning
             if event.warning_code:
                 frame["warning_code"] = event.warning_code
+            if event.warning_args:
+                frame["warning_args"] = event.warning_args
             return frame
         if isinstance(event, TranscriptionFinal):
             frame = {

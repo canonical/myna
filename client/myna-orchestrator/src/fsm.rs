@@ -413,7 +413,11 @@ impl Fsm {
             out.push(Action::Emit(OrchestratorEvent::Snippet(snippet)));
         }
         if let Some(text) = p.warning {
-            let headline = failure::warning_headline(p.warning_code.as_deref(), &text);
+            let headline = failure::warning_headline(
+                p.warning_code.as_deref(),
+                p.warning_args.as_ref(),
+                &text,
+            );
             out.push(Action::Emit(OrchestratorEvent::Warning {
                 code: p.warning_code,
                 notice: Failure::new(headline, text),
