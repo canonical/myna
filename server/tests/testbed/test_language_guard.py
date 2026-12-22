@@ -129,3 +129,40 @@ async def test_a_streaming_session_commits_the_marker_once_and_no_invented_words
     await adapter.run_session(SessionConfig(audio_format=FORMAT, language="en"), slow(), emit)
     assert texts(events) == ["[Japanese speech]"]
     assert "invented" not in events[-1].text
+
+
+@pytest.mark.asyncio
+async def test_the_detector_loaded_from_a_directory_goes_with_the_idle_unload(monkeypatch):
+    loads = []
+
+    def load(model_dir):
+        loads.append(model_dir)
+        return lambda window: ("ko", 0.95)
+
+    monkeypatch.setattr("myna.testbed.parakeet.whisper_detector", load)
+    adapter = ParakeetAdapter(streaming=False, language_guard_model="/detector")
+    adapter._model = _FakeParakeetModel("invented")
+    assert texts(await run(adapter, tone(8.0))) == ["[Korean speech]"]
+    await adapter.unload()
+    adapter._model = _FakeParakeetModel("invented")
+    await run(adapter, tone(8.0))
+    assert loads == ["/detector", "/detector"]
+
+
+@pytest.mark.asyncio
+async def test_a_cue_and_a_quiet_voice_are_told_apart():
+    seen = []
+
+    def detect(window):
+        seen.append(float(np.sqrt(np.mean(window**2))))
+        return "ko", 0.9
+
+    guard = LanguageGuard(detect)
+    cue = tone(1.0, loud=0.1)
+    gap = bytes(4 * 16_000 * 2)
+    voice = tone(7.0, loud=0.04)
+    async for _ in guard.watch(audio_of(cue, gap, voice)):
+        pass
+    assert await guard.settled() == "ko"
+    assert len(seen) == 2
+    assert min(seen) > 0.02, "the windows start at the voice, not at the cue"

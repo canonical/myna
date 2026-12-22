@@ -53,6 +53,7 @@ release/
 # myna-snap/client/).
 # snap build artifacts (weights staged by dev/download-models.sh, wheels by dev/prepare.sh)
 parakeet-snap/components/model-*/
+parakeet-snap/detector/
 parakeet-snap/wheels/
 parakeet-snap/wheelhouse-cuda/
 parakeet-snap/*.snap

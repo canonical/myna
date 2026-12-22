@@ -1231,6 +1231,20 @@ def test_the_parakeet_cpu_copy_takes_the_int8_component_when_installed() -> None
     ).read_text(encoding="utf-8")
 
 
+@pytest.mark.parametrize("engine", ["cpu", "nvidia-gpu"])
+def test_the_parakeet_snap_ships_its_language_detector_and_points_every_engine_at_it(
+    engine: str,
+) -> None:
+    """A session in a language Parakeet cannot follow says so (language_guard),
+    which needs the detector in the snap and the flag on each launcher."""
+    launcher = (REPO_ROOT / f"parakeet-snap/engines/{engine}/server").read_text(encoding="utf-8")
+    recipe = (REPO_ROOT / "parakeet-snap/snap/snapcraft.yaml").read_text(encoding="utf-8")
+
+    assert '--language-guard-model "$SNAP/usr/share/myna/language-detector"' in launcher
+    assert "usr/share/myna/language-detector/" in recipe
+    assert "ctranslate2" in recipe, "the prune gate must import the detector's runtime"
+
+
 TESTBED = REPO_ROOT / "server" / "src" / "myna" / "testbed"
 
 

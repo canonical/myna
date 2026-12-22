@@ -1329,6 +1329,7 @@ nemotron = [
     { name = "onnxruntime" },
 ]
 parakeet = [
+    { name = "faster-whisper" },
     { name = "onnxruntime" },
 ]
 parquet = [
@@ -1360,6 +1361,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "faster-whisper", marker = "extra == 'parakeet'", specifier = ">=1.2.1" },
     { name = "faster-whisper", marker = "extra == 'whisper'", specifier = ">=1.2.1" },
     { name = "funasr-onnx", marker = "python_full_version < '3.13' and extra == 'funasr'", specifier = ">=0.4.2" },
     { name = "numpy", marker = "python_full_version < '3.13'", specifier = ">=1.26" },

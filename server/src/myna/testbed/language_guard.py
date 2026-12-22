@@ -32,9 +32,12 @@ log = logging.getLogger(__name__)
 RATE = 16_000
 WINDOW_S = 3.0
 MIN_PROBABILITY = 0.8
-# A frame this loud starts the speech the windows are counted from.
-_ONSET_RMS = 0.015
+# Speech starts where three seconds have half their frames this loud: a
+# cue or a click is not it, and a quiet voice (an RMS of 0.02) is.
+_ONSET_RMS = 0.006
 _FRAME = 480
+_SUSTAIN = 100
+_SUSTAIN_LOUD = 50
 
 PARAKEET_LANGUAGES = frozenset(
     [
@@ -131,6 +134,7 @@ class LanguageGuard:
         self._detect = detect
         self._buffer = np.zeros(0, dtype=np.int16)
         self._scanned = 0
+        self._loud = np.zeros(0, dtype=bool)
         self._speech_from: int | None = None
         self._started = False
         self._task: asyncio.Task[None] | None = None
@@ -150,10 +154,15 @@ class LanguageGuard:
         if self._speech_from is None:
             usable = len(self._buffer) // _FRAME * _FRAME
             fresh = self._buffer[self._scanned : usable].reshape(-1, _FRAME)
-            loud = np.flatnonzero(np.sqrt(((fresh / 32768.0) ** 2).mean(1)) > _ONSET_RMS)
-            if len(loud):
-                self._speech_from = self._scanned + int(loud[0]) * _FRAME
+            level = np.sqrt(((fresh / 32768.0) ** 2).mean(1))
+            self._loud = np.concatenate([self._loud, level > _ONSET_RMS])
             self._scanned = usable
+            if len(self._loud) >= _SUSTAIN:
+                run = np.convolve(self._loud, np.ones(_SUSTAIN, dtype=int), "valid")
+                held = np.flatnonzero(run >= _SUSTAIN_LOUD)
+                if len(held):
+                    first = int(held[0]) + int(np.argmax(self._loud[held[0] :]))
+                    self._speech_from = first * _FRAME
         if (
             self._speech_from is not None
             and len(self._buffer) - self._speech_from >= 2 * WINDOW_S * RATE
@@ -167,7 +176,16 @@ class LanguageGuard:
     async def _decide(self, windows: list[NDArray[np.int16]]) -> None:
         def run() -> str | None:
             heard = [self._detect(w.astype(np.float32) / 32768.0) for w in windows]
-            return verdict(heard[0], heard[1])
+            flagged = verdict(heard[0], heard[1])
+            log.info(
+                "language guard heard %s, %s (levels %s, from %.1f s): %s",
+                heard[0],
+                heard[1],
+                [round(float(np.sqrt(np.mean((w / 32768.0) ** 2))), 4) for w in windows],
+                (self._speech_from or 0) / RATE,
+                flagged or "ok",
+            )
+            return flagged
 
         try:
             self.language = await asyncio.to_thread(run)

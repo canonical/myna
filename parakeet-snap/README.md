@@ -109,3 +109,11 @@ CPU, never a session that falls behind. Lower `stream-arm-seconds` commits
 sooner but decodes more often with less right context, and each extra chunk is
 another chance at the framing collapse described in
 `server/src/myna/testbed/parakeet.py`.
+
+## Language detector
+
+The snap carries Whisper base (CTranslate2) under `usr/share/myna/language-detector`,
+staged by `dev/download-models.sh` from the same pin the Whisper snap ships. A
+session whose first speech is twice in one language Parakeet does not follow
+commits `[Korean speech]` instead of invented words (`myna.testbed.language_guard`).
+Each launcher passes `--language-guard-model`; there is no switch.

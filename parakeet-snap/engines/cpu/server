@@ -27,5 +27,6 @@ exec "$SNAP/bin/myna-server" \
     --adapter parakeet \
     --model "${MODEL_DIR:?MODEL_DIR unset - is a model component installed? try: myna-parakeet.parakeet use-model parakeet-tdt-0.6b-v3}" \
     --idle-action unload \
+    --language-guard-model "$SNAP/usr/share/myna/language-detector" \
     "${flags[@]}" \
     "$@"

@@ -19,6 +19,12 @@ models="$repo_root/dev/myna-models"
 # run `snapcraft clean model-components` before packing after such a move.
 "$models" install --link --dest "$snap_dir/components" model-parakeet-int8
 
+# The language detector rides in the snap itself, not in a component: Whisper
+# base, whose first decoder step names the language of a session's first
+# speech (myna.testbed.language_guard). It is the same pinned weights the
+# Whisper snap ships as model-base.
+"$models" install --link --dest "$snap_dir/detector" model-base-ct2
+
 # The float exports are made here, from NVIDIA's checkpoint, rather than
 # downloaded: the registry pins the checkpoint and records the stamp the
 # exporter (dev/parakeet/export_parakeet_onnx.py) must match;

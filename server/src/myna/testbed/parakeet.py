@@ -1366,6 +1366,8 @@ class ParakeetAdapter:
 
         async with self._model_lock:
             self._model = None
+        if self._guard_model:
+            self._detector = None
         gc.collect()
 
     async def _load_model_with_heartbeat(self, emit: EventSink) -> _ParakeetOnnx:
