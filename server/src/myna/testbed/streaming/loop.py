@@ -122,6 +122,19 @@ _MARKS = ".?!,;:"
 # them, for the resampler and for everything else sharing the CPU.
 PARTIAL_BUDGET = 0.5
 
+# How far behind real time a re-decoding session may run before it stops
+# drafting and commits what it has. A tick re-decodes the whole uncommitted
+# window, so on a CPU too slow for it the decode takes longer than the audio
+# it covers, the next window is longer still, and the lag grows without bound
+# (large-v3-turbo on 4 CPU threads: 201 s of speech committed 777 s in, the
+# last of it 9 minutes late). Past this lag the loop commits the last
+# hypothesis, without another decode, and retires the window to it: the next
+# decode is short and the session catches up. The words committed this way
+# were not confirmed by a second pass, which is the price of staying live.
+BEHIND_S = 4.0
+# A wait for audio longer than this means nothing was queued: no lag.
+IDLE_S = 0.02
+
 
 # Minimum character overlap for the alignment to act: 1-char matches are too
 # weak to drop on (single letters are everywhere); shorter matches fall back
@@ -687,6 +700,8 @@ class _StreamingRun:
         self.last_unstable = ""
         self.last_decode_end = 0.0
         self.last_partial_wall = 0.0  # what the next tick is expected to cost
+        self.idle_at: float | None = None  # wall time the queue was last empty
+        self.idle_end = 0.0  # audio ingested by then
         self.seam: tuple[str, str] | None = None
         self.seam_audio: tuple[NDArray[np.float32], int, int] | None = None
 
@@ -855,9 +870,50 @@ class _StreamingRun:
 
         return cut_taken
 
+    def lag(self) -> float:
+        """Seconds of audio waiting that the loop has not got to: wall time
+        since it last found the queue empty, less the audio it has taken
+        since. A source that is not live (a file) never waits, so it is only
+        behind when decoding is slower than the audio, as live would be."""
+        if self.idle_at is None:
+            return 0.0
+        return time.perf_counter() - self.idle_at - (self.window.end - self.idle_end)
+
+    async def catch_up(self) -> bool:
+        """Past BEHIND_S behind, no tick: take in the audio that is waiting
+        first, and commit the last hypothesis as it stands, retiring the
+        window to it. Nothing is decoded: a tick is what put the session
+        behind, and a tick every cadence of audio would only add to it."""
+        if self.lag() <= BEHIND_S:
+            return False
+        hyp, self.last_hyp = self.last_hyp, None
+        cut = self.last_decode_end
+        self.last_decode_end = self.window.end
+        decision = hyp and self.strategy.boundary_commit(hyp, cut, cut - self.window.overlap / RATE)
+        if decision:
+            if await self.commit(decision.commit_words):
+                self.last_unstable = ""
+            self.committed_through = max(self.committed_through, decision.commit_end)
+            self.window.retire(to_samples(cut))
+        return True
+
+    async def next_chunk(self, chunks: AsyncIterator[PcmChunk]) -> PcmChunk | None:
+        asked = time.perf_counter()
+        try:
+            chunk = await anext(chunks)
+        except StopAsyncIteration:
+            return None
+        if time.perf_counter() - asked > IDLE_S:
+            self.idle_at = None  # set once the chunk is in the window
+        return chunk
+
     async def run(self) -> str:
-        async for chunk in self.audio:
+        chunks = aiter(self.audio)
+        while (chunk := await self.next_chunk(chunks)) is not None:
             cut_taken = await self.fill(chunk)
+            if self.idle_at is None:
+                self.idle_at = time.perf_counter()
+                self.idle_end = self.window.end
 
             if isinstance(self.strategy, SilenceCut):
                 if cut_taken:
@@ -895,6 +951,8 @@ class _StreamingRun:
 
             # tick on cadence
             if self.window.end - self.last_decode_end < self.cadence_seconds:
+                continue
+            if await self.catch_up():
                 continue
             self.last_decode_end = self.window.end
             hyp = await self.timed_decode(self.window.samples(), self.window.start, "tick")

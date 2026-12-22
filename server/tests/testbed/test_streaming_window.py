@@ -1232,3 +1232,58 @@ async def test_a_silent_tail_after_a_forced_cut_is_still_decoded_for_its_overlap
     inputs = await _batch_inputs([(60.0, True), (2.0, False)])
 
     assert [first for first, _ in inputs] == [0, 59 * RATE]
+
+
+class _Clock:
+    """A fake wall clock the live source and the decoder both move."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def perf_counter(self) -> float:
+        return self.now
+
+
+async def _live_audio(clock: _Clock, seconds: float, chunk_seconds: float = 0.5):
+    total = round(seconds * RATE)
+    step = round(chunk_seconds * RATE)
+    for first in range(0, total, step):
+        n = min(step, total - first)
+        clock.now = max(clock.now, (first + n) / RATE)
+        yield PcmChunk(data=np.zeros(n, dtype=np.int16).tobytes(), format=FORMAT)
+
+
+def _slow_words(call: int) -> list[Word]:
+    return [Word(f"w{i}", i * 0.5, i * 0.5 + 0.4) for i in range(400)]
+
+
+async def _lag_of_a_slow_decoder(monkeypatch, behind: float) -> float:
+    clock = _Clock()
+    monkeypatch.setattr(loop_module, "time", clock)
+    monkeypatch.setattr(loop_module, "BEHIND_S", behind)
+    inner = _Decoder(_slow_words, ramp=False)
+
+    def slow(samples: np.ndarray, offset: float) -> Hypothesis:
+        clock.now += 0.8 * len(samples) / RATE  # 0.8 s of CPU per second of window
+        return inner(samples, offset)
+
+    async def emit(event: object) -> None:
+        pass
+
+    await loop_module.run_streaming_loop(
+        _live_audio(clock, 120.0),
+        emit,
+        slow,
+        LocalAgreement(),
+        cadence_seconds=2.0,
+        window_cap_seconds=30.0,
+        overlap_seconds=1.0,
+    )
+    return clock.now - 120.0
+
+
+@pytest.mark.asyncio
+async def test_a_decoder_slower_than_the_audio_does_not_fall_further_behind(monkeypatch):
+    shipped = loop_module.BEHIND_S
+    assert await _lag_of_a_slow_decoder(monkeypatch, 1e9) > 60.0  # unbounded without the guard
+    assert await _lag_of_a_slow_decoder(monkeypatch, shipped) < 20.0
