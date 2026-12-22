@@ -1996,7 +1996,9 @@ def _digested(snap: str) -> set[str]:
 def test_the_myna_snap_digest_covers_what_it_builds_and_not_its_tests() -> None:
     files = _digested("myna")
     recipe = (REPO_ROOT / "myna-snap/snap/snapcraft.yaml").read_text()
-    installed = re.findall(r"cargo install -f --locked --path (myna-[a-z]+) ", recipe)
+    build = re.search(r"cargo build --release --locked --bins((?: -p myna-[a-z]+)+)", recipe)
+    assert build, "the snap builds its programs in one cargo build"
+    installed = re.findall(r"-p (myna-[a-z]+)", build.group(1))
     assert sorted(installed) == sorted(_snap_inputs_module().MYNA_PROGRAMS)
     for program in installed:
         assert f"client/{program}/Cargo.toml" in files
