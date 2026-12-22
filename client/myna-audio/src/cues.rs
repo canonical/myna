@@ -131,11 +131,16 @@ mod tests {
     /// Every set is equally loud as heard, not by peak: a band-limited set
     /// peaks lower than a struck one at the same loudness. Start at -16 LUFS,
     /// stop 2 LU quieter, error 1 LU louder, as `dev/synth_cues.py` renders
-    /// them, and no cue clips.
+    /// them, `dot` 3 LU below the rest, and no cue clips.
     #[test]
     fn each_cue_is_loudness_matched_and_never_clips() {
         for set in SoundSet::ALL {
             for (cue, target) in [(Cue::Start, -16.0), (Cue::Stop, -18.0), (Cue::Error, -15.0)] {
+                let target = if set == SoundSet::Dot {
+                    target - 3.0
+                } else {
+                    target
+                };
                 let clip = clip(set, cue).unwrap();
                 assert_eq!(
                     (clip.rate(), clip.channels()),

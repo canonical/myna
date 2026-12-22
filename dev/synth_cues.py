@@ -41,8 +41,9 @@ Eight sound sets, each a start, stop and error cue in ``sounds/<set>/``:
 Every clip is mono 48 kHz, at most 0.56 s, starts and ends at exact silence (a clip
 that stops above zero clicks), and is loudness matched with ITU-R BS.1770
 K-weighting rather than by peak: start at -16 LUFS, stop 2 LU quieter, error
-1 LU louder, under a soft-knee limit at -1 dBFS. The noise is seeded, so a
-rerun reproduces the committed files. Encoded as Ogg Vorbis with ffmpeg.
+1 LU louder (``dot`` 3 LU below that throughout), under a soft-knee limit at
+-1 dBFS. The noise is seeded, so a rerun reproduces the committed files.
+Encoded as Ogg Vorbis with ffmpeg.
 """
 
 from __future__ import annotations
@@ -498,13 +499,14 @@ def koto(noise: np.random.Generator, rooms: np.random.Generator) -> dict[str, Si
 
 
 def tap(f0: float) -> Signal:
-    """A dry tap, 60 ms with its fade: a sub-millisecond attack, a tone that
-    dies within 40 ms and an inharmonic overtone that dies first. No room, whose
-    tail would be the longest part of it."""
+    """A dry tap, 60 ms with its fade: a 3 ms rounded attack, a tone that dies
+    within 40 ms and a trace of an inharmonic overtone that dies first. No room,
+    whose tail would be the longest part of it."""
     t = np.arange(int(0.06 * RATE)) / RATE - 0.002
-    body = np.exp(-t / 0.011) * np.sin(2 * np.pi * f0 * t)
-    edge = 0.35 * np.exp(-t / 0.003) * np.sin(2 * np.pi * 2.76 * f0 * t)
-    return np.where(t > 0, np.minimum(t / 0.0007, 1) * (body + edge), 0)
+    body = np.exp(-t / 0.012) * np.sin(2 * np.pi * f0 * t)
+    edge = 0.1 * np.exp(-t / 0.003) * np.sin(2 * np.pi * 2.76 * f0 * t)
+    attack = 0.5 * (1 - np.cos(np.pi * np.clip(t / 0.003, 0, 1)))
+    return np.where(t > 0, attack * (body + edge), 0)
 
 
 def dot() -> dict[str, Signal]:
@@ -512,13 +514,14 @@ def dot() -> dict[str, Signal]:
     error = np.zeros(int(0.15 * RATE))
     place(error, low, 0)
     place(error, low, 0.09)
-    return dict(start=tap(hz("A6")), stop=tap(hz("A5")), error=error)
+    return dict(start=tap(hz("E6")), stop=tap(hz("E5")), error=error)
 
 
 # -------------------------------------------------------------- output ----
 
 TARGET_LUFS = -16.0
 OFFSET_LU = {"start": 0.0, "stop": -2.0, "error": 1.0}
+SET_OFFSET_LU = {"dot": -3.0}  # a bare tap is harsh at the others' level
 CEILING = 10 ** (-1 / 20)
 
 
@@ -547,12 +550,13 @@ def limit(x: Signal) -> Signal:
     return y
 
 
-def finish(cue: str, x: Signal) -> Signal:
+def finish(name: str, cue: str, x: Signal) -> Signal:
     fade = min(int(0.06 * RATE), len(x) // 4)
     x = x.copy()
     x[-fade:] *= 0.5 * (1 + np.cos(np.pi * np.arange(fade) / fade))
     x[-RATE // 1000 :] = 0
-    x *= 10 ** ((TARGET_LUFS + OFFSET_LU[cue] - loudness(x)) / 20)
+    target = TARGET_LUFS + OFFSET_LU[cue] + SET_OFFSET_LU.get(name, 0.0)
+    x *= 10 ** ((target - loudness(x)) / 20)
     return limit(x)
 
 
@@ -602,7 +606,7 @@ def main() -> None:
     }
     for name, cues in sets.items():
         for cue, x in cues.items():
-            write(OUT / name / f"{cue}.oga", finish(cue, x))
+            write(OUT / name / f"{cue}.oga", finish(name, cue, x))
 
 
 if __name__ == "__main__":
