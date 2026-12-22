@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 01:25+0000\n"
+"POT-Creation-Date: 2026-12-22 06:52+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -68,40 +68,40 @@ msgstr ""
 msgid "⚠️ Dictation error"
 msgstr ""
 
-#: ../myna-providers/src/controller/mod.rs:596
+#: ../myna-providers/src/controller/mod.rs:620
 msgid "Text field closed"
 msgstr ""
 
-#: ../myna-providers/src/controller/mod.rs:604
+#: ../myna-providers/src/controller/mod.rs:628
 msgid "Dictation cancelled"
 msgstr ""
 
-#: ../myna-providers/src/controller/state.rs:158
-#: ../myna-providers/src/controller/state.rs:442
+#: ../myna-providers/src/controller/state.rs:160
+#: ../myna-providers/src/controller/state.rs:447
 msgid "Focus lost"
 msgstr ""
 
-#: ../myna-providers/src/controller/state.rs:160
+#: ../myna-providers/src/controller/state.rs:164
 msgid "No speech detected"
 msgstr ""
 
-#: ../myna-providers/src/controller/state.rs:164
+#: ../myna-providers/src/controller/state.rs:169
 msgid "Background noise is high"
 msgstr ""
 
-#: ../myna-providers/src/controller/state.rs:440
+#: ../myna-providers/src/controller/state.rs:445
 msgid "Password field skipped"
 msgstr ""
 
-#: ../myna-providers/src/controller/state.rs:441
+#: ../myna-providers/src/controller/state.rs:446
 msgid "No text field focused"
 msgstr ""
 
-#: ../myna-providers/src/controller/state.rs:443
+#: ../myna-providers/src/controller/state.rs:448
 msgid "Typing unavailable"
 msgstr ""
 
-#: ../myna-providers/src/controller/state.rs:444
+#: ../myna-providers/src/controller/state.rs:449
 msgid "Typing failed"
 msgstr ""
 
@@ -156,32 +156,32 @@ msgstr ""
 msgid "Not saved: {file} could not be written"
 msgstr ""
 
-#: ../myna-providers/src/pipeline/mod.rs:527
+#: ../myna-providers/src/pipeline/mod.rs:558
 msgid ""
 "{step} needs {component} installed, so the words show as they were heard"
 msgstr ""
 
-#: ../myna-providers/src/pipeline/mod.rs:535
+#: ../myna-providers/src/pipeline/mod.rs:566
 msgid "A step cannot run here, so the words show as they were heard"
 msgstr ""
 
-#: ../myna-providers/src/pipeline/mod.rs:539
+#: ../myna-providers/src/pipeline/mod.rs:570
 msgid "A step is not answering, so the words show as they were heard"
 msgstr ""
 
-#: ../myna-providers/src/pipeline/mod.rs:597
+#: ../myna-providers/src/pipeline/mod.rs:628
 msgid "Clipboard"
 msgstr ""
 
-#: ../myna-providers/src/pipeline/mod.rs:608
+#: ../myna-providers/src/pipeline/mod.rs:639
 msgid "Read aloud"
 msgstr ""
 
-#: ../myna-providers/src/pipeline/mod.rs:655
+#: ../myna-providers/src/pipeline/mod.rs:686
 msgid "Cancelled"
 msgstr ""
 
-#: ../myna-providers/src/pipeline/mod.rs:657
+#: ../myna-providers/src/pipeline/mod.rs:688
 msgid "No speech found"
 msgstr ""
 
@@ -263,23 +263,23 @@ msgstr ""
 msgid "Esc to skip"
 msgstr ""
 
-#: ../myna-providers/src/files.rs:412
+#: ../myna-providers/src/files.rs:449
 msgid "Speakers were not labelled: the speech model gives no word timings"
 msgstr ""
 
-#: ../myna-providers/src/files.rs:416
+#: ../myna-providers/src/files.rs:453
 msgid "Identifying speakers"
 msgstr ""
 
-#: ../myna-providers/src/files.rs:429
+#: ../myna-providers/src/files.rs:466
 msgid "Speakers were not labelled: speaker identification failed"
 msgstr ""
 
-#: ../myna-providers/src/files.rs:439
+#: ../myna-providers/src/files.rs:476
 msgid "Speakers were not labelled: speaker identification is not installed"
 msgstr ""
 
-#: ../myna-providers/src/files.rs:448 src/captions/follow.rs:841
+#: ../myna-providers/src/files.rs:485 src/captions/follow.rs:841
 msgid "This setup needs {model}, which is not connected."
 msgstr ""
 

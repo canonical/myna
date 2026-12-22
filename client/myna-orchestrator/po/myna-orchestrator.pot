@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 01:25+0000\n"
+"POT-Creation-Date: 2026-12-22 06:52+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -21,7 +21,7 @@ msgstr ""
 msgid "Model not reachable"
 msgstr ""
 
-#: src/backend/mod.rs:85 src/backend/share.rs:182
+#: src/backend/mod.rs:85 src/backend/share.rs:179
 msgid "Model not compatible"
 msgstr ""
 
@@ -33,23 +33,23 @@ msgstr ""
 msgid "Model stopped"
 msgstr ""
 
-#: src/backend/share.rs:174
+#: src/backend/share.rs:171
 msgid "Model not connected"
 msgstr ""
 
-#: src/backend/share.rs:177
+#: src/backend/share.rs:174
 msgid "Model connected. Retry shortly"
 msgstr ""
 
-#: src/backend/share.rs:180
+#: src/backend/share.rs:177
 msgid "Model not running"
 msgstr ""
 
-#: src/backend/share.rs:183
+#: src/backend/share.rs:180
 msgid "Several models connected"
 msgstr ""
 
-#: src/backend/share.rs:184
+#: src/backend/share.rs:181
 msgid "This setup's model is not connected"
 msgstr ""
 
@@ -108,10 +108,15 @@ msgstr ""
 msgid "Model connection lost"
 msgstr ""
 
-#: src/failure.rs:90
+#: src/failure.rs:97
+msgid ""
+"Parakeet cannot follow {language}. Choose Whisper for it in Myna Settings."
+msgstr ""
+
+#: src/failure.rs:106
 msgid "Using the CPU: GPU unavailable"
 msgstr ""
 
-#: src/failure.rs:91
+#: src/failure.rs:107
 msgid "Dictation is slow: low memory"
 msgstr ""

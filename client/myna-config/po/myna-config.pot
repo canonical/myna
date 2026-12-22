@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 01:25+0000\n"
+"POT-Creation-Date: 2026-12-22 06:52+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -111,11 +111,11 @@ msgstr ""
 msgid "Dictation"
 msgstr ""
 
-#: data/main-window.blp:53 src/kind_tabs.rs:46 src/kind_tabs.rs:85
+#: data/main-window.blp:53 src/kind_tabs.rs:46 src/kind_tabs.rs:86
 msgid "Captions"
 msgstr ""
 
-#: data/main-window.blp:60 src/kind_tabs.rs:86
+#: data/main-window.blp:60 src/kind_tabs.rs:87
 msgid "Transcribe"
 msgstr ""
 
@@ -150,6 +150,7 @@ msgstr ""
 #: data/myna-page.blp:57 data/onboarding-components.blp:121
 #: data/onboarding-shortcut.blp:142 src/shortcut_ui.rs:519
 #: src/graphs_ui/start.rs:84 src/graphs_ui/start.rs:167 src/plugins_ui.rs:517
+#: src/switch_wait.rs:53
 msgid "Cancel"
 msgstr ""
 
@@ -229,7 +230,7 @@ msgstr ""
 msgid "translator-credits"
 msgstr ""
 
-#: src/app/mod.rs:170 src/graphs_ui/models.rs:452 src/processing_ui.rs:946
+#: src/app/mod.rs:170 src/graphs_ui/models.rs:452 src/processing_ui.rs:988
 msgid "Model Settings"
 msgstr ""
 
@@ -297,7 +298,7 @@ msgstr ""
 msgid "Wait for the current change to finish."
 msgstr ""
 
-#: src/backend_ui/mod.rs:540
+#: src/backend_ui/mod.rs:536
 msgid "Could not read the installed models."
 msgstr ""
 
@@ -447,7 +448,7 @@ msgid ""
 "after five minutes unused."
 msgstr ""
 
-#: src/backend_ui/catalog.rs:675 src/processing_ui.rs:545
+#: src/backend_ui/catalog.rs:675 src/processing_ui.rs:582
 msgid "Removing…"
 msgstr ""
 
@@ -500,7 +501,7 @@ msgstr ""
 msgid "Diagnostics copied. Paste them into the issue."
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:176 src/processing_ui.rs:1442
+#: src/backend_ui/diagnostics.rs:176 src/processing_ui.rs:1520
 msgid "Could not open the web browser"
 msgstr ""
 
@@ -1124,7 +1125,7 @@ msgstr ""
 msgid "Replace"
 msgstr ""
 
-#: src/shortcut_ui.rs:580 src/graphs_ui/start.rs:184 src/processing_ui.rs:391
+#: src/shortcut_ui.rs:580 src/graphs_ui/start.rs:184 src/processing_ui.rs:428
 msgid "Could not set up the shortcut"
 msgstr ""
 
@@ -1382,7 +1383,7 @@ msgid "(none installed)"
 msgstr ""
 
 #: ../myna-control/src/diagnostics/render.rs:295 src/diarization_row.rs:94
-#: src/processing_ui.rs:738
+#: src/processing_ui.rs:775
 msgid "Speaker identification"
 msgstr ""
 
@@ -2128,7 +2129,7 @@ msgstr ""
 msgid "No speech model"
 msgstr ""
 
-#: src/graphs_ui/mod.rs:62 src/kind_tabs.rs:130
+#: src/graphs_ui/mod.rs:62 src/kind_tabs.rs:131
 msgid "Choose File…"
 msgstr ""
 
@@ -2320,7 +2321,7 @@ msgstr ""
 msgid "Modified"
 msgstr ""
 
-#: src/captions_live.rs:163 src/processing_ui.rs:799
+#: src/captions_live.rs:163 src/processing_ui.rs:836
 msgid "Could not save the change"
 msgstr ""
 
@@ -2440,24 +2441,24 @@ msgid ""
 "this window, or in Files choose Open With, then Transcribe with Myna."
 msgstr ""
 
-#: src/kind_tabs.rs:63
+#: src/kind_tabs.rs:64
 msgid "Setups"
 msgstr ""
 
 #. TRANSLATORS: {setup} is a setup's name, such as "Meeting recordings".
-#: src/kind_tabs.rs:101
+#: src/kind_tabs.rs:102
 msgid "A file given on this tab runs through {setup}."
 msgstr ""
 
-#: src/kind_tabs.rs:103
+#: src/kind_tabs.rs:104
 msgid "There is no setup to run a file through."
 msgstr ""
 
-#: src/kind_tabs.rs:131
+#: src/kind_tabs.rs:132
 msgid "Audio or video"
 msgstr ""
 
-#: src/kind_tabs.rs:211
+#: src/kind_tabs.rs:212
 msgid "No setups yet"
 msgstr ""
 
@@ -2627,7 +2628,7 @@ msgstr ""
 msgid "Restart"
 msgstr ""
 
-#: src/ui/capabilities.rs:46
+#: src/ui/capabilities.rs:41
 msgid "Not installed"
 msgstr ""
 
@@ -2668,128 +2669,128 @@ msgstr ""
 msgid "Not connected ({source})"
 msgstr ""
 
-#: src/processing_ui.rs:175
+#: src/processing_ui.rs:185
 msgid "What Myna Does to Your Words"
 msgstr ""
 
-#: src/processing_ui.rs:177 src/processing_ui.rs:1028
+#: src/processing_ui.rs:187 src/processing_ui.rs:1072
 msgid "Configure how Myna behaves with your audio."
 msgstr ""
 
-#: src/processing_ui.rs:220 src/plugins_ui.rs:58
+#: src/processing_ui.rs:244 src/plugins_ui.rs:58
 msgid "Plugins"
 msgstr ""
 
-#: src/processing_ui.rs:222
+#: src/processing_ui.rs:246
 msgid "What steps can be added, and the memory models use"
 msgstr ""
 
-#: src/processing_ui.rs:490
+#: src/processing_ui.rs:527
 msgid "Included in the download"
 msgstr ""
 
-#: src/processing_ui.rs:503
+#: src/processing_ui.rs:540
 msgid "Waiting for the other change"
 msgstr ""
 
 #. TRANSLATORS: {addon} is a set of steps, such as "Translation".
-#: src/processing_ui.rs:672
+#: src/processing_ui.rs:709
 msgid "Could not install {addon}"
 msgstr ""
 
 #. TRANSLATORS: {addon} is a set of steps, such as "Translation".
-#: src/processing_ui.rs:698
+#: src/processing_ui.rs:735
 msgid "Could not restart {addon}"
 msgstr ""
 
 #. TRANSLATORS: {addon} is a set of steps, such as "Translation".
-#: src/processing_ui.rs:710
+#: src/processing_ui.rs:747
 msgid "Could not remove {addon}"
 msgstr ""
 
-#: src/processing_ui.rs:735 src/plugins_ui.rs:337
+#: src/processing_ui.rs:772 src/plugins_ui.rs:337
 msgid "Piper Voices"
 msgstr ""
 
-#: src/processing_ui.rs:784
+#: src/processing_ui.rs:821
 msgid ""
 "These setups come from a newer version of Myna. Update Myna Settings to edit "
 "them."
 msgstr ""
 
-#: src/processing_ui.rs:934
+#: src/processing_ui.rs:976
 msgid ""
 "Also used by {setups}. Its settings belong to the model and apply to every "
 "setup using it."
 msgstr ""
 
 #. TRANSLATORS: the title of a speech model's settings page; {model} is its name.
-#: src/processing_ui.rs:945
+#: src/processing_ui.rs:987
 msgid "{model} Settings"
 msgstr ""
 
-#: src/processing_ui.rs:970
+#: src/processing_ui.rs:1012
 msgid "New caption setup"
 msgstr ""
 
-#: src/processing_ui.rs:971
+#: src/processing_ui.rs:1013
 msgid "New setup"
 msgstr ""
 
 #. TRANSLATORS: the name of a copy of a setup; {setup} is its name.
-#: src/processing_ui.rs:997
+#: src/processing_ui.rs:1039
 msgid "{setup} copy"
 msgstr ""
 
 #. TRANSLATORS: a graph's steps, then why it does not run yet.
-#: src/processing_ui.rs:1046 src/processing_ui.rs:1424
+#: src/processing_ui.rs:1090 src/processing_ui.rs:1502
 msgid "{steps} (needs a download)"
 msgstr ""
 
-#: src/processing_ui.rs:1120
+#: src/processing_ui.rs:1191
 msgid "In use."
 msgstr ""
 
 #. TRANSLATORS: appended to a setup's description for screen readers.
-#: src/processing_ui.rs:1128
+#: src/processing_ui.rs:1199
 msgid "Modified from the ready-made setup."
 msgstr ""
 
 #. TRANSLATORS: a setup's name for screen readers when it is the one on.
-#: src/processing_ui.rs:1137
+#: src/processing_ui.rs:1208
 msgid "{setup}, in use"
 msgstr ""
 
 #. TRANSLATORS: said by the screen reader when a setup is picked.
-#: src/processing_ui.rs:1162
+#: src/processing_ui.rs:1233
 msgid "{setup} in use"
 msgstr ""
 
-#: src/processing_ui.rs:1169
+#: src/processing_ui.rs:1240
 msgid "{setup} is experimental and works on English only"
 msgstr ""
 
 #. TRANSLATORS: names the language picker of a setup such as "Write it in another language".
-#: src/processing_ui.rs:1210
+#: src/processing_ui.rs:1288
 msgid "Language for {setup}"
 msgstr ""
 
 #. TRANSLATORS: a toast after deleting a setup; {setup} is its name.
-#: src/processing_ui.rs:1251
+#: src/processing_ui.rs:1329
 msgid "Deleted {setup}"
 msgstr ""
 
 #. TRANSLATORS: names a setup's radio button; {setup} is its name.
-#: src/processing_ui.rs:1295
+#: src/processing_ui.rs:1373
 msgid "Use {setup}"
 msgstr ""
 
-#: src/processing_ui.rs:1413
+#: src/processing_ui.rs:1491
 msgid "No steps"
 msgstr ""
 
 #. TRANSLATORS: a graph's steps, then why some do not run.
-#: src/processing_ui.rs:1428
+#: src/processing_ui.rs:1506
 msgid "{steps} (some steps cannot run)"
 msgstr ""
 
@@ -3775,19 +3776,19 @@ msgstr ""
 msgid "Myna cannot decode audio here: GStreamer is missing."
 msgstr ""
 
-#: src/transcribe_ui.rs:852
+#: src/transcribe_ui.rs:853
 msgid "Sending audio {done} of {total}"
 msgstr ""
 
-#: src/transcribe_ui.rs:855
+#: src/transcribe_ui.rs:856
 msgid "Transcribing…"
 msgstr ""
 
-#: src/transcribe_ui.rs:965
+#: src/transcribe_ui.rs:966
 msgid "Myna stopped before the text was saved."
 msgstr ""
 
-#: src/transcribe_ui.rs:1179
+#: src/transcribe_ui.rs:1180
 msgid "Allow Access to {folder}"
 msgstr ""
 
@@ -3958,4 +3959,12 @@ msgstr ""
 #. TRANSLATORS: a menu button's name; {row} is the words a row says.
 #: src/step_options_ui/table.rs:459
 msgid "Actions for {row}"
+msgstr ""
+
+#: src/switch_wait.rs:32
+msgid "Waiting for permission to change the model…"
+msgstr ""
+
+#: src/switch_wait.rs:40
+msgid "A password or fingerprint prompt may be waiting for you."
 msgstr ""
