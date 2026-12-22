@@ -8,6 +8,8 @@
 #   --shard N      run the suites headed `# shard: N` (1 to E2E_SHARDS, 3), the
 #                  slice of the set one CI job takes; every suite must name its
 #                  shard, so none can fall between jobs. With no SUITE.
+#   --list         with --shard N: print the suites it would run, and stop
+#                  (tools/test_shards.py checks every header this way)
 #   --build-only   build the binaries into .run/ and stop (run-matrix.sh builds
 #                  once and passes the result to every target as --binary)
 #   --desktop D    the desktop VM to use (default $E2E_DESKTOP, else gnome)
@@ -104,7 +106,8 @@ while [ $# -gt 0 ]; do
         --binary) BINARY=$2; shift 2 ;;
         --build-only) BUILD_ONLY=1; shift ;;
         --shard) SHARD=$2; shift 2 ;;
-        -h|--help) sed -n '2,75p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --list) LIST=1; shift ;;
+        -h|--help) sed -n '2,77p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) SUITES+=("$1"); shift ;;
     esac
 done
@@ -130,6 +133,7 @@ if [ ${#SUITES[@]} = 0 ]; then
         done
     fi
 fi
+[ -z "${LIST:-}" ] || { printf '%s\n' "${SUITES[@]}"; exit 0; }
 # Artifacts of the GNOME runs keep their release-only names.
 TAG=$REL; [ "$E2E_DESKTOP" = gnome ] || TAG=$E2E_DESKTOP-$REL
 SHOTS_DIR=${E2E_SHOTS_DIR:-$RUN_DIR/artifacts/screenshots-$TAG}

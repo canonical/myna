@@ -3,6 +3,7 @@
 
 import importlib.util
 import re
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -29,6 +30,27 @@ class ShardTest(unittest.TestCase):
         for name, info in self.suites.items():
             self.assertIsNotNone(info["shard"], name)
             self.assertIn(int(info["shard"].group(1)), range(1, self.shards + 1), name)
+
+    def test_run_suite_takes_every_suite_in_exactly_one_shard(self):
+        # run-suite.sh's own header check, for each shard the matrix runs.
+        taken = []
+        for shard in range(1, self.shards + 1):
+            done = subprocess.run(
+                [
+                    str(balance.HERE / "run-suite.sh"),
+                    "--release",
+                    "noble",
+                    "--shard",
+                    str(shard),
+                    "--list",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(done.returncode, 0, done.stderr)
+            taken += done.stdout.split()
+        self.assertEqual(sorted(taken), sorted(self.suites))
 
     def test_the_matrix_lists_every_shard(self):
         workflow = (balance.HERE.parent / ".github/workflows/e2e.yml").read_text()
