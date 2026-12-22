@@ -25,6 +25,7 @@ pub mod processing_ui;
 pub mod shortcut_ui;
 mod step_list_view;
 mod step_options_ui;
+mod switch_wait;
 mod transcribe_ui;
 pub mod ui;
 mod voice_row;

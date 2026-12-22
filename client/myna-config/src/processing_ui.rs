@@ -47,6 +47,8 @@ pub struct ProcessingUi {
     tabs: RefCell<Vec<Rc<crate::kind_tabs::Tab>>>,
     pub(crate) overlay: adw::ToastOverlay,
     group: adw::PreferencesGroup,
+    /// The note and Cancel for a model switch that waits.
+    switch_wait: Rc<crate::switch_wait::SwitchWait>,
     rows: RefCell<Vec<adw::ActionRow>>,
     pub(crate) served: RefCell<Vec<Served>>,
     /// The speech models that offer a choice of engine, as the daemon
@@ -180,6 +182,16 @@ impl ProcessingUi {
                 "Configure how Myna behaves with your audio.",
             ))
             .build();
+        let hub_for_cancel: Rc<RefCell<std::rc::Weak<Self>>> = Rc::default();
+        let switch_wait = crate::switch_wait::SwitchWait::new({
+            let ui = Rc::clone(&hub_for_cancel);
+            move || {
+                if let Some(hub) = ui.borrow().upgrade().and_then(|ui| ui.model_hub()) {
+                    hub.cancel_switch();
+                }
+            }
+        });
+        page.add(switch_wait.group());
         page.add(&group);
         let ui = Rc::new(Self {
             settings,
@@ -188,6 +200,7 @@ impl ProcessingUi {
             tabs: RefCell::default(),
             overlay: overlay.clone(),
             group,
+            switch_wait,
             rows: RefCell::default(),
             served: RefCell::default(),
             engines: RefCell::default(),
@@ -214,6 +227,7 @@ impl ProcessingUi {
             snapd: RefCell::default(),
             runtime: RefCell::default(),
         });
+        *hub_for_cancel.borrow_mut() = Rc::downgrade(&ui);
         ui.group
             .set_header_suffix(Some(&crate::add_setup_ui::button(&ui, Kind::Dictation)));
         #[cfg(not(test))]
@@ -845,8 +859,10 @@ impl ProcessingUi {
     /// what their chips show did, not on every install percentage.
     pub fn models_changed(self: &Rc<Self>) {
         let Some(hub) = self.model_hub() else { return };
-        let summary: Vec<_> = hub
-            .choices()
+        let choices = hub.choices();
+        self.switch_wait
+            .set_switching(choices.iter().any(|c| c.switching));
+        let summary: Vec<_> = choices
             .into_iter()
             .map(|c| (c.snap, c.in_use, c.switching))
             .collect();
