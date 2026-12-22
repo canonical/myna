@@ -646,15 +646,6 @@ impl OnboardingUi {
         self.stall.set(interval * 10);
     }
 
-    pub fn set_beat(&self, beat: Duration) {
-        self.beat_length.set(beat);
-    }
-
-    /// A probe whose stand-in daemon never restarts need not wait for it.
-    pub fn set_daemon_start_timeout(&self, timeout: Duration) {
-        self.daemon_start_timeout.set(timeout);
-    }
-
     /// The widgets the headless probe drives the wizard through. It holds
     /// these and drops the controller, the way the application does.
     pub fn window(&self) -> ui::OnboardingWindow {
