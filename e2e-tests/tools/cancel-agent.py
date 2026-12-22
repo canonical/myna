@@ -32,6 +32,11 @@ XML = """
 """
 
 
+def say(line):
+    sys.stdout.write(line + "\n")
+    sys.stdout.flush()
+
+
 def start_time(pid):
     with open(f"/proc/{pid}/stat") as f:
         return int(f.read().rsplit(")", 1)[1].split()[19])
@@ -42,10 +47,10 @@ HELD = []
 
 def on_call(_conn, _sender, _path, _iface, method, params, invocation):
     if method == "BeginAuthentication" and HOLD:
-        print(f"cancel-agent: holding {params[0]}", flush=True)
+        say(f"cancel-agent: holding {params[0]}")
         HELD.append(invocation)
     elif method == "BeginAuthentication":
-        print(f"cancel-agent: dismissing {params[0]}", flush=True)
+        say(f"cancel-agent: dismissing {params[0]}")
         invocation.return_dbus_error(
             "org.freedesktop.PolicyKit1.Error.Cancelled", "dismissed by e2e"
         )
@@ -71,5 +76,5 @@ bus.call_sync(
     -1,
     None,
 )
-print(f"cancel-agent: registered for pid {PID}", flush=True)
+say(f"cancel-agent: registered for pid {PID}")
 GLib.MainLoop().run()
