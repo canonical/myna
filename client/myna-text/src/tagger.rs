@@ -132,6 +132,73 @@ fn pick(logits: &[[f32; 4]], tau: f32) -> Vec<usize> {
         .collect()
 }
 
+/// What a speaker says to type a mark, a break or an emoji. The model was
+/// not shown these between a speech model's commas, and reads "world,
+/// smiley," as a word and the one that replaces it.
+const COMMANDS: &[&str] = &[
+    "comma",
+    "period",
+    "full stop",
+    "question mark",
+    "exclamation mark",
+    "exclamation point",
+    "colon",
+    "semicolon",
+    "semi colon",
+    "new line",
+    "newline",
+    "new paragraph",
+    "open quote",
+    "close quote",
+    "open quotes",
+    "close quotes",
+    "end quote",
+    "unquote",
+    "open bracket",
+    "close bracket",
+    "open parenthesis",
+    "close parenthesis",
+    "smiley",
+    "smiley face",
+    "smile",
+    "sad face",
+    "thumbs up",
+    "thumbs down",
+    "heart",
+    "fire",
+    "party",
+    "tada",
+    "laughing",
+    "crying",
+    "sunglasses",
+    "rocket",
+];
+
+/// Whether `words` open with a spoken command.
+fn command_at(words: &[&str]) -> bool {
+    let bare = |w: &str| {
+        w.trim_matches(|c: char| !c.is_alphanumeric())
+            .to_lowercase()
+    };
+    COMMANDS.iter().any(|command| {
+        let said: Vec<&str> = command.split(' ').collect();
+        words.len() >= said.len() && words.iter().zip(&said).all(|(w, c)| bare(w) == *c)
+    })
+}
+
+/// A command is never what a repair takes back or the replacement of one:
+/// a deleted word beside it stays.
+fn keep_beside_commands(words: &[&str], tags: &mut [usize]) {
+    for (i, tag) in tags.iter_mut().enumerate() {
+        if *tag == DELETE
+            && (command_at(words.get(i..).unwrap_or_default())
+                || command_at(words.get(i + 1..).unwrap_or_default()))
+        {
+            *tag = KEEP;
+        }
+    }
+}
+
 /// The tags of `words`, asking `logits` for one window at a time.
 fn tag(
     words: &[&str],
@@ -183,7 +250,9 @@ fn edit(
     if words.is_empty() {
         return Ok(text.to_owned());
     }
-    Ok(decode(&words, &tag(&words, tau, logits)?))
+    let mut tags = tag(&words, tau, logits)?;
+    keep_beside_commands(&words, &mut tags);
+    Ok(decode(&words, &tags))
 }
 
 fn refused(what: &str, e: impl std::fmt::Display) -> Refused {
@@ -392,6 +461,18 @@ impl Model for Tagger {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_word_before_or_in_a_spoken_command_is_not_deleted() {
+        let words = ["Hello,", "comma,", "world,", "Smiley,", "thanks."];
+        let mut tags = [KEEP, DELETE, DELETE, DELETE, KEEP];
+        keep_beside_commands(&words, &mut tags);
+        assert_eq!(tags, [KEEP, KEEP, KEEP, KEEP, KEEP]);
+        let words = ["at", "eight,", "no,", "nine", "new", "line"];
+        let mut tags = [KEEP, DELETE, DELETE, KEEP, KEEP, KEEP];
+        keep_beside_commands(&words, &mut tags);
+        assert_eq!(tags, [KEEP, DELETE, DELETE, KEEP, KEEP, KEEP]);
+    }
 
     #[test]
     fn decode_applies_each_tag() {

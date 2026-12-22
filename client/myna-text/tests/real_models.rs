@@ -37,6 +37,10 @@ fn the_tagger_drops_fillers_and_keeps_what_was_meant() {
             "The meeting is on Tuesday at three.",
             "The meeting is on Tuesday at three.",
         ),
+        (
+            "Hello, comma, world, smiley, thanks. Yeah.",
+            "Hello, comma, world, smiley, thanks. Yeah.",
+        ),
     ] {
         assert_eq!(run(&mut model, said), meant);
     }
