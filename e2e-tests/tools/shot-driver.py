@@ -370,6 +370,11 @@ def x_click(node):
         # target first and let the dock sink before the click.
         pointer_do(ox + cx, oy + cy)
         time.sleep(0.6)
+    with open(os.path.join(OUT_DIR, "clicks.log"), "a", encoding="utf-8") as log:
+        log.write(
+            f"{time.strftime('%H:%M:%S')} {name_of(node)!r} at {ox + cx},{oy + cy}"
+            f" in a {width}x{height} window at {ox},{oy}\n"
+        )
     pointer_do(ox + cx, oy + cy, "click", "1")
     return True
 

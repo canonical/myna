@@ -135,10 +135,18 @@ wid=$(timeout 30 xdotool search --sync --onlyvisible --pid $pid | head -1)
 # SHOT_KEEP_SIZE leaves the window the size and place the app and the window
 # manager gave it.
 if [ -z "${SHOT_KEEP_SIZE:-}" ]; then
-    xdotool windowmove "$wid" 0 0 windowsize "$wid" 1100 800
+    # 1100x800 with its shadow, but never past the screen's work area.
+    read -r _ _ aw ah <<< "$(xprop -root _NET_WORKAREA 2>/dev/null | sed -n 's/.*= //p' | tr -d ',' | awk '{print $1, $2, $3, $4}')"
+    read -r sw sh <<< "$(xdotool getdisplaygeometry)"
+    aw=${aw:-$sw} ah=${ah:-$sh}
+    shadow=$(xprop -id "$wid" _GTK_FRAME_EXTENTS 2>/dev/null | sed -n 's/.*= //p' | cut -d, -f1)
+    shadow=${shadow:-0}
+    w=$((aw + 2 * shadow)) h=$((ah + 2 * shadow))
+    w=$((w < 1100 ? w : 1100)) h=$((h < 800 ? h : 800))
+    xdotool windowmove "$wid" 0 0 windowsize "$wid" "$w" "$h"
     # The window has its size once the server says so (1 s at most, as the sleep was).
     for _ in $(seq 20); do
-        xdotool getwindowgeometry "$wid" | grep -q 'Geometry: 1100x800' && break
+        xdotool getwindowgeometry "$wid" | grep -q "Geometry: ${w}x${h}" && break
         sleep 0.05
     done
 else
