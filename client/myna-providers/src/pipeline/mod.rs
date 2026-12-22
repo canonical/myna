@@ -5,6 +5,7 @@
 //! installing a model changes the next dictation without a restart.
 
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use gettextrs::gettext;
@@ -135,6 +136,9 @@ pub struct Pipeline {
     /// The language the speech model last reported for this dictation; it
     /// outranks the spoken-language setting `started` carries.
     heard: Option<String>,
+    /// The language last detected, kept past the dictation for text that
+    /// names none, such as "period." said alone.
+    recent: Option<(String, Instant)>,
     /// Whether dictations are recorded, and this one so far.
     /// Seconds a dictation is kept in the record; none while not recording.
     history: Live<Option<u64>>,
@@ -225,6 +229,7 @@ impl Pipeline {
             catalog: std::sync::Arc::new(tokio::sync::watch::Sender::new(Catalog::default())),
             started: (None, None),
             heard: None,
+            recent: None,
             history,
             record: Entry::default(),
             record_to: history::path(),
@@ -325,13 +330,29 @@ impl Pipeline {
     }
 }
 
+/// How long a detected language stands for text that names none.
+const RECENT_FOR: Duration = Duration::from_secs(300);
+
 impl Pipeline {
+    /// The language detected in the last few minutes, any dictation of this
+    /// pipeline: one word or a spoken command says nothing of its own.
+    fn recently_heard(&self) -> Option<String> {
+        self.recent
+            .as_ref()
+            .filter(|(_, at)| at.elapsed() < RECENT_FOR)
+            .map(|(language, _)| language.clone())
+    }
+
     /// The steps run on `text`; `record` keeps it in the dictation's record.
     async fn through(&mut self, text: String, record: bool) -> String {
         let (Some(graph), setting) = &self.started.clone() else {
             return text;
         };
-        let language = &self.heard.clone().or_else(|| setting.clone());
+        let language = &self
+            .heard
+            .clone()
+            .or_else(|| self.recently_heard())
+            .or_else(|| setting.clone());
         // The providers are asked when a dictation starts; text that comes
         // before they have answered waits a moment rather than skip its steps.
         if self.catalog.borrow().models.is_empty() && !(self.sources)().is_empty() {
@@ -355,10 +376,8 @@ impl Pipeline {
         let catalog = self.catalog.borrow().clone();
         if record {
             crate::hold::append(&mut self.record.heard, &text);
-            self.record.language = match language.as_deref().filter(|l| !l.is_empty()) {
-                Some(heard) => myna_settings::language::dictated(Some(heard)).to_string(),
-                None => String::new(),
-            };
+            self.record.language =
+                myna_settings::language::dictated(language.as_deref()).to_string();
         }
         let done = process(
             graph,
@@ -369,9 +388,6 @@ impl Pipeline {
         )
         .await;
         (self.skipped, self.missing, self.silent) = (done.skipped, done.missing, done.silent);
-        // A draft comes before the model has said what language it hears:
-        // that is waiting, not a step that cannot run.
-        self.skipped &= record || language.as_deref().is_some_and(|l| !l.is_empty());
         if !self.missing.is_empty() {
             self.look_again();
         }
@@ -488,6 +504,7 @@ impl Processor for Pipeline {
             return;
         }
         self.heard = Some(language.to_owned());
+        self.recent = Some((language.to_owned(), Instant::now()));
         // The route for what is heard was not known when the dictation
         // began, so its models were not loaded.
         let Some(graph) = self.started.0.clone() else {

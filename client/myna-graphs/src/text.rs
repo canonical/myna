@@ -72,15 +72,6 @@ impl Tongue {
         }
     }
 
-    /// Text in a language nobody told us: only a step that takes any
-    /// language reads it.
-    pub fn unknown() -> Self {
-        Self {
-            language: "?".into(),
-            script: None,
-        }
-    }
-
     /// Whether text of type `text` is acceptable where `self` is expected.
     pub fn accepts(&self, text: &Tongue) -> bool {
         (self.language == "*" || self.language == text.language)

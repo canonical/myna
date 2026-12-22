@@ -453,27 +453,55 @@ async fn the_language_the_model_heard_routes_the_steps_over_the_setting() {
 }
 
 #[tokio::test]
-async fn text_in_no_known_language_gets_no_language_steps_but_the_any_language_ones() {
+async fn a_word_that_names_no_language_keeps_the_one_last_detected() {
     let tidy = vec![GraphStep::new("text.cleanup")];
-    let mut english = pipeline(Some(provider("unset-en", "So we go.")), tidy.clone()).await;
+    let mut english = pipeline(Some(provider("lone-en", "Period.")), tidy.clone()).await;
     english.started.1 = None;
+    english.heard_language("en");
+    english.process("um so we go".into()).await;
+    english.prepare();
     assert_eq!(
-        english.process("um so we go".into()).await,
-        "um so we go",
-        "no language heard or set: an English step does not run on a guess"
+        english.process("period.".into()).await,
+        "Period.",
+        "said alone after an English sentence, it is English"
     );
-    assert!(english.problem().is_some(), "heard as said, and told");
+
+    let mut spanish = pipeline(Some(provider("lone-es", "Period.")), tidy.clone()).await;
+    spanish.started.1 = None;
+    spanish.heard_language("es");
+    spanish.prepare();
     assert_eq!(
-        english.process_draft("um so we go".into()).await,
-        "um so we go"
+        spanish.process("period.".into()).await,
+        "period.",
+        "after Spanish it stays off the English step"
     );
+    spanish.recent = spanish.recent.take().map(|(l, at)| {
+        (
+            l,
+            at.checked_sub(RECENT_FOR + Duration::from_secs(1))
+                .unwrap_or(at),
+        )
+    });
     assert_eq!(
-        english.problem(),
-        None,
-        "a draft before the language is heard is waiting, not a step that cannot run"
+        spanish.process("period.".into()).await,
+        "Period.",
+        "a detection from long ago says nothing: the system language, English here, does"
     );
+}
+
+#[tokio::test]
+async fn the_first_word_with_nothing_detected_is_in_the_system_language() {
+    let tidy = vec![GraphStep::new("text.cleanup")];
+    let mut first = pipeline(Some(provider("first", "OK.")), tidy).await;
+    first.started.1 = None;
+    assert_eq!(first.process("ok".into()).await, "OK.");
+}
+
+#[tokio::test]
+async fn a_step_told_the_language_that_takes_any_when_none_was_detected_gets_the_system_one() {
+    let tidy = vec![GraphStep::new("text.cleanup")];
     let mut any = pipeline(Some(provider_of_any_language("unset")), tidy).await;
-    any.started.1 = None;
+    any.heard_language("es");
     assert_eq!(any.process("um hola".into()).await, "Hola.");
 }
 

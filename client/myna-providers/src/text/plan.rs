@@ -87,33 +87,19 @@ pub fn preferring(graph: &Graph, catalog: &Catalog) -> Vec<Implementation> {
     implementations
 }
 
-/// The type of text heard in `language`. With none heard or set, the desktop's
-/// language is no guess to run a language's steps on: only a step that takes
-/// any language reads it.
-fn heard_as(language: Option<&str>) -> Tongue {
-    match language.filter(|language| !language.is_empty()) {
-        Some(language) => myna_settings::language::dictated(Some(language)),
-        None => Tongue::unknown(),
-    }
-}
-
 /// `model`'s parameters, a model that takes any language told the one the
 /// text is in.
 fn params_for(model: &super::catalog::Model, language: &str) -> BTreeMap<String, String> {
     let mut params = model.params.clone();
     if params.get("language").is_some_and(|said| said == "*") {
-        let known = language != Tongue::unknown().language;
-        params.insert(
-            "language".into(),
-            if known { language } else { "" }.to_owned(),
-        );
+        params.insert("language".into(), language.to_owned());
     }
     params
 }
 
 /// The runnable steps.
 pub fn plan(graph: &Graph, language: Option<&str>, catalog: &Catalog) -> Vec<Planned> {
-    let input = heard_as(language);
+    let input = myna_settings::language::dictated(language);
     let on = graph.steps.iter().filter(|step| step.on);
     let implementations = preferring(graph, catalog);
     let outcomes = text::solve(&steps(graph), &input, &implementations);
@@ -141,7 +127,7 @@ pub fn plan(graph: &Graph, language: Option<&str>, catalog: &Catalog) -> Vec<Pla
 /// whose text is already what they make have nothing to do and are not
 /// failures.
 pub fn wanted(graph: &Graph, language: Option<&str>, catalog: &Catalog) -> usize {
-    let input = heard_as(language);
+    let input = myna_settings::language::dictated(language);
     let implementations = preferring(graph, catalog);
     text::solve(&steps(graph), &input, &implementations)
         .iter()
@@ -173,7 +159,7 @@ pub async fn warm(graph: &Graph, language: Option<&str>, found: &Catalog) {
 /// The steps that would run on `language` but for a model not installed:
 /// each step's task and the component that is to be installed.
 pub fn missing(graph: &Graph, language: Option<&str>, catalog: &Catalog) -> Vec<(String, String)> {
-    let input = heard_as(language);
+    let input = myna_settings::language::dictated(language);
     let on = graph.steps.iter().filter(|step| step.on);
     let implementations = preferring(graph, catalog);
     let outcomes = text::solve(&steps(graph), &input, &implementations);
