@@ -28,11 +28,13 @@ store() {
     [ ! -s "$dir/$snap.snap" ] || return 0
     spec=$snap
     for c in "$@"; do spec=$spec+$c; done
-    # The store drops a download now and then ("server closed idle
+    # A download that goes quiet is cut at 240 s and tried again: run
+    # 51085244480's store-inputs sat 25 minutes in this step, and every
+    # shard waits for the job. The store drops a download now and then ("server closed idle
     # connection"), and every shard fetches these.
     for try in 1 2 3 4; do
         rm -rf "$out/tmp"; mkdir -p "$out/tmp"
-        snap download "$spec" --channel="$channel" --target-directory="$out/tmp" >&2 && break
+        timeout 240 snap download "$spec" --channel="$channel" --target-directory="$out/tmp" >&2 && break
         [ "$try" -lt 4 ] || return 1
         sleep 15
     done
@@ -51,7 +53,7 @@ store "$out/zh" myna-translation model-translate-en-es model-translate-zh-hans-e
 
 if [ ! -s "$out/zh/zh.wav" ]; then
     corpus=$out/corpus
-    uv run --frozen --project "$REPO/server" --with 'huggingface_hub>=0.24' --with soundfile \
+    timeout 300 uv run --frozen --project "$REPO/server" --with 'huggingface_hub>=0.24' --with soundfile \
         python -m myna.benchmarker download-corpus-zh -n 4 --out "$corpus" --cache "$corpus/cache" >&2
     # The manifest names the clips in the order the split holds them.
     jq -r --arg dir "$corpus" '.clips[] | "file '\''\($dir)/\(.path)'\''"' "$corpus/manifest.json" > "$corpus/clips.txt"

@@ -371,7 +371,7 @@ jobs:
     needs: [changes, backends]
     if: needs.changes.outputs.run == 'true' && !inputs.upgrade_channel
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
         with:
@@ -387,7 +387,7 @@ jobs:
       - env:
           CHANNEL: ${{ needs.backends.outputs.channel || 'latest/edge' }}
         run: |
-          command -v ffmpeg >/dev/null || { sudo apt-get update && sudo apt-get install -y ffmpeg; }
+          command -v ffmpeg >/dev/null || { sudo timeout 180 apt-get update && sudo timeout 300 apt-get install -y ffmpeg; }
           dev/timed.sh e2e-tests/ci-inputs.sh "$CHANNEL" ci-inputs >/dev/null
       - if: needs.backends.outputs.channel != ''
         env:
