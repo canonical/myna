@@ -625,6 +625,9 @@ fn setup_box(
                     );
                     let (text, stable) = with_notice(notice, view.text, view.stable);
                     caption.set_text(text, stable);
+                    if !window.is_visible() {
+                        caption.wake();
+                    }
                     if let Some(chosen) = chosen {
                         shown.borrow_mut().clone_from(&chosen.id);
                         caption.set_past(chosen.past);

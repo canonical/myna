@@ -400,8 +400,9 @@ impl Caption {
         self.queue_draw();
     }
 
-    /// Bring a faded caption back for another quiet spell.
-    fn wake(&self) {
+    /// Bring a faded caption back for another quiet spell: also when its
+    /// window returns with the words it faded on.
+    pub(crate) fn wake(&self) {
         let imp = self.imp();
         imp.changed.set(Instant::now());
         if let Some(fade) = imp.fade.take() {
