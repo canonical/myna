@@ -51,9 +51,7 @@ interrupted() {
     dict 'field_get plain > myna-shot/out/before-text'
     assert_dict "$name" "$command"
     assert_dict "the daemon is back and idle" 'wait_until 60 dictation_state_is idle'
-    # shellcheck disable=SC2016 # expands in the VM
-    assert_dict "what was typed before is in the field once" \
-        '[ "$(field_get plain | grep -o "quick brown fox" | wc -l)" = 1 ]'
+    assert_dict "what was typed before is in the field once" 'field_has_once plain "quick brown fox"'
     # shellcheck disable=SC2016 # expands in the VM
     assert_dict "nothing typed before was lost" \
         '[[ "$(field_get plain)" == "$(cat myna-shot/out/before-text)"* ]]'

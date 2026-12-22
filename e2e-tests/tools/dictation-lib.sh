@@ -552,6 +552,8 @@ field_get() { jq -r ".$1" "$FIELD_STATE"; }
 field_is() { [ "$(field_get "$1")" = "$2" ]; }
 # Whether a field's text has PATTERN in it, whatever its case.
 field_has() { field_get "$1" | grep -qiE -- "$2"; }
+# Whether PATTERN is in a field's text exactly once: a dictation typed twice is not.
+field_has_once() { [ "$(field_get "$1" | grep -oiE -- "$2" | wc -l)" = 1 ]; }
 # Focus a field and wait until the toolkit confirms the window is the active
 # one and the field holds the focus.
 field_focus() {
