@@ -321,6 +321,12 @@ def x_click(node):
             f"shot-driver: {name_of(node)!r} stays outside the window ({at} in {width}x{height})"
         )
     cx, cy = at
+    if pointer_at_screen_bottom():
+        # Xfce's dock rises over the bottom of the screen while the pointer
+        # rests there and covers a row near the window's foot: go to the
+        # target first and let the dock sink before the click.
+        pointer_do(ox + cx, oy + cy)
+        time.sleep(0.6)
     pointer_do(ox + cx, oy + cy, "click", "1")
     return True
 
@@ -359,6 +365,17 @@ def click_toggle(node):
     with open(os.path.join(OUT_DIR, "press-retries.log"), "a", encoding="utf-8") as log:
         log.write(f"click:{name_of(node)} focused the {node.get_role_name()}, did not toggle it\n")
     subprocess.run(["xdotool", "key", "space"], check=True)
+
+
+def pointer_at_screen_bottom():
+    """Whether the pointer rests in the bottom 80 px of the screen."""
+    held = subprocess.run(
+        ["xdotool", "getmouselocation", "--shell"], capture_output=True, text=True, check=True
+    ).stdout
+    shown = subprocess.run(
+        ["xdotool", "getdisplaygeometry"], capture_output=True, text=True, check=True
+    ).stdout.split()
+    return int(dict(line.split("=", 1) for line in held.split())["Y"]) > int(shown[1]) - 80
 
 
 def pointer_do(x, y, *command):
