@@ -63,6 +63,16 @@ def test_a_text_is_named_by_its_function_words():
     assert detect_text("Спільне світло їх не було достатнім, що вони і знали") == "uk"
 
 
+def test_spanish_is_told_from_portuguese_and_a_short_english_reply_is_named():
+    es = "Se recomienda enfáticamente a los viajeros que se informen sobre cualquier riesgo"
+    pt = "Recomenda-se enfaticamente aos viajantes que se informem sobre qualquer risco do clima"
+    assert detect_text(es) == "es"
+    assert detect_text(pt) == "pt"
+    assert detect_text("Yes, thanks.") == "en"
+    assert detect_text("I think so.") == "en"
+    assert detect_text("Merci beaucoup.") is None
+
+
 def test_a_text_that_is_not_clear_names_no_language():
     assert detect_text("Hello") is None
     assert detect_text("Myna Parakeet Nemotron") is None
