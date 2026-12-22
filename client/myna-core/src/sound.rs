@@ -19,11 +19,14 @@ pub enum SoundSet {
     Radio,
     /// A plucked koto.
     Koto,
+    /// One dry tap, the shortest set: the microphone is muted while the
+    /// start cue plays.
+    Dot,
 }
 
 impl SoundSet {
     /// Every set, in schema order.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Myna,
         Self::Tine,
         Self::Hum,
@@ -31,6 +34,7 @@ impl SoundSet {
         Self::Drop,
         Self::Radio,
         Self::Koto,
+        Self::Dot,
     ];
 
     /// The schema enum nick.
@@ -43,6 +47,7 @@ impl SoundSet {
             Self::Drop => "drop",
             Self::Radio => "radio",
             Self::Koto => "koto",
+            Self::Dot => "dot",
         }
     }
 

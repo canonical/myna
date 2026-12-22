@@ -36,6 +36,7 @@ pub fn bytes(set: SoundSet, cue: Cue) -> &'static [u8] {
         SoundSet::Drop => set!("drop"),
         SoundSet::Radio => set!("radio"),
         SoundSet::Koto => set!("koto"),
+        SoundSet::Dot => set!("dot"),
     }
 }
 
@@ -59,7 +60,12 @@ mod tests {
             for cue in CUES {
                 let clip = clip(set, cue).unwrap_or_else(|e| panic!("{set:?} {cue:?}: {e}"));
                 let ms = clip.duration().as_millis();
-                assert!((300..=600).contains(&ms), "{set:?} {cue:?} lasts {ms} ms");
+                let bounds = match (set, cue) {
+                    (SoundSet::Dot, Cue::Error) => 100..=160,
+                    (SoundSet::Dot, _) => 40..=70,
+                    _ => 300..=600,
+                };
+                assert!(bounds.contains(&ms), "{set:?} {cue:?} lasts {ms} ms");
                 let edge = usize::try_from(clip.rate() / 1000 * clip.channels()).unwrap();
                 let samples = clip.samples();
                 let loudest = |part: &[f32]| part.iter().fold(0f32, |m, s| m.max(s.abs()));

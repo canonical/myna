@@ -211,6 +211,7 @@ pub fn choice_display_label(choice: &str) -> String {
         "drop" => gettextrs::gettext("Water"),
         "radio" => gettextrs::gettext("Radio"),
         "koto" => gettextrs::gettext("Strings"),
+        "dot" => gettextrs::gettext("Dot"),
         unknown => unknown.to_owned(),
     }
 }

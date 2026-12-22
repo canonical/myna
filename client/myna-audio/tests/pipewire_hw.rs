@@ -1621,6 +1621,15 @@ fn a_cue_plays_through_on_the_default_sink() {
     );
 }
 
+/// A clip that fits one buffer is flushed in the same callback that fills it,
+/// and still drains instead of waiting for the give-up.
+#[test]
+fn a_clip_shorter_than_a_buffer_plays_through() {
+    skip_unless_enabled!();
+    let clip = myna_audio::playback::Clip::from_pcm(48_000, &[1000; 2880]).expect("60 ms");
+    myna_audio::playback::play(&clip).expect("the clip plays");
+}
+
 /// A graph nothing links the cue into never drains it; playing must give up
 /// shortly after the cue's length rather than hold its thread forever.
 #[test]

@@ -6,7 +6,7 @@
 
     uv run dev/synth_cues.py
 
-Seven sound sets, each a start, stop and error cue in ``sounds/<set>/``:
+Eight sound sets, each a start, stop and error cue in ``sounds/<set>/``:
 
 - ``myna`` (Bird): whistled chirps, the bird the product is named after. Start
   is a "tu-wee" up-slur, stop one relaxed down-slur landing on a low "tuk",
@@ -33,6 +33,10 @@ Seven sound sets, each a start, stop and error cue in ``sounds/<set>/``:
 - ``koto`` (Strings): Karplus-Strong plucks. Start is an upward pentatonic
   roll, stop two notes down, the second palm-muted, error two plucks a
   semitone apart buzzing against a sitar bridge.
+- ``dot`` (Dot): one dry tap, as short as still reads as a sound. The
+  microphone is muted while the start cue plays, so this set costs an early
+  first word the least. Start is a high dot, stop one an octave lower, error
+  two low ones.
 
 Every clip is mono 48 kHz, at most 0.56 s, starts and ends at exact silence (a clip
 that stops above zero clicks), and is loudness matched with ITU-R BS.1770
@@ -490,6 +494,27 @@ def koto(noise: np.random.Generator, rooms: np.random.Generator) -> dict[str, Si
     return {name: reverb(x, noise=rooms, wet=0.14, t60=0.35, tone=5500) for name, x in cues.items()}
 
 
+# ----------------------------------------------------------------- dot ----
+
+
+def tap(f0: float) -> Signal:
+    """A dry tap, 60 ms with its fade: a sub-millisecond attack, a tone that
+    dies within 40 ms and an inharmonic overtone that dies first. No room, whose
+    tail would be the longest part of it."""
+    t = np.arange(int(0.06 * RATE)) / RATE - 0.002
+    body = np.exp(-t / 0.011) * np.sin(2 * np.pi * f0 * t)
+    edge = 0.35 * np.exp(-t / 0.003) * np.sin(2 * np.pi * 2.76 * f0 * t)
+    return np.where(t > 0, np.minimum(t / 0.0007, 1) * (body + edge), 0)
+
+
+def dot() -> dict[str, Signal]:
+    low = tap(hz("A4"))
+    error = np.zeros(int(0.15 * RATE))
+    place(error, low, 0)
+    place(error, low, 0.09)
+    return dict(start=tap(hz("A6")), stop=tap(hz("A5")), error=error)
+
+
 # -------------------------------------------------------------- output ----
 
 TARGET_LUFS = -16.0
@@ -523,7 +548,7 @@ def limit(x: Signal) -> Signal:
 
 
 def finish(cue: str, x: Signal) -> Signal:
-    fade = int(0.06 * RATE)
+    fade = min(int(0.06 * RATE), len(x) // 4)
     x = x.copy()
     x[-fade:] *= 0.5 * (1 + np.cos(np.pi * np.arange(fade) / fade))
     x[-RATE // 1000 :] = 0
@@ -573,6 +598,7 @@ def main() -> None:
         "drop": drop(rooms),
         "radio": radio(noise, rooms),
         "koto": koto(noise, rooms),
+        "dot": dot(),
     }
     for name, cues in sets.items():
         for cue, x in cues.items():

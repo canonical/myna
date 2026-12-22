@@ -34,6 +34,7 @@
     <value nick="drop" value="5"/>
     <value nick="radio" value="6"/>
     <value nick="koto" value="7"/>
+    <value nick="dot" value="8"/>
   </enum>
 
   <schema id="com.canonical.Myna.Dictation" path="/com/canonical/myna/dictation/">
@@ -208,7 +209,8 @@
       <description>
         Which sounds play: Chime is a struck bar, Bird whistled chirps, Voice
         the hums people make while listening, Marimba a rising fifth, Water
-        falling drops, Radio a walkie-talkie and Strings a plucked koto.
+        falling drops, Radio a walkie-talkie and Strings a plucked koto. Dot is
+        one short tap, for speaking right after the shortcut.
       </description>
     </key>
 

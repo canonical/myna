@@ -26,7 +26,7 @@ The store is the keyfile at `$MYNA_CONFIG_DIR`, else `$XDG_CONFIG_HOME`, else `~
 ## Other live keys
 
 - `silence-timeout` (`u`, default 30, 0 = off) - Toggle-mode idle limit; read live at every stats tick.
-- `sounds` (`b`, default `true`) and `sound-set` (enum `myna` | `tine` [default] | `hum` | `marimba` | `drop` | `radio` | `koto`) - Read live at each cue; invalid enum values fall back to default.
+- `sounds` (`b`, default `true`) and `sound-set` (enum `myna` | `tine` [default] | `hum` | `marimba` | `drop` | `radio` | `koto` | `dot`) - Read live at each cue; invalid enum values fall back to default.
 - `vocabulary` (`as`, default `[]`) - User word list (#1). Stored raw; callers normalize via `myna_core::normalize_keywords` (trim, drop empty, dedupe, cap at server limits) so drifted settings never break dictation. Edited in Settings via `list_editor_ui.rs` (which rejects invalid entries up front). Sent on IE115 only when the backend greeting advertises `keywords`.
 - Myna Settings generic rows support `i`, `u`, `b`, `s` (and enums), and `as` (`client/myna-control/src/adapters/client_settings.rs`); other types are omitted until supported.
 
