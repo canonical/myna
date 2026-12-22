@@ -1238,6 +1238,40 @@ async fn every_session_that_reaches_the_model_publishes_how_it_served() {
 }
 
 #[tokio::test]
+async fn a_language_the_model_cannot_follow_is_told_every_time_instead_of_no_speech() {
+    let notice = "Parakeet cannot follow Korean. Choose Whisper for it in Myna Settings.";
+    let silent = || {
+        (
+            vec![
+                OrchestratorEvent::Ready,
+                OrchestratorEvent::Warning {
+                    code: Some(myna_core::WARNING_UNSUPPORTED_LANGUAGE.into()),
+                    notice: Failure::new(notice, notice),
+                },
+                OrchestratorEvent::Done(String::new()),
+            ],
+            SessionOutcome::Completed {
+                transcript: String::new(),
+            },
+        )
+    };
+    let states = run_utterances(vec![silent(), silent()]).await;
+    let shown = IndicatorState::recoverable(notice);
+    assert_eq!(
+        states.iter().filter(|s| **s == shown).count(),
+        2,
+        "{states:?}"
+    );
+    assert!(
+        !states.contains(&IndicatorState::recoverable("No speech detected")),
+        "{states:?}"
+    );
+
+    let published = published_backend_warnings(vec![silent()]).await;
+    assert_eq!(published, [notice]);
+}
+
+#[tokio::test]
 async fn a_session_that_never_reached_the_model_publishes_nothing() {
     let published = published_backend_warnings(vec![
         warned_utterance("one"),
