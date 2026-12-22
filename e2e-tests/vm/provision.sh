@@ -139,8 +139,12 @@ stage components-only '
     sudo snap install --edge myna
     sudo snap install --edge myna-parakeet'
 # What Settings runs to make IBus KWin's input method; Xfce and GNOME have one.
+# With IBus already KWin's, `ibus start` waits out its timeout; and it exits 1
+# now and then when the session bus is still coming up, so it is tried again.
 IM_ON=''
-[ "$E2E_DESKTOP" != kde ] || IM_ON='timeout 60 ibus start --type kde-wayland'
+[ "$E2E_DESKTOP" != kde ] || IM_ON='ibus_up() { pgrep -u 1000 -x ibus-daemon >/dev/null; }
+    for _ in 1 2 3; do ibus_up || timeout 60 ibus start --type kde-wayland; ibus_up && break; sleep 2; done
+    ibus_up'
 stage installed "
     sudo snap install --edge myna-whisper
     sudo snap connect myna:backend myna-parakeet:provider

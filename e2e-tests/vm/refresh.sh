@@ -62,9 +62,11 @@ refresh_one() {
     lxc delete --force "$new" 2>/dev/null || true
     lxc copy "$vm/bare" "$new" -c limits.cpu="$E2E_VM_CPUS" -c limits.memory="$E2E_VM_MEMORY" || return 1
     E2E_VM_SUFFIX=-new E2E_UPGRADE=1 "$HERE/provision.sh" --desktop "$d" --release "$r" || return 1
-    # Only a copy with every stage the VM has replaces it.
+    # Only a copy with every stage the VM has, that provision.sh makes, replaces it.
     local stage
     for stage in $(snapshots "$vm"); do
+        # A stage provision.sh no longer makes (`ready`, `seeded`) is dropped.
+        grep -q "^ *stage $stage " "$HERE/provision.sh" || continue
         snapshots "$new" | grep -qx "$stage" || { echo "$new lacks stage $stage: $vm kept" >&2; return 1; }
     done
     [ "$(lxc list -f csv -c s "^$new\$")" = STOPPED ] || stop_vm "$new" || return 1
