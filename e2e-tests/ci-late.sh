@@ -14,13 +14,23 @@ set -euo pipefail
 DIR=${LATE_DIR:-ci-late}
 API=repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
 say() { echo "ci-late: $*" >&2; }
+# The API answers 502 now and then, most often on a long job list: retry.
+ghr() {
+    local try
+    for try in 1 2 3 4 5 6; do
+        gh api "$@" && return 0
+        say "gh api $1 failed, try $try of 6"
+        sleep $((try * 5))
+    done
+    return 1
+}
 
 # An artifact of this run and this attempt: a re-run keeps the earlier
 # attempt's artifacts under the same run id until the new job replaces them,
 # and one of those listed, then deleted, answered 404 on download.
-attempt_start=$(gh api "$API/attempts/${GITHUB_RUN_ATTEMPT:-1}" --jq .run_started_at)
+attempt_start=$(ghr "$API/attempts/${GITHUB_RUN_ATTEMPT:-1}" --jq .run_started_at)
 newest_id() {
-    gh api "$API/artifacts?name=$1" --paginate \
+    ghr "$API/artifacts?name=$1&per_page=30" --paginate \
         --jq ".artifacts[] | select(.expired == false and .created_at >= \"$attempt_start\") | [.created_at, .id] | @tsv" \
         | sort | tail -1 | cut -f2
 }
@@ -29,8 +39,9 @@ newest_id() {
 # way will never leave one.
 waited=$SECONDS
 until [ -n "$(newest_id backends-meta)" ]; do
-    conclusion=$(gh api "$API/jobs" --paginate \
-        --jq '[.jobs[] | select(.name | endswith("backends-build"))][0].conclusion // ""')
+    conclusion=$(ghr "$API/jobs?per_page=30" --paginate \
+        --jq '.jobs[] | select(.name | endswith("backends-build")) | .conclusion // empty') || conclusion=
+    conclusion=${conclusion%%$'\n'*}
     case $conclusion in
         failure|cancelled|timed_out)
             say "the backends-build job $conclusion: no backend of this commit to test"
