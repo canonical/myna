@@ -462,7 +462,7 @@ jobs:
   # tool when suites are added or their times move; its test fails a shard
   # over 13.5 minutes.
   e2e:
-    needs: [changes, fake-backend, text-snap, myna-deb, diarization-snap, config-binary, images, backends, store-inputs]
+    needs: [changes, fake-backend, text-snap, myna-deb, diarization-snap, config-binary, images, backends, store-inputs, backends-build, myna-snap]
     # `backends-build` and `myna-snap` are needs: a shard that waited for them
     # itself polled the API (about 90 shards, 6 pages each, every 15 s) until
     # the installation's rate limit answered (run 51191953802).
