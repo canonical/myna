@@ -8,8 +8,12 @@
 #                     [--art DIR] SHA ITEM...
 #   ITEM   a shard number (run-suite.sh --shard N) or a suite name
 #   --jobs at most 5 run at once (chug's VM budget; default 3), each a VM
-#   --art  chug directory of the built snaps, comps and binary
-#          (default ~/nightrig/art: what the last night built)
+#   --channel  the store channel the backends are refreshed to (default
+#          latest/edge/main, what CI's shards test)
+#   --art  chug directory of the commit's builds: myna.snap, fake.snap, text.snap,
+#          text-tagger.comp, myna-config, myna-hud-host, myna-config-RELEASE.deb
+#          (from its Ready run; default ~/nightrig/art, which is stale: the
+#          first runs on it failed on main)
 #
 # Verdict, one line a job, then GATE GREEN SHA, or GATE RED with the first
 # failed suite. Exit 0 green, 1 a suite failed, 3 an infra failure (a job
@@ -19,13 +23,14 @@
 set -uo pipefail
 
 HOST=${CHUG_HOST:-192.168.1.101}
-DESKTOP=gnome RELEASE=resolute JOBS=3 ART=''
+DESKTOP=gnome RELEASE=resolute JOBS=3 ART='' CHANNEL=latest/edge/main
 while [ $# -gt 0 ]; do
     case $1 in
         --desktop) DESKTOP=$2; shift 2 ;;
         --release) RELEASE=$2; shift 2 ;;
         --jobs) JOBS=$2; shift 2 ;;
         --art) ART=$2; shift 2 ;;
+        --channel) CHANNEL=$2; shift 2 ;;
         --) shift; break ;;
         -*) echo "unknown option $1" >&2; exit 2 ;;
         *) break ;;
@@ -37,7 +42,7 @@ shift
 [ "$JOBS" -ge 1 ] && [ "$JOBS" -le 5 ] || { echo "--jobs is 1 to 5" >&2; exit 2; }
 SHORT=${SHA:0:12}
 GATE=gate-$SHORT
-ssh_() { ssh -o ControlMaster=no -o ControlPath=none "$HOST" "$@" </dev/null; }
+ssh_() { ssh -o ControlMaster=no -o ControlPath=none "$HOST" "$@"; }
 
 start=$(date +%s)
 echo "== gate: $SHORT $DESKTOP $RELEASE: $* ($JOBS at a time)"
@@ -47,7 +52,7 @@ git archive "$SHA" | ssh -o ControlMaster=no -o ControlPath=none "$HOST" \
     || { echo "== gate: could not send the tree" >&2; exit 3; }
 echo "== gate: tree sent in $(($(date +%s) - start))s"
 
-running=$(ssh_ "lxc list -f csv -c s | grep -c RUNNING")
+running=$(ssh_ "lxc list -f csv -c s | grep -c RUNNING" </dev/null)
 [ $((running + JOBS)) -le 5 ] || { echo "== gate: $running VMs run on chug, $JOBS more pass its budget of 5; use --jobs $((5 - running))" >&2; exit 3; }
 OUT=$(mktemp -d "${TMPDIR:-$HOME/.cache/agent-tmp}/chug-gate.XXXXXX")
 trap 'rm -r "$OUT"' EXIT
@@ -57,10 +62,31 @@ run_item() { # ITEM INDEX
         ''|*[!0-9]*) args=$item ;;
         *) args="--shard $item" ;;
     esac
-    # A job of its own: a name, a src that is the shared tree, optionally its own art.
-    ssh_ "mkdir -p ~/nightrig/$name && ln -sfn ~/nightrig/$GATE/src ~/nightrig/$name/src
-          ${ART:+ln -sfn $ART ~/nightrig/$name/art}
-          ~/nightrig/run-e2e.sh $name $DESKTOP $RELEASE $args" > "$OUT/$2.out" 2>&1
+    # A job of its own: a name, the shared tree, the art's builds. The
+    # backends are the store's CHANNEL, as CI's (the VM images carry them),
+    # not sideloads of whatever nightrig/art last held.
+    ssh_ "bash -s" > "$OUT/$2.out" 2>&1 <<REMOTE
+set -u
+umask 022
+export PATH=\$HOME/.local/bin:/snap/bin:\$HOME/.cargo/bin:/usr/local/bin:\$PATH
+ROOT=\$HOME/nightrig/$name
+mkdir -p \$ROOT/logs
+ln -sfn \$HOME/nightrig/$GATE/src \$ROOT/src
+mkdir -p \$ROOT/src/e2e-tests/.run
+[ -e \$ROOT/src/e2e-tests/.run/snapd-cache ] || ln -sfn \$HOME/nightrig/tree/e2e-tests/.run/snapd-cache \$ROOT/src/e2e-tests/.run/snapd-cache
+A=${ART:-\$HOME/nightrig/art}
+export E2E_RUN_SUFFIX=-$name E2E_BACKEND_CHANNEL=$CHANNEL E2E_CHANNEL_IS_COMMIT=1
+export E2E_MYNA_SNAP=\$A/myna.snap E2E_FAKE_SNAP=\$A/fake.snap E2E_TEXT_SNAP=\$A/text.snap
+export E2E_TEXT_COMP=\$A/text-tagger.comp E2E_MYNA_DEB=\$A/myna-config-$RELEASE.deb
+[ -e \$A/diarization.snap ] && export E2E_DIARIZATION_SNAP=\$A/diarization.snap E2E_DIARIZATION_COMP=\$A/diarization-model.comp
+cd \$ROOT/src
+LOG=\$ROOT/logs/$DESKTOP-$RELEASE-\$(date +%H%M%S).log
+timeout \${E2E_TIMEOUT:-5400} e2e-tests/run-suite.sh --release $RELEASE --desktop $DESKTOP --binary \$A/myna-config $args > \$LOG 2>&1
+rc=\$?
+echo "log: \$LOG"
+grep -E 'PASS|FAIL|SKIP|INCONCLUSIVE|^==|rc=' \$LOG | tail -40
+exit \$rc
+REMOTE
     echo $? > "$OUT/$2.rc"
 }
 items=("$@")
