@@ -362,7 +362,7 @@ jobs:
       # whisper's are several GB).
       - name: Free disk
         if: github.ref_type != 'tag' && github.ref_name != 'main'
-        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+        run: setsid nohup sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL >/dev/null 2>&1 &
       - id: wait
         env:
           GH_TOKEN: ${{ github.token }}
