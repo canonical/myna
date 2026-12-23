@@ -568,6 +568,10 @@ except `onboard`, which copies `bare` (only the myna-config deb, then a
 `onboard` runs on chug through an ssh tunnel to its LXD socket (`LXD_SOCKET`),
 and builds the deb there too; see the script's header.
 
+## A Shell crash leaves its core
+
+On GNOME, `run-suite.sh` runs `tools/cores.sh arm` in the suite's VM (systemd-coredump, no core size limit for the Shell, `DEBUGINFOD_URLS` for the dump service) and `harvest` after it. A run with no gnome-shell crash adds nothing. After a crash, `out/cores/` in the suite's artifacts holds `coredumpctl-info.txt` (the backtrace), the list and the zstd core (kept up to 300 MB), so a backtrace can be symbolised later with the matching Ubuntu debug symbols. `dev/lab/probes/gnome-cores.sh` proves it on a SEGV.
+
 ## Orca
 
 `a11y-orca` and `a11y-orca-setups` run the distro's Orca with `--debug-file`
