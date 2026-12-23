@@ -64,6 +64,29 @@ orca_quit() {
     wait_until 5 orca_gone
 }
 
+# Start Orca with its debug log, alone. Another Orca in the session (one the
+# desktop started when the screen reader setting turned on) makes ours exit
+# with "Another screen reader process is already running" and the log of the
+# one that stays is not ours: so a running one is quit first, and a start
+# that finds one anyway is tried again.
+orca_start() {
+    local out=$HOME/myna-shot/out try
+    session_env
+    mkdir -p "$out"
+    for try in 1 2 3; do
+        if pgrep -u "$(id -u)" -x orca >/dev/null; then orca_quit; fi
+        rm -f -- "$out/orca.log"
+        (setsid orca --replace --debug --debug-file="$out/orca.log" >"$out/orca.out" 2>&1 </dev/null &)
+        sleep 3
+        if grep -q "already running" "$out/orca.out"; then
+            echo "orca_start: try $try found another Orca running" >&2
+        else
+            pgrep -u "$(id -u)" -x orca >/dev/null && return 0
+        fi
+    done
+    return 1
+}
+
 dictation_prop() {
     gdbus call --session --dest $DAEMON --object-path $DAEMON_PATH \
         --method org.freedesktop.DBus.Properties.Get $DAEMON "$1" 2>/dev/null | sed -E "s/^\(<'?([^'>]*)'?>,\)$/\1/"

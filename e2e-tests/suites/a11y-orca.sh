@@ -50,7 +50,7 @@ PROXY=$(apt_proxy)
 assert_on "Orca is installed" "command -v orca || { sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ${PROXY:+-o Acquire::http::Proxy=$PROXY} orca; }"
 on 'mkdir -p myna-shot/out'
 # shellcheck disable=SC2016 # expands in the VM
-on '. myna-shot/dictation-lib.sh; session_env; (setsid orca --replace --debug --debug-file="$HOME/myna-shot/out/orca.log" >myna-shot/out/orca.out 2>&1 </dev/null &)'
+assert_on "Orca starts with its debug log" '. myna-shot/dictation-lib.sh; orca_start'
 # Orca's debug file is buffered: its first line can come long after it spoke,
 # so wait for the process now and read the file once Orca has quit.
 assert_on "Orca runs" "for _ in \$(seq 30); do pgrep -u \$(id -u) -x orca >/dev/null && exit 0; sleep 1; done; exit 1"
