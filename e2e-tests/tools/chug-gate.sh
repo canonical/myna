@@ -50,7 +50,7 @@ fetch_art() {
     set=$dir/set
     if [ ! -f "$set/myna-config" ]; then
         rm -rf "$dir/dl"; mkdir -p "$dir/dl" "$set"
-        for run in $(gh api "repos/canonical/myna/actions/runs?head_sha=$SHA&per_page=50" --jq '.workflow_runs[]|select(.name=="Ready" or .name=="E2E")|.id' </dev/null); do
+        for run in $(gh api "repos/canonical/myna/actions/runs?head_sha=$SHA&per_page=50" --jq '.workflow_runs[]|select(.name=="Ready" or .name=="Ready targeted" or .name=="E2E")|.id' </dev/null); do
             gh api "repos/canonical/myna/actions/runs/$run/artifacts?per_page=100" --jq '.artifacts[]|select(.expired==false)|.name' </dev/null | grep -qx config-binary || continue
             for n in myna-snap "myna-deb-$RELEASE" config-binary text-snap fake-backend-snap; do
                 gh run download "$run" -R canonical/myna -n "$n" -D "$dir/dl/$n" </dev/null >&2 || { echo "== gate: no $n in run $run" >&2; continue 2; }
@@ -108,7 +108,7 @@ mkdir -p \$ROOT/logs
 ln -sfn \$HOME/nightrig/$GATE/src \$ROOT/src
 mkdir -p \$ROOT/src/e2e-tests/.run
 [ -e \$ROOT/src/e2e-tests/.run/snapd-cache ] || ln -sfn \$HOME/nightrig/tree/e2e-tests/.run/snapd-cache \$ROOT/src/e2e-tests/.run/snapd-cache
-X
+A=$ART
 export E2E_RUN_SUFFIX=-$name E2E_BACKEND_CHANNEL=$CHANNEL E2E_CHANNEL_IS_COMMIT=1
 export E2E_MYNA_SNAP=\$A/myna.snap E2E_FAKE_SNAP=\$A/fake.snap E2E_TEXT_SNAP=\$A/text.snap
 export E2E_TEXT_COMP=\$A/text-tagger.comp E2E_MYNA_DEB=\$A/myna-config-$RELEASE.deb
