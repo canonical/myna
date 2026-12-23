@@ -2,12 +2,13 @@
 """Synthesize a speech clip with espeak-ng: slow, low voice, sentences
 separated by silence so a speech model cuts at the pauses.
 
-Usage: speech-clip.py OUT.wav GAP TAIL TEXT...
+Usage: [SPEECH_VOICE=es-419+m3] speech-clip.py OUT.wav GAP TAIL TEXT...
   GAP   seconds of silence between the TEXT arguments
   TAIL  seconds of silence after the last one
 Prints the clip's length in seconds.
 """
 
+import os
 import subprocess
 import sys
 import tempfile
@@ -22,7 +23,7 @@ def main(argv):
         for n, text in enumerate(texts):
             path = f"{tmp}/{n}.wav"
             subprocess.run(
-                ["espeak-ng", "-v", "en-us+m3", "-s", "125", "-p", "25", "-w", path, text],
+                ["espeak-ng", "-v", os.environ.get("SPEECH_VOICE", "en-us+m3"), "-s", "125", "-p", "25", "-w", path, text],
                 check=True,
             )
             with wave.open(path) as clip:

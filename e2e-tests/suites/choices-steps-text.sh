@@ -9,6 +9,8 @@
 #   1. a dictation with no steps hears the clip as said (the control for 2)
 #   2. Tidy up speech, Numbers as digits, Email and web addresses, Spoken
 #      punctuation and Emoji change each thing they name; Emoji alone
+#   3. Spanish speech, with English-only Tidy up speech in the setup: the step
+#      does not run and the Spanish words are typed as heard
 set -uo pipefail
 SUITE_NAME=choices-steps-text
 export SUITE_NAME
@@ -50,5 +52,18 @@ dictate emoji steps.wav
 evidence emoji
 typed_has "the emoji is typed" '👍'
 typed_has "and the sentences before it" 'half past'
+
+step 3 "Spanish speech: an English-only step stays off"
+# The dictation language is set to English: what the model hears outranks it,
+# so Spanish text must not reach Tidy up speech, which would cut "mucho mucho".
+on "SPEECH_VOICE=es-419+m3 python3 -I myna-shot/speech-clip.py myna-shot/es.wav 1.5 1.5 'Quiero quedarme en casa porque hace mucho mucho frio.' 'Despues vamos a comer con la familia.'" >/dev/null 2>&1 \
+    || { echo "FAIL: synthesizing es.wav"; FAILED=1; }
+use "a setup of Tidy up speech alone types" tidy "$TIDY" "$TYPE"
+dictate spanish es.wav
+evidence spanish
+typed_has "Spanish: the Spanish words are typed" 'casa|familia|comer|quiero'
+typed_lacks "Spanish: no English was made of them" 'the |and |house'
+assert_on "Spanish: Tidy up speech did not run and the words are as heard" \
+    "python3 -I myna-shot/typed-check.py unrun $HISTORY text.cleanup"
 
 suite_status

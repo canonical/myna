@@ -65,6 +65,16 @@ def main(argv):
         used = [s for s in last["steps"] if s["skipped"] is None or s.get("used", 0) > 0]
         same = sum(1 for s in used if s["input"] == s["output"])
         print(f"unchanged={same} heard_is_typed={int(last['heard'] == last['typed'])}")
+    elif cmd == "unrun":
+        # unrun HISTORY TASK: the last dictation's step TASK did not run, and
+        # what was typed is what was heard, apart from case and punctuation.
+        last = [json.loads(line) for line in open(argv[2], encoding="utf-8") if line.strip()][-1]
+        ran = [s for s in last["steps"] if s["task"] == argv[3] and (s["skipped"] is None or s.get("used", 0) > 0)]
+        if ran:
+            sys.exit(f"{argv[3]} ran: {ran}")
+        words = lambda t: re.sub(r"\W+", " ", t).lower().split()
+        if words(last["heard"]) != words(last["typed"]):
+            sys.exit(f"heard {last['heard']!r}, typed {last['typed']!r}")
     else:
         sys.exit(f"unknown command {cmd}")
 
