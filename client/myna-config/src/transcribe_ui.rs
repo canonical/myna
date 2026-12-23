@@ -827,6 +827,12 @@ async fn hand_over(
                 .call_future("SkipStep", None, gio::DBusCallFlags::NO_AUTO_START, 5_000)
                 .await;
         },
+        || stop.get(),
+        || async {
+            let _ignored = proxy
+                .call_future("StopFile", None, gio::DBusCallFlags::NO_AUTO_START, 5_000)
+                .await;
+        },
         || proxy.name_owner().is_none(),
     )
     .await
@@ -947,13 +953,17 @@ async fn unless<T>(op: impl Future<Output = T>, give_up: &impl Fn() -> bool) -> 
 
 /// Wait for the result of the file saved as `text`, or for the daemon to
 /// vanish, which ends the wait with an error.
-async fn await_result<F: Future<Output = ()>>(
+async fn await_result<F: Future<Output = ()>, G: Future<Output = ()>>(
     text: &str,
     result_json: impl Fn() -> String,
     skip_asked: impl Fn() -> bool,
     skip_step: impl Fn() -> F,
+    stop_asked: impl Fn() -> bool,
+    stop_file: impl Fn() -> G,
     daemon_gone: impl Fn() -> bool,
 ) -> Result<FileResult, String> {
+    // A file sent whole before Stop leaves only this wait to say it.
+    let mut stopped = false;
     loop {
         glib::timeout_future(Duration::from_millis(250)).await;
         if let Some(result) = transcribe::result_for(&result_json(), text) {
@@ -961,6 +971,10 @@ async fn await_result<F: Future<Output = ()>>(
         }
         if skip_asked() {
             skip_step().await;
+        }
+        if !stopped && stop_asked() {
+            stopped = true;
+            stop_file().await;
         }
         if daemon_gone() {
             return Err(gettext("Myna stopped before the text was saved."));
@@ -1220,6 +1234,8 @@ mod tests {
                 String::new,
                 || false,
                 || async {},
+                || false,
+                || async {},
                 || true,
             ));
             assert!(outcome.is_err_and(|e| !e.is_empty()));
@@ -1236,8 +1252,48 @@ mod tests {
                 || false,
                 || async {},
                 || false,
+                || async {},
+                || false,
             ));
             assert_eq!(outcome.unwrap().message, "nope");
+        });
+    }
+
+    /// Stop pressed after the whole file went to the daemon reaches it once,
+    /// from the wait for the result.
+    #[test]
+    fn a_stop_pressed_while_waiting_for_the_result_tells_the_daemon_once() {
+        crate::ui::on_gtk_thread(|| {
+            let told = Rc::new(Cell::new(0));
+            let polls = Cell::new(0);
+            // Polls after the stop, so a second StopFile would be seen.
+            let after = Cell::new(0);
+            let outcome = glib::MainContext::default().block_on(await_result(
+                "a.txt",
+                || {
+                    if told.get() > 0 {
+                        after.set(after.get() + 1);
+                    }
+                    if after.get() > 3 {
+                        r#"{"name":"a.txt","ok":true,"message":""}"#.to_owned()
+                    } else {
+                        String::new()
+                    }
+                },
+                || false,
+                || async {},
+                || {
+                    polls.set(polls.get() + 1);
+                    polls.get() > 1
+                },
+                || {
+                    told.set(told.get() + 1);
+                    async {}
+                },
+                || false,
+            ));
+            assert!(outcome.is_ok());
+            assert_eq!(told.get(), 1);
         });
     }
 
