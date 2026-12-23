@@ -33,7 +33,6 @@ KEYS = {
     "down": 108,
     "super": 125,
     "tab": 15,
-    "down": 108,
     "backspace": 14,
     "slash": 53,
     "dot": 52,
