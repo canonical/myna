@@ -61,29 +61,30 @@ async def main() -> None:
             for i in range(0, len(pcm), FRAME):
                 await ws.send(pcm[i : i + FRAME])
                 sent += FRAME
-        await asyncio.sleep(3600)
+        # The client sends the end of a file it has sent whole, and a Stop
+        # that comes later has only the clear to say it with.
+        await ws.send(json.dumps({"type": w.INPUT_AUDIO_COMMIT}))
 
     feeding = asyncio.create_task(feed())
     await asyncio.sleep(seconds)
-    t_commit = time.monotonic()
+    t_stop = time.monotonic()
     feeding.cancel()
-    await ws.send(json.dumps({"type": w.INPUT_AUDIO_COMMIT, "drop_queued": True}))
+    await ws.send(json.dumps({"type": "input_audio_buffer.clear"}))
     t_sent = time.monotonic()
-    while not any(kind == w.INPUT_AUDIO_COMMITTED for _, kind in events):
-        await asyncio.sleep(0.01)
-    t_committed = next(t for t, kind in events if kind == w.INPUT_AUDIO_COMMITTED)
     while not any(kind == w.TRANSCRIPTION_COMPLETED for _, kind in events):
+        if time.monotonic() - t_stop > 90:
+            break
         await asyncio.sleep(0.05)
-    t_done = next(t for t, kind in events if kind == w.TRANSCRIPTION_COMPLETED)
+    done = [t for t, kind in events if kind == w.TRANSCRIPTION_COMPLETED]
+    t_done = done[0] if done else time.monotonic()
     pinging.cancel()
-    slow = [(round(t - (t_commit - t0), 1), round(r, 1)) for t, r in lags if r > 0.2]
-    sys.stdout.write(f"slow pings (s relative to commit, rtt s): {slow}\n")
+    slow = [(round(t - (t_stop - t0), 1), round(r, 1)) for t, r in lags if r > 0.2]
+    sys.stdout.write(f"slow pings (s relative to stop, rtt s): {slow}\n")
     rtts = sorted(r for _, r in lags)
     sys.stdout.write(
-        f"commit_send={t_sent - t_commit:.2f}s committed={t_committed - t_commit:.2f}s "
-        f"completed={t_done - t_commit:.2f}s audio_sent={sent / 32000:.0f}s "
-        f"ping_n={len(rtts)} ping_median={rtts[len(rtts) // 2] * 1000:.0f}ms "
-        f"ping_max={rtts[-1] * 1000:.0f}ms\n"
+        f"clear_send={t_sent - t_stop:.2f}s stop_to_completed={t_done - t_stop:.2f}s"
+        f"{'' if done else ' (NEVER, gave up at 90 s)'} audio_sent={sent / 32000:.0f}s "
+        f"ping_n={len(rtts)} ping_max={rtts[-1] * 1000:.0f}ms\n"
     )
     reader.cancel()
 
