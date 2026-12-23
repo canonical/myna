@@ -366,11 +366,6 @@ def x_click(node):
             f"shot-driver: {name_of(node)!r} stays outside the window ({at} in {width}x{height})"
         )
     cx, cy = at
-    if cy >= height - edge and activate_from_keyboard(node):
-        # Still in the band where a click is lost to the window's border or
-        # a panel (Plasma's, over the foot of the screen): the page cannot
-        # scroll the row clear, so the keyboard presses it.
-        return True
     if pointer_at_screen_bottom():
         # Xfce's dock rises over the bottom of the screen while the pointer
         # rests there and covers a row near the window's foot: go to the
@@ -383,18 +378,6 @@ def x_click(node):
             f" in a {width}x{height} window at {ox},{oy}\n"
         )
     pointer_do(ox + cx, oy + cy, "click", "1")
-    return True
-
-
-def activate_from_keyboard(node):
-    """Focus `node` and press Return on it: True when it took the focus."""
-    try:
-        if not node.get_component_iface().grab_focus():
-            return False
-    except Exception:
-        return False
-    time.sleep(0.2)
-    subprocess.run(["xdotool", "key", "Return"], check=True)
     return True
 
 
