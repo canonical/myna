@@ -20,6 +20,7 @@ with wave.open(wav) as src:
     frames = src.readframes(src.getnframes())
 pcm = frames
 FRAME = 3200
+FILE_SECONDS = 900  # a fifteen-minute file, sent as fast as the server reads
 
 
 async def main() -> None:
@@ -56,10 +57,11 @@ async def main() -> None:
 
     async def feed() -> None:
         nonlocal sent
-        while True:
+        while sent < FILE_SECONDS * 32000:
             for i in range(0, len(pcm), FRAME):
                 await ws.send(pcm[i : i + FRAME])
                 sent += FRAME
+        await asyncio.sleep(3600)
 
     feeding = asyncio.create_task(feed())
     await asyncio.sleep(seconds)
