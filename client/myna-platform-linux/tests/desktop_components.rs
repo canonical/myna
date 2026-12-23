@@ -520,6 +520,46 @@ fn a_fresh_plasma_starts_ibus_through_kwin_at_once() {
     assert!(runner.calls()[0].timeout().is_some());
 }
 
+fn session_bus_race() -> Result<CommandOutput, CommandError> {
+    Err(CommandError::NonZero {
+        exit_status: Some(1),
+        stdout: String::new(),
+        stderr: "GLib-GIO-CRITICAL **: g_dbus_connection_is_closed: assertion 'G_IS_DBUS_CONNECTION (connection)' failed".to_owned(),
+    })
+}
+
+#[test]
+fn an_ibus_start_that_loses_the_session_bus_race_is_tried_again() {
+    let session = Session::ibus("kde-race").without_session_env();
+    let runner = FakeCommandRunner::scripted([session_bus_race(), ok()]);
+    block_on(session.kde(&runner).enable(IBUS)).unwrap();
+    assert_eq!(
+        args(&runner),
+        [["ibus", "start", "--type", "kde-wayland"]; 2]
+    );
+}
+
+#[test]
+fn an_ibus_start_that_keeps_losing_the_race_gives_up_after_three_tries() {
+    let session = Session::ibus("kde-race-forever").without_session_env();
+    let runner = FakeCommandRunner::scripted([
+        session_bus_race(),
+        session_bus_race(),
+        session_bus_race(),
+        ok(),
+    ]);
+    assert!(block_on(session.kde(&runner).enable(IBUS)).is_err());
+    assert_eq!(runner.calls().len(), 3);
+}
+
+#[test]
+fn an_ibus_start_failing_for_another_reason_is_not_tried_again() {
+    let session = Session::ibus("kde-no-retry").without_session_env();
+    let runner = FakeCommandRunner::scripted([refused("not KDE"), ok()]);
+    assert!(block_on(session.kde(&runner).enable(IBUS)).is_err());
+    assert_eq!(runner.calls().len(), 1);
+}
+
 #[test]
 fn an_ibus_start_that_fails_is_reported_as_the_command() {
     let session = Session::ibus("kde-fails").without_session_env();

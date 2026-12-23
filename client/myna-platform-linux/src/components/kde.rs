@@ -6,10 +6,14 @@ use std::path::Path;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use gio::glib;
 use myna_platform::components::{Blocker, ComponentError, ComponentStatus};
 
 use super::host::{Host, HostComponents, IbusSetup, command_failed as failed};
 use crate::command::{CancellationToken, CommandError, CommandRequest, CommandRunner};
+
+const START_ATTEMPTS: u32 = 3;
+const START_RETRY_WAIT: Duration = Duration::from_secs(1);
 
 pub type KdeComponents = HostComponents<KwinInputMethod>;
 
@@ -41,15 +45,37 @@ impl IbusSetup for KwinInputMethod {
     }
 
     async fn set_up(&self, runner: &dyn CommandRunner) -> Result<(), ComponentError> {
-        let mut words = Self::STEP.split(' ').map(str::to_owned);
-        let request = CommandRequest::new(words.next().unwrap_or_default(), words.collect())
-            .with_timeout(Duration::from_secs(10));
-        match runner.run(request, CancellationToken::new()).await {
-            Ok(_) => Ok(()),
-            Err(CommandError::Cancelled) => Err(ComponentError::Cancelled),
-            Err(error) => Err(failed(Self::STEP, &error.to_string())),
+        let mut attempt = 1;
+        loop {
+            let mut words = Self::STEP.split(' ').map(str::to_owned);
+            let request = CommandRequest::new(words.next().unwrap_or_default(), words.collect())
+                .with_timeout(Duration::from_secs(10));
+            match runner.run(request, CancellationToken::new()).await {
+                Ok(_) => return Ok(()),
+                Err(CommandError::Cancelled) => return Err(ComponentError::Cancelled),
+                Err(error) if attempt < START_ATTEMPTS && is_session_bus_race(&error) => {
+                    glib::g_message!(
+                        crate::LOG_DOMAIN,
+                        "{}: the session bus race (attempt {attempt} of {START_ATTEMPTS}), retrying",
+                        Self::STEP
+                    );
+                    attempt += 1;
+                    glib::timeout_future(START_RETRY_WAIT).await;
+                }
+                Err(error) => return Err(failed(Self::STEP, &error.to_string())),
+            }
         }
     }
+}
+
+/// `ibus start` can quit before its session bus connection is set, with exit
+/// status 1 and a `GLib` critical (ibus/ibus#2983). Nothing else is retried.
+fn is_session_bus_race(error: &CommandError) -> bool {
+    matches!(
+        error,
+        CommandError::NonZero { exit_status: Some(1), stderr, .. }
+            if stderr.contains("g_dbus_connection_is_closed")
+    )
 }
 
 /// The `.desktop` file `KWin` runs as the input method: the user's kwinrc over
