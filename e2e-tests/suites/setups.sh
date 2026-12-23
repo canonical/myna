@@ -271,7 +271,8 @@ evidence captions
 assert_on "the setup is switched on" "grep -q \"^enabled-caption-graphs=\\['[^']\" $STORE"
 assert_on "the daemon reports the captions graph listening to Firefox" \
     "$(caption_is status 'listening')"
-assert_on "its words are the clip's, not the file setup's" "$(caption_is text "$CLIP_WORDS")"
+# The text is the latest sentence and rolls on: wait for it to be the clip's.
+assert_soon "its words are the clip's, not the file setup's" "$(caption_is text "$CLIP_WORDS")"
 assert_on "no caption failed or complained about the microphone" \
     "! $(captions_json) | jq -r '.captions[].message' | grep -qiE 'microphone|trying again|failed'"
 
