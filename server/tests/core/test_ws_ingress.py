@@ -536,6 +536,19 @@ def partition(pcm: bytes, cuts: tuple[int, ...] = (1, 3200, 3, 1001, 2, 4799)) -
     return pieces
 
 
+@pytest.fixture
+def production_capacity() -> None:
+    """Marks a test that runs with the server's own queue size."""
+
+
+@pytest.fixture(autouse=True)
+def one_mebibyte_queue(request, monkeypatch) -> None:
+    """The tests that fill the queue do so with a mebibyte, not the 64 the
+    server holds."""
+    if "production_capacity" not in request.fixturenames:
+        monkeypatch.setattr(transport_ws, "_INGRESS_CAPACITY_BYTES", MIB)
+
+
 def ramp(rate: int, seconds: float) -> bytes:
     return bytes(i * 7 % 256 for i in range(int(rate * seconds) * 2))
 
@@ -669,6 +682,32 @@ def test_an_ie115_commit_that_drops_the_queue_ends_on_what_the_adapter_took(scen
         scenario.run(main)
     assert "commit drops" in caplog.text
     assert "after the queued audio was dropped" in caplog.text
+
+
+def test_a_stop_commit_is_read_while_the_adapter_is_busy_and_the_queue_is_full(
+    scenario, caplog, production_capacity
+):
+    """The reader never waits on a decoding adapter for a commit: a Stop
+    sent behind more audio than the old 1 MiB queue held is acknowledged at
+    once, and its drop_queued discards what the adapter had not taken."""
+    path = scenario.path
+
+    async def main() -> None:
+        adapter = Gated(record_then_done)
+        async with scenario.serving(adapter):
+            ws = await open_session(path, "ie115")
+            for _ in range(3):
+                await ws.send(SECOND * 32)  # 3 MiB, the adapter takes none
+            await ws.send(json.dumps({"type": w.INPUT_AUDIO_COMMIT, "drop_queued": True}))
+            await frames_through(ws, w.INPUT_AUDIO_COMMITTED, timeout=ACK_BOUND)
+            adapter.release.set()
+            assert (await terminal(ws))["type"] == w.TRANSCRIPTION_COMPLETED
+            await ws.close()
+        assert b"".join(adapter.sessions[0]) == b""
+
+    with caplog.at_level("INFO", logger="myna.core.transport_ws"):
+        scenario.run(main)
+    assert "commit drops" in caplog.text
 
 
 def test_the_server_buffers_at_most_one_unread_websocket_frame(scenario):

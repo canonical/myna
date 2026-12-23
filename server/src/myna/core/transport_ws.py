@@ -103,12 +103,17 @@ from myna.core.wire_ie115 import (
 _TERMINAL = ("transcription.done", "transcription.error")
 
 # Bound on the audio backlog the server holds per connection, in bytes of
-# the adapter's PCM (~33 s at 16 kHz S16LE mono). Bounded, not unbounded, per
-# the bounded-buffer invariant: when a slow adapter falls behind on long-form
-# dictation, `put` blocks the WS reader, and backpressure propagates to the
-# client through the socket instead of growing server memory. This queue is
-# also where a future overload/lag signal (open item, Matias) would be
-# measured — design that signal against this bound.
+# the adapter's PCM (~35 min at 16 kHz S16LE mono). Bounded, not unbounded, per
+# the bounded-buffer invariant: when a slow adapter falls behind a very long
+# fast-fed file, `put` blocks the WS reader, and backpressure propagates to
+# the client through the socket instead of growing server memory. This queue
+# is also where a future overload/lag signal (open item, Matias) would be
+# measured - design that signal against this bound.
+#
+# It is large because the reader also reads a Stop's commit and the peer's
+# pongs, and an adapter takes audio only between decodes (up to 5 s for
+# Whisper on two cores): a full 1 MiB queue read the commit that late. Audio
+# queued behind a `drop_queued` commit is discarded, so the room costs nothing.
 #
 # websockets buffers frames the reader has not taken yet, up to `max_queue`
 # frames of up to `max_size` (1 MiB) each; one keeps that in proportion.
@@ -120,7 +125,7 @@ _TERMINAL = ("transcription.done", "transcription.error")
 # connection mid-utterance (reproduced 2026-09-03 with fast-fed long-form
 # audio at a 15 s SilenceCut arm). On a Unix socket a dead peer is an
 # immediate EOF anyway; the keepalive only exists for TCP paths.
-_INGRESS_CAPACITY_BYTES = 1 << 20
+_INGRESS_CAPACITY_BYTES = 64 << 20
 _WS_MAX_QUEUE_FRAMES = 1
 # Queued chunks smaller than this merge, so tiny appends cannot turn the
 # byte budget into hundreds of thousands of objects.
@@ -148,9 +153,8 @@ class _Ingress:
     adapter session is cancelled and ``get`` raises ``AudioAborted``).
     """
 
-    def __init__(
-        self, audio_format: AudioFormat, capacity_bytes: int = _INGRESS_CAPACITY_BYTES
-    ) -> None:
+    def __init__(self, audio_format: AudioFormat, capacity_bytes: int | None = None) -> None:
+        capacity_bytes = _INGRESS_CAPACITY_BYTES if capacity_bytes is None else capacity_bytes
         # The adapter, not the framing, rejects a degenerate format.
         self.frame_bytes = max(1, audio_format.frame_bytes)
         if capacity_bytes < self.frame_bytes:
