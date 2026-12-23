@@ -32,6 +32,7 @@ XML = f"""<node><interface name="{NAME}">
 <arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/>
 </method>
 <method name="Set"><arg type="s" direction="in"/></method>
+<method name="Look"><arg type="s" direction="in"/></method>
 <method name="Say"><arg type="u" direction="in"/><arg type="s" direction="in"/></method>
 </interface></node>"""
 TITLE = "A talk with seven speakers"
@@ -107,6 +108,18 @@ def call(
         )
         names = ("State", "StatusMessage", "Activity", "DraftText", "DraftTail")
         changed = {k: GLib.Variant("s", PROPS[k]) for k in names}
+        conn.emit_signal(
+            None,
+            path,
+            "org.freedesktop.DBus.Properties",
+            "PropertiesChanged",
+            GLib.Variant("(sa{sv}as)", (iface, changed, [])),
+        )
+        invocation.return_value(None)
+        return
+    if method == "Look":
+        (PROPS["CaptionsLook"],) = params.unpack()
+        changed = {"CaptionsLook": GLib.Variant("s", PROPS["CaptionsLook"])}
         conn.emit_signal(
             None,
             path,
