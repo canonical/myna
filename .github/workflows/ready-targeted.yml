@@ -4,8 +4,9 @@
 # costs one run of their shards, not the matrix.
 #
 # Dispatch it on the branch to test (`gh workflow run ready-targeted.yml --ref
-# auto/land-x -f suites="transcribe setups"`). The commit's backends come from
-# its snaps run, so a branch that is not auto/land-* needs snaps.yml first.
+# any-branch -f suites="transcribe setups"`): that one command is enough. The
+# commit's backends come from its snaps run, which snaps.yml starts itself only
+# on main and auto/land-*; for any other ref the `snaps` job below dispatches it.
 #
 # With `base_run`, the id of a full Ready run on an ancestor A of the ref B,
 # `targeted-result` judges the landing rule of .kb/ci-tiers.md: A's run was
@@ -40,7 +41,28 @@ permissions:
   contents: read
 
 jobs:
+  snaps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Start snaps.yml for this commit unless it has run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.ref_name }}
+        run: |
+          have=$(gh run list -R "$GITHUB_REPOSITORY" --workflow snaps.yml --commit "$GITHUB_SHA" --json databaseId --jq '.[0].databaseId // empty')
+          if [ -n "$have" ]; then
+              echo "snaps run $have exists for $GITHUB_SHA"
+              exit 0
+          fi
+          gh workflow run snaps.yml -R "$GITHUB_REPOSITORY" --ref "$REF"
+          echo "dispatched snaps.yml on $REF for $GITHUB_SHA"
+
   e2e:
+    needs: [snaps]
     permissions:
       actions: read
       contents: read
