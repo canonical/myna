@@ -1000,6 +1000,13 @@ mod tests {
         });
     }
 
+    /// A subtitle as the person reads it: the row keeps markup, which
+    /// libadwaita versions store differently.
+    fn shown(subtitle: &str) -> String {
+        gtk::pango::parse_markup(subtitle, '\0')
+            .map_or_else(|_| subtitle.to_string(), |(_, text, _)| text.to_string())
+    }
+
     /// The notice rows a backend page shows for `status`, and whether the
     /// page was built at all (its Services row is there). Call it inside
     /// `on_gtk_thread`: without a display that skips the closure, and a
@@ -1026,7 +1033,7 @@ mod tests {
                 .iter()
                 .filter_map(|widget| widget.downcast_ref::<adw::ActionRow>())
                 .filter(|row| row.title() == title)
-                .map(|row| row.subtitle().map(|s| s.to_string()).unwrap_or_default())
+                .map(|row| shown(&row.subtitle().unwrap_or_default()))
                 .collect::<Vec<_>>()
         };
         (
@@ -1045,7 +1052,7 @@ mod tests {
             assert_eq!(
                 rows,
                 [
-                    "No model for nvidia-gpu fits system requirements. Run &apos;myna-whisper use-engine --auto --verbose&apos; for details"
+                    "No model for nvidia-gpu fits system requirements. Run 'myna-whisper use-engine --auto --verbose' for details"
                 ]
             );
         });
