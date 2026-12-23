@@ -307,16 +307,17 @@ jobs:
   # What this branch's snaps run built of the backends (those whose inputs
   # differ from main's, which snaps.yml uploads as artifacts and never
   # publishes), with the components the suites install: waited for here, and
-  # fetched by each shard (e2e-tests/ci-late.sh) just before its first suite
-  # that installs backends, so the shards' own setup and the suites that need
-  # none overlap the builds. `backends-meta` says what was built, and is the
-  # shards' signal that this job is done. Nothing to wait for on main, tags,
+  # downloaded by each shard, which needs this job, and handed to the first
+  # suite that installs backends (e2e-tests/ci-late.sh). `backends-meta` says
+  # what was built. Nothing to wait for on main, tags,
   # forks and upgrade runs, which leave it empty.
   backends-build:
     needs: changes
     if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 110
+    outputs:
+      branch: ${{ steps.wait.outputs.branch }}
     permissions:
       actions: read
       contents: read
@@ -462,7 +463,9 @@ jobs:
   # over 13.5 minutes.
   e2e:
     needs: [changes, fake-backend, text-snap, myna-deb, diarization-snap, config-binary, images, backends, store-inputs]
-    # `backends-build` is not a need: the shards start without it.
+    # `backends-build` and `myna-snap` are needs: a shard that waited for them
+    # itself polled the API (about 90 shards, 6 pages each, every 15 s) until
+    # the installation's rate limit answered (run 51191953802).
     # An upgrade run builds neither of the two it does not use; every other
     # need must have succeeded.
     if: >-
@@ -497,6 +500,22 @@ jobs:
         with:
           name: fake-backend-snap
           path: fake-snap
+      # What ci-late.sh hands the suites that sideload them: read from disk,
+      # no API call.
+      - uses: actions/download-artifact@v8
+        with:
+          name: myna-snap
+          path: ci-late/myna-snap
+      - if: ${{ !inputs.upgrade_channel }}
+        uses: actions/download-artifact@v8
+        with:
+          name: backends-meta
+          path: ci-late/meta
+      - if: ${{ !inputs.upgrade_channel && needs.backends-build.outputs.branch != '' }}
+        uses: actions/download-artifact@v8
+        with:
+          name: branch-backends
+          path: ci-late/branch-backends
       - uses: actions/download-artifact@v8
         with:
           name: config-binary

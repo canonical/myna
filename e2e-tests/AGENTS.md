@@ -93,12 +93,14 @@ cancel the suites after it (xubuntu noble shard 1, 2026-12-12: hud-draft
 hung 81 minutes).
 A branch that changes `vm/` has no published image for its hash: the `images`
 job of `e2e.yml` (the `e2e-images.yml` workflow, `missing_only`) builds each
-one once, beside the snap builds, and the shards import it. The shards start
-before the branch's backend builds finish: `ci-backends.sh` is run twice
-(`MODE=plan` for the channel, `MODE=build` in the `backends-build` job), and
-`run-suite.sh` takes the builds through `E2E_LATE_INPUTS` (`ci-late.sh`) only
-before the first suite that installs backends, running the `bare` and
-`# myna: store` suites first.
+one once, beside the snap builds, and the shards import it. The shards need
+the `backends-build` and `myna-snap` jobs and download their artifacts (a
+shard that polled the API for them hit the rate limit, run 51191953802):
+`ci-backends.sh` is run twice (`MODE=plan` for the channel, `MODE=build` in the
+`backends-build` job), and `run-suite.sh` takes the builds through
+`E2E_LATE_INPUTS` (`ci-late.sh`, which reads the disk) only before the first
+suite that installs backends, running the `bare` and `# myna: store` suites
+first.
 
 ## Screenshots
 
