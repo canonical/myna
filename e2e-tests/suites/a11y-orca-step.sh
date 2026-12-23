@@ -17,10 +17,10 @@ LOG=myna-shot/out/orca.log
 # Xfce takes screenshots.
 SHOT_DISPLAY=real
 if [ "$DESKTOP" = xubuntu ]; then
-    ESC="sh:xdotool key Escape" TAB="sh:xdotool key Tab" RET="sh:xdotool key Return" SNAP_SHOT=1
+    ESC="sh:xdotool key Escape" DOWN="sh:xdotool key Down" TAB="sh:xdotool key Tab" RET="sh:xdotool key Return" SNAP_SHOT=1
 else
     # shellcheck disable=SC2016 # expands in the VM
-    ESC='sh:bash -c ". $HOME/myna-shot/dictation-lib.sh; key escape"' TAB='sh:bash -c ". $HOME/myna-shot/dictation-lib.sh; key tab"' RET='sh:bash -c ". $HOME/myna-shot/dictation-lib.sh; key enter"' SNAP_SHOT=''
+    ESC='sh:bash -c ". $HOME/myna-shot/dictation-lib.sh; key escape"' DOWN='sh:bash -c ". $HOME/myna-shot/dictation-lib.sh; key down"' TAB='sh:bash -c ". $HOME/myna-shot/dictation-lib.sh; key tab"' RET='sh:bash -c ". $HOME/myna-shot/dictation-lib.sh; key enter"' SNAP_SHOT=''
 fi
 # What Orca says depends on its version: 46 on noble, 50 after.
 if [ "$REL" = noble ]; then
@@ -44,7 +44,7 @@ LIB='. myna-shot/dictation-lib.sh'
 # shellcheck disable=SC2016 # expands in the VM
 STORE='$HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
 EDIT="python3 -I myna-shot/graphs-edit.py $STORE"
-PROOF='{"id":"step-proof","name":"Step proof","kind":"dictation","steps":[{"task":"text.cleanup","on":true,"params":{}}],"outputs":[{"sink":{"kind":"type"}}]}'
+PROOF='{"id":"step-proof","name":"Step proof","kind":"dictation","steps":[{"task":"text.cleanup","on":true,"params":{"remove":"um = \n"}}],"outputs":[{"sink":{"kind":"type"}}]}'
 echo "-- 0. the tree's myna-text, and a setup with Tidy up speech"
 lxc file push "$E2E_TEXT_SNAP" "$VM/root/myna-text.snap"
 lxc file push "$E2E_TEXT_COMP" "$VM/root/myna-text+model-disfluency-en.comp"
@@ -70,12 +70,13 @@ assert_on "Orca runs" "for _ in \$(seq 30); do pgrep -u \$(id -u) -x orca >/dev/
 assert_on "Orca is ready to hear the keys" ". myna-shot/dictation-lib.sh; orca_ready"
 
 # One Settings run, keys only: the setup (12 Tabs), its Settings button for the
-# step (12 more), then in the page the Remove table is folded so Tab reaches
-# More options, which opens onto Caution.
-tabs 12; E1=("${TABS[@]}"); tabs 12; E2=("${TABS[@]}"); tabs 2; E3=("${TABS[@]}"); tabs 1; E4=("${TABS[@]}"); tabs 2; E5=("${TABS[@]}")
+# step (12 more), then in the page the Remove table stays open: Down enters its
+# rows, one Tab leaves them for Add, and one more reaches More options, which
+# opens onto Caution.
+tabs 12; E1=("${TABS[@]}"); tabs 12; E2=("${TABS[@]}"); tabs 2; E3=("${TABS[@]}"); EC=("$DOWN" wait:1); tabs 1; EA=("${TABS[@]}"); tabs 1; E4=("${TABS[@]}"); tabs 2; E5=("${TABS[@]}")
 shotstep 20-step-settings; S1=("${SHOTSTEP[@]}")
 shot --polkit allow "waitfor:Add Setup" "$ESC" active wait:2 "${E1[@]}" "$RET" "waitfor:Delete Setup" wait:2 "${E2[@]}" \
-    "$RET" wait:3 "${E3[@]}" "$RET" wait:2 "${E4[@]}" "$RET" wait:2 "${E5[@]}" "${S1[@]}"
+    "$RET" wait:3 "${E3[@]}" "${EC[@]}" "${EA[@]}" "${E4[@]}" "$RET" wait:2 "${E5[@]}" "${S1[@]}"
 # shellcheck disable=SC2016 # expands in the VM
 on '. myna-shot/dictation-lib.sh; session_env; orca_quit'
 assert_on "Orca spoke" "grep -aq 'Screen reader on' $LOG"
@@ -89,6 +90,8 @@ assert_spoke "a choice names its role and the model in use" "Model combo box"
 assert_spoke "the model's help is spoken" "The model that finds filler words, repeats and false starts."
 assert_spoke "the way to the plugins is a button" "Manage Plugins $BUTTON."
 assert_spoke "the table of phrases to remove is named" "Remove these"
+assert_spoke "a phrase of the table is named by its column" "Remove text"
+assert_spoke "one Tab past the rows reaches the table's Add row" "Add Phrase"
 assert_spoke "the advanced options are folded under More options" "More options"
 assert_spoke "a folded group says so" "collapsed"
 assert_spoke "opening More options shows its first option" "Caution"
