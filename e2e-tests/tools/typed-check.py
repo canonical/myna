@@ -72,7 +72,9 @@ def main(argv):
         ran = [s for s in last["steps"] if s["task"] == argv[3] and (s["skipped"] is None or s.get("used", 0) > 0)]
         if ran:
             sys.exit(f"{argv[3]} ran: {ran}")
-        words = lambda t: re.sub(r"\W+", " ", t).lower().split()
+        def words(t):
+            return re.sub(r"\W+", " ", t).lower().split()
+
         if words(last["heard"]) != words(last["typed"]):
             sys.exit(f"heard {last['heard']!r}, typed {last['typed']!r}")
     else:
