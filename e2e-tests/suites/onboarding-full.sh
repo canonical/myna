@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: bare
-# shard: 9
+# shard: 4
 # The whole first-run onboarding on a bare machine: Welcome -> Install all
 # components (snapd flag, Dictation app, model; polkit allowed) -> How to
 # dictate -> Done opens the Settings window. Afterwards the machine must be

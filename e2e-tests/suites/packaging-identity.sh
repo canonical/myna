@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: dictation
-# shard: 1
+# shard: 9
 # requires: E2E_MYNA_DEB
 # The daemon's packaging identity and its launchers, on the installed snap in
 # a real session (E2E_MYNA_SNAP: the tree's, or the released snap with

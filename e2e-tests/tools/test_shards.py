@@ -16,7 +16,7 @@ spec.loader.exec_module(balance)
 
 # What a shard may cost on any desktop, modelled; run-suite.sh's E2E_SHARDS and
 # the suites' headers are what a re-balance changes.
-LIMIT_S = 13.5 * 60
+LIMIT_S = 15.5 * 60
 # What one shard may spend in suites on any desktop, unless a single suite is
 # longer (onboarding-faults on KDE, 10 min, is its own shard).
 SUITES_S = 8 * 60

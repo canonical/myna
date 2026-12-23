@@ -76,14 +76,14 @@ suite as not run.
 
 CI splits each desktop's suites over `E2E_SHARDS` (16) jobs, each importing the
 provisioned image by itself, so a run takes about the longest shard (modelled
-11.1 min) rather than the sum; GNOME's suites alone are 95 min. A suite names
+15.1 min) rather than the sum; GNOME's suites alone are 95 min. A suite names
 its shard in a `# shard: N` header (1 to `E2E_SHARDS` in `run-suite.sh`) and
 `run-suite.sh --shard N` runs those; a suite without one fails every shard, so
 none falls between jobs. `tools/balance-shards.py --write` assigns the headers
 from `shard-times.tsv` (seconds per suite and desktop, the `[timing] e2e suite
 X` lines of a green Ready run); run it when suites are added or their times
 move, and update the table from a fresh run. `tools/test_shards.py` fails a
-shard modelled over 13.5 min. The myna-config binary is built once by the
+shard modelled over 15.5 min. The myna-config binary is built once by the
 `config-binary` job and handed to the shards, which launch no workshop.
 Artifacts, inconclusive records and screenshots carry the shard in their
 names (`e2e-<set>-<shard>`).

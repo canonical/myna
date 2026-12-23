@@ -488,12 +488,12 @@ jobs:
 
   # Each desktop's suites run in sixteen shards (`# shard: N` in each suite,
   # E2E_SHARDS in run-suite.sh), assigned by e2e-tests/tools/balance-shards.py
-  # from the suite times of run 50994165977 so that the slowest shard, setup
-  # and prepares included, models at about 11.1 minutes: a shard is 3 minutes
+  # from the suite times of run 51314736118 so that the slowest shard, setup
+  # and prepares included, models at about 15.1 minutes: a shard is 3 minutes
   # of job setup and image import, 2.7 minutes per snapshot two suites or more
   # of it share, and its suites. GNOME's suites alone are 95 minutes. Re-run the
   # tool when suites are added or their times move; its test fails a shard
-  # over 13.5 minutes.
+  # over 15.5 minutes.
   e2e:
     needs: [changes, plan, fake-backend, text-snap, myna-deb, diarization-snap, config-binary, images, backends, store-inputs, backends-build, myna-snap]
     # `backends-build` and `myna-snap` are needs: a shard that waited for them

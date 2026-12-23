@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: rig
-# shard: 7
+# shard: 10
 # shellcheck disable=SC2016  # the commands expand in the VM
 # requires: E2E_FUNASR_SNAP
 # Changing the shared model (the As spoken editor's Model control,
