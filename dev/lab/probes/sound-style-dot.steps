@@ -1,0 +1,15 @@
+# The Sound style list offers Dot, and picking it shows Dot on the row.
+waitfor:Diagnostics
+click:Sound style@combo box
+wait:1
+key:Down
+key:Down
+key:Down
+key:Down
+key:Down
+key:Down
+key:Down
+wait:1
+key:Return
+wait:1
+shot:2-dot-picked.png
