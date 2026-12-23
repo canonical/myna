@@ -58,7 +58,7 @@ INFERENCE_SNAPS = {
 # The inference-snaps-cli (modelctl) release every snap must pin. One version
 # across all snaps: manifest semantics (runtime `name`, model identifiers,
 # status entrypoints) move with the CLI, and a drifted snap breaks silently.
-MODELCTL_RELEASE = "v2.0.0-beta.14"
+MODELCTL_RELEASE = "v2.0.0-beta.18"
 
 # Every snap exposing a backend over the inference-provider content interface.
 PROVIDER_SNAPS = sorted([*INFERENCE_SNAPS, "fake-snap"])
