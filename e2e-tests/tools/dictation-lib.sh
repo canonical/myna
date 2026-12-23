@@ -730,6 +730,14 @@ field_action() { # NAME [FIELD]
     gdbus call --session --dest $FIELD --object-path $FIELD_PATH \
         --method org.freedesktop.Application.ActivateAction "$1" "$param" '{}' >/dev/null
 }
+# The field's state every 200 ms into FILE until field_sample_stop: when a
+# segment lands against the key, the focus and the daemon's log.
+field_sample_start() {
+    rm -f "$1"
+    ( while :; do echo "$(date +%T.%N) $(jq -c '[.plain,.focus,.active]' "$FIELD_STATE" 2>/dev/null)" >> "$1"; sleep 0.2; done ) >/dev/null 2>&1 &
+    echo $! > "$HOME/myna-shot/sampler.pid"
+}
+field_sample_stop() { kill "$(cat "$HOME/myna-shot/sampler.pid")" 2>/dev/null; true; }
 field_get() { jq -r ".$1" "$FIELD_STATE"; }
 field_is() { [ "$(field_get "$1")" = "$2" ]; }
 # Whether a field's text has PATTERN in it, whatever its case.
