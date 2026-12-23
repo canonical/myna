@@ -10,10 +10,9 @@
 #   --jobs at most 5 run at once (chug's VM budget; default 3), each a VM
 #   --channel  the store channel the backends are refreshed to (default
 #          latest/edge/main, what CI's shards test)
-#   --art  chug directory of the commit's builds: myna.snap, fake.snap, text.snap,
+#   --art  chug directory of the commit's builds (default: fetched from its
+#          Ready run, kept per SHA under ~/.cache/agent-tmp/myna/gate-art): myna.snap, fake.snap, text.snap,
 #          text-tagger.comp, myna-config, myna-hud-host, myna-config-RELEASE.deb
-#          (from its Ready run; default ~/nightrig/art, which is stale: the
-#          first runs on it failed on main)
 #
 # Verdict, one line a job, then GATE GREEN SHA, or GATE RED with the first
 # failed suite. Exit 0 green, 1 a suite failed, 3 an infra failure (a job
@@ -44,6 +43,37 @@ SHORT=${SHA:0:12}
 GATE=gate-$SHORT
 ssh_() { ssh -o ControlMaster=no -o ControlPath=none "$HOST" "$@"; }
 
+# The commit's own builds, from the Ready (or e2e) run on that SHA: the shards
+# of that run took the same artifacts. Kept per SHA, and sent to chug once.
+fetch_art() {
+    local dir=$HOME/.cache/agent-tmp/myna/gate-art/$SHORT run n set
+    set=$dir/set
+    if [ ! -f "$set/myna-config" ]; then
+        rm -rf "$dir/dl"; mkdir -p "$dir/dl" "$set"
+        for run in $(gh api "repos/canonical/myna/actions/runs?head_sha=$SHA&per_page=50" --jq '.workflow_runs[]|select(.name=="Ready" or .name=="E2E")|.id' </dev/null); do
+            gh api "repos/canonical/myna/actions/runs/$run/artifacts?per_page=100" --jq '.artifacts[]|select(.expired==false)|.name' </dev/null | grep -qx config-binary || continue
+            for n in myna-snap "myna-deb-$RELEASE" config-binary text-snap fake-backend-snap; do
+                gh run download "$run" -R canonical/myna -n "$n" -D "$dir/dl/$n" </dev/null >&2 || { echo "== gate: no $n in run $run" >&2; continue 2; }
+            done
+            cp "$dir"/dl/myna-snap/*.snap "$set/myna.snap"
+            cp "$dir"/dl/fake-backend-snap/*.snap "$set/fake.snap"
+            cp "$dir"/dl/text-snap/*.snap "$set/text.snap"
+            cp "$dir"/dl/text-snap/*.comp "$set/text-tagger.comp"
+            cp "$dir"/dl/config-binary/myna-config "$dir"/dl/config-binary/myna-hud-host "$set/"
+            cp "$dir"/dl/myna-deb-"$RELEASE"/*.deb "$set/myna-config-$RELEASE.deb"
+            chmod +x "$set/myna-config" "$set/myna-hud-host"
+            echo "== gate: builds of run $run"
+            break
+        done
+        rm -rf "$dir/dl"
+    fi
+    [ -f "$set/myna-config" ] && [ -f "$set/myna-config-$RELEASE.deb" ] || { echo "== gate: no run on $SHORT with its builds (expired or none); pass --art" >&2; exit 3; }
+    ART=$(ssh_ "echo \$HOME" </dev/null)/nightrig/art-$SHORT
+    if ! ssh_ "mkdir -p $ART" </dev/null || ! rsync -a -e "ssh -o ControlMaster=no -o ControlPath=none" "$set/" "$HOST:$ART/" </dev/null; then
+        echo "== gate: could not send the builds" >&2; exit 3
+    fi
+}
+
 start=$(date +%s)
 echo "== gate: $SHORT $DESKTOP $RELEASE: $* ($JOBS at a time)"
 # The commit's tree, once, with a bare repository so run-suite.sh finds a top level.
@@ -51,6 +81,8 @@ git archive "$SHA" | ssh -o ControlMaster=no -o ControlPath=none "$HOST" \
     "rm -rf ~/nightrig/$GATE/src && mkdir -p ~/nightrig/$GATE/src && tar -x -C ~/nightrig/$GATE/src && git -C ~/nightrig/$GATE/src init -q" \
     || { echo "== gate: could not send the tree" >&2; exit 3; }
 echo "== gate: tree sent in $(($(date +%s) - start))s"
+[ -n "$ART" ] || fetch_art
+echo "== gate: builds $ART ready in $(($(date +%s) - start))s"
 
 running=$(ssh_ "lxc list -f csv -c s | grep -c RUNNING" </dev/null)
 [ $((running + JOBS)) -le 5 ] || { echo "== gate: $running VMs run on chug, $JOBS more pass its budget of 5; use --jobs $((5 - running))" >&2; exit 3; }
@@ -74,7 +106,7 @@ mkdir -p \$ROOT/logs
 ln -sfn \$HOME/nightrig/$GATE/src \$ROOT/src
 mkdir -p \$ROOT/src/e2e-tests/.run
 [ -e \$ROOT/src/e2e-tests/.run/snapd-cache ] || ln -sfn \$HOME/nightrig/tree/e2e-tests/.run/snapd-cache \$ROOT/src/e2e-tests/.run/snapd-cache
-A=${ART:-\$HOME/nightrig/art}
+X
 export E2E_RUN_SUFFIX=-$name E2E_BACKEND_CHANNEL=$CHANNEL E2E_CHANNEL_IS_COMMIT=1
 export E2E_MYNA_SNAP=\$A/myna.snap E2E_FAKE_SNAP=\$A/fake.snap E2E_TEXT_SNAP=\$A/text.snap
 export E2E_TEXT_COMP=\$A/text-tagger.comp E2E_MYNA_DEB=\$A/myna-config-$RELEASE.deb
