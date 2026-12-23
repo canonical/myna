@@ -335,7 +335,22 @@ def x_click(node):
             return None
         return ext.x + ext.width // 2, ext.y + ext.height // 2
 
-    if (at := centre()) is None:
+    def settled():
+        # Soon after launch the page still lays out as what it shows arrives,
+        # and the wheel's scroll eases in: read the spot again until it holds.
+        nonlocal at
+        steady = 0
+        for _ in range(50):
+            time.sleep(0.1)
+            if (now := centre()) is None:
+                return False
+            steady = steady + 1 if now == at else 0
+            at = now
+            if steady == 2:
+                break
+        return True
+
+    if (at := centre()) is None or not settled():
         return False
     ox, oy, width, height = window_content()
     # A window can be taller than the screen: what lies below the screen's
@@ -359,7 +374,7 @@ def x_click(node):
         x = ox + min(max(cx, 1), width - 1)
         pointer_do(x, oy + height // 2, "click", "5" if cy >= height - edge else "4")
         time.sleep(0.1)
-        if (at := centre()) is None:
+        if (at := centre()) is None or not settled():
             return False
     else:
         sys.exit(
