@@ -6,7 +6,7 @@ Does a step delete what a speaker takes back, and nothing else? Each `golden` is
 
 Written from scratch on 2026-12-11, in the manner of Switchboard repairs (no corpus text) and of the shapes seen in real dictations (no dictated text). Text only: `nopunct` cases are what a model that marks nothing writes.
 
-61 repairs, 72 literal.
+67 repairs, 79 literal. Six of the repairs are near-word stumbles, one word tried twice in different forms (`stumble`; `context` needs more than a dictionary), and seven literals are look-alike neighbours a rule on similar words must leave (`lookalike`).
 
 ## Setup
 
@@ -1081,4 +1081,108 @@ tags: literal, nopunct
 options: default
 prompt: there is no milk and no bread
 golden: there is no milk and no bread
+```
+
+```case
+id: r62
+tags: repair, stumble, context
+options: default
+prompt: It ends up on our eardrums and retain retinas. Retteners. Nevertheless the tune stays.
+golden: It ends up on our eardrums and retinas. Nevertheless the tune stays.
+```
+
+```case
+id: r63
+tags: repair, stumble
+options: default
+prompt: We met at the restarant restaurant on Friday.
+golden: We met at the restaurant on Friday.
+```
+
+```case
+id: r64
+tags: repair, stumble
+options: default
+prompt: Please send the infomation information sheet.
+golden: Please send the information sheet.
+```
+
+```case
+id: r65
+tags: repair, stumble
+options: default
+prompt: The committe committee votes on Monday.
+golden: The committee votes on Monday.
+```
+
+```case
+id: r66
+tags: repair, stumble
+options: default
+prompt: She is a very tallented talented dancer.
+golden: She is a very talented dancer.
+```
+
+```case
+id: r67
+tags: repair, stumble
+options: default
+prompt: The weather forcast forecast says rain.
+golden: The weather forecast says rain.
+```
+
+```case
+id: l73
+tags: literal, lookalike
+options: default
+prompt: These days there is less time for lunch.
+golden: These days there is less time for lunch.
+```
+
+```case
+id: l74
+tags: literal, lookalike
+options: default
+prompt: The form and format of the report changed.
+golden: The form and format of the report changed.
+```
+
+```case
+id: l75
+tags: literal, lookalike
+options: default
+prompt: A formal and former friend came to dinner.
+golden: A formal and former friend came to dinner.
+```
+
+```case
+id: l76
+tags: literal, lookalike
+options: default
+prompt: Contact and contract lawyers both helped us.
+golden: Contact and contract lawyers both helped us.
+```
+
+```case
+id: l77
+tags: literal, lookalike
+options: default
+prompt: The principle and principal reasons differ.
+golden: The principle and principal reasons differ.
+```
+
+```case
+id: l78
+tags: literal, lookalike
+options: default
+prompt: Complement and compliment are easy to mix up.
+golden: Complement and compliment are easy to mix up.
+```
+
+```case
+id: l79
+tags: literal, lookalike
+options: default
+prompt: The statement and statements agree with each other.
+golden: The statement and statements agree with each other.
 ```
