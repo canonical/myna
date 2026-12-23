@@ -14,6 +14,23 @@ inputs:
 runs:
   using: composite
   steps:
+    # The chroot's tarball (a week old at most: the build installs its own
+    # build-dependencies afresh) and the vendoring tool, which `cargo install`
+    # compiled in 30 s of every deb job. Saved from main by warm-caches.yml.
+    - id: week
+      shell: bash
+      run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache/restore@v6
+      id: chroot
+      with:
+        path: ~/.cache/sbuild/${{ inputs.series }}-${{ inputs.arch }}.tar
+        key: sbuild-chroot-${{ inputs.series }}-${{ inputs.arch }}-${{ steps.week.outputs.week }}
+        restore-keys: sbuild-chroot-${{ inputs.series }}-${{ inputs.arch }}-
+    - uses: actions/cache/restore@v6
+      with:
+        path: ~/.cargo/bin/cargo-vendor-filterer
+        key: cargo-vendor-filterer-0.5.18-${{ runner.arch }}
+
     # devscripts is rmadison, for dev/check-shell-version.sh. Ubuntu
     # restricts unprivileged user namespaces, which unshare mode needs.
     - name: Build tools
@@ -22,7 +39,7 @@ runs:
         sudo apt-get update
         sudo apt-get install -y sbuild autopkgtest mmdebstrap uidmap distro-info devscripts dpkg-dev
         sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-        cargo install --locked cargo-vendor-filterer@0.5.18
+        command -v cargo-vendor-filterer >/dev/null || cargo install --locked cargo-vendor-filterer@0.5.18
 
     # The runner's sbuild predates creating its own unshare chroot. -updates
     # carries noble's versioned Rust toolchain.
@@ -32,6 +49,8 @@ runs:
         SERIES: ${{ inputs.series }}
         ARCH: ${{ inputs.arch }}
       run: |
+        # A restored tarball stands: the week's, or an older one.
+        [ ! -s ~/.cache/sbuild/"$SERIES-$ARCH.tar" ] || exit 0
         mirror=http://archive.ubuntu.com/ubuntu
         [ "$ARCH" = amd64 ] || mirror=http://ports.ubuntu.com/ubuntu-ports
         mkdir -p ~/.cache/sbuild

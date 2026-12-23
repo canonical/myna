@@ -11,6 +11,7 @@ on:
     paths:
       - .github/workflows/warm-caches.yml
       - .github/actions/snapcraft-build/**
+      - .github/actions/sbuild-chroot/**
       - server/src/myna/models/data/speech.json
   schedule:
     - cron: "41 4 * * *"
@@ -48,6 +49,41 @@ jobs:
       - uses: ./.github/actions/snapcraft-build
         with:
           path: warm
+
+  # The deb jobs' sbuild chroot per series and architecture, and the
+  # vendoring tool: this week's, saved once from main.
+  sbuild-chroot:
+    strategy:
+      fail-fast: false
+      matrix:
+        series: [noble, resolute, stonking, tenacious]
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - id: week
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - id: have
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/sbuild/${{ matrix.series }}-${{ matrix.arch }}.tar
+          key: sbuild-chroot-${{ matrix.series }}-${{ matrix.arch }}-${{ steps.week.outputs.week }}
+          lookup-only: true
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: ./.github/actions/sbuild-chroot
+        with:
+          series: ${{ matrix.series }}
+          arch: ${{ matrix.arch }}
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/sbuild/${{ matrix.series }}-${{ matrix.arch }}.tar
+          key: sbuild-chroot-${{ matrix.series }}-${{ matrix.arch }}-${{ steps.week.outputs.week }}
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cargo/bin/cargo-vendor-filterer
+          key: cargo-vendor-filterer-0.5.18-${{ runner.arch }}
 
   # funasr's SenseVoice blobs (modelscope.cn, 10 to 33 minutes from a runner)
   # and the apt packages of the benchmark tool (a mirror at 85 kB/s).
