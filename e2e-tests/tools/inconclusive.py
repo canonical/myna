@@ -62,6 +62,10 @@ DRIVER_STEP = re.compile(r"^shot-driver: [a-z]+:")
 # A suite's evidence for a failure it already asserted (keys_report, the
 # statuses a setups check saw): context, not a failure.
 NOTE = "note: "
+# Mesa's software-GL fallback on a VM without a GPU ("MESA-EGL: warning: egl:
+# failed to create dri2 screen") names a failure but is a warning the GL
+# client survives.
+MESA_WARNING = re.compile(r"^(?:MESA[\w-]*: warning: |libEGL warning: )")
 DICTATION = re.compile(r"\b(recording|typed|states went|field holds|history entry|LastError)\b")
 KSWAPD = re.compile(r"(?<![\w-])kswapd\d*=([\d.]+)")
 RECLAIM = re.compile(r"^\s+reclaim:.*\bpgscan-kswapd=(\d+)")
@@ -231,6 +235,7 @@ def classify(suite_log, journal, cpu, stalls, suite=None, tag=None):
         if not x.startswith(("PASS:", "FAIL:", "==", "-- ", "[timing]", "suite had failures", NOTE))
         and not JOURNAL.search(x)
         and not DRIVER_STEP.match(x)
+        and not MESA_WARNING.match(x)
         and OTHER.search(x)
     ]
     lost = losses(journal)

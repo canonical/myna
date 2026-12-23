@@ -93,6 +93,21 @@ class Classify(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("not an assertion", reason)
 
+    def test_a_mesa_warning_is_not_a_failure(self):
+        for line in (
+            "MESA-EGL: warning: egl: failed to create dri2 screen",
+            "libEGL warning: DRI3 error: failed to open the device",
+        ):
+            self.assertTrue(run(extra=((40, line),), stalls=["14:51:19.000 stall 500 ms"])[0], line)
+
+    def test_a_failed_line_that_only_mentions_mesa_stays_a_failure(self):
+        ok, reason, _ = run(
+            extra=((40, "MESA-EGL: error: egl: failed to create dri2 screen"),),
+            stalls=["14:51:19.000 stall 500 ms"],
+        )
+        self.assertFalse(ok)
+        self.assertIn("not an assertion", reason)
+
     def test_a_driver_step_that_names_a_failure_is_not_one(self):
         steps = (40, "shot-driver: gone:Changing to FunASR failed")
         self.assertTrue(run(extra=(steps,), stalls=["14:51:19.000 stall 500 ms"])[0])
