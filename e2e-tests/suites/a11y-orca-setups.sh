@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: installed
-# shard: 16
+# shard: 32
 # What Orca says in the Dictation setups list and a setup's editor, by
 # keyboard: the controls are spoken with their names, roles and states, and
 # Return on the first setup opens its editor, announced by the setup's name.

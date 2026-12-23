@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: rig
-# shard: 2
+# shard: 9
 # requires: E2E_TEXT_SNAP
 # Past Dictations, and the text a real dictation types, through the real
 # daemon, the tree's Parakeet and the tree's myna-text, with speech

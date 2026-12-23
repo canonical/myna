@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: installed
-# shard: 13
+# shard: 5
 # Backend switching from the As spoken editor's Model > Change the Shared
 # Model: with
 # parakeet connected and whisper also installed, picking Whisper raises snapd's polkit prompt; a

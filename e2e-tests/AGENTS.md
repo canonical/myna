@@ -74,7 +74,7 @@ suite as not run.
 
 ## Shards
 
-CI splits each desktop's suites over `E2E_SHARDS` (16) jobs, each importing the
+CI splits each desktop's suites over `E2E_SHARDS` (32) jobs, each importing the
 provisioned image by itself, so a run takes about the longest shard (modelled
 15.1 min) rather than the sum; GNOME's suites alone are 95 min. A suite names
 its shard in a `# shard: N` header (1 to `E2E_SHARDS` in `run-suite.sh`) and

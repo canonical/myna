@@ -486,7 +486,7 @@ jobs:
       missing_only: true
       fast: ${{ github.event_name == 'pull_request' && !inputs.full }}
 
-  # Each desktop's suites run in sixteen shards (`# shard: N` in each suite,
+  # Each desktop's suites run in thirty-two shards (`# shard: N` in each suite,
   # E2E_SHARDS in run-suite.sh), assigned by e2e-tests/tools/balance-shards.py
   # from the suite times of run 51314736118 so that the slowest shard, setup
   # and prepares included, models at about 15.1 minutes: a shard is 3 minutes
@@ -510,7 +510,7 @@ jobs:
         release: ${{ fromJSON(inputs.suites != '' && needs.plan.outputs.release || github.event_name == 'pull_request' && !inputs.full && '["resolute"]' || '["noble", "resolute", "stonking"]') }}
         desktop: ${{ fromJSON(inputs.suites != '' && needs.plan.outputs.desktop || github.event_name == 'pull_request' && !inputs.full && '["gnome"]' || '["gnome", "xubuntu", "kde"]') }}
         # An upgrade run is the one suite, which shard 1 holds.
-        shard: ${{ fromJSON(inputs.suites != '' && needs.plan.outputs.shard || inputs.upgrade_channel && '["1"]' || '["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"]') }}
+        shard: ${{ fromJSON(inputs.suites != '' && needs.plan.outputs.shard || inputs.upgrade_channel && '["1"]' || '["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32"]') }}
         # Noble's Plasma 5 is not supported, nor Xubuntu past noble. A targeted
         # run excludes every pair and shard it has no suite for.
         exclude: ${{ fromJSON(inputs.suites != '' && needs.plan.outputs.exclude || '[{"desktop":"xubuntu","release":"resolute"},{"desktop":"xubuntu","release":"stonking"},{"desktop":"kde","release":"noble"}]') }}

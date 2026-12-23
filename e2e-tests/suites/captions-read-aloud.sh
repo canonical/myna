@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # snapshot: translation
 # desktops: gnome
-# shard: 9
+# shard: 31
 # requires: E2E_MYNA_SNAP
 # A captions setup that reads its captions aloud, on the real models: the
 # video is English, the setup translates to Spanish, shows the Spanish and
