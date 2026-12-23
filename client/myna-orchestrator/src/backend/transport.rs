@@ -24,6 +24,18 @@ pub(crate) type Ws = WebSocketStream<UnixStream>;
 pub(crate) trait Dialect: Send + 'static {
     fn encode(&mut self, item: Outbound) -> Message;
 
+    /// Whether `hurry` is worth polling: the dialect has a frame to send the
+    /// moment a stop is raised, whatever the audio queue holds.
+    fn watches_hurry(&self) -> bool {
+        false
+    }
+
+    /// The frame that tells the peer to drop the audio it has queued, once,
+    /// when a stop has been raised.
+    fn hurry(&mut self) -> Option<Message> {
+        None
+    }
+
     /// Decode one text frame. An `Err` ends the session.
     fn decode(&mut self, text: &str) -> Result<Vec<TranscriptionEvent>, BackendError>;
 }
@@ -43,6 +55,9 @@ pub(crate) fn spawn<D: Dialect>(
 
 type Writer = SplitSink<Ws, Message>;
 type Write = Pin<Box<dyn Future<Output = (Writer, Result<(), WsError>)> + Send>>;
+
+/// How often a dialect that watches `hurry` looks at it.
+const HURRY_POLL: Duration = Duration::from_millis(50);
 
 /// How long a session whose write failed keeps reading. A peer that hung up
 /// mid-write usually sent its error frame first, and that is already on its
@@ -82,6 +97,8 @@ async fn pump<D: Dialect>(
     let mut writing: Option<Write> = None;
     let mut outbound_open = true;
     let mut failed: Option<Failed> = None;
+    let mut hurry_poll = tokio::time::interval(HURRY_POLL);
+    let watching = dialect.watches_hurry();
     loop {
         tokio::select! {
             biased;
@@ -117,6 +134,21 @@ async fn pump<D: Dialect>(
                 let error = failed.take().expect("a failed write is the arm's precondition").error;
                 drop(events.send(Err(BackendError::Transport(error))).await);
                 return;
+            }
+            // A stop must reach the peer when the end of the audio went out
+            // before it, not wait for a commit that is already behind it.
+            _ = hurry_poll.tick(), if watching && idle.is_some() => {
+                if let Some(message) = dialect.hurry() {
+                    #[expect(
+                        clippy::expect_used,
+                        reason = "select! arm guard checks idle.is_some()"
+                    )]
+                    let mut writer = idle.take().expect("an idle writer is the arm's precondition");
+                    writing = Some(Box::pin(async move {
+                        let sent = writer.send(message).await;
+                        (writer, sent)
+                    }));
+                }
             }
             item = outbox.queue.recv(), if outbound_open && idle.is_some() => match item {
                 Some(item) => {
@@ -173,6 +205,8 @@ async fn pump<D: Dialect>(
 mod tests {
     use super::*;
     use myna_core::{AudioFormat, PcmChunk};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use tokio_tungstenite::tungstenite::protocol::{Role, WebSocketConfig};
 
     /// The frames themselves do not matter here, only that they are written.
@@ -189,6 +223,46 @@ mod tests {
         fn decode(&mut self, _text: &str) -> Result<Vec<TranscriptionEvent>, BackendError> {
             Ok(Vec::new())
         }
+    }
+
+    /// A dialect that has a frame for a stop sends it as soon as the stop is
+    /// raised, with nothing queued behind it and the audio already ended.
+    struct Hurried(Arc<AtomicBool>, bool);
+
+    impl Dialect for Hurried {
+        fn encode(&mut self, _item: Outbound) -> Message {
+            Message::text("finish")
+        }
+
+        fn watches_hurry(&self) -> bool {
+            true
+        }
+
+        fn hurry(&mut self) -> Option<Message> {
+            let raised = self.0.load(Ordering::SeqCst) && !self.1;
+            self.1 |= raised;
+            raised.then(|| Message::text("clear"))
+        }
+
+        fn decode(&mut self, _text: &str) -> Result<Vec<TranscriptionEvent>, BackendError> {
+            Ok(Vec::new())
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stop_reaches_the_peer_after_the_end_of_the_audio() {
+        let (ours, theirs) = UnixStream::pair().expect("a socket pair");
+        let ws = WebSocketStream::from_raw_socket(ours, Role::Client, None).await;
+        let mut peer = WebSocketStream::from_raw_socket(theirs, Role::Server, None).await;
+        let hurry = Arc::new(AtomicBool::new(false));
+        let (sink, _events) = spawn(ws, Hurried(Arc::clone(&hurry), false), 4, 4);
+        sink.reserve().await.expect("open").send(Outbound::Finish);
+        assert_eq!(peer.next().await.unwrap().unwrap(), Message::text("finish"));
+        hurry.store(true, Ordering::SeqCst);
+        let heard = tokio::time::timeout(Duration::from_secs(1), peer.next())
+            .await
+            .expect("the stop is sent within a second");
+        assert_eq!(heard.unwrap().unwrap(), Message::text("clear"));
     }
 
     /// A write can fail without the connection ending: here the write buffer

@@ -48,6 +48,7 @@ const GREETING_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
 const SESSION_CREATED: &str = "session.created";
 const SESSION_UPDATE: &str = "session.update";
 const INPUT_AUDIO_COMMIT: &str = "input_audio_buffer.commit";
+const INPUT_AUDIO_CLEAR: &str = "input_audio_buffer.clear";
 const STATUS_EVENT: &str = "status";
 const TRANSCRIPTION_DELTA: &str = "conversation.item.input_audio_transcription.delta";
 /// The language the server heard, on a `delta` or `completed` frame that
@@ -241,6 +242,7 @@ impl BackendClient for WsUnixIe115Backend {
             ws,
             Ie115 {
                 hurry: self.hurry.clone(),
+                cleared: false,
             },
             OUTBOUND_CAPACITY,
             EVENT_CAPACITY,
@@ -352,9 +354,25 @@ fn decode_frame(value: &Value) -> Vec<TranscriptionEvent> {
 #[derive(Default)]
 struct Ie115 {
     hurry: Option<Arc<AtomicBool>>,
+    cleared: bool,
 }
 
 impl Dialect for Ie115 {
+    fn watches_hurry(&self) -> bool {
+        self.hurry.is_some()
+    }
+
+    fn hurry(&mut self) -> Option<Message> {
+        let raised = self.hurry.as_ref()?.load(Ordering::SeqCst);
+        if !raised || self.cleared {
+            return None;
+        }
+        self.cleared = true;
+        Some(Message::text(
+            json!({ "type": INPUT_AUDIO_CLEAR }).to_string(),
+        ))
+    }
+
     fn encode(&mut self, item: Outbound) -> Message {
         match item {
             Outbound::Audio(chunk) => Message::binary(chunk.data),
@@ -544,6 +562,7 @@ mod tests {
         let hurry = Arc::new(AtomicBool::new(false));
         let mut dialect = Ie115 {
             hurry: Some(Arc::clone(&hurry)),
+            ..Ie115::default()
         };
         let commit = |d: &mut Ie115| {
             let Message::Text(text) = d.encode(Outbound::Finish) else {
@@ -554,6 +573,27 @@ mod tests {
         assert_eq!(commit(&mut dialect).get("drop_queued"), None);
         hurry.store(true, Ordering::SeqCst);
         assert_eq!(commit(&mut dialect)["drop_queued"], true);
+    }
+
+    #[test]
+    fn a_stop_clears_the_servers_queue_once_even_after_the_commit() {
+        let hurry = Arc::new(AtomicBool::new(false));
+        let mut dialect = Ie115 {
+            hurry: Some(Arc::clone(&hurry)),
+            ..Ie115::default()
+        };
+        assert!(dialect.watches_hurry());
+        assert!(dialect.hurry().is_none());
+        hurry.store(true, Ordering::SeqCst);
+        let Some(Message::Text(text)) = dialect.hurry() else {
+            panic!("a stop is a text frame");
+        };
+        assert_eq!(
+            serde_json::from_str::<Value>(&text).unwrap()["type"],
+            INPUT_AUDIO_CLEAR
+        );
+        assert!(dialect.hurry().is_none(), "once");
+        assert!(!Ie115::default().watches_hurry());
     }
 
     #[test]
