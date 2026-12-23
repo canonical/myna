@@ -827,3 +827,47 @@ fn choosing_another_model_stores_it_and_the_first_is_no_change() {
         assert!(!stored(&ui).contains_key("model"));
     });
 }
+
+#[test]
+fn a_table_is_one_tab_stop_with_arrows_between_its_cells() {
+    crate::ui::on_gtk_thread(|| {
+        let (ui, page) = tidy(&[("remove", "um = \nuh = end\nerm = \n")]);
+        let window = shown(&ui, &page);
+        let table = named(&page, "opt-remove");
+        let mut stops = Vec::new();
+        table::cell_stops(&table, &mut stops);
+        assert_eq!(
+            stops.len(),
+            12,
+            "a text, a drop-down, a check and a menu per row"
+        );
+        let press = |key, shift| table::table_key(&table, key, shift);
+        let focused = || RootExt::focus(&window).unwrap();
+        let name = || focused().widget_name().to_string();
+        let mut all_w = Vec::new();
+        all(table.upcast_ref(), &mut all_w);
+        let head = all_w.iter().find(|w| w.is::<adw::ActionRow>()).unwrap();
+        assert!(head.grab_focus());
+        press(gtk::gdk::Key::Down, false);
+        assert_eq!(focused(), stops[0], "Down from the header enters the rows");
+        press(gtk::gdk::Key::Down, false);
+        assert_eq!(focused(), stops[1]);
+        press(gtk::gdk::Key::Up, false);
+        assert_eq!(focused(), stops[0]);
+        press(gtk::gdk::Key::Tab, false);
+        assert_eq!(name(), "opt-remove-add", "one Tab leaves the rows for Add");
+        press(gtk::gdk::Key::Tab, false);
+        assert_eq!(name(), "opt-reset-all", "and Add goes on past the table");
+        stops[5].grab_focus();
+        press(gtk::gdk::Key::ISO_Left_Tab, true);
+        assert_eq!(name(), "opt-remove-reset", "Shift+Tab leaves the rows");
+        press(gtk::gdk::Key::ISO_Left_Tab, true);
+        assert_eq!(&focused(), head);
+        press(gtk::gdk::Key::ISO_Left_Tab, true);
+        assert_eq!(
+            name(),
+            "opt-manage-plugins",
+            "and the header goes on before the table"
+        );
+    });
+}

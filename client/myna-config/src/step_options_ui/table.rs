@@ -102,6 +102,7 @@ impl StepSettings {
             }
         });
         expander.add_row(&add);
+        quiet_stops(expander.upcast_ref());
         expander.upcast()
     }
 
@@ -274,6 +275,7 @@ impl StepSettings {
             let widget = cell.widget();
             widget.set_widget_name(&name);
             widget.update_property(&[gtk::accessible::Property::Label(&column.label)]);
+            name_inside(&widget, &column.label);
             made.push(cell);
         }
         made
@@ -459,6 +461,7 @@ impl StepSettings {
         let name = gettextrs::gettext("Actions for {row}").replace("{row}", &view.key);
         more.update_property(&[gtk::accessible::Property::Label(&name)]);
         more.set_widget_name(&format!("opt-{key}-{slug}-menu"));
+        name_inside(more.upcast_ref(), &name);
         more
     }
 
@@ -537,6 +540,209 @@ impl StepSettings {
         row.set_child(Some(&line));
         let first = shown.borrow().first().map(Cell::widget);
         (row.upcast(), first)
+    }
+}
+
+/// Give the focusable parts a composite widget draws (a drop-down's or a
+/// menu button's own button, an entry's text) the widget's name: they
+/// take the focus, and are otherwise nameless.
+fn name_inside(widget: &gtk::Widget, name: &str) {
+    let mut child = widget.first_child();
+    while let Some(at) = child {
+        if at.is::<gtk::Popover>() {
+            child = at.next_sibling();
+            continue;
+        }
+        if at.is::<gtk::ToggleButton>() || at.is::<gtk::Text>() {
+            at.update_property(&[gtk::accessible::Property::Label(name)]);
+        }
+        name_inside(&at, name);
+        child = at.next_sibling();
+    }
+}
+
+/// Whether `widget` is one of a table's cell stops: what a person types in,
+/// picks from or presses in a row.
+fn is_cell_stop(widget: &gtk::Widget) -> bool {
+    let kind = widget.is::<gtk::Text>()
+        || widget.is::<gtk::ToggleButton>()
+        || widget.is::<gtk::CheckButton>()
+        || widget.is::<gtk::Button>();
+    kind && widget.is_focusable()
+        && widget.is_visible()
+        && widget.is_child_visible()
+        && widget.is_sensitive()
+}
+
+/// Every cell stop under `root`, in reading order, popovers left out.
+pub(super) fn cell_stops(root: &gtk::Widget, out: &mut Vec<gtk::Widget>) {
+    let mut child = root.first_child();
+    while let Some(at) = child {
+        if !at.is::<gtk::Popover>() && !at.is::<adw::ActionRow>() {
+            if is_cell_stop(&at) && at.ancestor(adw::PreferencesRow::static_type()).is_some() {
+                out.push(at.clone());
+            }
+            cell_stops(&at, out);
+        }
+        child = at.next_sibling();
+    }
+}
+
+/// A table is one list for the keyboard: its wrappers take no focus, Tab
+/// goes past its cells in one press, and the arrows step through them.
+fn quiet_stops(expander: &gtk::Widget) {
+    let mut stack = vec![expander.clone()];
+    while let Some(at) = stack.pop() {
+        if at.is::<gtk::ListBox>()
+            || at.is::<gtk::FlowBox>()
+            || at.is::<gtk::FlowBoxChild>()
+            || (at.is::<adw::PreferencesRow>() && !at.is::<adw::ActionRow>())
+        {
+            at.set_focusable(false);
+        }
+        let mut child = at.first_child();
+        while let Some(c) = child {
+            stack.push(c.clone());
+            child = c.next_sibling();
+        }
+    }
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    keys.connect_key_pressed({
+        let expander = expander.downgrade();
+        move |_, key, _, state| match expander.upgrade() {
+            Some(expander) => table_key(
+                &expander,
+                key,
+                state.contains(gtk::gdk::ModifierType::SHIFT_MASK),
+            ),
+            None => gtk::glib::Propagation::Proceed,
+        }
+    });
+    expander.add_controller(keys);
+}
+
+/// The first focusable widget under `root` that `want` accepts.
+fn find_stop(root: &gtk::Widget, want: &dyn Fn(&gtk::Widget) -> bool) -> Option<gtk::Widget> {
+    let mut child = root.first_child();
+    while let Some(at) = child {
+        if at.is_focusable() && at.is_visible() && want(&at) {
+            return Some(at);
+        }
+        if let Some(found) = find_stop(&at, want) {
+            return Some(found);
+        }
+        child = at.next_sibling();
+    }
+    None
+}
+
+/// Every place Tab stops in a window, in reading order.
+fn window_stops(root: &gtk::Widget, out: &mut Vec<gtk::Widget>) {
+    let mut child = root.first_child();
+    while let Some(at) = child {
+        if !at.is::<gtk::Popover>() {
+            let kind = at.is::<gtk::Text>()
+                || at.is::<gtk::Button>()
+                || at.is::<gtk::ToggleButton>()
+                || at.is::<gtk::CheckButton>()
+                || at.is::<gtk::Switch>()
+                || at.is::<adw::ActionRow>();
+            if kind && at.is_focusable() && at.is_mapped() && at.is_sensitive() {
+                out.push(at.clone());
+            }
+            window_stops(&at, out);
+        }
+        child = at.next_sibling();
+    }
+}
+
+/// The stop after (or before) everything in `table`.
+fn outside_stop(table: &gtk::Widget, back: bool) -> Option<gtk::Widget> {
+    let root: gtk::Widget = table.root()?.upcast();
+    let mut all = Vec::new();
+    window_stops(&root, &mut all);
+    let inside = |w: &gtk::Widget| w == table || w.is_ancestor(table);
+    if back {
+        let first = all.iter().position(inside)?;
+        all.get(..first)?.last().cloned()
+    } else {
+        let last = all.iter().rposition(inside)?;
+        all.get(last.checked_add(1)?..)?.first().cloned()
+    }
+}
+
+/// A key pressed while focus is in the table. Its header, Reset button and
+/// Add row are the stops Tab visits; the cells in between are reached by
+/// the arrows, which step through them from the header.
+pub(super) fn table_key(
+    expander: &gtk::Widget,
+    key: gtk::gdk::Key,
+    shift: bool,
+) -> gtk::glib::Propagation {
+    use gtk::gdk::Key;
+    use gtk::glib::Propagation::{Proceed, Stop};
+    let Some(focus) = expander.root().and_then(|r| r.focus()) else {
+        return Proceed;
+    };
+    let name = expander.widget_name();
+    let add = find_stop(expander, &|w| w.widget_name() == format!("{name}-add"));
+    let reset = find_stop(expander, &|w| w.widget_name() == format!("{name}-reset"));
+    let head = find_stop(expander, &|w| {
+        w.is::<adw::ActionRow>() && w.widget_name() != format!("{name}-add")
+    });
+    let ring: Vec<gtk::Widget> = [head.clone(), reset, add.clone()]
+        .into_iter()
+        .flatten()
+        .collect();
+    let mut cells = Vec::new();
+    cell_stops(expander, &mut cells);
+    let in_cells = cells
+        .iter()
+        .position(|s| focus == *s || focus.is_ancestor(s));
+    let in_ring = ring.iter().position(|s| focus == *s);
+    let go = |target: Option<gtk::Widget>| match target {
+        Some(target) if target.grab_focus() => Stop,
+        _ => Proceed,
+    };
+    match key {
+        Key::Tab | Key::ISO_Left_Tab => {
+            let back = shift || key == Key::ISO_Left_Tab;
+            let before_add = || ring.iter().rfind(|w| Some(*w) != add.as_ref()).cloned();
+            match (in_cells, in_ring, back) {
+                (Some(_), _, false) => go(add.clone().or_else(|| outside_stop(expander, false))),
+                (Some(_), _, true) => go(before_add()),
+                (None, Some(i), false) => go(ring
+                    .get(i.saturating_add(1))
+                    .cloned()
+                    .or_else(|| outside_stop(expander, false))),
+                (None, Some(i), true) => go(i
+                    .checked_sub(1)
+                    .and_then(|i| ring.get(i).cloned())
+                    .or_else(|| outside_stop(expander, true))),
+                (None, None, _) => Proceed,
+            }
+        }
+        Key::Down | Key::Up => {
+            let down = key == Key::Down;
+            match (in_cells, in_ring) {
+                (Some(at), _) => {
+                    let next = if down {
+                        at.checked_add(1)
+                    } else {
+                        at.checked_sub(1)
+                    };
+                    go(next
+                        .and_then(|n| cells.get(n).cloned())
+                        .or_else(|| if down { None } else { head.clone() }))
+                }
+                (None, Some(_)) if down && add.as_ref() != Some(&focus) => {
+                    go(cells.first().cloned())
+                }
+                _ => Proceed,
+            }
+        }
+        _ => Proceed,
     }
 }
 
