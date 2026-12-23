@@ -343,6 +343,107 @@ mod tests {
             window.destroy();
         });
     }
+
+    mod turned {
+        use gtk::glib;
+        use gtk::graphene::Point;
+        use gtk::prelude::*;
+        use gtk::subclass::prelude::*;
+        use gtk4 as gtk;
+
+        mod imp {
+            use super::*;
+
+            #[derive(Debug, Default)]
+            pub struct Turned;
+
+            #[glib::object_subclass]
+            impl ObjectSubclass for Turned {
+                const NAME: &'static str = "MynaTestTurned";
+                type Type = super::Turned;
+                type ParentType = gtk::LayoutManager;
+            }
+            impl ObjectImpl for Turned {}
+            impl LayoutManagerImpl for Turned {
+                fn measure(
+                    &self,
+                    widget: &gtk::Widget,
+                    orientation: gtk::Orientation,
+                    _for_size: i32,
+                ) -> (i32, i32, i32, i32) {
+                    let mut total = 0;
+                    let mut child = widget.first_child();
+                    while let Some(at) = child {
+                        let (_, natural, _, _) = at.measure(orientation, -1);
+                        total = if orientation == gtk::Orientation::Horizontal {
+                            total + natural + 8
+                        } else {
+                            total.max(natural)
+                        };
+                        child = at.next_sibling();
+                    }
+                    (total, total, -1, -1)
+                }
+
+                fn allocate(&self, widget: &gtk::Widget, width: i32, height: i32, _baseline: i32) {
+                    let _ = width;
+                    let mut x = 0;
+                    let mut child = widget.first_child();
+                    while let Some(at) = child {
+                        let (_, w, _, _) = at.measure(gtk::Orientation::Horizontal, -1);
+                        let (xf, wf, hf) = (
+                            crate::ui::narrow::audit::px(x),
+                            crate::ui::narrow::audit::px(w),
+                            crate::ui::narrow::audit::px(height),
+                        );
+                        let place = gtk::gsk::Transform::new().translate(&Point::new(xf, 0.0));
+                        let transform = if at.next_sibling().is_none() {
+                            place
+                                .translate(&Point::new(wf / 2.0, hf / 2.0))
+                                .rotate(30.0)
+                                .translate(&Point::new(-wf / 2.0, -hf / 2.0))
+                        } else {
+                            place
+                        };
+                        at.allocate(w, height, -1, Some(transform));
+                        x += w + 8;
+                        child = at.next_sibling();
+                    }
+                }
+            }
+        }
+
+        glib::wrapper! {
+            pub struct Turned(ObjectSubclass<imp::Turned>) @extends gtk::LayoutManager;
+        }
+    }
+
+    #[test]
+    fn a_widget_turned_in_its_place_does_not_lie_on_its_neighbour() {
+        crate::ui::on_gtk_thread(|| {
+            let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+            line.set_layout_manager(Some(glib::Object::new::<turned::Turned>()));
+            line.append(&gtk::Label::new(Some("Settling")));
+            let spinner = gtk::DrawingArea::builder()
+                .content_width(16)
+                .content_height(142)
+                .build();
+            line.append(&spinner);
+            let window = gtk::Window::builder().child(&line).build();
+            window.present();
+            crate::processing_ui::tests::pump(200);
+            let bounds = spinner.compute_bounds(&line).expect("bounds");
+            assert!(
+                bounds.width() > 40.0,
+                "the turn widens its bounds: {bounds:?}"
+            );
+            assert_eq!(
+                audit::overlapping_siblings(line.upcast_ref()),
+                Vec::<String>::new()
+            );
+            window.destroy();
+        });
+    }
 }
 
 /// What a narrow window must never show, read off the laid-out labels.
@@ -401,6 +502,25 @@ pub(crate) mod audit {
         false
     }
 
+    /// A size in pixels, as a float.
+    pub(crate) fn px(pixels: i32) -> f32 {
+        f32::from(i16::try_from(pixels).unwrap_or(i16::MAX))
+    }
+
+    /// Where its parent put `widget`: x, y, width, height. A spinner turns
+    /// about its centre, and its bounds in the parent turn with it, but its
+    /// size and its centre stay what the layout gave it.
+    fn laid_out(widget: &gtk::Widget, parent: &gtk::Widget) -> Option<(f32, f32, f32, f32)> {
+        let bounds = widget.compute_bounds(parent)?;
+        let (w, h) = (px(widget.width()), px(widget.height()));
+        Some((
+            bounds.x() + bounds.width() / 2.0 - w / 2.0,
+            bounds.y() + bounds.height() / 2.0 - h / 2.0,
+            w,
+            h,
+        ))
+    }
+
     /// Every pair of shown siblings of a box or grid under `root` that lie
     /// on each other: a suffix over its title.
     pub(crate) fn overlapping_siblings(root: &gtk::Widget) -> Vec<String> {
@@ -420,21 +540,20 @@ pub(crate) mod audit {
             }
             for (i, a) in shown.iter().enumerate() {
                 for b in &shown[i + 1..] {
-                    let (Some(x), Some(y)) = (a.compute_bounds(parent), b.compute_bounds(parent))
-                    else {
+                    let (Some(x), Some(y)) = (laid_out(a, parent), laid_out(b, parent)) else {
                         continue;
                     };
-                    let wide = x.x() + x.width() - 2.0 > y.x() && y.x() + y.width() - 2.0 > x.x();
-                    let high = x.y() + x.height() - 2.0 > y.y() && y.y() + y.height() - 2.0 > x.y();
+                    let wide = x.0 + x.2 - 2.0 > y.0 && y.0 + y.2 - 2.0 > x.0;
+                    let high = x.1 + x.3 - 2.0 > y.1 && y.1 + y.3 - 2.0 > x.1;
                     if wide && high {
                         found.push(format!(
                             "{} {:?} at {:?} lies on {} {:?} at {:?} in {} {}x{}",
                             a.type_().name(),
                             a.widget_name(),
-                            (x.x(), x.y(), x.width(), x.height()),
+                            x,
                             b.type_().name(),
                             b.widget_name(),
-                            (y.x(), y.y(), y.width(), y.height()),
+                            y,
                             parent.type_().name(),
                             parent.width(),
                             parent.height(),
