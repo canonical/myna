@@ -79,6 +79,15 @@ ALLOWED: tuple[Allowed, ...] = (
         " or myna-piper",
     ),
     Allowed(
+        {"operation": "open", "name": r"/proc/1/mounts"},
+        "modelctl v2.0.0-beta.18's lscompute v1.0.0-beta.4 reads PID 1's mount"
+        " table to name the mountpoint behind /var/lib/snapd/snaps"
+        " (pkg/machine/host/real.go GetMountPoint) and needs mount-observe."
+        " The mountpoint is best-effort (pkg/machine/disk/disk.go leaves it nil"
+        " on error); sizes come from statfs, and only `modelctl machine` prints"
+        " it, so model selection is unchanged",
+    ),
+    Allowed(
         {"operation": "open", "name": r"/proc/sys/kernel/arch"},
         "snapd's base template grants osrelease and ostype but not arch;"
         " modelctl's lscompute falls back to uname(2)",
