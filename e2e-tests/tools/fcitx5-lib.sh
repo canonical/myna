@@ -27,6 +27,13 @@ PROFILE
     if plasma; then
         kwin_input_method /usr/share/applications/org.fcitx.Fcitx5.desktop
     else
+        # GNOME's own IBus is stopped first. Left running, fcitx5 kills it
+        # and systemd restarts it at once: on a slow machine the restart
+        # comes before fcitx5 has taken the name, a second IBus starts, the
+        # Shell connects to it and loses it when fcitx5 kills it again, and
+        # never connects to fcitx5 (no focus ever reaches it).
+        systemctl --user stop org.freedesktop.IBus.session.GNOME.service
+        wait_until 20 sh -c "! pgrep -u $USER -x ibus-daemon >/dev/null"
         setsid systemd-run --user --scope --collect --quiet /usr/bin/fcitx5 \
             >"$HOME/myna-shot/out/fcitx5.log" 2>&1 </dev/null &
     fi
