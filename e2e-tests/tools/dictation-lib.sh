@@ -51,6 +51,32 @@ orca_ready() {
     wait_until 120 bash -c 'busctl --user list --no-legend | grep -Eq "^org[.]gnome[.]Orca[0-9]*[.]Service "'
 }
 
+# Wait for Orca to have spoken what the last key brought: it reacts (its CPU
+# time moves), then stays quiet for 300 ms. A loaded VM makes Orca late, and
+# a key pressed before it is done pre-empts the speech of the one before.
+# Orca's own log is buffered until it exits, so its CPU time is the state
+# read; with no reaction in 2 s the key changed nothing to say.
+orca_quiet() {
+    local pid ticks last changed start reacted=0
+    pid=$(pgrep -u "$(id -u)" -x orca | head -1)
+    [ -n "$pid" ] || return 1
+    now() { date +%s%3N; }
+    start=$(now)
+    last=$(awk '{print $14 + $15}' "/proc/$pid/stat" 2>/dev/null)
+    changed=$start
+    sleep 0.1
+    while :; do
+        ticks=$(awk '{print $14 + $15}' "/proc/$pid/stat" 2>/dev/null) || return 0
+        if [ "$ticks" != "$last" ]; then
+            last=$ticks reacted=1 changed=$(now)
+        fi
+        if [ "$reacted" = 1 ] && [ $(($(now) - changed)) -ge 300 ]; then return 0; fi
+        if [ "$reacted" = 0 ] && [ $(($(now) - start)) -ge 2000 ]; then return 0; fi
+        [ $(($(now) - start)) -lt 30000 ] || return 0
+        sleep 0.05
+    done
+}
+
 # Quit Orca without waiting on it: Orca 46 can stop answering its own --quit.
 # Past the timeout it is killed by name.
 orca_gone() { ! pgrep -u "$(id -u)" -x orca >/dev/null; }

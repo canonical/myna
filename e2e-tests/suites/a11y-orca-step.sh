@@ -17,8 +17,10 @@ LOG=myna-shot/out/orca.log
 # Xfce takes screenshots.
 SHOT_DISPLAY=real
 if [ "$DESKTOP" = xubuntu ]; then
-    ESC="sh:xdotool key Escape" DOWN="sh:xdotool key Down" TAB="sh:xdotool key Tab" RET="sh:xdotool key Return" SNAP_SHOT=1
+    QUIET="sh:bash -c \". \$HOME/myna-shot/dictation-lib.sh; session_env; orca_quiet\"" ESC="sh:xdotool key Escape" DOWN="sh:xdotool key Down" TAB="sh:xdotool key Tab" RET="sh:xdotool key Return" SNAP_SHOT=1
 else
+    # shellcheck disable=SC2016 # expands in the VM
+    QUIET='sh:bash -c ". $HOME/myna-shot/dictation-lib.sh; session_env; orca_quiet"'
     # shellcheck disable=SC2016 # expands in the VM
     ESC='sh:bash -c ". $HOME/myna-shot/dictation-lib.sh; key escape"' DOWN='sh:bash -c ". $HOME/myna-shot/dictation-lib.sh; key down"' TAB='sh:bash -c ". $HOME/myna-shot/dictation-lib.sh; key tab"' RET='sh:bash -c ". $HOME/myna-shot/dictation-lib.sh; key enter"' SNAP_SHOT=''
 fi
@@ -37,8 +39,8 @@ assert_spoke() {
     said=$(sed -E 's/[.]( |$)/\1/g' <<< "$2")
     if spoke "$said" >/dev/null 2>&1; then echo "PASS: $1"; else echo "FAIL: $1 (Orca never said '$said')"; FAILED=1; fi
 }
-# TABS=(...): N Tab presses, a second apart for Orca to speak.
-tabs() { TABS=(); local i; for ((i = 0; i < $1; i++)); do TABS+=("$TAB" wait:1); done; }
+# TABS=(...): N Tab presses, each after Orca has spoken the one before.
+tabs() { TABS=(); local i; for ((i = 0; i < $1; i++)); do TABS+=("$TAB" "$QUIET"); done; }
 
 LIB='. myna-shot/dictation-lib.sh'
 # shellcheck disable=SC2016 # expands in the VM
@@ -73,10 +75,10 @@ assert_on "Orca is ready to hear the keys" ". myna-shot/dictation-lib.sh; orca_r
 # step (12 more), then in the page the Remove table stays open: Down enters its
 # rows, one Tab leaves them for Add, and one more reaches More options, which
 # opens onto Caution.
-tabs 12; E1=("${TABS[@]}"); tabs 12; E2=("${TABS[@]}"); tabs 2; E3=("${TABS[@]}"); EC=("$DOWN" wait:1); tabs 1; EA=("${TABS[@]}"); tabs 1; E4=("${TABS[@]}"); tabs 2; E5=("${TABS[@]}")
+tabs 12; E1=("${TABS[@]}"); tabs 12; E2=("${TABS[@]}"); tabs 2; E3=("${TABS[@]}"); EC=("$DOWN" "$QUIET"); tabs 1; EA=("${TABS[@]}"); tabs 1; E4=("${TABS[@]}"); tabs 2; E5=("${TABS[@]}")
 shotstep 20-step-settings; S1=("${SHOTSTEP[@]}")
 shot --polkit allow "waitfor:Add Setup" "$ESC" active wait:2 "${E1[@]}" "$RET" "waitfor:Delete Setup" wait:2 "${E2[@]}" \
-    "$RET" wait:3 "${E3[@]}" "${EC[@]}" "${EA[@]}" "${E4[@]}" "$RET" wait:2 "${E5[@]}" "${S1[@]}"
+    "$RET" wait:3 "$QUIET" "${E3[@]}" "${EC[@]}" "${EA[@]}" "${E4[@]}" "$RET" wait:2 "$QUIET" "${E5[@]}" "${S1[@]}"
 # shellcheck disable=SC2016 # expands in the VM
 on '. myna-shot/dictation-lib.sh; session_env; orca_quit'
 assert_on "Orca spoke" "grep -aq 'Screen reader on' $LOG"

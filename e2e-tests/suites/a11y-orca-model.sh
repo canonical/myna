@@ -16,8 +16,10 @@ LOG=myna-shot/out/orca.log
 # Xfce takes screenshots.
 SHOT_DISPLAY=real
 if [ "$DESKTOP" = xubuntu ]; then
-    ESC="sh:xdotool key Escape" TAB="sh:xdotool key Tab" RET="sh:xdotool key Return" SNAP_SHOT=1
+    QUIET="sh:bash -c \". \$HOME/myna-shot/dictation-lib.sh; session_env; orca_quiet\"" ESC="sh:xdotool key Escape" TAB="sh:xdotool key Tab" RET="sh:xdotool key Return" SNAP_SHOT=1
 else
+    # shellcheck disable=SC2016 # expands in the VM
+    QUIET='sh:bash -c ". $HOME/myna-shot/dictation-lib.sh; session_env; orca_quiet"'
     # shellcheck disable=SC2016 # expands in the VM
     ESC='sh:bash -c ". $HOME/myna-shot/dictation-lib.sh; key escape"' TAB='sh:bash -c ". $HOME/myna-shot/dictation-lib.sh; key tab"' RET='sh:bash -c ". $HOME/myna-shot/dictation-lib.sh; key enter"' SNAP_SHOT=''
 fi
@@ -32,8 +34,8 @@ assert_spoke() {
     said=$(sed -E 's/[.]( |$)/\1/g' <<< "$2")
     if spoke "$said" >/dev/null 2>&1; then echo "PASS: $1"; else echo "FAIL: $1 (Orca never said '$said')"; FAILED=1; fi
 }
-# TABS=(...): N Tab presses, a second apart for Orca to speak.
-tabs() { TABS=(); local i; for ((i = 0; i < $1; i++)); do TABS+=("$TAB" wait:1); done; }
+# TABS=(...): N Tab presses, each after Orca has spoken the one before.
+tabs() { TABS=(); local i; for ((i = 0; i < $1; i++)); do TABS+=("$TAB" "$QUIET"); done; }
 
 [ "$DESKTOP" = xubuntu ] || assert_on "the virtual keyboard is up" '. myna-shot/dictation-lib.sh; keys_start'
 echo "-- 0. Orca runs in the session with its debug log"
@@ -52,7 +54,7 @@ tabs 3; T3=("${TABS[@]}")
 tabs 16; T4=("${TABS[@]}")
 shotstep 20-model; S1=("${SHOTSTEP[@]}")
 shot --polkit allow "waitfor:Add Setup" "$ESC" active wait:2 "${T1[@]}" "$RET" "waitfor:Delete Setup" wait:2 "${T2[@]}" \
-    "$RET" wait:2 "${T3[@]}" "$RET" wait:4 "${T4[@]}" "${S1[@]}"
+    "$RET" wait:2 "$QUIET" "${T3[@]}" "$RET" wait:4 "$QUIET" "${T4[@]}" "${S1[@]}"
 # shellcheck disable=SC2016 # expands in the VM
 on '. myna-shot/dictation-lib.sh; session_env; orca_quit'
 on "sed \"s/{.*//\" $LOG | grep -a 'SPEECH OUTPUT' > myna-shot/out/orca-speech.txt"
