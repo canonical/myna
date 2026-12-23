@@ -347,9 +347,9 @@ fn is_sensitive_key(key: &str) -> bool {
     })
 }
 
-/// Keys a package may still carry that nothing reads: the whisper and
-/// nemotron snaps' hooks set `ws.unix-socket` at package scope for their own
-/// launchers, and Settings offers no control for it.
+/// Keys a package may still carry that nothing reads: snaps installed before
+/// modelctl beta.15 hold `ws.unix-socket` at package scope, which modelctl
+/// ignores now, and Settings offers no control for it.
 const RETIRED: [&str; 1] = ["ws.unix-socket"];
 
 pub fn present_configuration(
