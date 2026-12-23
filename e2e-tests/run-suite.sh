@@ -541,6 +541,23 @@ late_inputs() {
         [ -z "$k" ] || export "$k=$v"
     done <<< "$out"
 }
+# A backend the branch did not build (its inputs are main's) has no late
+# input; a suite that sideloads one takes main's build from the channel.
+store_inputs() {
+    local need name var v out
+    [ -n "${E2E_BACKEND_CHANNEL:-}" ] || return 0
+    for need in "$@"; do
+        case $need in E2E_*_SNAP) ;; *) continue ;; esac
+        name=${need#E2E_} name=${name%_SNAP}
+        case $name in PARAKEET | WHISPER | FUNASR | NEMOTRON | INDICCONFORMER) ;; *) continue ;; esac
+        [ -z "${!need:-}" ] || continue
+        out=$("$HERE/store-input.sh" "${name,,}" "$E2E_BACKEND_CHANNEL" "$RUN_DIR/store-inputs") \
+            || { echo "== no store build of $name; the run fails" >&2; return 0; }
+        while IFS='=' read -r var v; do
+            [ -z "$var" ] || export "$var=$v"
+        done <<< "$out"
+    done
+}
 runs_here() {
     local need desktops required
     read -ra desktops <<< "$(sed -n 's/^# desktops: //p' "$1")"
@@ -587,6 +604,7 @@ for SUITE in "${SUITES[@]}"; do
     # Every variable a suite requires must be set.
     NEEDS=''
     read -ra required <<< "$(sed -n 's/^# requires: //p' "$FILE")"
+    store_inputs "${required[@]}"
     for need in "${required[@]}"; do
         required_met "$need" || NEEDS="$NEEDS${NEEDS:+ }$need"
     done

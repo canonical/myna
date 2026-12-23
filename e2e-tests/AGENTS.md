@@ -205,7 +205,7 @@ and uploads every build as `snap-<name>-amd64`), keeps the snap and the
 components the images or suites install (its `components` list), and hands
 them to the e2e jobs as the `branch-backends` artifact, which set
 `E2E_<NAME>_SNAP/COMP` (translation into `E2E_ZH_DIR`, piper as
-`E2E_PIPER_DIR`); the rest come from `latest/edge/main`. The job summary
+`E2E_PIPER_DIR`); the rest come from `latest/edge/main`. A suite that sideloads a backend the branch did not build (`# requires: E2E_<NAME>_SNAP`) takes main's build from that channel itself (`store-input.sh`), so a branch that changes no backend still runs it. The job summary
 names each backend "branch build <version>" or "main's rev N". A landing branch (`auto/land-*`) is
 treated the same. A fork's pull request has no snaps run here and gets main's
 with a notice. A snaps run that
