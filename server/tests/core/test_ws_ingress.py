@@ -710,6 +710,34 @@ def test_a_stop_commit_is_read_while_the_adapter_is_busy_and_the_queue_is_full(
     assert "commit drops" in caplog.text
 
 
+def test_a_clear_after_the_end_of_audio_drops_what_the_adapter_has_not_taken(
+    scenario, caplog, production_capacity
+):
+    """Stop comes after a file was sent whole and committed without a drop:
+    the client's clear reaches the queue at once, the commit already in it
+    still ends the audio, and the adapter hears none of the rest."""
+    path = scenario.path
+
+    async def main() -> None:
+        adapter = Gated(record_then_done)
+        async with scenario.serving(adapter):
+            ws = await open_session(path, "ie115")
+            for _ in range(3):
+                await ws.send(SECOND * 32)
+            await ws.send(json.dumps({"type": w.INPUT_AUDIO_COMMIT}))
+            await frames_through(ws, w.INPUT_AUDIO_COMMITTED, timeout=ACK_BOUND)
+            await ws.send(json.dumps({"type": w.INPUT_AUDIO_CLEAR}))
+            await asyncio.sleep(0.2)
+            adapter.release.set()
+            assert (await terminal(ws))["type"] == w.TRANSCRIPTION_COMPLETED
+            await ws.close()
+        assert b"".join(adapter.sessions[0]) == b""
+
+    with caplog.at_level("INFO", logger="myna.core.transport_ws"):
+        scenario.run(main)
+    assert "commit drops" in caplog.text
+
+
 def test_the_server_buffers_at_most_one_unread_websocket_frame(scenario):
     """websockets' own receive buffer sits in front of the ingress budget: at
     its default of 16 frames of up to 1 MiB each it would dwarf the queue."""

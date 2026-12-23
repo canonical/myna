@@ -88,6 +88,7 @@ from myna.core.session import (
 from myna.core.transport import AudioAborted, EventSink, ModelRouter, SttService
 from myna.core.wire_ie115 import (
     INPUT_AUDIO_APPEND,
+    INPUT_AUDIO_CLEAR,
     INPUT_AUDIO_COMMIT,
     SESSION_CREATED,
     SESSION_UPDATE,
@@ -615,6 +616,10 @@ class _SessionHandler:
                         if not drop:
                             await ingress.put(tail)
                         await ingress.put_boundary()
+                    elif mtype == INPUT_AUDIO_CLEAR:
+                        # Stop after the audio was committed: the boundary is
+                        # queued, what the adapter has not taken is not wanted.
+                        ingress.drop_audio()
                     # other client frames (e.g. further session.update): ignored
                 ingress.abort()
             except ConnectionClosed:
