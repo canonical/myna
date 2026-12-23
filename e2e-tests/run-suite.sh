@@ -205,9 +205,13 @@ stamp_lines() {
 # Refreshes the backend snaps the VM has to CHANNEL (an explicit refresh
 # passes the hold) and lists what each runs. A channel lacking one fails the
 # run: the caller only names a channel snaps.yml published.
+# The sideloaded build of backend $1 (E2E_<NAME>_SNAP), empty when none.
+sideload_var() { local v=E2E_${1#myna-}_SNAP; v=${v^^}; echo "${!v:-}"; }
 refresh_backends() {
     local vm=$1 channel=$2 s todo=()
     for s in myna-parakeet myna-whisper myna-funasr myna-nemotron myna-indicconformer myna-text myna-translation; do
+        # A build sideloaded over it replaces whatever the refresh fetches.
+        if [ -n "$(sideload_var "$s")" ]; then continue; fi
         if lxc exec "$vm" -- snap list "$s" >/dev/null 2>&1; then todo+=("$s"); fi
     done
     [ ${#todo[@]} != 0 ] || return 0
@@ -290,9 +294,12 @@ STORE_GRANTS="hardware-observe system-observe"
 # sideload_backend VM NAME SNAP "COMP...": SNAP over the VM's NAME (when it
 # has one), with each component that install had, taken from COMP.
 sideload_backend() {
-    local vm=$1 name=$2 snap=$3 comps=$4 c f x plug iface files=()
+    local vm=$1 name=$2 snap=$3 comps=$4 c f x plug iface files=() share
     lxc exec "$vm" -- snap list "$name" >/dev/null 2>&1 || return 0
-    lxc file push "$snap" "$vm/root/$name.snap"
+    # The files go in as a read-only shared directory, not pushed through
+    # LXD's API: 45 s for parakeet's 730 MB component on a runner.
+    share=$(mktemp -d "$RUN_DIR/share.XXXXXX")
+    ln -f "$snap" "$share/$name.snap" 2>/dev/null || cp "$snap" "$share/$name.snap"
     for c in $(lxc exec "$vm" -- snap components "$name" </dev/null \
         | awk 'NR > 1 && $2 == "installed" { sub(/^[^+]*\+/, "", $1); print $1 }'); do
         f=''
@@ -304,11 +311,14 @@ sideload_backend() {
             echo "== $SUITE: no $name+$c component beside $snap, and a sideload drops the store's" >&2
             return 1
         fi
-        lxc file push "$f" "$vm/root/$name+$c.comp"
-        files+=("/root/$name+$c.comp")
+        ln -f "$f" "$share/$name+$c.comp" 2>/dev/null || cp "$f" "$share/$name+$c.comp"
+        files+=("/mnt/sideload/$name+$c.comp")
     done
     echo "== $SUITE: $name from $snap ${files[*]}"
-    lxc exec "$vm" -- snap install --dangerous "/root/$name.snap" "${files[@]}"
+    lxc config device add "$vm" sideload disk source="$share" path=/mnt/sideload readonly=true
+    lxc exec "$vm" -- snap install --dangerous "/mnt/sideload/$name.snap" "${files[@]}"
+    lxc config device remove "$vm" sideload
+    rm -r "${share:?}"
     lxc exec "$vm" -- snap connections "$name" </dev/null \
         | awk -v n="$name:" '$3 == "-" && index($2, n) == 1 { print $1, $2 }' \
         | while read -r iface plug; do
