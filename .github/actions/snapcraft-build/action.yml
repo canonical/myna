@@ -42,6 +42,17 @@ runs:
         sudo lxc --project snapcraft import lxd-base.tar || echo "::warning::the cached build base did not import; snapcraft makes its own"
         rm -f lxd-base.tar
 
+    - uses: actions/cache@v6
+      with:
+        path: ${{ inputs.path }}/.sources
+        key: snap-sources-${{ hashFiles(format('{0}/snap/snapcraft.yaml', inputs.path)) }}
+
+    - name: Fetch the pinned part sources
+      shell: bash
+      env:
+        SNAP_DIR: ${{ inputs.path }}
+      run: ${{ github.action_path }}/fetch-sources.sh
+
     - name: Build
       id: build
       shell: bash
