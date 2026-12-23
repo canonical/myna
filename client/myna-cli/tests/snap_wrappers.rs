@@ -35,12 +35,14 @@ impl TestSnap {
         std::fs::create_dir_all(root.join("common/.config")).unwrap();
         std::fs::create_dir_all(&schemas).unwrap();
 
-        std::fs::copy(
-            repository_root().join("myna-snap/scripts/myna-config"),
-            root.join("bin/myna-config"),
-        )
-        .unwrap();
-        std::fs::copy(env!("CARGO_BIN_EXE_myna"), root.join("bin/myna")).unwrap();
+        link_executable(
+            &repository_root().join("myna-snap/scripts/myna-config"),
+            &root.join("bin/myna-config"),
+        );
+        link_executable(
+            Path::new(env!("CARGO_BIN_EXE_myna")),
+            &root.join("bin/myna"),
+        );
         std::fs::copy(schema_source(), schemas.join(SCHEMA_FILE)).unwrap();
         assert!(
             Command::new("glib-compile-schemas")
@@ -74,16 +76,6 @@ impl TestSnap {
         for (key, value) in packaged_environment() {
             command.env(key, self.expand(&value));
         }
-        // A test copying its script while another forks leaves the copy's
-        // write fd open in that child until it execs (rust-lang/rust#114554).
-        for _ in 0..50 {
-            match command.output() {
-                Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy => {
-                    std::thread::sleep(std::time::Duration::from_millis(20));
-                }
-                result => return result.unwrap(),
-            }
-        }
         command.output().unwrap()
     }
 
@@ -113,6 +105,16 @@ impl TestSnap {
 impl Drop for TestSnap {
     fn drop(&mut self) {
         drop(std::fs::remove_dir_all(&self.0));
+    }
+}
+
+/// Puts an executable in the snap without writing to it. A copy leaves a write
+/// fd open in any child another test thread forks meanwhile, and exec of the
+/// copy fails with "Text file busy" until that child execs
+/// (rust-lang/rust#114554); a link is never opened for writing.
+fn link_executable(source: &Path, destination: &Path) {
+    if std::fs::hard_link(source, destination).is_err() {
+        std::os::unix::fs::symlink(std::fs::canonicalize(source).unwrap(), destination).unwrap();
     }
 }
 
@@ -181,6 +183,61 @@ fn schema_keys() -> Vec<String> {
         .skip(1)
         .map(|tail| tail.split_once('"').unwrap().0.to_owned())
         .collect()
+}
+
+/// Building a snap while other threads fork must not leave an executable
+/// another process still holds open for writing: the wrapper's `exec myna`
+/// would fail with "Text file busy" (rust-lang/rust#114554). The forked
+/// children are held a moment before their exec, as a loaded machine does.
+#[test]
+#[expect(unsafe_code, reason = "pre_exec holds a forked child before its exec")]
+fn a_snap_built_while_other_threads_fork_still_runs() {
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicBool;
+
+    let stop = Arc::new(AtomicBool::new(false));
+    let forkers: Vec<_> = (0..12)
+        .map(|_| {
+            let stop = Arc::clone(&stop);
+            std::thread::spawn(move || {
+                use std::os::unix::process::CommandExt;
+                while !stop.load(Ordering::Relaxed) {
+                    let mut child = Command::new("/bin/true");
+                    // SAFETY: the closure only sleeps.
+                    unsafe {
+                        child.pre_exec(|| {
+                            std::thread::sleep(std::time::Duration::from_millis(5));
+                            Ok(())
+                        });
+                    }
+                    drop(child.status());
+                }
+            })
+        })
+        .collect();
+    let builders: Vec<_> = (0..4)
+        .map(|_| {
+            std::thread::spawn(|| {
+                for _ in 0..25 {
+                    let snap = TestSnap::new();
+                    let output = snap.run(&[]);
+                    assert!(output.status.success(), "{output:?}");
+                }
+            })
+        })
+        .collect();
+
+    let built: Vec<_> = builders
+        .into_iter()
+        .map(std::thread::JoinHandle::join)
+        .collect();
+    stop.store(true, Ordering::Relaxed);
+    for forker in forkers {
+        forker.join().unwrap();
+    }
+    for result in built {
+        result.unwrap();
+    }
 }
 
 #[test]
@@ -258,11 +315,10 @@ fn snap_status_reads_the_backend_share_under_snap_data() {
         "PROVIDER_ID=whisper\nUNIX_SOCKET=p.sock\n",
     )
     .unwrap();
-    std::fs::copy(
-        repository_root().join("myna-snap/scripts/myna-status"),
-        snap.0.join("bin/myna-status"),
-    )
-    .unwrap();
+    link_executable(
+        &repository_root().join("myna-snap/scripts/myna-status"),
+        &snap.0.join("bin/myna-status"),
+    );
 
     let output = snap.run_script("myna-status", &["--json"]);
 
