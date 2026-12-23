@@ -999,4 +999,57 @@ mod tests {
             );
         });
     }
+
+    use std::sync::{Arc, Mutex};
+
+    fn notice_rows(status: &'static str) -> Vec<String> {
+        let rows = Arc::new(Mutex::new(Vec::new()));
+        let out = Arc::clone(&rows);
+        on_gtk_thread(move || {
+            let TestUi { ui, .. } = test_ui(BackendController::detached());
+            let request = ui.controller.begin_discovery();
+            ui.controller
+                .complete_discovery(request, Ok(wired(PARAKEET_CONNECTED)));
+            let identity = myna_control::domain::BackendIdentity::new("myna-parakeet", "provider");
+            let mut snapshot = myna_control::domain::BackendSnapshot::empty(identity);
+            snapshot.set_status(
+                myna_control::adapters::snap::modelctl::parse_status(status).expect("status"),
+            );
+            let request = ui
+                .controller
+                .begin_snapshot("myna-parakeet")
+                .expect("request");
+            ui.controller.complete_snapshot(request, snapshot);
+            ui.rebuild_backend_page("myna-parakeet");
+            let found: Vec<String> = descendants(ui.backend_page.upcast_ref())
+                .iter()
+                .filter_map(|widget| widget.downcast_ref::<adw::ActionRow>())
+                .filter(|row| row.title() == gettextrs::gettext("Needs attention"))
+                .map(|row| row.subtitle().map(|s| s.to_string()).unwrap_or_default())
+                .collect();
+            *out.lock().unwrap() = found;
+        });
+        rows.lock().unwrap().clone()
+    }
+
+    #[test]
+    fn modelctls_notices_show_as_rows_with_their_words() {
+        let rows = notice_rows(include_str!(
+            "../../../myna-control/tests/fixtures/snap-status-no-model.json"
+        ));
+        assert_eq!(
+            rows,
+            [
+                "No model for nvidia-gpu fits system requirements. Run &apos;myna-whisper use-engine --auto --verbose&apos; for details"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_status_without_notices_adds_no_rows() {
+        let rows = notice_rows(include_str!(
+            "../../../myna-control/tests/fixtures/snap-status.json"
+        ));
+        assert!(rows.is_empty(), "{rows:?}");
+    }
 }
