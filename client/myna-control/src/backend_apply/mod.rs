@@ -10,10 +10,17 @@ use crate::ports::{BackendRepository, FailedStep, SystemConfiguratorError};
 use crate::runtime::PackageRuntime;
 
 const READINESS_ATTEMPTS: usize = 30;
+/// How long an apply waits for the runtime to finish a change to the backend.
+const ACTIVITY_ATTEMPTS: usize = 15 * 60;
 #[cfg(not(test))]
 const READINESS_RETRY_DELAY: Duration = Duration::from_secs(1);
 #[cfg(test)]
 const READINESS_RETRY_DELAY: Duration = Duration::ZERO;
+
+#[cfg(not(test))]
+const ACTIVITY_RETRY_DELAY: Duration = Duration::from_secs(1);
+#[cfg(test)]
+const ACTIVITY_RETRY_DELAY: Duration = Duration::ZERO;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ValidationIssue {
@@ -201,6 +208,11 @@ impl PrivilegedFailure {
 #[derive(Clone, Debug, PartialEq)]
 pub enum ApplyFailure {
     CancelledExecution,
+    /// The runtime was still changing the backend when the wait ran out;
+    /// carries its summary, in the runtime's English.
+    Busy {
+        summary: String,
+    },
     VerificationCancelled {
         commands: Vec<CommandResult>,
         snapshot: Box<BackendSnapshot>,
@@ -277,6 +289,7 @@ pub async fn execute_backend_apply(
     repository: &dyn BackendRepository,
     cancellation: CancellationToken,
 ) -> Result<ApplySuccess, ApplyFailure> {
+    wait_for_activity(preview, runtime, &cancellation).await?;
     let commands = match runtime
         .configure_backend(preview, cancellation.clone())
         .await
@@ -362,6 +375,38 @@ pub async fn execute_backend_apply(
     }
 
     Ok(ApplySuccess { snapshot })
+}
+
+/// A refresh of the backend restarts it and holds the runtime's lock, so a
+/// setting applied meanwhile would fail: wait for it to finish. The row
+/// already shows what the runtime is doing.
+async fn wait_for_activity(
+    preview: &ApplyPreview,
+    runtime: &dyn PackageRuntime,
+    cancellation: &CancellationToken,
+) -> Result<(), ApplyFailure> {
+    let providers = [preview.backend().provider().to_owned()];
+    let mut running = None;
+    for _ in 0..=ACTIVITY_ATTEMPTS {
+        running = match runtime.activity_in_progress(cancellation.clone()).await {
+            Ok(changes) => changes
+                .into_iter()
+                .find(|change| change.concerns(&providers)),
+            Err(_) => None,
+        };
+        if running.is_none() {
+            return Ok(());
+        }
+        if cancellation.is_cancelled() {
+            return Err(ApplyFailure::CancelledExecution);
+        }
+        gio::glib::timeout_future(ACTIVITY_RETRY_DELAY).await;
+    }
+    Err(ApplyFailure::Busy {
+        summary: running
+            .map(|change| change.summary().to_owned())
+            .unwrap_or_default(),
+    })
 }
 
 fn validate_backend_identity(backend: &BackendIdentity) -> Vec<ValidationIssue> {

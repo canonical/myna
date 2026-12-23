@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 14:29+0000\n"
+"POT-Creation-Date: 2026-12-23 09:48+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -235,7 +235,7 @@ msgid "Model Settings"
 msgstr ""
 
 #. TRANSLATORS: the name of a setting of a processing step.
-#: src/app/mod.rs:180 ../myna-control/src/backend_apply/mod.rs:370
+#: src/app/mod.rs:180 ../myna-control/src/backend_apply/mod.rs:415
 #: ../myna-control/src/diagnostics/render.rs:235
 #: ../myna-control/src/presentation.rs:168 src/graph_editor_ui.rs:587
 #: po/task-labels.rs:13
@@ -316,104 +316,108 @@ msgstr ""
 msgid "Changing “{setting}” could not be confirmed"
 msgstr ""
 
-#: src/backend_ui/apply/mod.rs:361
-msgid "The model kept a different value than the one you chose."
+#: src/backend_ui/apply/mod.rs:358
+msgid "Myna is still updating the model. Try again in a moment."
 msgstr ""
 
 #: src/backend_ui/apply/mod.rs:368
-msgid "The setting was saved, but the model did not start again."
+msgid "The model kept a different value than the one you chose."
 msgstr ""
 
 #: src/backend_ui/apply/mod.rs:375
-msgid "The setting was changed, but it could not be read back."
+msgid "The setting was saved, but the model did not start again."
 msgstr ""
 
 #: src/backend_ui/apply/mod.rs:382
+msgid "The setting was changed, but it could not be read back."
+msgstr ""
+
+#: src/backend_ui/apply/mod.rs:389
 msgid "The setting was changed, but reading it back was interrupted."
 msgstr ""
 
-#: src/backend_ui/apply/mod.rs:400 src/backend_ui/apply/mod.rs:439
+#: src/backend_ui/apply/mod.rs:407 src/backend_ui/apply/mod.rs:446
 msgid "The system did not allow the change."
 msgstr ""
 
-#: src/backend_ui/apply/mod.rs:407 src/backend_ui/apply/mod.rs:442
+#: src/backend_ui/apply/mod.rs:414 src/backend_ui/apply/mod.rs:449
 msgid "The model rejected the value."
 msgstr ""
 
-#: src/backend_ui/apply/mod.rs:414 src/backend_ui/apply/mod.rs:445
+#: src/backend_ui/apply/mod.rs:421 src/backend_ui/apply/mod.rs:452
 #: src/backend_ui/switch.rs:251
 msgid "The change could not be made."
 msgstr ""
 
-#: src/backend_ui/apply/mod.rs:436
+#: src/backend_ui/apply/mod.rs:443
 msgid "The change was interrupted after it started."
 msgstr ""
 
-#: src/backend_ui/apply/mod.rs:466
+#: src/backend_ui/apply/mod.rs:473
 msgid "Some operations completed before the apply failed.\n"
 msgstr ""
 
-#: src/backend_ui/apply/mod.rs:470
+#: src/backend_ui/apply/mod.rs:477
 msgid "No privileged operations completed.\n"
 msgstr ""
 
-#: src/backend_ui/apply/mod.rs:472
+#: src/backend_ui/apply/mod.rs:479
 msgid "Completed operations:\n"
 msgstr ""
 
-#: src/backend_ui/apply/mod.rs:483 src/backend_ui/switch.rs:337
+#: src/backend_ui/apply/mod.rs:490 src/backend_ui/switch.rs:337
 #: ../myna-control/src/failure.rs:40
 msgid "Exit status:"
 msgstr ""
 
-#: src/backend_ui/apply/mod.rs:492 src/backend_ui/switch.rs:346
+#: src/backend_ui/apply/mod.rs:499 src/backend_ui/switch.rs:346
 #: ../myna-control/src/failure.rs:48
 msgid "Standard error:"
 msgstr ""
 
-#: src/backend_ui/apply/mod.rs:499
+#: src/backend_ui/apply/mod.rs:506
 msgid "Failure:\n"
 msgstr ""
 
-#: src/backend_ui/apply/mod.rs:503
+#: src/backend_ui/apply/mod.rs:510
 msgid "Reconciliation read-back:\n"
 msgstr ""
 
-#: src/backend_ui/apply/mod.rs:519
+#: src/backend_ui/apply/mod.rs:526
 msgid "Model:"
 msgstr ""
 
-#: src/backend_ui/apply/mod.rs:525
+#: src/backend_ui/apply/mod.rs:532
 msgid "Services: none"
 msgstr ""
 
-#: src/backend_ui/apply/mod.rs:527
+#: src/backend_ui/apply/mod.rs:534
 msgid "Services:"
 msgstr ""
 
-#: src/backend_ui/apply/mod.rs:538
+#: src/backend_ui/apply/mod.rs:545
 msgid "Status: unavailable"
 msgstr ""
 
-#: src/backend_ui/apply/mod.rs:545
+#: src/backend_ui/apply/mod.rs:552
 msgid "Post-failure surface errors:"
 msgstr ""
 
 #. TRANSLATORS: {name} is the model part or snap being downloaded, such as "model-small"; {done} and {total} are sizes such as "210.0 MB".
-#: src/backend_ui/apply/mod.rs:563
+#: src/backend_ui/apply/mod.rs:570
 msgid "Downloading {name}: {done} of {total}"
 msgstr ""
 
-#: src/backend_ui/apply/mod.rs:575
+#: src/backend_ui/apply/mod.rs:582
 msgid "Persisted values could not be read."
 msgstr ""
 
-#: src/backend_ui/apply/mod.rs:598
+#: src/backend_ui/apply/mod.rs:605
 msgid "missing"
 msgstr ""
 
 #. TRANSLATORS: {key} is a setting's key, such as "streaming"; {requested} and {actual} are its values.
-#: src/backend_ui/apply/mod.rs:600
+#: src/backend_ui/apply/mod.rs:607
 msgid "{key}: asked for {requested}, read back {actual}"
 msgstr ""
 
@@ -783,47 +787,47 @@ msgstr ""
 msgid "several models"
 msgstr ""
 
-#: ../myna-control/src/backend_apply/mod.rs:98
+#: ../myna-control/src/backend_apply/mod.rs:105
 msgid "selector value must be text"
 msgstr ""
 
-#: ../myna-control/src/backend_apply/mod.rs:116
+#: ../myna-control/src/backend_apply/mod.rs:123
 msgid "the model's settings command could not be found"
 msgstr ""
 
-#: ../myna-control/src/backend_apply/mod.rs:371
+#: ../myna-control/src/backend_apply/mod.rs:416
 msgid "the model's restart command could not be built"
 msgstr ""
 
-#: ../myna-control/src/backend_apply/mod.rs:443
+#: ../myna-control/src/backend_apply/mod.rs:488
 #: ../myna-control/src/adapters/snap/modelctl.rs:257
 msgid "value must be a finite number"
 msgstr ""
 
-#: ../myna-control/src/backend_apply/mod.rs:473
+#: ../myna-control/src/backend_apply/mod.rs:518
 msgid "The model's restart could not be confirmed."
 msgstr ""
 
-#: ../myna-control/src/backend_apply/mod.rs:498
+#: ../myna-control/src/backend_apply/mod.rs:543
 msgid "The model did not restart."
 msgstr ""
 
-#: ../myna-control/src/backend_apply/mod.rs:520
+#: ../myna-control/src/backend_apply/mod.rs:565
 msgctxt "service state"
 msgid "active"
 msgstr ""
 
-#: ../myna-control/src/backend_apply/mod.rs:521
+#: ../myna-control/src/backend_apply/mod.rs:566
 msgctxt "service state"
 msgid "inactive"
 msgstr ""
 
-#: ../myna-control/src/backend_apply/mod.rs:522
+#: ../myna-control/src/backend_apply/mod.rs:567
 msgctxt "service state"
 msgid "failed"
 msgstr ""
 
-#: ../myna-control/src/backend_apply/mod.rs:523
+#: ../myna-control/src/backend_apply/mod.rs:568
 msgctxt "service state"
 msgid "unknown"
 msgstr ""
@@ -908,12 +912,12 @@ msgstr ""
 msgid "Could not ask the desktop to log out."
 msgstr ""
 
-#: src/onboarding_ui/mod.rs:610 src/onboarding_ui/mod.rs:617
+#: src/onboarding_ui/mod.rs:613 src/onboarding_ui/mod.rs:620
 #: src/onboarding_ui/render.rs:203
 msgid "Could not set up Dictation"
 msgstr ""
 
-#: src/onboarding_ui/mod.rs:612
+#: src/onboarding_ui/mod.rs:615
 msgid "The system is busy installing software. Try again in a moment."
 msgstr ""
 

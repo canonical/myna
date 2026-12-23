@@ -352,6 +352,13 @@ fn apply_report(
     match result {
         Ok(success) => (Some(success.snapshot().clone()), None),
         Err(ApplyFailure::CancelledExecution) => (None, None),
+        Err(ApplyFailure::Busy { summary }) => (
+            None,
+            ApplyNotice::failed(
+                gettextrs::gettext("Myna is still updating the model. Try again in a moment."),
+                diagnostics::redact_text(&summary),
+            ),
+        ),
         Err(ApplyFailure::ReadBackMismatch {
             snapshot,
             mismatches,

@@ -96,6 +96,9 @@ type ConfiguratorOutcome = Result<Vec<CommandResult>, SystemConfiguratorError>;
 struct FakeConfigurator {
     calls: Rc<RefCell<Vec<ApplyPreview>>>,
     outcomes: Rc<RefCell<VecDeque<ConfiguratorOutcome>>>,
+    /// How many more reads still find a refresh of the backend running.
+    refreshing: Rc<std::cell::Cell<usize>>,
+    configured_while_refreshing: Rc<std::cell::Cell<bool>>,
 }
 
 impl FakeConfigurator {
@@ -103,7 +106,14 @@ impl FakeConfigurator {
         Self {
             calls: Rc::new(RefCell::new(Vec::new())),
             outcomes: Rc::new(RefCell::new(outcomes.into_iter().collect())),
+            refreshing: Rc::new(std::cell::Cell::new(0)),
+            configured_while_refreshing: Rc::new(std::cell::Cell::new(false)),
         }
+    }
+
+    fn refreshing_for(self, reads: usize) -> Self {
+        self.refreshing.set(reads);
+        self
     }
 
     fn call_count(&self) -> usize {
@@ -160,11 +170,29 @@ impl PackageRuntime for FakeConfigurator {
         unreachable!("an apply never switches backends")
     }
 
+    async fn activity_in_progress(
+        &self,
+        _cancellation: CancellationToken,
+    ) -> Result<Vec<crate::activity::Activity>, String> {
+        let left = self.refreshing.get();
+        if left == 0 {
+            return Ok(Vec::new());
+        }
+        self.refreshing.set(left - 1);
+        Ok(vec![crate::activity::Activity {
+            summary: "Auto-refresh snap \"myna-parakeet\"".into(),
+            mentions: vec!["myna-parakeet".into()],
+            ..Default::default()
+        }])
+    }
+
     async fn configure_backend(
         &self,
         preview: &ApplyPreview,
         _cancellation: CancellationToken,
     ) -> Result<Vec<CommandResult>, crate::ports::SystemConfiguratorFailure> {
+        self.configured_while_refreshing
+            .set(self.refreshing.get() > 0);
         self.calls.borrow_mut().push(preview.clone());
         self.outcomes
             .borrow_mut()
@@ -1135,4 +1163,48 @@ fn required_apply_stops_when_explicit_restart_fails() {
             && stderr == "restart failed"
     ));
     assert_eq!(runner.calls().len(), 1);
+}
+
+#[test]
+fn an_apply_waits_for_a_refresh_of_the_backend_to_finish() {
+    let page = page_with_snapshot(snapshot_with_configuration("sleep-idle-seconds: 30\n"));
+    let preview = prepare_change(&page, "sleep-idle-seconds", ConfigValue::Integer(60)).unwrap();
+    let runtime = FakeConfigurator::scripted([Ok(successful_results(&preview))]).refreshing_for(3);
+    let repository = FakeRepository {
+        snapshots: Rc::new(RefCell::new(VecDeque::from([snapshot_with_configuration(
+            "sleep-idle-seconds: 60\n",
+        )]))),
+    };
+
+    let result = block_on(execute_backend_apply(
+        &preview,
+        &runtime,
+        &repository,
+        CancellationToken::new(),
+    ));
+
+    assert!(result.is_ok());
+    assert!(!runtime.configured_while_refreshing.get());
+    assert_eq!(runtime.refreshing.get(), 0);
+    assert_eq!(runtime.call_count(), 1);
+}
+
+#[test]
+fn an_apply_that_outwaits_the_refresh_says_it_is_busy() {
+    let page = page_with_snapshot(snapshot_with_configuration("sleep-idle-seconds: 30\n"));
+    let preview = prepare_change(&page, "sleep-idle-seconds", ConfigValue::Integer(60)).unwrap();
+    let runtime = FakeConfigurator::scripted([]).refreshing_for(usize::MAX);
+    let repository = FakeRepository {
+        snapshots: Rc::new(RefCell::new(VecDeque::new())),
+    };
+
+    let result = block_on(execute_backend_apply(
+        &preview,
+        &runtime,
+        &repository,
+        CancellationToken::new(),
+    ));
+
+    assert!(matches!(result, Err(ApplyFailure::Busy { .. })));
+    assert_eq!(runtime.call_count(), 0);
 }
