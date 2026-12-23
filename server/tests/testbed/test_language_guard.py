@@ -1,6 +1,7 @@
 """The language guard: when a session says a language cannot be followed."""
 
 import asyncio
+import threading
 
 import numpy as np
 import pytest
@@ -189,3 +190,26 @@ async def test_a_cue_and_a_quiet_voice_are_told_apart():
     assert await guard.settled() == "ko"
     assert len(seen) == 2
     assert min(seen) > 0.02, "the windows start at the voice, not at the cue"
+
+
+@pytest.mark.asyncio
+async def test_a_commit_decoded_before_the_verdict_arrived_is_not_typed():
+    """A starved guest finishes the detector after a cut's decode has begun:
+    the verdict must still gate that decode's words."""
+    verdict_wanted = threading.Event()
+
+    def detect(window):
+        assert verdict_wanted.wait(10), "the cut's decode never began"
+        return "ko", 0.95
+
+    class Model(_FakeParakeetModel):
+        def transcribe_words(self, samples, bias=None, *, display=False, on_lost=None):
+            if not display:
+                verdict_wanted.set()
+            return super().transcribe_words(samples, bias, display=display, on_lost=on_lost)
+
+    adapter = ParakeetAdapter(streaming=True, stream_force_cut_s=12.0, language_detector=detect)
+    adapter._model = Model("invented english words")
+    events = await run(adapter, tone(20.0))
+    assert texts(events) == []
+    assert events[-1].text == ""

@@ -1598,25 +1598,36 @@ class ParakeetAdapter:
         async def emit_on_loop(event: TranscriptionProgress) -> None:
             await emit(event)
 
+        def guarded(
+            guard: LanguageGuard, samples: NDArray[np.float32], offset: float, display: bool
+        ) -> Hypothesis:
+            """A language Parakeet cannot follow: a dictation gets no text;
+            the rest get one marker for the span, shown as a draft and
+            committed once, then nothing."""
+            if guard.silent:
+                return Hypothesis(words=[])
+            if display or not marked:
+                if not display:
+                    marked.append(None)
+                span = len(samples) / PARAKEET_RATE
+                return Hypothesis(words=[Word(guard.marker, offset, offset + span)])
+            return Hypothesis(words=[])
+
         def decode(
             samples: NDArray[np.float32], offset: float, *, display: bool = False
         ) -> Hypothesis:
             if guard is not None and guard.language is not None:
-                # A language Parakeet cannot follow: a dictation gets no text;
-                # the rest get one marker for the span, shown as a draft and
-                # committed once, then nothing.
-                if guard.silent:
-                    return Hypothesis(words=[])
-                if display or not marked:
-                    if not display:
-                        marked.append(None)
-                    span = len(samples) / PARAKEET_RATE
-                    return Hypothesis(words=[Word(guard.marker, offset, offset + span)])
-                return Hypothesis(words=[])
+                return guarded(guard, samples, offset, display)
             majflt_before = sample_majflt()
             words = model.transcribe_words(
                 samples, bias, display=display, on_lost=None if display else lost.append
             )
+            if guard is not None and not display:
+                # A starved machine can finish the detector after this decode
+                # began: what it heard gates these words too.
+                asyncio.run_coroutine_threadsafe(guard.settled(), event_loop).result()
+                if guard.language is not None:
+                    return guarded(guard, samples, offset, display)
             warning = model.pressure_monitor.observe_decode(majflt_before, sample_majflt())
             if warning is not None:
                 progress = TranscriptionProgress(
