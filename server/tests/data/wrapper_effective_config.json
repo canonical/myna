@@ -258,7 +258,7 @@
   "share_provider": true,
   "stream_arm_s": 15.0,
   "stream_force_cut_s": 60.0,
-  "stream_partial_cadence_s": 2.0,
+  "stream_partial_cadence_s": 0.5,
   "stream_partial_tail_s": 0.0,
   "stream_silence_cut_s": 0.5,
   "streaming": true
@@ -280,7 +280,7 @@
   "share_provider": true,
   "stream_arm_s": 15.0,
   "stream_force_cut_s": 60.0,
-  "stream_partial_cadence_s": 2.0,
+  "stream_partial_cadence_s": 0.5,
   "stream_partial_tail_s": 0.0,
   "stream_silence_cut_s": 0.5,
   "streaming": true
@@ -302,7 +302,7 @@
   "share_provider": true,
   "stream_arm_s": 15.0,
   "stream_force_cut_s": 60.0,
-  "stream_partial_cadence_s": 2.0,
+  "stream_partial_cadence_s": 0.5,
   "stream_partial_tail_s": 0.0,
   "stream_silence_cut_s": 0.5,
   "streaming": false
@@ -324,7 +324,7 @@
   "share_provider": true,
   "stream_arm_s": 15.0,
   "stream_force_cut_s": 60.0,
-  "stream_partial_cadence_s": 2.0,
+  "stream_partial_cadence_s": 0.5,
   "stream_partial_tail_s": 0.0,
   "stream_silence_cut_s": 0.5,
   "streaming": false

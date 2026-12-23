@@ -76,8 +76,6 @@ class Profile:
     stream_silence_cut_s: float | None = None
     stream_force_cut_s: float | None = None
     stream_partial_cadence_s: float | None = None
-    # Devices whose cadence is not the family's own.
-    stream_partial_cadence_by_device: dict[str, float] = field(default_factory=dict)
     stream_partial_tail_s: float | None = None
     textnorm: str | None = None
     # --device auto: the oldest CUDA driver the family runs on, and whether
@@ -87,9 +85,6 @@ class Profile:
 
     def idle_for(self, device: str) -> float:
         return self.idle_seconds_by_device.get(device, self.idle_seconds)
-
-    def partial_cadence_for(self, device: str) -> float | None:
-        return self.stream_partial_cadence_by_device.get(device, self.stream_partial_cadence_s)
 
 
 def _chunked(cadence: float) -> Profile:
@@ -111,8 +106,6 @@ PROFILES: dict[str, Profile] = {
     ),
     "parakeet": replace(
         _chunked(0.5),
-        # 0.5 s is measured on the CPU only.
-        stream_partial_cadence_by_device={CUDA: 2.0},
         stream_partial_tail_s=0.0,
         cuda_min_version=(13, 0),
         also_cpu_on_cuda=True,

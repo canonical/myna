@@ -84,7 +84,7 @@ Committing:
 
 Showing:
 
-- `stream-partial-cadence-seconds=0.5` (`2` on the NVIDIA engine) — how often
+- `stream-partial-cadence-seconds=0.5` — how often
   the uncommitted window is re-decoded for display; `0` shows nothing until the
   first commit
 - `stream-partial-tail-seconds=0` — `0` decodes the whole uncommitted window;

@@ -181,7 +181,7 @@ def effective(argv: list[str]) -> dict[str, Any]:
     if resolve is not None:
         resolve(args, {})
     adapter = args.adapter
-    cadence_default = {"parakeet": 2.0, "indicconformer": 2.0, "funasr": 0.5}.get(adapter)
+    cadence_default = {"parakeet": 0.5, "indicconformer": 2.0, "funasr": 0.5}.get(adapter)
 
     def knob(name: str, default: float | None) -> float | None:
         value = getattr(args, name, None)

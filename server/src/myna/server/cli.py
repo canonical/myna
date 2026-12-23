@@ -486,12 +486,11 @@ def resolve_args(args: argparse.Namespace, environ: Mapping[str, str] | None = N
         "stream_arm_s",
         "stream_silence_cut_s",
         "stream_force_cut_s",
+        "stream_partial_cadence_s",
         "stream_partial_tail_s",
     ):
         if getattr(args, attr) is None:
             setattr(args, attr, getattr(profile, attr))
-    if args.stream_partial_cadence_s is None:
-        args.stream_partial_cadence_s = profile.partial_cadence_for(args.device)
     if args.adapter == "funasr" and args.funasr_textnorm is None:
         args.funasr_textnorm = profile.textnorm
     if args.adapter == "whisper":
