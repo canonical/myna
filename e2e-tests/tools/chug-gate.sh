@@ -39,7 +39,7 @@ done
 [ $# -ge 2 ] || { sed -n '2,/^set -u/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 2; }
 SHA=$(git rev-parse --verify "$1^{commit}") || exit 2
 shift
-[ "$JOBS" -ge 1 ] && [ "$JOBS" -le 5 ] || { echo "--jobs is 1 to 5" >&2; exit 2; }
+if [ "$JOBS" -lt 1 ] || [ "$JOBS" -gt 5 ]; then echo "--jobs is 1 to 5" >&2; exit 2; fi
 SHORT=${SHA:0:12}
 GATE=gate-$SHORT
 ssh_() { ssh -o ControlMaster=no -o ControlPath=none "$HOST" "$@"; }
