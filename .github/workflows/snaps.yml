@@ -56,6 +56,10 @@ on:
         description: Channel to release to, e.g. edge or edge/rc1
         type: string
         default: edge
+      rebuild:
+        description: Build every snap, though main already released its inputs
+        type: boolean
+        default: false
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
@@ -193,7 +197,9 @@ jobs:
         with:
           fetch-depth: 0
 
-      # A branch push of inputs already published builds nothing: on main
+      # A branch push, or a dispatch that does not publish (ready-targeted
+      # starts one) and does not set `rebuild`, of inputs already published
+      # builds nothing: on main
       # dev/publish-snap.sh releases that revision, elsewhere it is skipped.
       - name: Inputs
         id: inputs
@@ -202,7 +208,7 @@ jobs:
 
       - uses: actions/cache/restore@v6
         id: released
-        if: matrix.reuse && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch'))
+        if: matrix.reuse && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch') || (github.event_name == 'workflow_dispatch' && !inputs.publish && !inputs.rebuild))
         with:
           path: released
           key: released-${{ matrix.name }}-${{ matrix.arch }}-${{ steps.inputs.outputs.hash }}
@@ -247,8 +253,8 @@ jobs:
               msg="skipped: inputs published as rev ${{ steps.store.outputs.revision }}"
           elif [ -n "${{ steps.store.outputs.revision }}" ]; then
               msg="reused rev ${{ steps.store.outputs.revision }}"
-          elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ "$GITHUB_REF_TYPE" = tag ]; then
-              msg="built: tags and manual runs always build"
+          elif [ "$GITHUB_REF_TYPE" = tag ] || [ "${{ inputs.publish }}" = true ] || [ "${{ inputs.rebuild }}" = true ]; then
+              msg="built: tags, publishing and rebuild runs always build"
           elif [ "${{ steps.released.outputs.cache-hit }}" = true ]; then
               msg="built: revision $(cat released/revision) left the store"
           else
