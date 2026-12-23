@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: installed
-# shard: 14
+# shard: 15
 # What Orca says on the Plugins and Past Dictations pages, by keyboard: Return
 # on their rows in the Dictation page opens them, and their controls are
 # spoken with names, roles and states.

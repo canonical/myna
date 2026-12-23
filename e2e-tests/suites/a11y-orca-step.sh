@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: dictation
-# shard: 14
+# shard: 1
 # requires: E2E_TEXT_SNAP E2E_TEXT_COMP
 # What Orca says on a step's settings page and its Advanced group, by keyboard,
 # with the tree's myna-text installed (the rig of step-settings).

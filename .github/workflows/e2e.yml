@@ -493,7 +493,7 @@ jobs:
   # of job setup and image import, 2.7 minutes per snapshot two suites or more
   # of it share, and its suites. GNOME's suites alone are 95 minutes. Re-run the
   # tool when suites are added or their times move; its test fails a shard
-  # over 15.5 minutes.
+  # over 17 minutes.
   e2e:
     needs: [changes, plan, fake-backend, text-snap, myna-deb, diarization-snap, config-binary, images, backends, store-inputs, backends-build, myna-snap]
     # `backends-build` and `myna-snap` are needs: a shard that waited for them

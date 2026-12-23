@@ -83,7 +83,7 @@ none falls between jobs. `tools/balance-shards.py --write` assigns the headers
 from `shard-times.tsv` (seconds per suite and desktop, the `[timing] e2e suite
 X` lines of a green Ready run); run it when suites are added or their times
 move, and update the table from a fresh run. `tools/test_shards.py` fails a
-shard modelled over 15.5 min. The myna-config binary is built once by the
+shard modelled over 17 min. The myna-config binary is built once by the
 `config-binary` job and handed to the shards, which launch no workshop.
 Artifacts, inconclusive records and screenshots carry the shard in their
 names (`e2e-<set>-<shard>`).

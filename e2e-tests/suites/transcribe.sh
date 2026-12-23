@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: rig
-# shard: 11
+# shard: 8
 # requires: E2E_MYNA_DEB
 # What a person does on the Transcribe tab, on the real model (the tree's
 # Parakeet), the installed myna snap and the desktop's own session:
