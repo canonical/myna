@@ -25,7 +25,8 @@ Layout=
 0=Default
 PROFILE
     if plasma; then
-        kwin_input_method /usr/share/applications/org.fcitx.Fcitx5.desktop
+        kwin_start_fcitx5
+        return
     else
         # GNOME's own IBus is stopped first. Left running, fcitx5 kills it
         # and systemd restarts it at once: on a slow machine the restart
@@ -72,6 +73,18 @@ kwin_restart_fcitx5() {
         wait_until 10 sh -c "! kill -0 $was 2>/dev/null" && gone=yes
         kwin_input_method /usr/share/applications/org.fcitx.Fcitx5.desktop
         [ $gone = yes ] && wait_until 6 fcitx5_serves && return
+    done
+    return 1
+}
+
+# KWin misses the switch on now and then too (see above): asked again from
+# off, as a person would, until it has started fcitx5.
+kwin_start_fcitx5() {
+    for _ in 1 2 3; do
+        kwin_input_method /usr/share/applications/org.fcitx.Fcitx5.desktop
+        wait_until 10 fcitx5_serves && return
+        kwin_input_method
+        sleep 1
     done
     return 1
 }
