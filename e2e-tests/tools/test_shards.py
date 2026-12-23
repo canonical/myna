@@ -58,7 +58,7 @@ class ShardTest(unittest.TestCase):
     def test_the_matrix_lists_every_shard(self):
         workflow = (balance.HERE.parent / ".github/workflows/e2e.yml").read_text()
         listed = re.search(
-            r"shard: \$\{\{ fromJSON\(inputs.upgrade_channel && '\[\"1\"\]'"
+            r"shard: \$\{\{ fromJSON\(.*inputs.upgrade_channel && '\[\"1\"\]'"
             r" \|\| '(\[.*?\])'\) \}\}",
             workflow,
         )
