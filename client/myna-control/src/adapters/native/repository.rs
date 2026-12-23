@@ -223,6 +223,7 @@ impl BackendRepository for NativeBackendRepository {
                     ServiceState::Inactive
                 },
             }],
+            notices: Vec::new(),
         });
         snapshot
     }

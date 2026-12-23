@@ -1,0 +1,14 @@
+{
+  "engine": "nvidia-gpu",
+  "services": {"server": "inactive"},
+  "entrypoints": {
+    "myna": {
+      "unix-socket": "/var/snap/myna-whisper/common/share/provider/myna.sock",
+      "unix-socket-url": "ws://unix/v1"
+    }
+  },
+  "model": null,
+  "notices": [
+    "No model for nvidia-gpu fits system requirements. Run 'myna-whisper use-engine --auto --verbose' for details"
+  ]
+}

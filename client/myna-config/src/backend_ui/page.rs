@@ -353,6 +353,13 @@ fn populate_backend_page(page_widget: &ui::BackendPage, page: &BackendPage, ui: 
             }))
             .build();
         overview.add(&service_row);
+        for notice in status.notices() {
+            let notice_row = adw::ActionRow::builder()
+                .title(gettextrs::gettext("Needs attention"))
+                .subtitle(escape_markup(notice))
+                .build();
+            overview.add(&notice_row);
+        }
     }
     groups.push(overview);
     if let Some(shared) = ui.shared_note(page.identity().provider()) {

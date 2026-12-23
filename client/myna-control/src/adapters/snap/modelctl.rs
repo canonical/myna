@@ -61,6 +61,8 @@ struct RawStatus {
     services: BTreeMap<String, String>,
     #[serde(default, deserialize_with = "null_as_default")]
     entrypoints: BTreeMap<String, BTreeMap<String, String>>,
+    #[serde(default, deserialize_with = "null_as_default")]
+    notices: Vec<String>,
 }
 
 pub fn parse_status(input: &str) -> Result<BackendStatus, ParseError> {
@@ -91,7 +93,10 @@ pub fn parse_status(input: &str) -> Result<BackendStatus, ParseError> {
             },
         })
         .collect();
-    Ok(BackendStatus { services })
+    Ok(BackendStatus {
+        services,
+        notices: raw.notices,
+    })
 }
 
 #[derive(Deserialize)]

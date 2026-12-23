@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-23 10:42+0000\n"
+"POT-Creation-Date: 2026-12-23 17:56+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -47,8 +47,8 @@ msgstr ""
 msgid "No audio, transcript, or filesystem path is ever included."
 msgstr ""
 
-#: data/diagnostics-page.blp:49 src/backend_ui/diagnostics.rs:452
-#: src/backend_ui/diagnostics.rs:507
+#: data/diagnostics-page.blp:49 src/backend_ui/diagnostics.rs:460
+#: src/backend_ui/diagnostics.rs:515
 msgid "Refresh"
 msgstr ""
 
@@ -545,40 +545,40 @@ msgstr ""
 msgid "Unknown"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:436
+#: src/backend_ui/diagnostics.rs:444
 msgid "Installed snaps"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:437
+#: src/backend_ui/diagnostics.rs:445
 msgid "Model connections"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:438
+#: src/backend_ui/diagnostics.rs:446
 msgid "Model control command"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:439
+#: src/backend_ui/diagnostics.rs:447
 msgid "Model settings"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:440
+#: src/backend_ui/diagnostics.rs:448
 msgid "Model status"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:441
+#: src/backend_ui/diagnostics.rs:449
 msgid "Available models"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:442
+#: src/backend_ui/diagnostics.rs:450
 msgid "Available engines"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:448 src/backend_ui/diagnostics.rs:511
+#: src/backend_ui/diagnostics.rs:456 src/backend_ui/diagnostics.rs:519
 msgid "Applying changes…"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:450 src/backend_ui/diagnostics.rs:503
-#: src/backend_ui/page.rs:438
+#: src/backend_ui/diagnostics.rs:458 src/backend_ui/diagnostics.rs:511
+#: src/backend_ui/page.rs:445
 msgid "Refreshing…"
 msgstr ""
 
@@ -648,68 +648,72 @@ msgstr ""
 msgid "No service health reported"
 msgstr ""
 
-#: src/backend_ui/page.rs:371
+#: src/backend_ui/page.rs:358
+msgid "Needs attention"
+msgstr ""
+
+#: src/backend_ui/page.rs:378
 msgid "Loading"
 msgstr ""
 
-#: src/backend_ui/page.rs:372
+#: src/backend_ui/page.rs:379
 msgid "Reading this model's settings…"
 msgstr ""
 
-#: src/backend_ui/page.rs:381
+#: src/backend_ui/page.rs:388
 msgid "No configuration reported"
 msgstr ""
 
-#: src/backend_ui/page.rs:383
+#: src/backend_ui/page.rs:390
 msgid "The model answered but reported no settings to change."
 msgstr ""
 
-#: src/backend_ui/page.rs:393
+#: src/backend_ui/page.rs:400
 msgid "Some data is unavailable"
 msgstr ""
 
-#: src/backend_ui/page.rs:395
+#: src/backend_ui/page.rs:402
 msgid "Raw failure details are recorded on the Diagnostics page."
 msgstr ""
 
-#: src/backend_ui/page.rs:452
+#: src/backend_ui/page.rs:459
 msgid ""
 "How Myna is installed sets these. They are shown as the model reports them."
 msgstr ""
 
-#: src/backend_ui/page.rs:476
+#: src/backend_ui/page.rs:483
 msgid "General"
 msgstr ""
 
-#: src/backend_ui/page.rs:477
+#: src/backend_ui/page.rs:484
 msgid "Runtime"
 msgstr ""
 
-#: src/backend_ui/page.rs:478
+#: src/backend_ui/page.rs:485
 msgid "Advanced"
 msgstr ""
 
-#: src/backend_ui/page.rs:479
+#: src/backend_ui/page.rs:486
 msgid "Sensitive"
 msgstr ""
 
-#: src/backend_ui/page.rs:486
+#: src/backend_ui/page.rs:493
 msgid "Common settings for this model."
 msgstr ""
 
-#: src/backend_ui/page.rs:489
+#: src/backend_ui/page.rs:496
 msgid "Runtime and performance related settings."
 msgstr ""
 
-#: src/backend_ui/page.rs:492
+#: src/backend_ui/page.rs:499
 msgid "Advanced settings."
 msgstr ""
 
-#: src/backend_ui/page.rs:495
+#: src/backend_ui/page.rs:502
 msgid "Internal and sensitive values are shown for diagnostics only."
 msgstr ""
 
-#: src/backend_ui/page.rs:523
+#: src/backend_ui/page.rs:530
 msgid "Sensitive value (redacted)"
 msgstr ""
 
@@ -800,7 +804,7 @@ msgid "the model's restart command could not be built"
 msgstr ""
 
 #: ../myna-control/src/backend_apply/mod.rs:488
-#: ../myna-control/src/adapters/snap/modelctl.rs:257
+#: ../myna-control/src/adapters/snap/modelctl.rs:262
 msgid "value must be a finite number"
 msgstr ""
 
@@ -1164,7 +1168,7 @@ msgid "Add a word or phrase"
 msgstr ""
 
 #: src/list_editor_ui.rs:94 src/graph_editor_ui.rs:98
-#: src/step_options_ui/table.rs:480
+#: src/step_options_ui/table.rs:483
 msgid "Add"
 msgstr ""
 
@@ -2071,7 +2075,7 @@ msgstr ""
 #. TRANSLATORS: beside a group of commands the step does not
 #. listen for; they stay listed so they can be found and edited.
 #: ../myna-control/src/graph_edit.rs:377 src/captions_live.rs:135
-#: src/step_options_ui/table.rs:123
+#: src/step_options_ui/table.rs:124
 msgid "Off"
 msgstr ""
 
@@ -2385,7 +2389,7 @@ msgid ""
 msgstr ""
 
 #: src/captions_look_ui.rs:115 src/step_options_ui/renderer.rs:42
-#: src/step_options_ui/table.rs:440
+#: src/step_options_ui/table.rs:442
 msgid "Reset"
 msgstr ""
 
@@ -3953,21 +3957,21 @@ msgstr ""
 msgid "Filter"
 msgstr ""
 
-#: src/step_options_ui/table.rs:384
+#: src/step_options_ui/table.rs:386
 msgid "Restore"
 msgstr ""
 
 #. TRANSLATORS: a button's name; {row} is the words a row says.
-#: src/step_options_ui/table.rs:388
+#: src/step_options_ui/table.rs:390
 msgid "Restore {row}"
 msgstr ""
 
-#: src/step_options_ui/table.rs:446
+#: src/step_options_ui/table.rs:448
 msgid "Delete"
 msgstr ""
 
 #. TRANSLATORS: a menu button's name; {row} is the words a row says.
-#: src/step_options_ui/table.rs:459
+#: src/step_options_ui/table.rs:461
 msgid "Actions for {row}"
 msgstr ""
 

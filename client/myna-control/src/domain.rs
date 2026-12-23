@@ -363,9 +363,16 @@ impl ServiceHealth {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BackendStatus {
     pub(crate) services: Vec<ServiceHealth>,
+    pub(crate) notices: Vec<String>,
 }
 
 impl BackendStatus {
+    /// What modelctl says needs attention, such as no model fitting the
+    /// machine. Already worded, and naming the command to run.
+    pub fn notices(&self) -> &[String] {
+        &self.notices
+    }
+
     pub fn services(&self) -> &[ServiceHealth] {
         &self.services
     }

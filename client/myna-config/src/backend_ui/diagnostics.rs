@@ -414,6 +414,14 @@ fn backend_diagnostic_from(
             .errors()
             .iter()
             .map(problem_from_surface_error)
+            .chain(
+                snapshot
+                    .and_then(|snapshot| snapshot.status())
+                    .into_iter()
+                    .flat_map(myna_control::domain::BackendStatus::notices)
+                    .map(String::as_str)
+                    .map(diagnostics::redact_text),
+            )
             .collect(),
     }
 }

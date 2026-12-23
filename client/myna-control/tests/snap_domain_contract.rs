@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 const CONNECTIONS: &str = include_str!("fixtures/snapd-connections.json");
 const MODELCTL_GET: &str = include_str!("fixtures/snap-get.txt");
 const STATUS: &str = include_str!("fixtures/snap-status.json");
+const STATUS_NO_MODEL: &str = include_str!("fixtures/snap-status-no-model.json");
 const MODELS: &str = include_str!("fixtures/snap-list-models.json");
 const ENGINES: &str = include_str!("fixtures/snap-list-engines.json");
 
@@ -337,4 +338,24 @@ fn staged_changes_reject_noops() {
     )
     .unwrap_err();
     assert_eq!(error.to_string(), "streaming: staged value is unchanged");
+}
+
+#[test]
+fn a_status_with_no_model_that_fits_keeps_modelctls_notice() {
+    let status = parse_status(STATUS_NO_MODEL).unwrap();
+    assert_eq!(
+        status.notices(),
+        [
+            "No model for nvidia-gpu fits system requirements. Run 'myna-whisper use-engine --auto --verbose' for details"
+        ]
+    );
+    assert!(!status.services()[0].is_active());
+}
+
+#[test]
+fn a_status_without_notices_has_none() {
+    assert_eq!(
+        parse_status(STATUS).unwrap().notices(),
+        <&[String]>::default()
+    );
 }
