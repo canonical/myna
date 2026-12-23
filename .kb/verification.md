@@ -1,34 +1,51 @@
 # Preface
 
-Read before reporting any code change as done. Defines the merge gates, test discipline, and coverage rules.
+Read before checking an edit, reporting a change as done, or handing a commit to a landing batch. It says which check answers which question, what done means, and the traps that cost days.
 
 Read the top-level `.kb/agents.md` file before continuing below.
 
 
 # Overview
 
-`Makefile` is the single source of truth for CI gates. `make preflight` runs `check` (static gates), then `test-client-hermetic` (plain, since coverage builds leave out `dev_lab` code and its tests), `coverage-gate` (the client and server suites, instrumented, and the patch-coverage gate) beside `test-extension`, then `test-noble` - the exact merge bar, each suite once. `make test` runs all the suites plain. `make coverage` adds human-readable reports (HTML, lcov, dead-code digest, GJS coverage). Outside the merge bar: `spread-*` (confined e2e), `e2e` (AT-SPI on GNOME/Xubuntu/Kubuntu VMs via `E2E_DESKTOP`), and `testflinger` (lab hardware FLEURS accuracy on noble, the AMD NPU engine on XDNA2 noble, capture continuity on resolute). Everything runs inside Workshop so local green matches CI green.
+Check an edit in about a minute, on the lab host (`MYNA_LAB_HOST=chug`), and run the slow things once, on the finished change:
 
-Component targets follow `<verb>-<component>` (`fmt`, `lint`, `test`, `cov`, `mutate`, `build` over `client`, `server`, `extension`, plus sub-suites like `test-client-gated`). Run `make help` for the full list.
+| Question | Run | Takes |
+|---|---|---|
+| Does the logic work? | `make test-client-hermetic TEST='--workspace --test <file>'`, `make test-server TEST='<pytest args>'` | seconds once built |
+| Does Settings show or do it? | `dev/lab/check.sh --steps FILE` (driver steps, GNOME, Plasma and Xfce at once) | ~30 s |
+| Does the captions window, HUD or a desktop draw it? | `dev/lab/check.sh --bin NAME --probe FILE` | 30-60 s |
+| Is a suite's new or failing step right? | the same steps through `--steps`, never the suite | ~1 min |
+| Does the e2e harness still hold? | `make test-e2e-tools` (also for any `.github/workflows/` edit: tests read them) | seconds |
+| Will CI's static battery pass? | `make check` in Workshop (CI's shellcheck, ruff, xgettext; the host's differ) | minutes |
+| Is it ready to land? | the touched suite once, `make preflight`, then a landing batch | 10+ min |
+
+Before anything over two minutes, say what it answers that a row above cannot. When the lab cannot do something, extend it (`dev/lab/probes/`, `desktop-lib.sh`); never fall back to a hand-made VM, a snap or deb build, or a suite to see whether an edit works. Lab details: `dev/README.md`.
 
 
 # Important
 
-- **Required gates** - Run `make check` and `make test-<component>` for every touched component before calling a change done (report red gates as red with output); run `make preflight` before proposing a merge. Scope iteration with `make test-client-hermetic TEST='--workspace --test <file>'` (avoid `-p <crate>`, which rebuilds shared deps with different feature sets) or `make test-server TEST='<pytest args>'`.
-- **Python hygiene** - `lint-server` checks server and dev tooling with Ruff complexity (maximum 20), security, simplification, return, pytest, Ruff-specific and print rules. Intentional CLI output has named exemptions. `lint-suppressions` tokenizes Python comments as well as auditing Rust attributes: guarded `noqa` and `type: ignore` need an issue reference in their comment or a path/code approval with rationale in `dev/lint-suppressions.toml`. Blankets remain guarded and string literals are not suppressions.
-- **Fix the code, not the gate** - Never silence a lint, skip a test, lower a threshold, or widen an allowlist to pass; change a wrong gate in its own commit with rationale.
-- **Patch coverage** - `make coverage-gate` enforces 80% of changed coverable lines (5-line floor) against `COV_BASE` (default `origin/main`). Run it whenever adding or moving logic, and check `make coverage`'s dead-code digest. Delete genuinely unreachable code (test callers do not count); close measurement gaps by instrumenting or testing reached code.
-- **Zero-line coverage trap** - `0/0 changed coverable lines` means unmeasured, not passed. `cargo-llvm-cov` ignores paths containing `tests/`, `examples/`, or `benches/` (including `#[path = "../build/x.rs"]` inside an integration test). Share build-script code via `include!(concat!(env!("CARGO_MANIFEST_DIR"), "/build/x.rs"))` and verify it appears in `client/target/coverage/rust.lcov`.
-- **Explicit env gates** - Tests needing a display or service must gate on an explicit variable (`MYNA_CONFIG_GTK_TESTS`, `MYNA_HUD_GTK_TESTS`, `MYNA_DBUS_TESTS`, `MYNA_IBUS_TESTS`, etc.) and report when skipped. Never skip on environment probing alone. With the gate set, an unreachable service must fail naming the service, never skip. `dev/gated-tests.sh` sets each gate only after its service responds and fails if one dies.
-- **Harness fidelity and thread isolation** - Stand up what the product actually selects (e.g. a virtual source `map_input_device` does not discard) and self-check it. Reproduce concurrency/thread-count flakes with `taskset -c 0-3` (CI runs 4 threads).
-- **Real UI and user-level proof** - Do not stop at direct handler probes that bypass focus/event delivery. Assert real preconditions (focus, grabs), run `make test-noble`, and drive real input (`xdotool` under Xvfb, uinput on a live session). Verify features end-to-end on an installed snap + deb across every UI option, measuring user-visible tail metrics (max freeze, p90, words lost), not medians.
-- **Desktop inner loop: the lab, never ad hoc** - Try a change to a desktop client (Myna Settings, captions window, HUD, hud-host, anything that depends on KWin, xfwm or Mutter) with `dev/lab/check.sh` (`dev/README.md`; for Settings, `--steps FILE` drives it with the e2e suites' own steps, and a suite step is debugged there too, never by rerunning its suite): it builds the binaries on the lab host and runs a probe in copy-on-write copies of the e2e VMs, about 30-45 s a round on every desktop at once. Write the probe under `dev/lab/probes/` on `desktop-lib.sh` (window list, screenshots, uinput pointer, PASS/FAIL), not as a one-off script beside a hand-made VM; extend the lab when it cannot do something. Never build a snap or deb, run a suite, or provision or refresh a VM to see whether an edit works: those are the merge bar, run once when the probes pass. The lab host refreshes its VMs nightly (`dev/lab/setup-host.sh`).
-- **Headless GTK suites** - GTK suites run on both Xvfb and headless mutter via `dev/headless-gtk.sh` (`ui-check` and `cov` loop over `--x11` and `--wayland`). On the host run them only through it, never bare `xvfb-run` (which leaves `WAYLAND_DISPLAY` set so GTK paints on the live desktop): `cd client && MYNA_CONFIG_GTK_TESTS=1 GIO_USE_VFS=local ../dev/headless-gtk.sh --wayland cargo test -p myna-config --lib -- --test-threads=1`.
-- **No physical hardware required** - Integration suites use virtual sources/devices (null-sink, `pw-loopback`, fake backend snap); real hardware runs only in Testflinger.
-- **Test design and pruning** - Prefer functional tests through supported interfaces with fake externals for deterministic faults, plus a smaller real-adapter suite for fidelity. Before removing implementation-coupled tests, preserve their behavioral, protocol, security, cancellation, and recovery guarantees in the functional suite (verified with production-only coverage and scoped mutation testing).
-- **Red then green** - Write the failing test first and watch it fail for the right reason, implement minimally, then refactor. Bug fixes start with a user-level E2E reproducer turned into a failing test.
-- **Gated lane on chug** - chug needs `sudo apt install fcitx5 libfcitx5core-dev fcitx5-modules-dev cmake` once (plus ibus, pipewire, wireplumber, gstreamer tools, uv); `dev/gated-tests.sh` fails without fcitx5 on purpose, there and in CI. Run it from a clone of the tree, never a copy of the script: it takes the schema from `client/data` and fails when it is missing. `dictation_e2e` needs `cd server && uv sync` in that clone (a private `.venv` per clone, never shared with a container).
-- **Scoped mutation testing** - Use when test strength is in doubt (escaped bugs, new state machines, protocol paths, thresholds): `make mutate-client MUTATE='-p <crate> -f <file>'` or `make mutate-server MUTATE='<module glob>*'`. Resolve every surviving mutant. `mutate-client` runs under `dev/gated-tests.sh` + Xvfb with UI gates set, every process capped at 12 GB of address space (`ulimit -v`) and each mutant at 120 s, so a runaway mutant fails its test instead of exhausting the machine. Because `cargo-mutants` runs bare `cargo test`, serial suites must self-serialize (`exclusive()`) and tests reading outside `client/` must resolve via `MYNA_REPO_ROOT` (falling back to two levels above manifest).
-- **Manual coverage** - Instrument manual runs with `cargo llvm-cov run --no-report --bin <name> -- ...` (`client/`) or `coverage run --parallel-mode --context=usecase:manual -m myna.server ...` (`server/`), then regenerate merged exports as in `dev/exercise.sh`.
-- **AppArmor denial gate** - Spread, e2e, and Testflinger fail on any `snap.myna*` AppArmor denial (`tests/lib/apparmor_denials.py`). Fix the root cause; allowlist only proven harmless external denials with evidence, and remove entries once fixed. Judge on a fresh VM, not a workstation's `journalctl -b`.
-- **Generated files** - Regenerate, never hand-edit (`make i18n` for translation templates, targets for corpora/coverage).
+## Done
+
+- Done is `make check` plus `make test-<component>` green for every touched component, and `make coverage-gate` when logic was added or moved. `make preflight` is the merge bar. Report a red gate as red, with its output.
+- Red then green: a fix starts from a user-level reproduction turned into a failing test; watch it fail for the right reason before the fix.
+- Fix the code, not the gate: never silence a lint, skip a test, lower a threshold or widen an allowlist to pass. A wrong gate changes in its own commit, with the reason.
+- Regenerate, never hand-edit, generated files. `.pot` files come from `make i18n` in Workshop; the host's gettext 1.0 adds `rust-format` flags and drops `c-format` ones, so a host-made template fails `i18n-check`.
+- A lane's "lint ok" is not the batch's: whoever assembles a batch reruns `make check` and `make test-e2e-tools` on the assembled tree before pushing. Batch 15 restarted its matrix three times on a ruff error, a stale workflow regex and an SC2015 the host shellcheck missed.
+
+## Tests that tell the truth
+
+- Wait for state, never for time. A click goes where a widget has stayed for 0.2 s (the driver re-reads its position), a dictation stops when the clip has played, a refresh waits for snapd to settle. A fixed sleep is only right where it measures product time (speech length) or is a negative control.
+- A test VM holds auto-refresh (`snap refresh --hold` in `wait_snapd_idle`); otherwise an edge publish mid-run refuses the next install.
+- A starved guest loses audio and focus: `run-suite.sh` reports steal and kswapd per failure (`note: guest starved`) and reruns lost capture once. Read that line before calling a red a product bug, and keep chug's load under about 16 when a clean result matters.
+- A desktop crash is evidence, not noise: e2e VMs keep a core and `coredumpctl info` for any gnome-shell crash under `out/cores/`. Tolerate an upstream crash only by its exact signature (`shell_crashes_unexplained`), never by name.
+- Gated tests opt in by an explicit variable (`MYNA_CONFIG_GTK_TESTS`, `MYNA_DBUS_TESTS`, `MYNA_IBUS_TESTS`, ...), report when skipped, and fail, naming the service, when the gate is set and the service is gone. `dev/gated-tests.sh` sets each gate only once its service answers.
+- Stand up what the product selects (a virtual source it does not discard) and drive real input (uinput, AT-SPI, `xdotool` under Xvfb); a direct handler call proves nothing about focus or event delivery. Reproduce thread-count flakes with `taskset -c 0-3` (CI has 4 threads).
+- On the host, GTK suites run only through `dev/headless-gtk.sh` (`--x11`, `--wayland`), never bare `xvfb-run`, which paints on the live desktop.
+- `0/0 changed coverable lines` is unmeasured, not passed: `cargo-llvm-cov` drops paths with `tests/`, `examples/` or `benches/`. Delete unreachable code rather than test it.
+- When test strength is in doubt (an escaped bug, a state machine, a threshold), run scoped mutation testing once per batch: `make mutate-client MUTATE='-p <crate> -f <file>'`, `make mutate-server MUTATE='<glob>*'`.
+- Spread, e2e and Testflinger fail on any `snap.myna*` AppArmor denial; allowlist only a proven external denial, with evidence, judged on a fresh VM.
+
+## Where things run
+
+- Every test run, build and VM goes to the lab host, never the laptop. Server tests run in a full git clone there, never a copied tree, and a gated lane needs fcitx5, ibus and PipeWire installed once (`dev/gated-tests.sh` fails without them on purpose).
+- Real hardware runs only in Testflinger; everything else uses virtual sources and the fake backend snap.
