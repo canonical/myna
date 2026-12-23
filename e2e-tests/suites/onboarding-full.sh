@@ -26,7 +26,7 @@ shot --polkit allow --monitor "$P" \
     "waitfor:Next@$BTN" shot:$S/01-welcome.png \
     "click:Next@$BTN" "waitfor:Install all components" shot:$S/02-components.png \
     "click:Install all components" "gone:Install all components" shot:$S/03-installing.png \
-    "burst:$P-install:5:900:How to dictate" \
+    "burst:$P-install:5:900:How to dictate=failed" \
     "waitfor:Done@$BTN" shot:$S/04-how-to-dictate.png \
     "click:Done@$BTN" "waitfor:Diagnostics" shot:$S/05-settings.png
 ran=$?

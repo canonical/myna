@@ -351,6 +351,36 @@ class FailedOffer(unittest.TestCase):
             driver.failed_offer("0.3:Done|Install=failed")
 
 
+class Burst(Patched):
+    def run_burst(self, showing):
+        shots = []
+        self.patch("find", lambda name: name if name in showing else None)
+        self.patch("OUT_DIR", "/out")
+        saved = (driver.subprocess.run, driver.time.sleep)
+        driver.subprocess.run = lambda cmd, **_: shots.append(cmd[-1])
+        driver.time.sleep = lambda _: None
+        self.addCleanup(setattr, driver.subprocess, "run", saved[0])
+        self.addCleanup(setattr, driver.time, "sleep", saved[1])
+        return shots
+
+    def test_the_page_that_says_failed_ends_the_burst_at_once(self):
+        shots = self.run_burst(("failed",))
+        with self.assertRaises(SystemExit) as why:
+            driver.burst("p:5:900:Done=failed")
+        self.assertIn("'failed'", str(why.exception))
+        self.assertEqual(len(shots), 1)
+
+    def test_the_page_that_shows_done_ends_it_with_a_last_shot(self):
+        shots = self.run_burst(("Done",))
+        driver.burst("p:5:900:Done=failed")
+        self.assertEqual(len(shots), 2)
+
+    def test_a_burst_without_a_failure_name_is_as_before(self):
+        shots = self.run_burst(("Done",))
+        driver.burst("p:5:900:Done")
+        self.assertEqual(len(shots), 2)
+
+
 class Settle(Patched):
     """settle waits for the page to stop changing, and no longer than asked."""
 

@@ -43,9 +43,10 @@ Runs inside the e2e VM under xvfb-run (DISPLAY set). Steps are argv words:
   shot:<file.png>      screenshot the screen (= the window under Xvfb, the whole
                        desktop with `shot.sh --display real`) to OUT_DIR; a
                        checkpoint is shot:shots/<suite>/<NN>-<name>.png
-  burst:<prefix>:<interval>:<max_s>[:<name>]
+  burst:<prefix>:<interval>:<max_s>[:<name>[=<failure>]]
                        screenshot <prefix>-NNN.png every <interval> s, for at
-                       most <max_s> s or until a widget named <name> shows
+                       most <max_s> s or until a widget named <name> shows;
+                       a widget named <failure> showing fails the step
   order:<a|b|c>        the showing widgets named a, b, c lie top to bottom in
                        that order (each name as for waitfor)
   dump                 print the showing accessible tree (name/role) to stdout
@@ -184,6 +185,36 @@ def find_spec(spec):
     """`name` or `name@role`."""
     name, _, role = spec.rpartition("@") if "@" in spec else (spec, "", "")
     return find(name, (role,) if role else None)
+
+
+def burst(arg):
+    """`<prefix>:<interval>:<max_s>[:<name>[=<failure>]]`: a screenshot every
+    <interval> s until <name> shows or <max_s> passes. <failure> showing
+    ends it at once, a last shot taken, as a failed run: a page that says
+    it failed will not go on to <name>."""
+    prefix, interval, limit, *stop = arg.split(":", 3)
+    done, _, failure = stop[0].partition("=") if stop else ("", "", "")
+    start = time.monotonic()
+    n = 0
+
+    def shoot():
+        nonlocal n
+        path = os.path.join(OUT_DIR, f"{prefix}-{n:03d}.png")
+        subprocess.run(["import", "-window", "root", path], check=True)
+        print(f"shot-driver: {time.strftime('%T')} wrote {path}", flush=True)
+        n += 1
+
+    while True:
+        shoot()
+        if failure and find(failure) is not None:
+            sys.exit(f"shot-driver: the page shows {failure!r} while waiting for {done!r}")
+        if done and find(done) is not None:
+            time.sleep(0.4)
+            shoot()
+            break
+        if time.monotonic() - start > float(limit):
+            break
+        time.sleep(float(interval))
 
 
 def failed_offer(arg):
@@ -749,29 +780,7 @@ def run_step(step):
         subprocess.run(["import", "-window", "root", path], check=True)
         print(f"shot-driver: wrote {path}", flush=True)
     elif verb == "burst":
-        prefix, interval, limit, *stop = arg.split(":", 3)
-        start = time.monotonic()
-        n = 0
-        while True:
-            path = os.path.join(OUT_DIR, f"{prefix}-{n:03d}.png")
-            subprocess.run(["import", "-window", "root", path], check=True)
-            print(f"shot-driver: {time.strftime('%T')} wrote {path}", flush=True)
-            n += 1
-            if stop and find(stop[0]) is not None:
-                time.sleep(0.4)
-                subprocess.run(
-                    [
-                        "import",
-                        "-window",
-                        "root",
-                        os.path.join(OUT_DIR, f"{prefix}-{n:03d}.png"),
-                    ],
-                    check=True,
-                )
-                break
-            if time.monotonic() - start > float(limit):
-                break
-            time.sleep(float(interval))
+        burst(arg)
     elif verb == "order":
         tops = []
         for name in arg.split("|"):
