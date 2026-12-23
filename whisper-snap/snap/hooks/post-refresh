@@ -11,10 +11,6 @@ if [ -z "${MYNA_HOOK_LOGGED:-}" ]; then
     exit
 fi
 
-# Unconditional: revisions from before the provider share carry the old socket
-# path in package scope, which a presence check would keep.
-modelctl set --package ws.unix-socket="$SNAP_COMMON/share/provider/myna.sock"
-
 # Refresh the active engine: apply configuration changes and, if the active
 # engine has been removed, auto-select another (needs hardware info). The
 # amd-npu engine stays only while the NPU passes its full check: `--fix` keeps

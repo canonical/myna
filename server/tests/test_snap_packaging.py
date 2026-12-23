@@ -552,7 +552,6 @@ def test_nemotron_install_activates_the_bundled_multilingual_model(tmp_path: Pat
     assert "snapctl set cache.active-model=nemotron-3-5" in ran[:engine], ran
     assert ran[-1] == "modelctl use-engine cpu --assume-yes --verbose", ran
     assert [c for c in ran if c.startswith("modelctl set --package")] == [
-        f"modelctl set --package ws.unix-socket={tmp_path}/share/provider/myna.sock",
         "modelctl set --package verbose=false",
         "modelctl set --package sleep-idle-seconds=300",
         "modelctl set --package streaming=true",
@@ -800,25 +799,22 @@ def test_user_config_lives_in_modelctl_only(snap) -> None:
         )
 
 
-def test_socket_config_key_is_ws_unix_socket(snap) -> None:
-    """`modelctl status` reports the session socket only under `ws.unix-socket`.
+def test_no_launcher_or_hook_touches_the_retired_socket_keys(snap) -> None:
+    """Since v2.0.0-beta.15 `modelctl` ignores `ws.unix-socket`.
 
-    Since v2.0.0-beta.12 the entrypoint for a ws+unix runtime server is built
-    from that config key; the pre-beta.12 `socket.path` was snap-private and
-    invisible to status. The install hook must set the new key and engine
-    scripts must read it.
+    The socket path comes from the runtime's namespace; a hook that sets the
+    key or a launcher that reads it looks live and is not.
     """
     snap_dir, name, _ = snap
-    install = (REPO_ROOT / snap_dir / "snap" / "hooks" / "install").read_text(encoding="utf-8")
-    assert "ws.unix-socket" in install, (
-        f"{name}: the install hook does not set ws.unix-socket, so "
-        "`modelctl status` cannot report the session entrypoint"
-    )
-    for server in sorted((REPO_ROOT / snap_dir / "engines").glob("*/server")):
-        script = server.read_text(encoding="utf-8")
-        assert "socket.path" not in script, (
-            f"{name}: engines/{server.parent.name}/server still reads the retired socket.path key"
-        )
+    root = REPO_ROOT / snap_dir
+    for path in [
+        *root.glob("snap/hooks/*"),
+        *root.glob("engines/*/server"),
+        *root.glob("scripts/*"),
+    ]:
+        text = path.read_text(encoding="utf-8")
+        for key in ("ws.unix-socket", "socket.path"):
+            assert key not in text, f"{name}: {path.relative_to(root)} still names {key}"
 
 
 @pytest.mark.parametrize("snap_dir", PROVIDER_SNAPS)
@@ -836,22 +832,24 @@ def test_exposes_the_session_socket(snap_dir: str) -> None:
     )
 
 
-def test_hooks_put_the_socket_in_the_share(snap) -> None:
-    """The socket lives in the shared directory, where myna-server writes provider.env.
+def test_engines_bind_the_socket_modelctl_reports(snap) -> None:
+    """The bound path is the one the runtime namespace derives: `<share>/myna.sock`.
 
-    post-refresh sets it unconditionally: revisions from before the share carry
-    the old path in package scope, so a presence guard would keep it.
+    modelctl builds a ws+unix entrypoint as `<shared provider dir>/<namespace>.sock`
+    (`server.sock` without a namespace), and a Myna snap's shared provider dir is
+    `$SNAP_COMMON/share/provider`, the directory myna-server writes provider.env in.
     """
     snap_dir, name, _ = snap
-    hooks = REPO_ROOT / snap_dir / "snap" / "hooks"
-    expected = f'modelctl set --package ws.unix-socket="{SOCKET_PATH}"'
-    for hook in ("install", "post-refresh"):
-        commands = _commands((hooks / hook).read_text(encoding="utf-8"))
-        assert expected in commands, f"{name}: {hook} hook does not run `{expected}`"
-    post_refresh = (hooks / "post-refresh").read_text(encoding="utf-8")
-    assert "modelctl get ws.unix-socket" not in post_refresh, (
-        f"{name}: post-refresh guards ws.unix-socket, so a refresh keeps the pre-share path"
-    )
+    for path in sorted((REPO_ROOT / snap_dir / "runtimes").glob("*/runtime.yaml")):
+        myna = yaml.safe_load(path.read_text(encoding="utf-8"))["servers"]["myna"]
+        assert f"{SHARE_DIR}/{myna.get('namespace', 'server')}.sock" == SOCKET_PATH, (
+            f"{name}: runtimes/{path.parent.name} derives a socket other than {SOCKET_PATH}"
+        )
+    for server in sorted((REPO_ROOT / snap_dir / "engines").glob("*/server")):
+        [command] = _server_execs(server)
+        assert f'--socket "{SOCKET_PATH}"' in command, (
+            f"{name}: engines/{server.parent.name}/server does not bind {SOCKET_PATH}"
+        )
 
 
 @pytest.mark.parametrize("snap_dir", PROVIDER_SNAPS)
@@ -872,7 +870,11 @@ def test_fake_backend_serves_in_the_share() -> None:
 
 @pytest.mark.parametrize("snap_dir", PROVIDER_SNAPS)
 def test_modelctl_does_not_write_provider_env(snap_dir: str) -> None:
-    """modelctl's writer omits UNIX_SOCKET and would clobber myna-server's file."""
+    """myna-server writes provider.env at bind time; modelctl writes it before exec.
+
+    modelctl's copy would stay stale if the server died, and would be written
+    again over the live one at the next start.
+    """
     for path in _launchers(snap_dir):
         for command in _commands(path.read_text(encoding="utf-8")):
             if "modelctl run" not in command:
@@ -885,7 +887,7 @@ def test_modelctl_does_not_write_provider_env(snap_dir: str) -> None:
 
 
 def test_runtimes_name_their_server_myna(snap) -> None:
-    """The server key names the entrypoint in `modelctl status`."""
+    """The server key names the entrypoint in `modelctl status`, its namespace the socket."""
     snap_dir, name, _ = snap
     manifests = sorted((REPO_ROOT / snap_dir / "runtimes").glob("*/runtime.yaml"))
     assert manifests, f"{name}: no runtime manifests"
@@ -893,6 +895,10 @@ def test_runtimes_name_their_server_myna(snap) -> None:
         servers = yaml.safe_load(path.read_text(encoding="utf-8")).get("servers") or {}
         assert list(servers) == ["myna"], (
             f"{name}: runtimes/{path.parent.name} names its servers {list(servers)}, not [myna]"
+        )
+        assert servers["myna"].get("namespace") == "myna", (
+            f"{name}: runtimes/{path.parent.name} has no namespace, so modelctl derives "
+            "server.sock, which nothing binds"
         )
 
 

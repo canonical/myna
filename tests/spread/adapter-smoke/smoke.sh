@@ -49,10 +49,14 @@ for mode in batch streaming; do
         snap logs -n 80 "$SNAP_UNDER_TEST".server || true
         echo "=== modelctl surface ==="
         "$MODELCTL" status 2>&1 || true
-        sudo "$MODELCTL" get ws.unix-socket 2>&1 || true
+        "$MODELCTL" status --format=json 2>&1 || true
         sudo "$MODELCTL" run -- echo run-ok 2>&1 || true
     fi
     test -S "/var/snap/$SNAP_UNDER_TEST/common/share/provider/myna.sock"
+    # modelctl derives the entrypoint from the runtime's namespace: it must
+    # name the socket the daemon bound.
+    reported=$("$MODELCTL" status --format=json | jq -r '.entrypoints.myna."unix-socket" // empty')
+    test "$reported" = "/var/snap/$SNAP_UNDER_TEST/common/share/provider/myna.sock"
     # The resolver finds the socket only through provider.env.
     grep -qx 'UNIX_SOCKET=myna.sock' "/var/snap/$SNAP_UNDER_TEST/common/share/provider/provider.env"
 

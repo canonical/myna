@@ -77,7 +77,7 @@ printf '%s\\n' "$0" "$@" > "$MYNA_FAKE_ARGV"
 def _hook_defaults(snap_dir: Path) -> dict[str, str]:
     text = (snap_dir / "snap/hooks/install").read_text()
     pairs = re.findall(r'modelctl set --package ([\w.\-]+)="([^"]*)"', text)
-    return {k: v for k, v in pairs if k not in ("ws.unix-socket",)}
+    return dict(pairs)
 
 
 def _engine_defaults(snap_dir: Path, engine: str) -> dict[str, str]:
@@ -148,7 +148,7 @@ def run_launcher(
     (tmp_path / "bin" / "modelctl").write_text(FAKE_MODELCTL)
     (tmp_path / "bin" / "modelctl").chmod(0o755)
 
-    state = {"ws.unix-socket": "/run/test/myna.sock"}
+    state: dict[str, str] = {}
     if seeded:
         state.update(_hook_defaults(root))
         state.update(_engine_defaults(root, engine))
@@ -159,6 +159,7 @@ def run_launcher(
         "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}",
         "SNAP": str(snap),
         "SNAP_COMPONENTS": str(components),
+        "SNAP_COMMON": str(tmp_path / "common"),
         "MYNA_FAKE_STATE": str(tmp_path / "state"),
         "MYNA_FAKE_ARGV": str(tmp_path / "argv"),
         **_model_env(root, model, components),
@@ -254,7 +255,7 @@ def test_launcher_effective_config_is_unchanged(key: str, tmp_path: Path) -> Non
 
 @pytest.mark.parametrize("key", [k for k in _keys() if k.split("/")[3] == "0"])
 def test_profiles_alone_give_what_modelctl_defaults_give(key: str, tmp_path: Path) -> None:
-    """A launcher whose modelctl holds nothing but the socket runs the server
+    """A launcher whose modelctl holds nothing runs the server
     with the same configuration as one holding the hook's and engine's seeded
     defaults, so the declared defaults cannot drift from the profiles."""
     golden = json.loads(GOLDEN.read_text())

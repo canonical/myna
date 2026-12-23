@@ -11,10 +11,6 @@ if [ -z "${MYNA_HOOK_LOGGED:-}" ]; then
     exit
 fi
 
-# Unconditional: revisions from before the provider share carry the old socket
-# path in package scope, which a presence check would keep.
-modelctl set --package ws.unix-socket="$SNAP_COMMON/share/provider/myna.sock"
-
 # Defaults for refreshes from revisions that predate streaming. Preserve any
 # user-set values.
 for key_default in streaming=true stream-arm-seconds=15 stream-silence-cut-seconds=0.5 \

@@ -10,10 +10,6 @@ if [ -z "${MYNA_HOOK_LOGGED:-}" ]; then
     exit
 fi
 
-# Unconditional: revisions from before the provider share carry the old socket
-# path in package scope, which a presence check would keep.
-modelctl set --package ws.unix-socket="$SNAP_COMMON/share/provider/myna.sock"
-
 # Defaults for refreshes from revisions that predate the SilenceCut config
 # knobs. Preserve any user-set values.
 if ! modelctl get stream-arm-seconds >/dev/null 2>&1; then

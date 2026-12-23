@@ -31,7 +31,7 @@ int8_dir="${SNAP_COMPONENTS:-}/model-parakeet-int8"
 [ -d "$int8_dir" ] && flags+=(--cpu-model "$int8_dir")
 
 exec "$SNAP/bin/python3" -m myna.server \
-    --socket "$(modelctl get ws.unix-socket)" \
+    --socket "$SNAP_COMMON/share/provider/myna.sock" \
     --share-provider \
     --adapter parakeet \
     --device cuda \

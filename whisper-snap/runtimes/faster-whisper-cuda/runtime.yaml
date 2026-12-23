@@ -13,6 +13,7 @@ name: faster-whisper-cuda
 servers:
   myna:
     protocol: ws+unix
+    namespace: myna
     base-path: /v1
 
 environment:

@@ -22,7 +22,7 @@ case "$(modelctl get streaming 2>/dev/null || true)" in
 esac
 
 exec "$SNAP/bin/myna-server" \
-    --socket "$(modelctl get ws.unix-socket)" \
+    --socket "$SNAP_COMMON/share/provider/myna.sock" \
     --share-provider \
     --adapter funasr \
     --model "${MODEL_DIR:?MODEL_DIR unset - is a model component installed? try: myna-funasr.funasr use-model sensevoice}" \

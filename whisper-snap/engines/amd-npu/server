@@ -10,7 +10,7 @@ idle="$(modelctl get sleep-idle-seconds 2>/dev/null || true)"
 [ -z "$idle" ] || flags+=(--sleep-idle-seconds "$idle")
 
 exec "$SNAP/bin/python3" -m myna.server \
-    --socket "$(modelctl get ws.unix-socket)" \
+    --socket "$SNAP_COMMON/share/provider/myna.sock" \
     --share-provider \
     --adapter amd-npu \
     --model "${MODEL_DIR:?MODEL_DIR unset - is the model-large-v3-turbo-npu component installed?}" \

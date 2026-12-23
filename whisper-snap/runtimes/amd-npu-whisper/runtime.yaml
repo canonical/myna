@@ -8,6 +8,7 @@ name: amd-npu-whisper
 servers:
   myna:
     protocol: ws+unix
+    namespace: myna
     base-path: /v1
 
 environment:
