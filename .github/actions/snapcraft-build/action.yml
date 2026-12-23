@@ -45,7 +45,7 @@ runs:
     - uses: actions/cache@v6
       with:
         path: ${{ inputs.path }}/.sources
-        key: snap-sources-${{ hashFiles(format('{0}/snap/snapcraft.yaml', inputs.path)) }}
+        key: snap-sources-${{ runner.arch }}-${{ hashFiles(format('{0}/snap/snapcraft.yaml', inputs.path)) }}
 
     - name: Fetch the pinned part sources
       shell: bash
