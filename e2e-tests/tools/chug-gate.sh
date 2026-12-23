@@ -67,7 +67,9 @@ fetch_art() {
         done
         rm -rf "$dir/dl"
     fi
-    [ -f "$set/myna-config" ] && [ -f "$set/myna-config-$RELEASE.deb" ] || { echo "== gate: no run on $SHORT with its builds (expired or none); pass --art" >&2; exit 3; }
+    if [ ! -f "$set/myna-config" ] || [ ! -f "$set/myna-config-$RELEASE.deb" ]; then
+      echo "== gate: no run on $SHORT with its builds (expired or none); pass --art" >&2; exit 3
+    fi
     ART=$(ssh_ "echo \$HOME" </dev/null)/nightrig/art-$SHORT
     if ! ssh_ "mkdir -p $ART" </dev/null || ! rsync -a -e "ssh -o ControlMaster=no -o ControlPath=none" "$set/" "$HOST:$ART/" </dev/null; then
         echo "== gate: could not send the builds" >&2; exit 3
