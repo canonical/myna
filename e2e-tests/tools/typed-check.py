@@ -69,9 +69,14 @@ def main(argv):
         # unrun HISTORY TASK: the last dictation's step TASK did not run, and
         # what was typed is what was heard, apart from case and punctuation.
         last = [json.loads(line) for line in open(argv[2], encoding="utf-8") if line.strip()][-1]
-        ran = [s for s in last["steps"] if s["task"] == argv[3] and (s["skipped"] is None or s.get("used", 0) > 0)]
+        ran = [
+            s
+            for s in last["steps"]
+            if s["task"] == argv[3] and (s["skipped"] is None or s.get("used", 0) > 0)
+        ]
         if ran:
             sys.exit(f"{argv[3]} ran: {ran}")
+
         def words(t):
             return re.sub(r"\W+", " ", t).lower().split()
 

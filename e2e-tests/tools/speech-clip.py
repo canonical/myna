@@ -23,7 +23,18 @@ def main(argv):
         for n, text in enumerate(texts):
             path = f"{tmp}/{n}.wav"
             subprocess.run(
-                ["espeak-ng", "-v", os.environ.get("SPEECH_VOICE", "en-us+m3"), "-s", "125", "-p", "25", "-w", path, text],
+                [
+                    "espeak-ng",
+                    "-v",
+                    os.environ.get("SPEECH_VOICE", "en-us+m3"),
+                    "-s",
+                    "125",
+                    "-p",
+                    "25",
+                    "-w",
+                    path,
+                    text,
+                ],
                 check=True,
             )
             with wave.open(path) as clip:
