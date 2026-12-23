@@ -74,15 +74,21 @@ orca_start() {
     session_env
     mkdir -p "$out"
     for try in 1 2 3; do
-        if pgrep -u "$(id -u)" -x orca >/dev/null; then orca_quit; fi
+        if pgrep -u "$(id -u)" -x orca >/dev/null; then
+            orca_quit || pkill -u "$(id -u)" -9 -x orca
+        fi
         rm -f -- "$out/orca.log"
         (setsid orca --replace --debug --debug-file="$out/orca.log" >"$out/orca.out" 2>&1 </dev/null &)
-        sleep 3
-        if grep -q "already running" "$out/orca.out"; then
-            echo "orca_start: try $try found another Orca running" >&2
-        else
-            pgrep -u "$(id -u)" -x orca >/dev/null && return 0
+        sleep 6
+        {
+            echo "== try $try $(date +%T)"
+            pgrep -u "$(id -u)" -ax orca
+            cat "$out/orca.out"
+        } >> "$out/orca-start.txt" 2>&1
+        if ! grep -q "already running" "$out/orca.out" && pgrep -u "$(id -u)" -x orca >/dev/null; then
+            return 0
         fi
+        echo "orca_start: try $try did not hold the session" >&2
     done
     return 1
 }
