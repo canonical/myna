@@ -155,6 +155,7 @@ run_suite() {
     on_vm "$RUN" 'mkdir -p myna-shot/out && echo myna-desktop.service > myna-shot/unit'
     for tool in "$HERE"/../tools/*; do [ ! -f "$tool" ] || tools+=("$tool"); done
     lxc file push --uid 1000 --gid 1000 --mode 0755 "${tools[@]}" "$RUN/home/ubuntu/myna-shot/"
+    [ "$E2E_DESKTOP" != gnome ] || lxc exec "$RUN" -- /home/ubuntu/myna-shot/cores.sh arm || true
     lxc exec "$RUN" -- setsid -f /home/ubuntu/myna-shot/cpu-sample.sh /home/ubuntu/myna-shot/out/cpu-guest.log
     "$HERE"/../tools/cpu-sample.sh "$art/cpu-host.log" $$ & sampler=$!
     VM=$RUN REL=$REL DESKTOP=$E2E_DESKTOP timeout -k 30 "$E2E_SUITE_TIMEOUT" bash "$FILE" 2>&1 \
@@ -163,6 +164,9 @@ run_suite() {
         echo "FAIL: $SUITE still ran after ${E2E_SUITE_TIMEOUT}s and was stopped" | stamp_lines "$art/suite.log"
     fi
     kill "$sampler" 2>/dev/null || true
+    [ "$E2E_DESKTOP" != gnome ] \
+        || lxc exec "$RUN" -- /home/ubuntu/myna-shot/cores.sh harvest /home/ubuntu/myna-shot/out/cores \
+        | stamp_lines "$art/suite.log" || true
     lxc file pull -r "$RUN/home/ubuntu/myna-shot/out" "$art/" || true
     # A press the suite had to repeat is no pass to hide: it stays in the log.
     if [ -s "$art/out/press-retries.log" ]; then

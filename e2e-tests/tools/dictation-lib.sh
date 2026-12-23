@@ -583,6 +583,11 @@ draft_bubble_shows() {
 # shell-teardown-tiling-assistant-abort). A crash stays when that signature
 # is not in the 600 lines before it, or when a frame of Myna's extension is
 # within 600 before or 80 after.
+# The second explained abort is a Shell stopped just after it started: the
+# session bus is gone ("dbus_connection_send_with_reply() ... connection !=
+# NULL" within 10 lines before the crash) and the Shell registered with GDM
+# within the 600 lines before (the suite's relogin stops gdm under it). No
+# Myna frame may be near it either.
 shell_crashes_unexplained() {
     awk '
         { line[NR] = $0 }
@@ -590,13 +595,18 @@ shell_crashes_unexplained() {
             for (i = 1; i <= NR; i++) {
                 if (line[i] !~ /GNOME Shell crashed/)
                     continue
-                upstream = 0; mine = 0
+                upstream = 0; mine = 0; started = 0; busgone = 0
                 for (j = (i > 600 ? i - 600 : 1); j <= (i + 80 < NR ? i + 80 : NR); j++) {
                     if (j < i && line[j] ~ /offending signal was destroy on Gjs_extension_layoutsManager_PanelIndicator/)
                         upstream = 1
+                    if (j < i && line[j] ~ /Registering session with GDM/)
+                        started = 1
+                    if (j < i && i - j <= 10 && line[j] ~ /dbus_connection_send_with_reply\(\) were incorrect, assertion "connection != NULL"/)
+                        busgone = 1
                     if (line[j] ~ /extensions\/myna-shell@/ && line[j] !~ /already installed/)
                         mine = 1
                 }
+                if (started && busgone) upstream = 1
                 if (!upstream || mine)
                     print line[i]
             }

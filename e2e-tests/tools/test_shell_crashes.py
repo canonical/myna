@@ -31,6 +31,13 @@ def unexplained(journal: str) -> list[str]:
     return run.stdout.splitlines()
 
 
+STARTED = "Registering session with GDM\n"
+BUSGONE = (
+    "dbus[1369]: arguments to dbus_connection_send_with_reply() were incorrect, "
+    'assertion "connection != NULL" failed in file ../../dbus/dbus-connection.c line 3434.\n'
+)
+
+
 class ShellCrashes(unittest.TestCase):
     def test_no_crash_prints_nothing(self):
         self.assertEqual(unexplained("all well\n"), [])
@@ -50,6 +57,21 @@ class ShellCrashes(unittest.TestCase):
 
     def test_a_crash_far_from_the_signature_stays(self):
         self.assertEqual(len(unexplained(OFFENDER + "filler\n" * 700 + CRASH)), 1)
+
+    def test_a_just_started_shell_that_lost_the_bus_is_explained(self):
+        self.assertEqual(unexplained(STARTED + "x\n" + BUSGONE + CRASH), [])
+
+    def test_the_lost_bus_without_a_start_stays(self):
+        self.assertEqual(len(unexplained(BUSGONE + CRASH)), 1)
+
+    def test_a_start_without_the_lost_bus_stays(self):
+        self.assertEqual(len(unexplained(STARTED + CRASH)), 1)
+
+    def test_the_lost_bus_far_before_the_crash_stays(self):
+        self.assertEqual(len(unexplained(STARTED + BUSGONE + "x\n" * 20 + CRASH)), 1)
+
+    def test_a_frame_of_our_extension_keeps_a_lost_bus_crash(self):
+        self.assertEqual(len(unexplained(STARTED + BUSGONE + MINE + CRASH)), 1)
 
 
 if __name__ == "__main__":
