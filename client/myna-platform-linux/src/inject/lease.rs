@@ -372,9 +372,32 @@ impl Lease {
         }
     }
 
+    /// When the key's hold stops excusing a write to an unnamed focus: the
+    /// grace after its last activation, while that focus has not been written
+    /// to. `None` when it does not apply.
+    pub(super) fn grab_until(&self) -> Option<tokio::time::Instant> {
+        match self.binding {
+            Binding::Unnamed { wrote: false } => self.activated_at.map(|at| at + ACTIVATION_WINDOW),
+            Binding::Pending(_)
+            | Binding::Unnamed { wrote: true }
+            | Binding::Left { .. }
+            | Binding::Context { .. }
+            | Binding::Away { .. }
+            | Binding::Unfocused
+            | Binding::NoField
+            | Binding::Lost => None,
+        }
+    }
+
     pub(super) fn standing(&self, id: u64) -> Option<Standing> {
         if !self.held_by(id) {
             return Some(Standing::Lost);
+        }
+        if self
+            .grab_until()
+            .is_some_and(|until| tokio::time::Instant::now() < until)
+        {
+            return Some(Standing::Unsure);
         }
         Some(match self.binding {
             Binding::Away {

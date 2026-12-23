@@ -1165,6 +1165,51 @@ async fn an_acquire_waits_a_grace_after_the_last_repeat() {
     );
 }
 
+/// Shape 1 of the held-key start on X11: the key's grab keeps the fake context
+/// focused and the daemon names nothing, so the focus is unnamed. Text written
+/// then goes to the fake context, and the field that comes back at the key's
+/// release is no longer the lease's. While the key's activations come, an
+/// unnamed focus is not written to; it binds the field at the release.
+#[tokio::test(start_paused = true)]
+async fn an_unnamed_focus_under_a_held_key_is_not_written_to() {
+    let state = engine_state();
+    let lease = state.mint();
+    let engine = engine(&state);
+    let activation = activation_for(&state);
+    activation.signal();
+    engine.focus_in();
+    assert!(state.focus_arrived(lease).await);
+    assert_eq!(standing_now(&state, lease), Some(Standing::Unsure));
+
+    for _ in 0..30 {
+        tokio::time::sleep(REPEAT).await;
+        activation.signal();
+        assert_eq!(standing_now(&state, lease), Some(Standing::Unsure));
+    }
+    ungrab(&engine);
+    assert!(state.holds(lease), "the field's return ended the lease");
+    assert_eq!(standing_now(&state, lease), Some(Standing::Held));
+}
+
+/// The grab ends by itself when no key is held: nothing then says so, and a
+/// write that waits for it must not wait for a focus call that never comes.
+#[tokio::test(start_paused = true)]
+async fn an_unnamed_focus_is_written_to_once_the_key_is_let_go() {
+    let state = engine_state();
+    let lease = state.mint();
+    let engine = engine(&state);
+    activation_for(&state).signal();
+    engine.focus_in();
+    assert!(state.focus_arrived(lease).await);
+    let started = tokio::time::Instant::now();
+    assert_eq!(state.standing(lease, true).await, Standing::Held);
+    let waited = started.elapsed();
+    assert!(
+        ACTIVATION_WINDOW <= waited && waited <= ACTIVATION_WINDOW + TICK,
+        "{waited:?}"
+    );
+}
+
 /// A key never released, or a desktop with no field focused: the fake
 /// context keeps focus, which is no field to dictate into.
 #[tokio::test(start_paused = true)]

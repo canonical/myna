@@ -163,19 +163,27 @@ impl FieldState {
     /// an activation; with `sure`, any blip.
     pub(super) async fn standing(&self, id: u64, sure: bool) -> Standing {
         let mut rx = self.lease.subscribe();
-        let mut standing = Standing::Lost;
-        drop(
-            rx.wait_for(|lease| match lease.standing(id) {
-                Some(Standing::Unsure) if sure => false,
-                Some(now) => {
-                    standing = now;
-                    true
+        loop {
+            let (now, until) = {
+                let lease = rx.borrow_and_update();
+                (lease.standing(id), lease.grab_until())
+            };
+            match now {
+                Some(Standing::Unsure) if sure => {}
+                Some(now) => return now,
+                None => {}
+            }
+            // A held key's grab ends by itself, with no focus call to say so.
+            let changed = match until {
+                Some(until) if now == Some(Standing::Unsure) => {
+                    tokio::time::timeout_at(until, rx.changed()).await
                 }
-                None => false,
-            })
-            .await,
-        );
-        standing
+                _ => Ok(rx.changed().await),
+            };
+            if matches!(changed, Ok(Err(_))) {
+                return Standing::Lost;
+            }
+        }
     }
 
     /// Record the focused field's surrounding text, reduced at once to the
