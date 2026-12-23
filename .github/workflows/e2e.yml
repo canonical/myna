@@ -414,14 +414,18 @@ jobs:
             server
             dev
       - uses: astral-sh/setup-uv@v6
-      - uses: actions/cache@v6
+      - id: zh-wav
+        uses: actions/cache@v6
         with:
           path: ci-inputs/zh/zh.wav
           key: zh-wav-${{ hashFiles('e2e-tests/ci-inputs.sh') }}
+      # ffmpeg only joins the zh clips into zh.wav: on a cache hit the
+      # mirror is not touched at all.
+      - if: steps.zh-wav.outputs.cache-hit != 'true'
+        run: command -v ffmpeg >/dev/null || { sudo timeout 180 apt-get update && sudo timeout 300 apt-get install -y ffmpeg; }
       - env:
           CHANNEL: ${{ needs.backends.outputs.channel || 'latest/edge' }}
         run: |
-          command -v ffmpeg >/dev/null || { sudo timeout 180 apt-get update && sudo timeout 300 apt-get install -y ffmpeg; }
           dev/timed.sh e2e-tests/ci-inputs.sh "$CHANNEL" ci-inputs >/dev/null
       - if: needs.backends.outputs.channel != ''
         env:
