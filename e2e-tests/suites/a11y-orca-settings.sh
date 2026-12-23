@@ -82,7 +82,13 @@ assert_spoke "the refresh button says what it does" "Check this computer, Myna a
 assert_spoke "the copy button says it is privacy safe" "Copies a privacy-safe diagnostic report to the clipboard."
 # Orca 46 never reaches the report text on noble.
 [ "$REL" = noble ] || assert_spoke "the report says it is read only and privacy safe" "Read-only privacy-safe diagnostic text."
-assert_spoke "the output menu offers copying" "Turn On Copying $BUTTON."
+# The clipboard row reads "Turn On Copying" while its host is off (the GNOME
+# extension) and "Copy to the clipboard" once it is on, as on stonking.
+if spoke "Turn On Copying $BUTTON" >/dev/null 2>&1; then
+    assert_spoke "the output menu offers copying" "Turn On Copying $BUTTON."
+else
+    assert_spoke "the output menu offers copying" "Copy to the clipboard $BUTTON."
+fi
 assert_spoke "the output menu offers reading aloud, with what it does" "Read aloud, Spoken out loud, so people nearby can hear it $BUTTON."
 assert_spoke "the output menu offers a new file" "Save to a New File… $BUTTON."
 assert_spoke "the output menu offers an existing file" "Add to an Existing File… $BUTTON."
