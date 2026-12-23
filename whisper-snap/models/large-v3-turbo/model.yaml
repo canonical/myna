@@ -6,6 +6,8 @@ quantization: float16
 capabilities:
   - realtime-transcription
 disk-size: 1.7G
+# Peak VRAM, fp16, streaming dictation, RTX 4080 Laptop (2026-10-01).
+required-memory: 2.4G
 components:
   - model-large-v3-turbo
 environment:

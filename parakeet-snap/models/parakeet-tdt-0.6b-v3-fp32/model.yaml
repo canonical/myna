@@ -5,6 +5,8 @@ quantization: float32
 capabilities:
   - realtime-transcription
 disk-size: 2.5G
+# Peak VRAM over a 302 s streamed dictation, RTX 4080.
+required-memory: 3.6G
 # NeMo's own export of NVIDIA's checkpoint (CC-BY-4.0), made by
 # dev/parakeet/export_parakeet_onnx.py at a pinned revision.
 components:

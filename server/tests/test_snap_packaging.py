@@ -868,6 +868,33 @@ def test_fake_backend_serves_in_the_share() -> None:
     assert f'--socket "{SOCKET_PATH}"' in command
 
 
+def test_models_only_a_gpu_engine_offers_declare_their_memory(snap) -> None:
+    """modelctl scores a model's `required-memory` against the card's VRAM.
+
+    Without it the requirement is `disk-size`, the weights on disk, which says
+    nothing about resident cost: a card too small for the model is let select
+    it and runs out of memory mid-session.
+    """
+    snap_dir, name, _ = snap
+    root = REPO_ROOT / snap_dir
+    offered: dict[str, set[bool]] = {}
+    for path in sorted((root / "engines").glob("*/engine.yaml")):
+        engine = yaml.safe_load(path.read_text(encoding="utf-8"))
+        allof = (engine.get("devices") or {}).get("allof") or []
+        gpu = any(d.get("type") == "gpu" for d in allof)
+        for model in (engine.get("model") or {}).get("options") or []:
+            offered.setdefault(model, set()).add(gpu)
+    for model, on_gpu in sorted(offered.items()):
+        if on_gpu != {True}:
+            continue
+        manifest = yaml.safe_load(
+            (root / "models" / model / "model.yaml").read_text(encoding="utf-8")
+        )
+        assert manifest.get("required-memory"), (
+            f"{name}: {model} is offered on a GPU engine only and declares no required-memory"
+        )
+
+
 @pytest.mark.parametrize("snap_dir", PROVIDER_SNAPS)
 def test_modelctl_does_not_write_provider_env(snap_dir: str) -> None:
     """myna-server writes provider.env at bind time; modelctl writes it before exec.
