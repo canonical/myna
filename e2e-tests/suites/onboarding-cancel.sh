@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # snapshot: bare
 # desktops: kde
-# shard: 25
+# shard: 21
 # Cancel in onboarding's model install really stops snapd, read from snapd and
 # the disk and never from Settings: every change of the model ends Undone (or
 # Error, when the download was cut), the model is not installed, no new change

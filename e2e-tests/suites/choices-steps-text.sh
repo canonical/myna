@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: rig
-# shard: 20
+# shard: 4
 # requires: E2E_MYNA_DEB E2E_TEXT_SNAP E2E_TEXT_COMP
 # Steps Settings offers that no other suite picks, on the real models, seen in
 # the typed text (a person's "I picked it and nothing happened"; the rig is
