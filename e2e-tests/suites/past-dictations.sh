@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: rig
-# shard: 26
+# shard: 18
 # requires: E2E_TEXT_SNAP
 # Past Dictations, and the text a real dictation types, through the real
 # daemon, the tree's Parakeet and the tree's myna-text, with speech
@@ -26,6 +26,10 @@
 #      lowercase one; with no steps the pieces the daemon logged as
 #      committed join into exactly the text the field holds
 set -uo pipefail
+# Two independent halves, in different shards: the history cases (steps 1 to
+# 5), and what a dictation types (steps 6 to 8, past-dictations-typing).
+PAST_CASES=${PAST_CASES:-record}
+has_case() { case " $PAST_CASES " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 # shellcheck source=e2e-tests/suites/lib.sh
 source "$(dirname "$0")/lib.sh"
 
@@ -137,6 +141,7 @@ assert_on "precondition: nothing is recorded" "! test -e $HISTORY && ! test -e $
 SHORT_SECS=$(on "python3 -I -c 'import wave; w = wave.open(\"myna-shot/en-sentence.wav\"); print(w.getnframes() / w.getframerate())'" | tail -n1)
 [ -n "$SHORT_SECS" ] || { echo "FAIL: reading the recorded clip's length"; FAILED=1; SHORT_SECS=5; }
 
+if has_case record; then
 step 1 "Keep a Record off: nothing is written"
 assert_on "precondition: the record is off" "! grep -q '^processing-history=true' $STORE"
 dictate off en-sentence.wav
@@ -235,7 +240,11 @@ AFTER=$(on "wc -l < $HISTORY; ls $AUDIO | wc -l" | tr '\n' ' ')
 if [ "$BEFORE" = "$AFTER" ]; then echo "PASS: nothing new is written while the record is off ($AFTER)"; else echo "FAIL: the record grew while off: $BEFORE -> $AFTER"; FAILED=1; fi
 evidence forgotten
 assert_on "the record is on again for the cases below" "$EDIT set processing-history true"
+fi
 
+has_case record || assert_on "the record is on for the cases below" "$EDIT set processing-history true"
+
+if has_case typing; then
 step 6 "a spoken quote pair is typed as curly quotes"
 clip quote.wav 0.5 1.5 "$QUOTE"
 dictate quote quote.wav
@@ -307,4 +316,5 @@ use "the Clean and tidy setup is in use" "$TIDY"
 dictate whole-tidy fixture.wav
 evidence whole-tidy
 whole "Clean and tidy"
+fi
 suite_status

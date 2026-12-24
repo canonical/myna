@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 # snapshot: installed
-# shard: 19
+# shard: 25
 # What Orca says on the Captions and Transcribe pages and the Add Step page,
 # by keyboard, with the names, roles and help each one carries.
-# Same rig as a11y-orca.
+# Same rig as a11y-orca. Three independent Settings runs, one per page; each
+# wrapper (a11y-orca-tabs-transcribe, -add-step) takes one so the three run in
+# different shards: ORCA_TABS_RUNS names the pages, this suite's default is
+# the Captions one.
 set -uo pipefail
+ORCA_TABS_RUNS=${ORCA_TABS_RUNS:-captions}
+has_run() { case " $ORCA_TABS_RUNS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 # shellcheck source=e2e-tests/suites/lib.sh
 source "$(dirname "$0")/lib.sh"
 
@@ -60,9 +65,9 @@ assert_on "Orca is ready to hear the keys" ". myna-shot/dictation-lib.sh; orca_r
 tabs 25; V1=("${TABS[@]}"); tabs 14; V2=("${TABS[@]}")
 tabs 12; E1=("${TABS[@]}"); tabs 5; E2=("${TABS[@]}"); tabs 20; E3=("${TABS[@]}")
 shotstep 17-captions; S1=("${SHOTSTEP[@]}"); shotstep 18-transcribe; S2=("${SHOTSTEP[@]}"); shotstep 19-add-step; S3=("${SHOTSTEP[@]}")
-shot --polkit allow "waitfor:Add Setup" "$ESC" active wait:2 "${V1[@]}" "$RIGHT" wait:2 "$RET" wait:3 "$QUIET" "${V2[@]}" "${S1[@]}"
-shot --polkit allow "waitfor:Add Setup" "$ESC" active wait:2 "${V1[@]}" "$RIGHT" "$QUIET" "$RIGHT" wait:2 "$RET" wait:3 "$QUIET" "${V2[@]}" "${S2[@]}"
-shot --polkit allow "waitfor:Add Setup" "$ESC" active wait:2 "${E1[@]}" "$RET" "waitfor:Delete Setup" wait:2 "${E2[@]}" "$RET" wait:3 "$QUIET" "${E3[@]}" "${S3[@]}"
+has_run captions && shot --polkit allow "waitfor:Add Setup" "$ESC" active wait:2 "${V1[@]}" "$RIGHT" wait:2 "$RET" wait:3 "$QUIET" "${V2[@]}" "${S1[@]}"
+has_run transcribe && shot --polkit allow "waitfor:Add Setup" "$ESC" active wait:2 "${V1[@]}" "$RIGHT" "$QUIET" "$RIGHT" wait:2 "$RET" wait:3 "$QUIET" "${V2[@]}" "${S2[@]}"
+has_run add-step && shot --polkit allow "waitfor:Add Setup" "$ESC" active wait:2 "${E1[@]}" "$RET" "waitfor:Delete Setup" wait:2 "${E2[@]}" "$RET" wait:3 "$QUIET" "${E3[@]}" "${S3[@]}"
 # shellcheck disable=SC2016 # expands in the VM
 on '. myna-shot/dictation-lib.sh; session_env; orca_quit'
 assert_on "Orca spoke" "grep -aq 'Screen reader on' $LOG"
@@ -71,19 +76,19 @@ on "sed \"s/{.*//\" $LOG | grep -a 'SPEECH OUTPUT' > myna-shot/out/orca-speech.t
 # desktops (Orca 50 says 'Next' then 'button.').
 on '. myna-shot/dictation-lib.sh; orca_said myna-shot/out/orca-speech.txt > myna-shot/out/orca-said.txt'
 on 'cat myna-shot/out/orca-speech.txt' | sed 's/^/  | /'
-assert_spoke "the Captions page tab is named" "Captions page tab."
-assert_spoke "the captions setups say there are none" "No setups yet."
-assert_spoke "a slider names its value" "Background Opacity horizontal slider"
-assert_spoke "a switch says what it does" "The words fade a few seconds after the sound stops."
+has_run captions && assert_spoke "the Captions page tab is named" "Captions page tab."
+has_run captions && assert_spoke "the captions setups say there are none" "No setups yet."
+has_run captions && assert_spoke "a slider names its value" "Background Opacity horizontal slider"
+has_run captions && assert_spoke "a switch says what it does" "The words fade a few seconds after the sound stops."
 # Orca 46 on noble stops before the page's last rows.
-[ "$REL" = noble ] || assert_spoke "a spin button names its value" "Scrollback spin button 50000."
-[ "$REL" = noble ] || assert_spoke "the reset says what it does" "Back to the built-in look."
-assert_spoke "the Transcribe page tab is named" "Transcribe page tab."
-assert_spoke "Transcribe says what it takes" "Audio or video."
-assert_spoke "Transcribe offers a file chooser" "Choose File…"
-assert_spoke "the Add Step page is announced by its name" "Add Step"
-assert_spoke "the step search is an entry" "Search steps entry."
-assert_spoke "a step is named in its heading group" "Tidy up speech."
-assert_spoke "a step that is not installed offers Install, named for it" "Install Tidy up speech $BUTTON."
-assert_spoke "the way to the add-ons is announced" "Manage Plugins."
+[ "$REL" = noble ] || ! has_run captions || assert_spoke "a spin button names its value" "Scrollback spin button 50000."
+[ "$REL" = noble ] || ! has_run captions || assert_spoke "the reset says what it does" "Back to the built-in look."
+has_run transcribe && assert_spoke "the Transcribe page tab is named" "Transcribe page tab."
+has_run transcribe && assert_spoke "Transcribe says what it takes" "Audio or video."
+has_run transcribe && assert_spoke "Transcribe offers a file chooser" "Choose File…"
+has_run add-step && assert_spoke "the Add Step page is announced by its name" "Add Step"
+has_run add-step && assert_spoke "the step search is an entry" "Search steps entry."
+has_run add-step && assert_spoke "a step is named in its heading group" "Tidy up speech."
+has_run add-step && assert_spoke "a step that is not installed offers Install, named for it" "Install Tidy up speech $BUTTON."
+has_run add-step && assert_spoke "the way to the add-ons is announced" "Manage Plugins."
 suite_status
