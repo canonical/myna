@@ -109,7 +109,7 @@ async fn query_capabilities_within(
     timeout: std::time::Duration,
 ) -> Result<Capabilities, BackendError> {
     let began = std::time::Instant::now();
-    tokio::time::timeout(timeout, query_capabilities_unbounded(socket_path))
+    crate::clock::timeout(timeout, query_capabilities_unbounded(socket_path))
         .await
         .unwrap_or_else(|_| {
             Err(BackendError::Transport(format!(

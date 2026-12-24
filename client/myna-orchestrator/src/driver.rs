@@ -76,7 +76,7 @@ impl Deadline {
 
     async fn expired(&self) {
         match self.0 {
-            Some(at) => tokio::time::sleep_until(at).await,
+            Some(at) => crate::clock::sleep(at.saturating_duration_since(Instant::now())).await,
             None => std::future::pending().await,
         }
     }

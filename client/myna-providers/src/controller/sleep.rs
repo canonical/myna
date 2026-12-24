@@ -41,7 +41,7 @@ impl SleepWatch {
     pub(super) async fn slept(&mut self) {
         loop {
             let began = Instant::now();
-            tokio::time::sleep(POLL).await;
+            myna_orchestrator::clock::sleep(POLL).await;
             let real = began.elapsed();
             if real < POLL / 2 && !self.told {
                 self.told = true;

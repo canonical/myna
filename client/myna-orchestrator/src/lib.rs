@@ -27,6 +27,7 @@
 
 pub mod audio;
 pub mod backend;
+pub mod clock;
 pub mod driver;
 pub mod failure;
 pub mod fsm;
