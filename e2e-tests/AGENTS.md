@@ -391,8 +391,8 @@ Parakeet exits 0 with no model fitting and the server down (the gpu-nvidia
 download makes it about 9 minutes, so it has a shard to itself). It then
 clicks "Switch back to the automatic engine" on Model Settings' notice and
 expects the notice gone, a model and a runnable engine, and the server
-active. It waits for the crash loop's start limit to lapse first, which a
-person opening Settings minutes later never meets.
+active. It clicks the moment the notice shows, inside
+systemd's start limit window, which the apply must wait out.
 
 The `backend-switch-connected` suite (`# requires: E2E_FUNASR_SNAP`, with
 `E2E_FUNASR_COMP` for its model-sensevoice component) drives what a person
