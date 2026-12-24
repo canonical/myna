@@ -516,8 +516,7 @@ pub fn extension_report(uuid: &str) -> ExtensionReport {
                 "GetExtensionInfo",
                 Some(&(uuid,).to_variant()),
                 Some(
-                    #[expect(clippy::expect_used, reason = "static D-Bus signature literal")]
-                    VariantTy::new("(a{sv})").expect("valid type"),
+                    <(std::collections::HashMap<String, Variant>,)>::static_variant_type().as_ref(),
                 ),
                 gio::DBusCallFlags::NO_AUTO_START,
                 i32::try_from(CALL_TIMEOUT.as_millis()).unwrap_or(i32::MAX),
@@ -553,10 +552,7 @@ pub fn shell_version() -> Option<String> {
                 "org.freedesktop.DBus.Properties",
                 "Get",
                 Some(&(EXTENSIONS_INTERFACE, "ShellVersion").to_variant()),
-                Some(
-                    #[expect(clippy::expect_used, reason = "static D-Bus signature literal")]
-                    VariantTy::new("(v)").expect("valid type"),
-                ),
+                Some(<(Variant,)>::static_variant_type().as_ref()),
                 gio::DBusCallFlags::NO_AUTO_START,
                 i32::try_from(CALL_TIMEOUT.as_millis()).unwrap_or(i32::MAX),
                 gio::Cancellable::NONE,
