@@ -42,4 +42,4 @@ Self-repairs are text only (`text-snap/evals/self-repair/`, `dev/repair_eval.py`
 
 # Architecture
 
-`dev/plugin_eval.py` owns parsing, scoring, the `myna-text-v1` client (`client/myna-core/src/text_wire.rs`), and the speech client (`myna.testbed.Harness` over `WsUnixClient`). The recorder and synthesizer import it. Tests: `server/tests/test_plugin_eval.py`.
+`dev/plugin_eval.py` owns parsing, scoring, the `myna-text-v1` client (`client/myna-graphs/src/text_wire.rs`), and the speech client (`myna.testbed.Harness` over `WsUnixClient`). The recorder and synthesizer import it. Tests: `server/tests/test_plugin_eval.py`.

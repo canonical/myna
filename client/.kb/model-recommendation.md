@@ -11,7 +11,7 @@ Everything the client knows of a speech model comes from one catalog. Each speec
 
 `myna_core::language` recommends the model with the lowest error rate for the language; the one marked `fallback` (Whisper) covers every unmeasured language. `myna_core::locale` resolves session languages into an ordered `ll`/`ll_CC` list behind `LocaleSource`. `endonym` names each language in itself. Settings shows languages by endonym only, never flags.
 
-Download sizes are in no file: `myna-config`'s `adapters/store.rs` asks the store for the channel Settings installs from, and `downloads.rs` adds up the components of the engines this machine can get. While the store does not answer, the size's line says so: it is never left out, since a page that moves when the answer comes moves what is being clicked.
+Download sizes are in no file: `myna-control`'s `adapters/snap/store.rs` asks the store for the channel Settings installs from, and `downloads.rs` adds up the components of the engines this machine can get. While the store does not answer, the size's line says so: it is never left out, since a page that moves when the answer comes moves what is being clicked.
 
 Caveats:
 
