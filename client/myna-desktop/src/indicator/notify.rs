@@ -406,6 +406,26 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_burst_of_states_reaches_the_server_in_order_and_closes_the_toast() {
+        let server = Arc::new(FakeToasts::default());
+        let toasts = Arc::clone(&server);
+        let mut indicator = NotifyIndicator::over(Toaster::with(toasts, |_| 0));
+        indicator.set_state(IndicatorState::Recording).await;
+        indicator.set_state(IndicatorState::Finalizing).await;
+        indicator.set_state(IndicatorState::Hidden).await;
+        for _ in 0..200 {
+            if calls(&server).len() == 3 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        let calls = calls(&server);
+        assert_eq!(calls.len(), 3, "{calls:?}");
+        assert_eq!(calls[2], "close 1", "{calls:?}");
+        assert_eq!(open(&server), Vec::<String>::new());
+    }
+
+    #[tokio::test]
     async fn one_toast_is_replaced_through_the_dictation_and_closed() {
         let (mut indicator, server) = rig();
         indicator.set_state(IndicatorState::Recording).await;
