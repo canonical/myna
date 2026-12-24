@@ -50,6 +50,8 @@ pub struct Tracker {
     stall: Duration,
     percent: u8,
     bytes: u64,
+    /// Which download is fetching, the component's or not, if any is.
+    fetching: Option<bool>,
     moved: Option<Instant>,
     read: Option<Instant>,
     phase: Phase,
@@ -64,6 +66,7 @@ impl Tracker {
             stall,
             percent: 0,
             bytes: 0,
+            fetching: None,
             moved: None,
             read: None,
             phase: Phase::Starting,
@@ -87,11 +90,15 @@ impl Tracker {
     /// Fold in one read of the change, taken at `now`.
     pub fn observe(&mut self, change: &Activity, now: Instant) -> Progress {
         let downloads = change.downloads();
+        // A download that has just started has not been quiet yet, however
+        // long ago the one before it sent its last byte.
+        let fetching = downloads.fetching.then_some(downloads.fetching_component);
         let moved = match self.moved {
-            Some(moved) if downloads.done == self.bytes => moved,
+            Some(moved) if downloads.done == self.bytes && fetching == self.fetching => moved,
             _ => now,
         };
         self.moved = Some(moved);
+        self.fetching = fetching;
         self.bytes = downloads.done;
         let percent = u128::from(downloads.done) * 100
             / u128::from(downloads.total.max(self.expected).max(1));
@@ -159,6 +166,29 @@ mod tests {
         let late = tracker.observe(&quiet, start + STALL);
         assert_eq!(late.phase, Phase::Waiting { component: true });
         assert_eq!(late.percent, first.percent);
+    }
+
+    /// The store has not been quiet about the model the moment its download
+    /// starts, though the snap's last byte came a while before.
+    #[test]
+    fn a_component_that_just_started_after_the_snap_is_not_yet_waiting() {
+        let (mut tracker, start) = tracker();
+        tracker.observe(&change(("Doing", SNAP / 2), None), start);
+        tracker.observe(&change(("Done", SNAP), None), start);
+        let later = start + STALL * 3 / 4;
+        let quiet = change(("Done", SNAP), Some(("Doing", 1, 1)));
+        assert_eq!(
+            tracker.observe(&quiet, later).phase,
+            Phase::Downloading { component: true }
+        );
+        assert_eq!(
+            tracker.observe(&quiet, later + STALL * 3 / 4).phase,
+            Phase::Downloading { component: true }
+        );
+        assert_eq!(
+            tracker.observe(&quiet, later + STALL).phase,
+            Phase::Waiting { component: true }
+        );
     }
 
     #[test]
