@@ -6,7 +6,7 @@ Does a step delete what a speaker takes back, and nothing else? Each `golden` is
 
 Written from scratch on 2026-12-11, in the manner of Switchboard repairs (no corpus text) and of the shapes seen in real dictations (no dictated text). Text only: `nopunct` cases are what a model that marks nothing writes.
 
-67 repairs, 79 literal. Six of the repairs are near-word stumbles, one word tried twice in different forms (`stumble`; `context` needs more than a dictionary), and seven literals are look-alike neighbours a rule on similar words must leave (`lookalike`).
+67 repairs, 87 literal. Six of the repairs are near-word stumbles, one word tried twice in different forms (`stumble`; `context` needs more than a dictionary), and seven literals are look-alike neighbours a rule on similar words must leave (`lookalike`). Eight literals (`fluent`) are whole clauses a deliberate repeat or a cue word used as a plain word sits in: "glad to wait, if necessary", "Come on, come on", from the night rig's past-tidy-deletes-glad-to-wait bug and a sweep of fluent sentences.
 
 ## Setup
 
@@ -1185,4 +1185,68 @@ tags: literal, lookalike
 options: default
 prompt: The statement and statements agree with each other.
 golden: The statement and statements agree with each other.
+```
+
+```case
+id: l80
+tags: literal, cue, fluent
+options: default
+prompt: I would be glad to wait, if necessary.
+golden: I would be glad to wait, if necessary.
+```
+
+```case
+id: l81
+tags: literal, cue, fluent
+options: default
+prompt: She will be glad to wait, if you prefer.
+golden: She will be glad to wait, if you prefer.
+```
+
+```case
+id: l82
+tags: literal, cue, fluent
+options: default
+prompt: We are happy to wait, if that helps.
+golden: We are happy to wait, if that helps.
+```
+
+```case
+id: l83
+tags: literal, fluent
+options: default
+prompt: Come on, come on, we are late.
+golden: Come on, come on, we are late.
+```
+
+```case
+id: l84
+tags: literal, fluent
+options: default
+prompt: Come on, come on, hurry up.
+golden: Come on, come on, hurry up.
+```
+
+```case
+id: l85
+tags: literal, fluent
+options: default
+prompt: I wish, I really wish, you would stay.
+golden: I wish, I really wish, you would stay.
+```
+
+```case
+id: l86
+tags: literal, fluent
+options: default
+prompt: He could arrange that satisfactorily, for Carrie would be glad to wait, if necessary.
+golden: He could arrange that satisfactorily, for Carrie would be glad to wait, if necessary.
+```
+
+```case
+id: l87
+tags: literal, fluent
+options: default
+prompt: She ran, and ran, and ran.
+golden: She ran, and ran, and ran.
 ```
