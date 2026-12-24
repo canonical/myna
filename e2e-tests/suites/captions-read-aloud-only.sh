@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # snapshot: translation
 # desktops: gnome
-# shard: 15
+# shard: 1
 # requires: E2E_MYNA_SNAP
 # A captions setup whose only output is Read aloud, on continuous English
 # speech, translated to Spanish: no overlay, the Spanish voice starts within

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: installed
-# shard: 18
+# shard: 31
 # What Orca says on Model Settings, by keyboard: from the setups list into the
 # first setup, to its model control, whose popover opens Model Settings; the
 # page's rows are spoken with names and roles. Same rig as a11y-orca.

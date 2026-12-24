@@ -76,14 +76,16 @@ suite as not run.
 
 CI splits each desktop's suites over `E2E_SHARDS` (32) jobs, each importing the
 provisioned image by itself, so a run takes about the longest shard (modelled
-15.1 min) rather than the sum; GNOME's suites alone are 95 min. A suite names
+12.6 min; measured 14.9 to 16.6 min over the six sets of run 51499471847,
+2026-12-24) rather than the sum; GNOME's suites alone are 95 min. A suite names
 its shard in a `# shard: N` header (1 to `E2E_SHARDS` in `run-suite.sh`) and
 `run-suite.sh --shard N` runs those; a suite without one fails every shard, so
 none falls between jobs. `tools/balance-shards.py --write` assigns the headers
 from `shard-times.tsv` (seconds per suite and desktop, the `[timing] e2e suite
 X` lines of a green Ready run); run it when suites are added or their times
-move, and update the table from a fresh run. `tools/test_shards.py` fails a
-shard modelled over 17 min. The myna-config binary is built once by the
+move, and update the table from a fresh run. A shard job costs 283 s beyond its
+suites (image pull 145 s, provision, lxd setup 35 s: the model's `SETUP_S`).
+`tools/test_shards.py` fails a shard modelled over 15 min. The myna-config binary is built once by the
 `config-binary` job and handed to the shards, which launch no workshop.
 Artifacts, inconclusive records and screenshots carry the shard in their
 names (`e2e-<set>-<shard>`).
@@ -309,7 +311,7 @@ and installing again to Done. `E2E_CANCEL_CASES=early,middle` runs
 only those cases, to prove one red. Its shot runs take no `--monitor`: shot.sh
 would wait for the root helper to exit, which in a red run is the point.
 
-The `onboarding-faults` suite (snapshot `bare`, KDE only, like `onboarding-cancel`,
+The `onboarding-faults` suite and its second half `onboarding-faults-never` (one case each, in two shards; snapshot `bare`, KDE only, like `onboarding-cancel`,
 from which it takes its withheld blob and 8 Mbit limit) proves what onboarding
 says while the network under the model install misbehaves. The VM is shaped
 from the host, on its tap device: LXD's limit for a slow link, an nftables

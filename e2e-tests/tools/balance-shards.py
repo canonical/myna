@@ -21,8 +21,8 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent.parent
 DESKTOPS = ("gnome", "xubuntu", "kde")
-SETUP_S = 200  # checkout, artifacts, image import, before the first suite
-PREPARE_S = 160  # a snapshot set up once for the suites sharing it
+SETUP_S = 270  # a shard job less its suites: 283 s mean over 170 shards, run 51499471847
+PREPARE_S = 15  # a second suite on one snapshot adds 28 s (299 s with two suites, 271 with one)
 
 
 def read_times():

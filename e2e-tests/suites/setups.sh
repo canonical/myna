@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: rig
-# shard: 2
+# shard: 24
 # requires: E2E_MYNA_DEB
 # Dictation, a file setup and a captions setup at once, on the real models
 # (Parakeet and Whisper, from the store), the installed myna snap and the
