@@ -2078,3 +2078,28 @@ def test_rust_snaps_build_the_locked_dependencies(snap: str) -> None:
     recipe = (REPO_ROOT / f"{snap}-snap/snap/snapcraft.yaml").read_text()
     installs = [line for line in recipe.splitlines() if line.strip().startswith("cargo install")]
     assert all("--locked" in line for line in installs), installs
+
+
+def test_the_whisper_snap_ships_no_pyav_and_faster_whisper_imports_without_it(
+    tmp_path, monkeypatch
+) -> None:
+    """faster-whisper imports PyAV at module scope for decode_audio(), which
+    the server never calls (it is handed PCM). PyAV and its bundled FFmpeg are
+    102 MB: the build drops both and makes the import optional, and the gate
+    proves the snap still starts without them."""
+    build = _recipe("whisper-snap")["parts"]["server-app"]["override-build"]
+    drop = re.search(r'PRUNE_DROP="([^"]*)"', build)
+    assert drop
+    assert {"av", "av.libs"} <= set(drop.group(1).split())
+    sed = re.search(r"sed -i '([^']+)' \"\$audio\"", build)
+    assert sed, "the build no longer makes faster_whisper's import of av optional"
+    upstream = tmp_path / "audio.py"
+    upstream.write_text("import av\n\n\ndef decode_audio():\n    return av.open\n")
+    subprocess.run(["sed", "-i", sed.group(1), str(upstream)], check=True)  # noqa: S603, S607 - trusted local argv; approval in lint-suppressions.toml
+    monkeypatch.setitem(sys.modules, "av", None)
+    spec = importlib.util.spec_from_file_location("patched_audio", upstream)
+    assert spec
+    assert spec.loader
+    patched = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(patched)
+    assert patched.av is None

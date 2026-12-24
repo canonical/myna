@@ -141,8 +141,15 @@ parts:
       # amd-npu adapter on every session, the large models' batch policy on
       # the GPU. This venv is its only copy in the snap; the gate loads the
       # VAD model from it, the path a first VAD decode takes.
-      export PRUNE_DROP=""
-      export PRUNE_GATE="import os, onnxruntime; from faster_whisper.vad import get_vad_model; get_vad_model(); assert onnxruntime.__file__.startswith('$site' + os.sep)"
+      # PyAV, with the 72 MB FFmpeg it bundles, is imported by faster-whisper
+      # at module scope for decode_audio(), which nothing here calls: the
+      # server is handed PCM over its socket. The import becomes optional and
+      # the gate proves the model and the VAD still load without it.
+      audio="$site/faster_whisper/audio.py"
+      grep -qx 'import av' "$audio"
+      sed -i 's/^import av$/try:\n    import av\nexcept ModuleNotFoundError:  # PyAV is not shipped in this snap\n    av = None/' "$audio"
+      export PRUNE_DROP="av av.libs"
+      export PRUNE_GATE="import os, sys, onnxruntime; from faster_whisper.vad import get_vad_model; get_vad_model(); assert onnxruntime.__file__.startswith('$site' + os.sep); import faster_whisper; assert 'av' not in sys.modules and not os.path.exists('$site/av') and not os.path.exists('$site/av.libs')"
       "$CRAFT_PROJECT_DIR/dev/prune-runtime.sh" "$site" "$CRAFT_PART_INSTALL/bin/python3"
       rm -f "$CRAFT_PART_INSTALL"/bin/onnxruntime_test "$CRAFT_PART_INSTALL"/bin/pip*
 
