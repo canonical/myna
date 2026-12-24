@@ -526,6 +526,12 @@ async fn the_toast_is_replaced_in_place_and_closed_by_id() {
     toast.set_state(IndicatorState::Recording).await;
     toast.set_state(IndicatorState::critical("mic gone")).await;
     toast.set_state(IndicatorState::Hidden).await;
+    for _ in 0..200 {
+        if calls.lock().unwrap().len() == 3 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
 
     assert_eq!(
         *calls.lock().unwrap(),

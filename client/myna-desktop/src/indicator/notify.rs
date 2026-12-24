@@ -109,8 +109,9 @@ impl Toasts for SessionToasts {
     }
 }
 
-/// One updating toast per dictation session.
-pub struct NotifyIndicator {
+/// One updating toast per dictation session, on the worker's side of
+/// [`NotifyIndicator`].
+struct Toaster {
     toasts: Arc<dyn Toasts>,
     /// The live toast: its id, so state changes *replace* it rather than
     /// stack a new toast each transition, and its text. Cleared on `Hidden`.
@@ -120,13 +121,13 @@ pub struct NotifyIndicator {
     hold_ms_for: fn(&str) -> u64,
 }
 
-impl std::fmt::Debug for NotifyIndicator {
+impl std::fmt::Debug for Toaster {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("NotifyIndicator").finish_non_exhaustive()
+        f.debug_struct("Toaster").finish_non_exhaustive()
     }
 }
 
-impl Default for NotifyIndicator {
+impl Default for Toaster {
     fn default() -> Self {
         Self::with(Arc::new(SessionToasts::default()), hold_ms_for)
     }
@@ -170,11 +171,7 @@ fn hold_ms_for(body: &str) -> u64 {
         .clamp(MIN_MS, MAX_MS)
 }
 
-impl NotifyIndicator {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
+impl Toaster {
     fn with(toasts: Arc<dyn Toasts>, hold_ms_for: fn(&str) -> u64) -> Self {
         Self {
             toasts,
@@ -217,7 +214,7 @@ impl NotifyIndicator {
 }
 
 #[async_trait]
-impl Indicator for NotifyIndicator {
+impl Indicator for Toaster {
     async fn set_state(&mut self, state: IndicatorState) {
         // Keep notice visible for its whole local hold, ignoring server idle
         // until the timer completes. Only `recoverable` (notice) auto-dismisses
@@ -254,6 +251,65 @@ impl Indicator for NotifyIndicator {
             if let Some((id, _)) = self.live.take() {
                 self.toasts.close(id).await;
             }
+        }
+    }
+}
+
+/// The toast indicator. A desktop's notification server may never answer (a
+/// D-Bus activation that wedges), so the states go to a task of their own, in
+/// order, and a state change never waits for it.
+pub struct NotifyIndicator {
+    /// The toast, until the first state starts its task.
+    idle: Option<Toaster>,
+    states: Option<tokio::sync::mpsc::UnboundedSender<IndicatorState>>,
+}
+
+impl std::fmt::Debug for NotifyIndicator {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NotifyIndicator").finish_non_exhaustive()
+    }
+}
+
+impl Default for NotifyIndicator {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl NotifyIndicator {
+    pub fn new() -> Self {
+        Self {
+            idle: Some(Toaster::default()),
+            states: None,
+        }
+    }
+
+    #[cfg(test)]
+    fn over(toaster: Toaster) -> Self {
+        Self {
+            idle: Some(toaster),
+            states: None,
+        }
+    }
+}
+
+#[async_trait]
+impl Indicator for NotifyIndicator {
+    async fn set_state(&mut self, state: IndicatorState) {
+        if let Some(mut toaster) = self.idle.take() {
+            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+            self.states = Some(tx);
+            tokio::spawn(async move {
+                while let Some(state) = rx.recv().await {
+                    toaster.set_state(state).await;
+                }
+            });
+        }
+        if let Some(states) = &self.states
+            && let Err(e) = states.send(state)
+        {
+            // Only if the toaster's task has ended, as the runtime shuts down.
+            myna_core::info_log!("notify", "toast state not sent: {e}");
         }
     }
 }
@@ -305,11 +361,11 @@ mod tests {
         }
     }
 
-    fn rig() -> (NotifyIndicator, Arc<FakeToasts>) {
+    fn rig() -> (Toaster, Arc<FakeToasts>) {
         let server = Arc::new(FakeToasts::default());
         let toasts = Arc::clone(&server);
-        let indicator = NotifyIndicator::with(toasts, |_| 0);
-        assert!(format!("{indicator:?}").contains("NotifyIndicator"));
+        let indicator = Toaster::with(toasts, |_| 0);
+        assert!(format!("{indicator:?}").contains("Toaster"));
         (indicator, server)
     }
 
@@ -319,6 +375,34 @@ mod tests {
 
     fn open(server: &FakeToasts) -> Vec<String> {
         server.0.lock().unwrap().open.values().cloned().collect()
+    }
+
+    /// A notification server that takes the call and never answers.
+    struct Wedged;
+
+    #[async_trait]
+    impl Toasts for Wedged {
+        async fn notify(&self, _: u32, _: &Text, _: bool) -> zbus::Result<u32> {
+            std::future::pending().await
+        }
+
+        async fn close(&self, _: u32) {
+            std::future::pending::<()>().await;
+        }
+    }
+
+    #[tokio::test]
+    async fn a_state_change_does_not_wait_for_a_server_that_never_answers() {
+        let toaster = Toaster::with(Arc::new(Wedged), |_| 0);
+        let mut indicator = NotifyIndicator::over(toaster);
+        let sent = async {
+            indicator.set_state(IndicatorState::Recording).await;
+            indicator.set_state(IndicatorState::Finalizing).await;
+            indicator.set_state(IndicatorState::Hidden).await;
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(2), sent)
+            .await
+            .expect("a state change waited for the notification server");
     }
 
     #[tokio::test]
