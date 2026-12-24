@@ -243,6 +243,9 @@ assert_on "the record is on again for the cases below" "$EDIT set processing-his
 fi
 
 has_case record || assert_on "the record is on for the cases below" "$EDIT set processing-history true"
+# The first clip a cold Parakeet hears came out as other words in run 51661386781:
+# the history half plays two before these.
+has_case record || dictate warm-up en-sentence.wav
 
 if has_case typing; then
 step 6 "a spoken quote pair is typed as curly quotes"
