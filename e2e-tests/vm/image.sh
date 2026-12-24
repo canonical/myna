@@ -13,7 +13,9 @@
 #   ref     print the artifact's reference
 #   exists  exit 0 when the registry holds it, 1 when not
 #   push    publish the provisioned VM (a GITHUB_TOKEN with packages: write)
-#   pull    import it: exit 1 when there is none, nothing is changed then
+#   pull    import it: exit 1 when there is none, nothing is changed then;
+#           an attempt that outlasts PULL_TIMEOUT_S (360, a pull takes 1-3
+#           minutes) is killed and tried again, PULL_ATTEMPTS (2) times
 # E2E_POOL, the pool the VM is imported into, must use the exporter's driver
 # (btrfs in CI): the export is the driver's own stream.
 set -euo pipefail
@@ -101,6 +103,17 @@ case $CMD in
         echo "== pushed $REF"
         ;;
     pull)
+        for attempt in $(seq "${PULL_ATTEMPTS:-2}"); do
+            rc=0
+            timeout -k 10 "${PULL_TIMEOUT_S:-360}" "$0" pull-once --release "$RELEASE" --desktop "$E2E_DESKTOP" || rc=$?
+            [ "$rc" != 0 ] || exit 0
+            if lxc info "$VM" >/dev/null 2>&1; then lxc delete --force "$VM" >/dev/null 2>&1 || true; fi
+            [ "$rc" != 4 ] || exit 1
+            echo "== pull attempt $attempt failed (exit $rc)" >&2
+        done
+        exit 1
+        ;;
+    pull-once)
         ensure_oras
         if lxc info "$VM" >/dev/null 2>&1; then
             echo "== $VM exists: not importing $REF"
@@ -108,7 +121,7 @@ case $CMD in
         fi
         tmp=$(mktemp -d "$RUN_DIR/image.XXXXXX")
         trap 'rm -rf "$tmp"' EXIT
-        manifest=$("$ORAS" manifest fetch "$REF") || { echo "== no image $REF" >&2; exit 1; }
+        manifest=$("$ORAS" manifest fetch "$REF") || { echo "== no image $REF" >&2; exit 4; }
         vm_digest=$(jq -r --arg t "$MEDIA_VM" '.layers[] | select(.mediaType == $t) | .digest' <<< "$manifest")
         cache_digest=$(jq -r --arg t "$MEDIA_CACHE" '.layers[] | select(.mediaType == $t) | .digest' <<< "$manifest")
         if [ -z "$vm_digest" ] || [ -z "$cache_digest" ]; then echo "== $REF lacks a layer" >&2; exit 1; fi
