@@ -42,6 +42,7 @@ All inference snaps share the `modelctl` control vocabulary and engine/runtime/m
 - `modelctl` cannot check driver CUDA version: `install` and `connect-plug-hardware-observe` run `python3 -m myna.server.cuda_probe <cuda>` before `use-engine --auto` (plug `network-bind` on hooks because `cuInit` calls `listen()`).
 - `snap-confine` admits `/dev/nvidia-uvm` only if it exists at service start (LP: #2178218), which udev may create after boot. Pass `--restart-if-late-device /dev/nvidia-uvm` on `nvidia-gpu` launchers so the server exits 1 when the node appears within 30 s and systemd restarts it admitted.
 - Never drive a CUDA session via IOBinding onto host buffers rewritten in place between runs (device copies happen at bind time, yielding stale outputs).
+- `use-engine nvidia-gpu` on a machine with no GPU is not refused by `modelctl`: it warns "No model for nvidia-gpu fits", installs the 1.5 GB `gpu-nvidia` component (about 2 min, a download, not a hang), switches to the engine with no model and exits 0. `status` then carries the notice Settings shows and the server fails "no active model" until systemd gives up. Sideloaded the component is not in the store and the command exits 1 on the spot, leaving cpu active. `--auto` scores the engine out and settles on cpu either way. `tests/spread/engine-no-model` holds the sideloaded half; `dev/lab/probes/no-model-fits*.sh` run the store half.
 
 ## AMD NPU engine
 

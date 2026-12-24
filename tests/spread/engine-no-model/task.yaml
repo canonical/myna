@@ -1,0 +1,53 @@
+summary: use-engine on a machine where no model fits fails in bounded time and says why
+
+environment:
+    SNAP_UNDER_TEST: myna-whisper
+    SNAP_DIR: whisper-snap
+    MODELCTL: myna-whisper.whisper
+    MODEL: tiny
+
+prepare: |
+    . "$SPREAD_PATH/tests/spread/lib/install.sh"
+    snap set system experimental.user-daemons=true
+    ADAPTER_SNAP=$(newest_build "$SPREAD_PATH"/${SNAP_DIR}/${SNAP_UNDER_TEST}_*_amd64.snap)
+    COMPONENT=$(newest_build "$SPREAD_PATH"/${SNAP_DIR}/${SNAP_UNDER_TEST}+model-${MODEL}.comp)
+    test -f "$ADAPTER_SNAP" || { echo "adapter snap missing: build ${SNAP_DIR} first"; exit 1; }
+    test -f "$COMPONENT" || { echo "model component missing: ./dev/download-models.sh"; exit 1; }
+
+execute: |
+    set -x
+    . "$SPREAD_PATH/tests/spread/lib/install.sh"
+    ADAPTER_SNAP=$(newest_build "$SPREAD_PATH"/${SNAP_DIR}/${SNAP_UNDER_TEST}_*_amd64.snap)
+    COMPONENT=$(newest_build "$SPREAD_PATH"/${SNAP_DIR}/${SNAP_UNDER_TEST}+model-${MODEL}.comp)
+    install_snap "$ADAPTER_SNAP" "$COMPONENT"
+    snap connect ${SNAP_UNDER_TEST}:hardware-observe
+    engine() { "$MODELCTL" status --format=json | jq -r .engine; }
+    test "$(engine)" = cpu
+    # No GPU here: nvidia-gpu names an engine nothing can run. Sideloaded, its
+    # component is not in the store, so the command must say so and fail at
+    # once, leaving the working engine and its service alone.
+    for args in "use-engine nvidia-gpu --assume-yes" "use-engine nvidia-gpu"; do
+        start=$SECONDS
+        rc=0
+        out=$(timeout -k 5 120 "$MODELCTL" $args </dev/null 2>&1) || rc=$?
+        echo "$out"
+        test "$rc" -ne 0
+        test "$rc" -ne 124
+        test $((SECONDS - start)) -lt 60
+        grep -q 'No model for "nvidia-gpu" fits' <<<"$out"
+        test "$(engine)" = cpu
+        snap services ${SNAP_UNDER_TEST}.server | grep -q ' active '
+    done
+    # --auto on the same machine scores nvidia-gpu out and settles on cpu,
+    # with or without a prompt to answer.
+    for args in "use-engine --auto --assume-yes" "use-engine --auto"; do
+        start=$SECONDS
+        timeout -k 5 120 "$MODELCTL" $args </dev/null
+        test $((SECONDS - start)) -lt 60
+        test "$(engine)" = cpu
+        snap services ${SNAP_UNDER_TEST}.server | grep -q ' active '
+    done
+    test -S /var/snap/${SNAP_UNDER_TEST}/common/share/provider/myna.sock
+
+restore: |
+    snap remove --purge ${SNAP_UNDER_TEST} || true
