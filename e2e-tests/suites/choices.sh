@@ -185,7 +185,7 @@ step 3 "a file setup with the clipboard alone copies and writes no file"
 FILE_GRAPH='{"id":"file-clip","name":"Transcribe to the clipboard","kind":"file","model":{"provider":"myna-parakeet"},"steps":[],"outputs":[{"sink":{"kind":"clipboard"}}]}'
 # Its own words, which nothing dictated above can have left on the clipboard.
 assert_on "espeak-ng is installed" \
-    'command -v espeak-ng || { sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq espeak-ng; }'
+    "command -v espeak-ng || { $(apt_refresh_install espeak-ng); }"
 assert_on "a recording of its own words" \
     "python3 -I myna-shot/speech-clip.py Documents/clip-only.wav 1 1 'The purple elephant ordered seventeen umbrellas.'"
 assert_dict "the dictations are over" 'wait_until 30 dictation_state_is idle'

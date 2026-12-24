@@ -91,6 +91,12 @@ apt_install() {
     echo "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q -o Acquire::http::Timeout=30 -o Acquire::Retries=3 ${proxy:+-o Acquire::http::Proxy=$proxy} $*"
 }
 
+# apt_refresh_install PACKAGE...: the same after an apt-get update, for a package
+# the image may not carry; the update gets the same stalled-connection guard.
+apt_refresh_install() {
+    echo "sudo apt-get update -qq -o Acquire::http::Timeout=30 -o Acquire::Retries=3 && $(apt_install "$@")"
+}
+
 # assert_apt DESCRIPTION PACKAGE... [-- THEN]: assert_on for an apt install
 # whose output is kept in out/apt-install.log and, on a failure, shown.
 assert_apt() {

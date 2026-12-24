@@ -122,7 +122,7 @@ assert_on "precondition: the speech backend is Parakeet" \
 assert_on "the tree's myna-text is installed" "sudo snap install --dangerous /root/myna-text.snap $comp"
 assert_on "myna-text is connected" "sudo snap connect myna:backend myna-text:provider"
 assert_on "espeak-ng is installed" \
-    'command -v espeak-ng || { sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq espeak-ng; }'
+    "command -v espeak-ng || { $(apt_refresh_install espeak-ng); }"
 assert_on "the dictation language is English" "snap run myna.config set language en"
 assert_on "the daemon is restarted on the new connection" \
     "systemctl --user restart snap.myna.myna.service && $LIB && wait_until 60 dictation_state_is idle"

@@ -122,9 +122,7 @@ step 0 "the rig: the deb, the tree's myna-text, translation, the extension on, t
 lxc file push "$E2E_MYNA_DEB" "$VM/root/myna-config.deb"
 lxc file push "$E2E_TEXT_SNAP" "$VM/root/myna-text.snap"
 lxc file push "$E2E_TEXT_COMP" "$VM/root/myna-text+model-disfluency-en.comp"
-PROXY=$(apt_proxy)
-assert_on "the myna-config deb installs with its dependencies" \
-    "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q ${PROXY:+-o Acquire::http::Proxy=$PROXY} /root/myna-config.deb && dpkg -s myna-config | grep -q '^Status: install ok installed'"
+assert_apt "the myna-config deb installs with its dependencies" /root/myna-config.deb -- "dpkg -s myna-config | grep -q '^Status: install ok installed'"
 on 'mkdir -p myna-shot/out Documents/Myna Desktop'
 lxc file push --uid 1000 --gid 1000 "$REPO/tests/spread/adapter-smoke/fixture.wav" \
     "$VM/home/ubuntu/myna-shot/speech.wav"
@@ -137,7 +135,7 @@ assert_on "the English to Spanish and German pairs are installed" \
 assert_on "myna-text, translation and Whisper are connected" \
     'sudo snap connect myna:backend myna-text:provider && sudo snap connect myna:backend myna-translation:provider && sudo snap connect myna:backend myna-whisper:provider'
 assert_on "espeak-ng is installed" \
-    'command -v espeak-ng || { sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq espeak-ng; }'
+    "command -v espeak-ng || { $(apt_refresh_install espeak-ng); }"
 assert_on "the dictation language is English" "snap run myna.config set language en"
 if [ "$DESKTOP" = gnome ]; then
     on "gsettings set org.gnome.shell enabled-extensions \"['myna-shell@canonical.com']\"" >/dev/null 2>&1

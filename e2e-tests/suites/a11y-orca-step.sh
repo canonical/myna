@@ -61,8 +61,7 @@ assert_soon "the daemon lists the cleanup step" "$MODELS | grep -q text.cleanup"
 assert_on "the setup is stored" "$EDIT add '$PROOF'"
 [ "$DESKTOP" = xubuntu ] || assert_on "the virtual keyboard is up" '. myna-shot/dictation-lib.sh; keys_start'
 echo "-- 0. Orca runs in the session with its debug log"
-PROXY=$(apt_proxy)
-assert_on "Orca is installed" "command -v orca || { sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ${PROXY:+-o Acquire::http::Proxy=$PROXY} orca; }"
+assert_on "Orca is installed" "command -v orca || { $(apt_refresh_install orca); }"
 on 'mkdir -p myna-shot/out'
 # shellcheck disable=SC2016 # expands in the VM
 assert_on "Orca starts with its debug log" '. myna-shot/dictation-lib.sh; orca_start'
