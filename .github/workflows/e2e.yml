@@ -617,7 +617,7 @@ jobs:
       - name: The provisioned VM
         id: image
         run: |
-          for _ in $(seq 420); do [ -f image-pull.rc ] && break; sleep 2; done
+          for _ in $(seq 510); do [ -f image-pull.rc ] && break; sleep 2; done
           cat image-pull.log
           [ -f image-pull.rc ] || { echo "the image pull never finished"; exit 1; }
           [ "$(cat image-pull.rc)" != 0 ] || echo "imported=1" >> "$GITHUB_OUTPUT"

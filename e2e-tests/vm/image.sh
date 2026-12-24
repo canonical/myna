@@ -14,7 +14,7 @@
 #   exists  exit 0 when the registry holds it, 1 when not
 #   push    publish the provisioned VM (a GITHUB_TOKEN with packages: write)
 #   pull    import it: exit 1 when there is none, nothing is changed then;
-#           an attempt that outlasts PULL_TIMEOUT_S (360, a pull takes 1-3
+#           an attempt that outlasts PULL_TIMEOUT_S (480, a pull takes 2.5-4.8
 #           minutes) is killed and tried again, PULL_ATTEMPTS (2) times
 # E2E_POOL, the pool the VM is imported into, must use the exporter's driver
 # (btrfs in CI): the export is the driver's own stream.
@@ -105,7 +105,7 @@ case $CMD in
     pull)
         for attempt in $(seq "${PULL_ATTEMPTS:-2}"); do
             rc=0
-            timeout -k 10 "${PULL_TIMEOUT_S:-360}" "$0" pull-once --release "$RELEASE" --desktop "$E2E_DESKTOP" || rc=$?
+            timeout -k 10 "${PULL_TIMEOUT_S:-480}" "$0" pull-once --release "$RELEASE" --desktop "$E2E_DESKTOP" || rc=$?
             [ "$rc" != 0 ] || exit 0
             if lxc info "$VM" >/dev/null 2>&1; then lxc delete --force "$VM" >/dev/null 2>&1 || true; fi
             [ "$rc" != 4 ] || exit 1
