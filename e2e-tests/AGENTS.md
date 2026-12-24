@@ -764,7 +764,9 @@ has the same input) builds the config-binary job's binaries instrumented,
 including the snap's daemon and CLI (myna-desktop, myna, repacked
 into the tree's myna snap by `tools/cov-snap.sh` with `LLVM_PROFILE_FILE` in
 `$SNAP_USER_COMMON/prof`, collected into `out/prof` after each suite), and
-every `e2e-SET-SHARD` artifact then holds TAG-SUITE/out/prof/. Offline:
+every `e2e-SET-SHARD` artifact then holds TAG-SUITE/out/prof/suite.profdata
+(the shard merges each suite's dumps itself, with the llvm-profdata the
+config-binary job ships). Offline:
 `gh run download RUN -p 'e2e-*' -p config-binary`, then
 `tools/coverage-export-suites.py` (one lcov per suite and set, on a machine
 whose `rustc` is the build's) and `tools/coverage-redundancy.py` (lines lost

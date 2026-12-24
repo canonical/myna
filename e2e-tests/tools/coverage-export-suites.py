@@ -4,7 +4,7 @@
     coverage-export-suites.py ARTIFACTS_DIR OBJECTS_DIR OUT_DIR [--jobs N]
 
 ARTIFACTS_DIR holds the run's e2e-SET-SHARD artifacts as downloaded
-(`gh run download RUN -p 'e2e-*'`): each has TAG-SUITE/out/prof/*.profraw for
+(`gh run download RUN -p 'e2e-*'`): each has TAG-SUITE/out/prof/ (suite.profdata, or *.profraw) for
 every suite its shard ran, written by an E2E_COVERAGE=1 run (ready.yml
 -f coverage=true). OBJECTS_DIR holds the run's instrumented binaries, the
 config-binary artifact (myna-config, myna-hud-host, snapbins/*): llvm-cov needs
@@ -49,7 +49,7 @@ def jobs_of(artifacts):
             continue
         for prof in art.glob("*/out/prof"):
             suite = suite_name(prof.parent.parent.name, set_)
-            raws = sorted(prof.glob("*.profraw"))
+            raws = sorted([*prof.glob("*.profraw"), *prof.glob("*.profdata")])
             if suite and raws:
                 found.setdefault((set_, suite), []).extend(raws)
     return found
