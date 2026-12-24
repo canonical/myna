@@ -251,10 +251,13 @@ impl Trigger for ControlTrigger {
                     Some(next)
                 } else {
                     let deadline = candidate.at + candidate.follow();
-                    tokio::time::timeout_at(deadline, self.rx.recv())
-                        .await
-                        .ok()
-                        .flatten()
+                    myna_orchestrator::clock::timeout(
+                        deadline.saturating_duration_since(Instant::now()),
+                        self.rx.recv(),
+                    )
+                    .await
+                    .ok()
+                    .flatten()
                 };
                 self.candidate = None;
                 match next {

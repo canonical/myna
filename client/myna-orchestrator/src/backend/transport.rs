@@ -75,7 +75,7 @@ async fn in_flight(write: &mut Option<Write>) -> (Writer, Result<(), WsError>) {
 /// this unless the peer says something terminal first.
 struct Failed {
     error: String,
-    grace: Pin<Box<tokio::time::Sleep>>,
+    grace: Pin<Box<dyn Future<Output = ()> + Send>>,
 }
 
 async fn out_of_grace(failed: &mut Option<Failed>) {
@@ -121,7 +121,7 @@ async fn pump<D: Dialect>(
                         myna_core::dbg_log!("ws", "-> write failed: {e}");
                         failed = Some(Failed {
                             error: e.to_string(),
-                            grace: Box::pin(tokio::time::sleep(WRITE_GRACE)),
+                            grace: Box::pin(crate::clock::sleep(WRITE_GRACE)),
                         });
                     }
                 }

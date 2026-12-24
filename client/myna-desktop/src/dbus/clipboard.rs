@@ -127,13 +127,13 @@ impl Clipboard for Broker {
                 .send(id.clone())
                 .ok()
                 .ok_or_else(|| ClipboardError::Unavailable("the bus is gone".into()))?;
-            tokio::time::timeout(self.within, taken_rx)
+            myna_orchestrator::clock::timeout(self.within, taken_rx)
                 .await
                 .ok()
                 .ok_or_else(|| ClipboardError::Unavailable("nothing took the request".into()))?
                 .ok()
                 .ok_or_else(|| ClipboardError::Unavailable("the request was dropped".into()))?;
-            match tokio::time::timeout(self.within, done_rx).await {
+            match myna_orchestrator::clock::timeout(self.within, done_rx).await {
                 Ok(Ok(true)) => Ok(()),
                 Ok(Ok(false)) => Err(ClipboardError::Refused("the desktop refused it".into())),
                 _ => Err(ClipboardError::Unavailable(

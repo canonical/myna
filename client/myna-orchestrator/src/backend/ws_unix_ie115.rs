@@ -157,7 +157,7 @@ async fn read_greeting<S>(ws: &mut S) -> Option<Value>
 where
     S: futures_util::Stream<Item = Result<Message, tokio_tungstenite::tungstenite::Error>> + Unpin,
 {
-    tokio::time::timeout(GREETING_TIMEOUT, async {
+    crate::clock::timeout(GREETING_TIMEOUT, async {
         while let Some(Ok(message)) = ws.next().await {
             if let Message::Text(text) = message {
                 return serde_json::from_str(&text).ok();

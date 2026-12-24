@@ -121,7 +121,7 @@ pub async fn voices(socket: &Path) -> Result<Vec<Voice>, SpeakError> {
         }
         Ok(reply.voices)
     };
-    tokio::time::timeout(VOICES_WITHIN, asked)
+    myna_orchestrator::clock::timeout(VOICES_WITHIN, asked)
         .await
         .map_err(|e| unavailable(format!("it did not answer in time: {e}")))?
 }
@@ -215,7 +215,7 @@ async fn sentences(
                     .collect(),
             ))
         };
-        let heard = tokio::time::timeout(SENTENCE_WITHIN, sentence)
+        let heard = myna_orchestrator::clock::timeout(SENTENCE_WITHIN, sentence)
             .await
             .map_err(|e| unavailable(format!("it stopped answering: {e}")))??;
         let Some(samples) = heard else {
@@ -276,7 +276,7 @@ impl Speaker for VoiceSpeech {
             let rate = rate.ok_or_else(|| unavailable("it named no rate"))?;
             Ok::<_, SpeakError>((from, rate))
         };
-        let (from, rate) = tokio::time::timeout(WITHIN, accepted)
+        let (from, rate) = myna_orchestrator::clock::timeout(WITHIN, accepted)
             .await
             .map_err(|e| unavailable(format!("it did not answer in time: {e}")))??;
         let (heard, mut waiting) = mpsc::unbounded_channel();

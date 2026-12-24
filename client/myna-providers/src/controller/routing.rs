@@ -33,7 +33,7 @@ pub(super) async fn retirement(retire: &mut [watch::Receiver<bool>]) {
 async fn held(retire: &mut watch::Receiver<bool>) {
     while retire.wait_for(|retire| *retire).await.is_ok() {
         tokio::select! {
-            () = tokio::time::sleep(RETIRE_AFTER_IDLE) => return,
+            () = myna_orchestrator::clock::sleep(RETIRE_AFTER_IDLE) => return,
             changed = retire.changed() => if changed.is_err() {
                 break;
             },

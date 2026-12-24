@@ -969,7 +969,7 @@ async fn next_response(
             .ok_or_else(|| Failure::failed("the portal closed the request without a response"))
     };
     let signal = match timeout {
-        Some(timeout) => tokio::time::timeout(timeout, next)
+        Some(timeout) => myna_orchestrator::clock::timeout(timeout, next)
             .await
             .map_err(|error| {
                 Failure::failed(format!("the portal did not answer the request: {error}"))

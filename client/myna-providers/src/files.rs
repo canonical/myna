@@ -298,6 +298,19 @@ impl FileJobs {
     }
 }
 
+/// Resolves when the stop grace is over; never while no stop was seen.
+async fn grace_over(at: Option<tokio::time::Instant>) {
+    match at {
+        Some(at) => {
+            myna_orchestrator::clock::sleep(
+                at.saturating_duration_since(tokio::time::Instant::now()),
+            )
+            .await;
+        }
+        None => std::future::pending().await,
+    }
+}
+
 /// Run the jobs `files` queues, one after another, for as long as the
 /// daemon lives. A file is no dictation: nothing here touches the indicator,
 /// the cues or a text field; Settings' own window shows the job.
@@ -412,12 +425,7 @@ pub async fn run_queued(
                 () = files.stop.notified(), if give_up.is_none() => {
                     give_up = Some(tokio::time::Instant::now() + STOP_GRACE);
                 }
-                () = async {
-                    match give_up {
-                        Some(at) => tokio::time::sleep_until(at).await,
-                        None => std::future::pending().await,
-                    }
-                } => {
+                () = grace_over(give_up) => {
                     while let Ok(event) = heard.try_recv() {
                         absorb(event, processor);
                     }

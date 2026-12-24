@@ -49,6 +49,7 @@ async fn timeout_after<F: Future>(
     tokio::pin!(future);
     let end = Instant::now() + duration;
     tokio::select! {
+        biased;
         out = &mut future => return Ok(out),
         () = timer => {}
     }
@@ -61,6 +62,7 @@ async fn timeout_after<F: Future>(
         "a {duration:?} timeout fired {left:?} early: waiting on a thread"
     );
     tokio::select! {
+        biased;
         out = &mut future => Ok(out),
         () = os_sleep(left) => Err(Elapsed),
     }
@@ -69,6 +71,14 @@ async fn timeout_after<F: Future>(
 /// The wait ran out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Elapsed;
+
+impl std::fmt::Display for Elapsed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("deadline has elapsed")
+    }
+}
+
+impl std::error::Error for Elapsed {}
 
 async fn os_sleep(duration: Duration) {
     if tokio::task::spawn_blocking(move || std::thread::sleep(duration))

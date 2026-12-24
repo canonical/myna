@@ -60,7 +60,7 @@ async fn call(
             }
         }
     };
-    match tokio::time::timeout(within, io).await {
+    match myna_orchestrator::clock::timeout(within, io).await {
         Ok(reply) => reply.map_err(|e| WireError::Unavailable(e.to_string())),
         Err(_) => Err(WireError::TimedOut),
     }
