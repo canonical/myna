@@ -28,6 +28,7 @@ daemon-interrupted	80	68	72
 diagnostics-drift	114	93	102
 dictation	157	126	178
 dictation-language-guard	280	143	137
+engine-recover	600	600	600
 fcitx5	225	-	180
 file-output	188	186	172
 hud-draft	-	76	94

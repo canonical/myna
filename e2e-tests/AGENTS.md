@@ -385,6 +385,15 @@ clicked: the Stop after silence spin row is absent from the AT-SPI tree
 (reached by Tab from Preview), and popover menu items (the main menu's) have
 no accessible name (Down, Return).
 
+The `engine-recover` suite reaches what a person reaches by choosing the
+GPU engine on a machine without one: `use-engine nvidia-gpu` on the store's
+Parakeet exits 0 with no model fitting and the server down (the gpu-nvidia
+download makes it about 9 minutes, so it has a shard to itself). It then
+clicks "Switch back to the automatic engine" on Model Settings' notice and
+expects the notice gone, a model and a runnable engine, and the server
+active. It waits for the crash loop's start limit to lapse first, which a
+person opening Settings minutes later never meets.
+
 The `backend-switch-connected` suite (`# requires: E2E_FUNASR_SNAP`, with
 `E2E_FUNASR_COMP` for its model-sensevoice component) drives what a person
 does on a machine with several models connected side by side: it stores
