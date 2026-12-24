@@ -387,6 +387,11 @@ lint = "S603"
 why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
 
 [[python.approved]]
+path = "dev/test_gen_api.py"
+lint = "PT009"
+why = "Runs under stdlib python3 -I -m unittest without pytest."
+
+[[python.approved]]
 path = "dev/test_install.py"
 lint = "S603"
 why = "Argument vectors invoke the repository's install script and systemd-analyze without a shell; no remote command input."

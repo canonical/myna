@@ -33,6 +33,7 @@ CHECKS = {
     "lint-client-deps": ("client/",),
     "lint-boundary": ("client/", "server/", "extensions/", "dev/checks/"),
     "i18n-check": ("client/", "dev/i18n.sh"),
+    "lint-api": ("api/", "client/myna-desktop/", "server/src/myna/", "dev/gen_api.py"),
 }
 
 

@@ -77,6 +77,10 @@ actions:
     # features over the selected packages only, so `-p` builds a second copy of
     # glib and the crates above it, and every edit compiles once per copy.
     cd /project/client && cargo test "$@"
+  # api/dbus-dictation.xml, rewritten from the interface the daemon serves.
+  api: |
+    cd /project/client
+    MYNA_UPDATE_API=1 cargo test --workspace --lib the_committed_interface
   # The env-gated hardware suites, with their services stood up (features
   # 002/003). `test` above stays hermetic; this is the same suites with the
   # gates on, and it is what `cov` folds in. `--workspace` for the reason

@@ -151,6 +151,16 @@ lint-client-deps: ## Unused Cargo dependencies (machete) + ban/licence policy (d
 lint-boundary: ## No snap knowledge (SNAP_*, /snap/, modelctl, snap run) in code outside the snap adapters
 	python3 dev/checks/boundary.py
 
+.PHONY: api
+api: ## Regenerate api/: the D-Bus interface, provider.env and IE115 descriptions
+	python3 -I dev/gen_api.py --write
+	$(WS) api
+
+.PHONY: lint-api
+lint-api: ## The committed api/ descriptions are what the code defines (`make api` fixes)
+	python3 -I dev/gen_api.py
+	$(WS) test --workspace --lib the_committed_interface
+
 .PHONY: lint-snaps
 lint-snaps: ## Validate snap engine/runtime/model manifests with modelctl lint-package, and the text snaps' components
 	./dev/lint-packages.sh
