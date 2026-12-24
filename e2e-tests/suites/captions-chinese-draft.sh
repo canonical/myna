@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # snapshot: rig
 # desktops: gnome
-# shard: 30
+# shard: 2
 # requires: E2E_FUNASR_SNAP E2E_ZH_DIR
 # Captions of a Chinese video that never pauses long enough for FunASR to
 # commit: with Translate to English set and no language, English shows from

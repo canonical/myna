@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: dictation
-# shard: 7
+# shard: 21
 # The Plugins page and the Add Setup menus, driven the way a person drives
 # them, on the snapshot's real snapd (Parakeet and Whisper installed, the
 # fake backend connected, no text add-on).
