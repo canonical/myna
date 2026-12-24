@@ -138,6 +138,11 @@ const FUNCTION_WORDS: &[&str] = &[
     "in", "on", "at", "for", "with", "is", "are", "was", "my", "your", "our", "if",
 ];
 
+/// Whether `word` (any case) is a function word, which a repeat says by habit.
+pub(crate) fn is_function_word(word: &str) -> bool {
+    FUNCTION_WORDS.contains(&word.to_lowercase().as_str())
+}
+
 const STOPS: &[char] = &['.', '!', '?', ';', ':', '\u{2026}'];
 const MARKS: &[char] = &['.', ',', ';', ':', '!', '?', '\u{2026}'];
 const OPENERS: &[char] = &['"', '\'', '(', '[', '\u{201c}', '\u{2018}'];

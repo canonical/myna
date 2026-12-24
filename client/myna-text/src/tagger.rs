@@ -216,6 +216,17 @@ const CUES: &[&str] = &[
     "pardon",
     "make",
 ];
+/// The cues that are no other part of speech: "nine no, eight" is a cue
+/// even when the pause before it was lost, "glad to wait, if" is not.
+const INTERJECTIONS: &[&str] = &[
+    "no",
+    "sorry",
+    "oops",
+    "whoops",
+    "pardon",
+    "oh",
+    "correction",
+];
 /// How far after a deleted run its words are looked for again.
 const ECHO: usize = 4;
 
@@ -223,7 +234,15 @@ const ECHO: usize = 4;
 /// back with a cue word, or is said again just after it. The model reads
 /// "I think, honestly, we should go" as a repair: nothing in the words says
 /// a speaker took anything back, so what was said stays.
+///
+/// A cue word takes something back only at a pause: "five, no wait, six" and
+/// "Leeds, I mean York", not "glad to wait, if necessary" or "No wait times". And a phrase said again after a comma
+/// is a repeat on purpose ("come on, come on", "I wish, I really wish")
+/// unless it is all function words; a restart changes its words
+/// ("we should, we could go"). Text with no punctuation at all, which a
+/// model that marks nothing writes, is judged on the words alone.
 fn keep_unevidenced(words: &[&str], tags: &mut [usize]) {
+    let punctuated = words.iter().any(|w| pause(w));
     let mut at = 0;
     while at < words.len() {
         if tags.get(at) != Some(&DELETE) {
@@ -233,12 +252,8 @@ fn keep_unevidenced(words: &[&str], tags: &mut [usize]) {
         let end = (at..words.len())
             .find(|&i| tags.get(i) != Some(&DELETE))
             .unwrap_or(words.len());
-        let run: Vec<String> = words
-            .get(at..end)
-            .unwrap_or_default()
-            .iter()
-            .map(|w| bare(w))
-            .collect();
+        let raw = words.get(at..end).unwrap_or_default();
+        let run: Vec<String> = raw.iter().map(|w| bare(w)).collect();
         let after: Vec<String> = words
             .get(end..)
             .unwrap_or_default()
@@ -246,11 +261,25 @@ fn keep_unevidenced(words: &[&str], tags: &mut [usize]) {
             .take(ECHO)
             .map(|w| bare(w))
             .collect();
+        let starts_after_pause = at > 0 && words.get(at - 1).is_some_and(|w| pause(w));
+        let ends_with_pause = raw.last().is_some_and(|w| pause(w));
+        let cue = run.iter().enumerate().any(|(i, w)| {
+            CUES.contains(&w.as_str())
+                && (!punctuated
+                    || starts_after_pause
+                    || raw.iter().take(i).any(|w| pause(w))
+                    || ends_with_pause && (at == 0 || INTERJECTIONS.contains(&w.as_str())))
+        });
+        let said_again = run.iter().any(|w| !w.is_empty() && after.contains(w));
+        let on_purpose = punctuated
+            && raw.last().is_some_and(|w| pause(w))
+            && !run.iter().all(|w| rule::is_function_word(w))
+            && in_order(&run, &after);
         let evidence = run
             .iter()
             .all(|w| FILLERS.contains(&w.as_str()) || w.is_empty())
-            || run.iter().any(|w| CUES.contains(&w.as_str()))
-            || run.iter().any(|w| !w.is_empty() && after.contains(w));
+            || cue
+            || said_again && !on_purpose;
         if !evidence {
             for tag in tags.iter_mut().take(end).skip(at) {
                 *tag = KEEP;
@@ -258,6 +287,19 @@ fn keep_unevidenced(words: &[&str], tags: &mut [usize]) {
         }
         at = end;
     }
+}
+
+/// Whether `word` ends in a pause or a stop.
+fn pause(word: &str) -> bool {
+    word.ends_with([',', '.', '?', '!', ';', ':'])
+}
+
+/// Whether every word of `run` is in `after`, in that order.
+fn in_order(run: &[String], after: &[String]) -> bool {
+    let mut rest = after.iter();
+    run.iter()
+        .filter(|w| !w.is_empty())
+        .all(|w| rest.any(|a| a == w))
 }
 
 /// The tags of `words`, asking `logits` for one window at a time.
@@ -574,6 +616,75 @@ mod tests {
         let mut tags = tags_of(&[0, 1], said.len());
         keep_unevidenced(&said, &mut tags);
         assert_eq!(tags, tags_of(&[0, 1], said.len()));
+    }
+
+    #[test]
+    fn a_cue_word_used_as_a_word_is_not_a_cue() {
+        for (said, run) in [
+            ("I would be glad to wait, if necessary.", vec![5, 6]),
+            ("She will be happy to wait, if you prefer.", vec![5, 6]),
+            ("No wait times were reported.", vec![0, 1]),
+            ("Please wait, the page is loading.", vec![1]),
+        ] {
+            let said = split(said);
+            let mut tags = tags_of(&run, said.len());
+            keep_unevidenced(&said, &mut tags);
+            assert_eq!(tags, tags_of(&[], said.len()), "{said:?}");
+        }
+    }
+
+    #[test]
+    fn a_cue_after_a_pause_still_takes_it_back() {
+        for (said, run) in [
+            ("We need five, no wait, six chairs.", vec![2, 3, 4]),
+            ("She lives in Leeds, I mean York.", vec![4, 5]),
+            ("I will be there at six, make that seven.", vec![5, 6, 7]),
+            ("Send it to Mark, I mean, to Maria.", vec![2, 3, 4, 5]),
+            ("I like it, no, I love it.", vec![0, 1, 2, 3]),
+            ("We had nine no, eight guests.", vec![2, 3]),
+        ] {
+            let said = split(said);
+            let mut tags = tags_of(&run, said.len());
+            keep_unevidenced(&said, &mut tags);
+            assert_eq!(tags, tags_of(&run, said.len()), "{said:?}");
+        }
+    }
+
+    #[test]
+    fn text_with_no_punctuation_is_judged_on_its_words() {
+        let said = split("we need five no wait six chairs");
+        let mut tags = tags_of(&[2, 3, 4], said.len());
+        keep_unevidenced(&said, &mut tags);
+        assert_eq!(tags, tags_of(&[2, 3, 4], said.len()));
+    }
+
+    #[test]
+    fn a_phrase_said_again_after_a_comma_is_said_on_purpose() {
+        for (said, run) in [
+            ("Come on, come on, we are late.", vec![0, 1]),
+            ("I wish, I really wish, you would stay.", vec![0, 1]),
+            ("She ran, and ran, and ran.", vec![1]),
+        ] {
+            let said = split(said);
+            let mut tags = tags_of(&run, said.len());
+            keep_unevidenced(&said, &mut tags);
+            assert_eq!(tags, tags_of(&[], said.len()), "{said:?}");
+        }
+    }
+
+    #[test]
+    fn a_function_word_repeat_or_a_changed_restart_is_still_deleted() {
+        for (said, run) in [
+            ("I, I think so.", vec![0]),
+            ("in the, in the house", vec![0, 1]),
+            ("We should, we could go.", vec![0, 1]),
+            ("Can you, could you would you close it?", vec![0, 1]),
+        ] {
+            let said = split(said);
+            let mut tags = tags_of(&run, said.len());
+            keep_unevidenced(&said, &mut tags);
+            assert_eq!(tags, tags_of(&run, said.len()), "{said:?}");
+        }
     }
 
     #[test]
