@@ -101,6 +101,10 @@ pub(super) struct EngineObject {
 }
 
 #[zbus::interface(name = "org.freedesktop.IBus.Engine", spawn = false)]
+#[expect(
+    clippy::unused_self,
+    reason = "zbus interface methods and properties take &self"
+)]
 impl EngineObject {
     pub(super) fn focus_in(&self) {
         myna_core::dbg_log!("inject", "IBus FocusIn received");
@@ -138,7 +142,6 @@ impl EngineObject {
     /// Read-only, as in `ibus-engine-simple`: asks the daemon to name the input
     /// context in `FocusInId`/`FocusOutId`.
     #[zbus(property(emits_changed_signal = "const"))]
-    #[expect(clippy::unused_self, reason = "zbus interface property requires &self")]
     pub(super) fn focus_id(&self) -> bool {
         true
     }
@@ -148,7 +151,6 @@ impl EngineObject {
     /// already before the cursor. The daemon re-sends the first focus as
     /// `FocusInId` only once it has read this.
     #[zbus(property(emits_changed_signal = "const"))]
-    #[expect(clippy::unused_self, reason = "zbus interface property requires &self")]
     pub(super) fn active_surrounding_text(&self) -> bool {
         true
     }
@@ -187,39 +189,27 @@ impl EngineObject {
     }
 
     /// Keys pass straight through — we synthesize no input (commit-only, FR-015).
-    #[expect(clippy::unused_self, reason = "zbus interface method requires &self")]
     fn process_key_event(&self, keyval: u32, keycode: u32, state: u32) -> bool {
         let _ = (keyval, keycode, state);
         false
     }
 
-    #[expect(clippy::unused_self, reason = "zbus interface method requires &self")]
     fn set_capabilities(&self, caps: u32) {
         let _ = caps;
     }
-    #[expect(clippy::unused_self, reason = "zbus interface method requires &self")]
     fn set_cursor_location(&self, x: i32, y: i32, w: i32, h: i32) {
         let _ = (x, y, w, h);
     }
-    #[expect(clippy::unused_self, reason = "zbus interface method requires &self")]
     fn property_activate(&self, name: String, state: u32) {
         drop((name, state));
     }
-    #[expect(clippy::unused_self, reason = "zbus interface method requires &self")]
     fn enable(&self) {}
-    #[expect(clippy::unused_self, reason = "zbus interface method requires &self")]
     fn disable(&self) {}
-    #[expect(clippy::unused_self, reason = "zbus interface method requires &self")]
     fn reset(&self) {}
-    #[expect(clippy::unused_self, reason = "zbus interface method requires &self")]
     fn page_up(&self) {}
-    #[expect(clippy::unused_self, reason = "zbus interface method requires &self")]
     fn page_down(&self) {}
-    #[expect(clippy::unused_self, reason = "zbus interface method requires &self")]
     fn cursor_up(&self) {}
-    #[expect(clippy::unused_self, reason = "zbus interface method requires &self")]
     fn cursor_down(&self) {}
-    #[expect(clippy::unused_self, reason = "zbus interface method requires &self")]
     fn candidate_clicked(&self, index: u32, button: u32, state: u32) {
         let _ = (index, button, state);
     }
@@ -230,8 +220,8 @@ impl EngineObject {
 pub(super) struct FactoryObject;
 
 #[zbus::interface(name = "org.freedesktop.IBus.Factory")]
+#[expect(clippy::unused_self, reason = "zbus interface methods take &self")]
 impl FactoryObject {
-    #[expect(clippy::unused_self, reason = "zbus interface method requires &self")]
     fn create_engine(&self, name: String) -> zbus::zvariant::OwnedObjectPath {
         drop(name);
         zbus::zvariant::ObjectPath::from_static_str_unchecked(ENGINE_PATH).into()
