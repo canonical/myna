@@ -193,16 +193,16 @@ if [ -z "$BINARY" ]; then
     if [ -n "${E2E_COVERAGE:-}" ]; then
         # shellcheck disable=SC2016 # expands in the workshop
         (cd "$REPO" && workshop exec myna-noble -- bash -c \
-            "export CARGO_TARGET_DIR=\$HOME/$TARGET $ENV; cd /project/client && cargo build --release -q --bins -p myna-desktop -p myna-cli -p myna-hud -p myna-captions")
+            "export CARGO_TARGET_DIR=\$HOME/$TARGET $ENV; cd /project/client && cargo build --release -q --bins -p myna-desktop -p myna-cli")
         mkdir -p "$RUN_DIR/snapbins"
-        for bin in myna-desktop myna myna-hud myna-captions; do
+        for bin in myna-desktop myna; do
             (cd "$REPO" && workshop exec myna-noble -- cat "/home/workshop/$TARGET/release/$bin") > "$RUN_DIR/snapbins/$bin"
         done
     fi
 fi
 [ -z "$BUILD_ONLY" ] || exit 0
-# The tree's myna snap with the instrumented binaries in it: the daemon, HUD
-# and captions then write profiles under their snap's common dir.
+# The tree's myna snap with the instrumented daemon and CLI in it:
+# they write profiles under their snap's common dir.
 cov_myna_snap() {
     [ -n "${E2E_COVERAGE:-}" ] && [ -n "${E2E_MYNA_SNAP:-}" ] && [ -d "$(dirname "$BINARY")/snapbins" ] || return 0
     [ "$E2E_MYNA_SNAP" != "$RUN_DIR/myna-cov.snap" ] || return 0

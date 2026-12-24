@@ -5,14 +5,15 @@
 # write that the suites can read back.
 #
 # Usage: cov-snap.sh IN.snap BINDIR OUT.snap
-#   BINDIR holds the instrumented myna-desktop, myna, myna-hud and myna-captions.
+#   BINDIR holds the instrumented myna-desktop and myna (the HUD and captions
+#   need libadwaita 1.6, which the noble workshop lacks: they stay as built).
 set -euo pipefail
 
 IN=$1 BINDIR=$2 OUT=$3
 work=$(mktemp -d "${TMPDIR:-/var/tmp}/cov-snap.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 unsquashfs -q -d "$work/root" "$IN"
-for bin in myna-desktop myna myna-hud myna-captions; do
+for bin in myna-desktop myna; do
     [ -f "$work/root/bin/$bin" ] || { echo "cov-snap: $IN has no bin/$bin" >&2; exit 1; }
     install -m 755 "$BINDIR/$bin" "$work/root/bin/$bin"
 done

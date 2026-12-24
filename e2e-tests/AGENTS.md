@@ -761,7 +761,7 @@ not counted.
 CI keeps the profiles per suite on request: `gh workflow run ready.yml --ref
 BRANCH -f coverage=true` (after a snaps run for the SHA; `ready-targeted.yml`
 has the same input) builds the config-binary job's binaries instrumented,
-including the snap's (myna-desktop, myna, myna-hud, myna-captions, repacked
+including the snap's daemon and CLI (myna-desktop, myna, repacked
 into the tree's myna snap by `tools/cov-snap.sh` with `LLVM_PROFILE_FILE` in
 `$SNAP_USER_COMMON/prof`, collected into `out/prof` after each suite), and
 every `e2e-SET-SHARD` artifact then holds TAG-SUITE/out/prof/. Offline:
