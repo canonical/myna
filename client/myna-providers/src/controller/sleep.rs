@@ -24,18 +24,32 @@ pub(super) fn system_skew() -> Skew {
 pub(super) struct SleepWatch {
     skew: Skew,
     seen: Duration,
+    told: bool,
 }
 
 impl SleepWatch {
     pub(super) fn new(skew: Skew) -> Self {
         let seen = skew();
-        Self { skew, seen }
+        Self {
+            skew,
+            seen,
+            told: false,
+        }
     }
 
     /// Resolves once the machine has slept since the last look.
     pub(super) async fn slept(&mut self) {
         loop {
+            let began = Instant::now();
             tokio::time::sleep(POLL).await;
+            let real = began.elapsed();
+            if real < POLL / 2 && !self.told {
+                self.told = true;
+                myna_core::info_log!(
+                    "ctrl",
+                    "a {POLL:?} timer fired after {real:?}: the runtime's clock is ahead"
+                );
+            }
             let now = (self.skew)();
             let gap = now.saturating_sub(self.seen);
             self.seen = now;
