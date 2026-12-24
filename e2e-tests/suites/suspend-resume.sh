@@ -37,7 +37,15 @@ evidence() {
 # A freeze that stopped the monotonic clock shows as boot and wall running on
 # while it does not, and a jump of it at the thaw as a gap of its own.
 clocks() {
-    on "python3 -I -c 'import sys, time as t; print(sys.argv[1], \"mono %.3f boot %.3f wall %.3f\" % (t.clock_gettime(t.CLOCK_MONOTONIC), t.clock_gettime(t.CLOCK_BOOTTIME), t.time()))' '$1' >> myna-shot/out/clocks.log; pgrep -f stall-probe.py >/dev/null && echo probe alive >> myna-shot/out/clocks.log || echo probe GONE >> myna-shot/out/clocks.log" >/dev/null 2>&1
+    on "python3 -I -c '
+import os, sys, time as t
+print(sys.argv[1], \"mono %.3f boot %.3f wall %.3f\" % (t.clock_gettime(t.CLOCK_MONOTONIC), t.clock_gettime(t.CLOCK_BOOTTIME), t.time()))
+each = []
+for cpu in sorted(os.sched_getaffinity(0)):
+    os.sched_setaffinity(0, {cpu})
+    each.append(\"%d:%.3f\" % (cpu, t.clock_gettime(t.CLOCK_MONOTONIC)))
+print(\"  per cpu\", *each)
+' '$1' >> myna-shot/out/clocks.log; pgrep -f stall-probe.py >/dev/null && echo probe alive >> myna-shot/out/clocks.log || echo probe GONE >> myna-shot/out/clocks.log"
 }
 
 # suspend SECONDS: freeze the VM that long, thaw it and set its clock.
@@ -94,6 +102,7 @@ dict 'case "$(dictation_prop State)" in recording) dictation_toggle ;; esac' >/d
 assert_dict "it is idle, not stuck" 'wait_until 30 dictation_state_is idle'
 assert_dict "what was heard is in the field" "field_has plain 'quick brown fox'"
 assert_dict "the field is cleared and focused" 'field_clear && field_focus other && field_focus plain'
+clocks "before-the-next-press"
 dict dictation_toggle
 assert_dict "the next dictation records" 'wait_until 10 dictation_state_is recording'
 assert_dict "the microphone's audio reaches the daemon" 'wait_until 10 dictation_hears_audio'
@@ -101,6 +110,7 @@ dict dictation_toggle
 assert_dict "idle after the stop" 'wait_until 10 dictation_state_is idle'
 assert_dict "the whole transcript is in the field" "wait_until 10 field_is plain '$FULL'"
 evidence 2
+echo "note: the clocks at the end: $(on 'cat myna-shot/out/clocks.log' 2>/dev/null | tr '\n' ';')"
 
 assert_on "the daemon is the same process throughout" \
     '[ "$(systemctl --user show -p MainPID --value snap.myna.myna.service)" = "$(cat myna-shot/out/pid-0)" ]'
