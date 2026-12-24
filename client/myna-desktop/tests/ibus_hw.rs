@@ -272,7 +272,33 @@ impl Field {
             )
             .await
             .expect("SetGlobalEngine to the prior engine");
-        assert_eq!(global_engine().await.as_deref(), Some(PRIOR_ENGINE));
+        let named = global_engine().await;
+        assert_eq!(
+            named.as_deref(),
+            Some(PRIOR_ENGINE),
+            "the daemon answered GetGlobalEngine with: {}",
+            self.global_engine_answer().await
+        );
+    }
+
+    /// What `GetGlobalEngine` answers now, an error as its text: the injector
+    /// reads any error as no engine, so a failed read cannot be told from an
+    /// empty one.
+    async fn global_engine_answer(&self) -> String {
+        match self
+            .conn
+            .call_method(
+                Some(IBUS_SERVICE),
+                IBUS_PATH,
+                Some(IBUS_SERVICE),
+                "GetGlobalEngine",
+                &(),
+            )
+            .await
+        {
+            Ok(msg) => format!("{:?}", msg.body()),
+            Err(e) => format!("error {e}"),
+        }
     }
 
     /// Receive the daemon's `GlobalEngineChanged` broadcasts.
