@@ -51,30 +51,72 @@ orca_ready() {
     wait_until 120 bash -c 'busctl --user list --no-legend | grep -Eq "^org[.]gnome[.]Orca[0-9]*[.]Service "'
 }
 
-# Wait for Orca to have spoken what the last key brought: it reacts (its CPU
-# time moves), then stays quiet for 300 ms. A loaded VM makes Orca late, and
-# a key pressed before it is done pre-empts the speech of the one before.
-# Orca's own log is buffered until it exits, so its CPU time is the state
-# read; with no reaction in 2 s the key changed nothing to say.
+# Orca writes its debug log through a buffer that is flushed at exit, and
+# opened on a terminal Python writes it line by line. So the log goes to a
+# pty, and orca_log_pty copies what arrives into FILE as it does, until the
+# stop file appears (orca_quit makes it, once Orca is gone and has said its
+# last). Prints the pty's path.
+orca_log_pty() { # FILE
+    local info=$1.pty
+    rm -f -- "$info" "$1.stop"
+    setsid python3 -c '
+import os, pty, select, sys, tty
+out, info = sys.argv[1:3]
+master, slave = pty.openpty()  # the slave stays open: Orca comes and goes
+tty.setraw(slave)
+with open(info, "w") as f:
+    f.write(os.ttyname(slave) + "\n")
+with open(out, "wb", buffering=0) as log:
+    while True:
+        ready, _, _ = select.select([master], [], [], 0.2)
+        if ready:
+            log.write(os.read(master, 65536))
+        elif os.path.exists(out + ".stop"):
+            break
+' "$1" "$info" >/dev/null 2>&1 </dev/null &
+    wait_until 5 test -s "$info" && cat "$info"
+}
+
+# The keys Orca echoes before it says what they brought.
+ORCA_ECHO="(tab|shift tab|return|escape|up|down|left|right|space|page up|page down|home|end|backspace)"
+# orca_speech_state LOG: "echoes spoken": how many key echoes Orca has said,
+# and how many other utterances since the last of them.
+orca_speech_state() {
+    grep -a "SPEECH OUTPUT" "$1" | awk -v e="SPEECH OUTPUT: '$ORCA_ECHO' *\$" \
+        '$0 ~ e { n++; s = 0; next } { s++ } END { print n + 0, s + 0 }'
+}
+
+# Wait for Orca to have said what the last key brought: its echo of the key
+# (the previous call's count of them has grown), then what the key did, which
+# on a busy VM comes after Orca has waited on the app's accessibility for a
+# second with no CPU use, and then 400 ms with nothing more. A key that
+# brings no words ends 3 s after its echo; nothing is pressed before the
+# words that the key before it set off.
 orca_quiet() {
-    local pid ticks last changed start reacted=0
-    pid=$(pgrep -u "$(id -u)" -x orca | head -1)
-    [ -n "$pid" ] || return 1
-    now() { date +%s%3N; }
-    start=$(now)
-    last=$(awk '{print $14 + $15}' "/proc/$pid/stat" 2>/dev/null)
-    changed=$start
-    sleep 0.1
+    local log=$HOME/myna-shot/out/orca.log state=$HOME/myna-shot/out/orca-quiet.n
+    local seen=0 echoes spoken last=0 start changed reacted=0 echoed=0
+    [ ! -s "$state" ] || seen=$(cat "$state")
+    # EPOCHREALTIME, not date +%s%3N: the latter was seen jumping by 0.8 s.
+    now() { local t=${EPOCHREALTIME/./}; echo $((t / 1000)); }
+    start=$(now) changed=$start
     while :; do
-        ticks=$(awk '{print $14 + $15}' "/proc/$pid/stat" 2>/dev/null) || return 0
-        if [ "$ticks" != "$last" ]; then
-            last=$ticks reacted=1 changed=$(now)
+        read -r echoes spoken < <(orca_speech_state "$log")
+        if [ "$echoed" = 0 ] && [ "$echoes" -gt "$seen" ]; then
+            echoed=1 start=$(now) changed=$start last=$spoken
         fi
-        if [ "$reacted" = 1 ] && [ $(($(now) - changed)) -ge 300 ]; then return 0; fi
-        if [ "$reacted" = 0 ] && [ $(($(now) - start)) -ge 2000 ]; then return 0; fi
-        [ $(($(now) - start)) -lt 30000 ] || return 0
+        if [ "$echoed" = 1 ]; then
+            if [ "$spoken" -gt "$last" ]; then
+                last=$spoken reacted=1 changed=$(now)
+            fi
+            if [ "$reacted" = 1 ] && [ $(($(now) - changed)) -ge 400 ]; then break; fi
+            if [ "$reacted" = 0 ] && [ $(($(now) - start)) -ge 3000 ]; then break; fi
+            [ $(($(now) - changed)) -lt 30000 ] || break
+        elif [ $(($(now) - start)) -ge 3000 ]; then
+            break  # the key had no echo: nothing to wait for
+        fi
         sleep 0.05
     done
+    echo "$echoes" > "$state"
 }
 
 # Quit Orca without waiting on it: Orca 46 can stop answering its own --quit.
@@ -84,11 +126,22 @@ orca_quit() {
     timeout -k 2 10 orca --quit >/dev/null 2>&1
     # Orca 46 writes its debug log on the way out, which takes longer than
     # the client waits; killing it before then loses what it said.
-    wait_until 40 orca_gone && return 0
-    echo "orca_quit: Orca ignored --quit, killing it" >&2
-    pkill -u "$(id -u)" -x orca
-    wait_until 5 orca_gone
+    if ! wait_until 40 orca_gone; then
+        echo "orca_quit: Orca ignored --quit, killing it" >&2
+        pkill -u "$(id -u)" -x orca
+        wait_until 5 orca_gone || return 1
+    fi
+    orca_log_stop
 }
+# Let the copier take the last of what Orca wrote to the pty and end.
+orca_log_stop() {
+    local log=$HOME/myna-shot/out/orca.log
+    [ -e "$log.pty" ] || return 0
+    sleep 0.5
+    touch "$log.stop"
+    wait_until 5 orca_log_gone
+}
+orca_log_gone() { ! pgrep -u "$(id -u)" -f '[p]ty.openpty' >/dev/null; }
 
 # Start Orca with its debug log, alone. Another Orca in the session (one the
 # desktop started when the screen reader setting turned on) makes ours exit
@@ -96,15 +149,16 @@ orca_quit() {
 # one that stays is not ours: so a running one is quit first, and a start
 # that finds one anyway is tried again.
 orca_start() {
-    local out=$HOME/myna-shot/out try
+    local out=$HOME/myna-shot/out try pty
     session_env
     mkdir -p "$out"
     for try in 1 2 3; do
         if pgrep -u "$(id -u)" -x orca >/dev/null; then
             orca_quit || pkill -u "$(id -u)" -9 -x orca
         fi
-        rm -f -- "$out/orca.log"
-        (setsid orca --replace --debug --debug-file="$out/orca.log" >"$out/orca.out" 2>&1 </dev/null &)
+        rm -f -- "$out/orca.log" "$out/orca-quiet.n"
+        pty=$(orca_log_pty "$out/orca.log") || return 1
+        (setsid orca --replace --debug --debug-file="$pty" >"$out/orca.out" 2>&1 </dev/null &)
         sleep 6
         {
             echo "== try $try $(date +%T)"

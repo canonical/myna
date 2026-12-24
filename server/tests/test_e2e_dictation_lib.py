@@ -124,3 +124,85 @@ def test_xfces_open_chooser_gets_one_enter(tmp_path: Path) -> None:
     assert pressed[0] == "ctrl+l"
     assert pressed[-1] == "enter"
     assert pressed.count("enter") == 1
+
+
+def bash(script: str, *args: str) -> str:
+    out = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+        ["bash", "-c", script, "driver", *args],  # noqa: S607 - trusted local argv; approval in lint-suppressions.toml
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    return out.stdout
+
+
+QUIET = r"""
+export HOME=$1
+out=$HOME/myna-shot/out
+mkdir -p "$out"
+. "$2"
+log=$out/orca.log
+say() { printf '13:14:%s - SPEECH OUTPUT: %s \n' "$(date +%S.%N | cut -c1-9)" "'$1'" >> "$log"; }
+: > "$log"
+say 'previous'
+say tab
+(sleep 0.3; say 'List with 1 item'; say 'Past Dictations.'; sleep "$3"; say 'Not kept.') &
+t0=$EPOCHREALTIME
+orca_quiet
+t1=$EPOCHREALTIME
+echo "waited=$(( (${t1/./} - ${t0/./}) / 1000 ))"
+grep -c "SPEECH OUTPUT" "$log" | sed 's/^/spoken=/'
+wait
+"""
+
+SILENT = r"""
+export HOME=$1
+mkdir -p "$HOME/myna-shot/out"
+. "$2"
+printf "13:14:01.0 - SPEECH OUTPUT: 'escape' \n" > "$HOME/myna-shot/out/orca.log"
+t0=$EPOCHREALTIME
+orca_quiet
+t1=$EPOCHREALTIME
+echo "waited=$(( (${t1/./} - ${t0/./}) / 1000 ))"
+"""
+
+COPIER = r"""
+export HOME=$1
+mkdir -p "$HOME/myna-shot/out"
+. "$2"
+log=$HOME/myna-shot/out/orca.log
+pty=$(orca_log_pty "$log")
+python3 -c "
+import sys, time
+f = open(sys.argv[1], 'w')
+f.write('first line\n')
+f.flush()
+time.sleep(1.5)
+" "$pty" &
+sleep 0.8
+cat "$log"
+wait
+orca_log_stop
+pgrep -f '[p]ty.openpty' >/dev/null && echo still-running || echo copier-ended
+"""
+
+
+def waited(out: str) -> dict[str, int]:
+    return {k: int(v) for k, v in (w.split("=") for w in out.split() if "=" in w)}
+
+
+def test_the_wait_holds_for_the_words_the_key_brought_after_a_silent_gap(tmp_path: Path) -> None:
+    # The name is spoken 0.3 s after the echo and its description with it:
+    # both come before the wait ends, and the wait then lasts 400 ms more.
+    got = waited(bash(QUIET, str(tmp_path), str(LIB), "0.25"))
+    assert got["spoken"] == 5
+    assert got["waited"] >= 300 + 400
+
+
+def test_a_key_that_brings_no_words_ends_the_wait_after_its_echo(tmp_path: Path) -> None:
+    assert 2900 <= waited(bash(SILENT, str(tmp_path), str(LIB)))["waited"] <= 4500
+
+
+def test_the_log_copier_gives_a_line_as_soon_as_orca_writes_it(tmp_path: Path) -> None:
+    assert bash(COPIER, str(tmp_path), str(LIB)).split() == ["first", "line", "copier-ended"]
