@@ -19,11 +19,30 @@ def test_two_agreeing_confident_windows_outside_parakeet_flag_the_language():
     assert verdict(("ko", 0.93), ("ko", 0.81)) == "ko"
 
 
+def test_a_korean_dictation_under_load_that_scored_0_748_and_0_988_is_flagged():
+    assert verdict(("ko", 0.748), ("ko", 0.988)) == "ko"
+    assert verdict(("ko", 0.988), ("ko", 0.748)) == "ko"
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        (("tr", 0.92), ("tr", 0.63)),  # a Lithuanian clip, measured
+        (("ar", 0.99), ("ar", 0.64)),  # a Maltese clip, measured
+        (("fr", 0.99), ("fr", 0.99)),
+        (("pt", 0.75), ("pt", 0.99)),
+    ],
+)
+def test_the_lower_floor_flags_no_speech_measured_in_parakeets_languages(first, second):
+    assert verdict(first, second) is None
+
+
 @pytest.mark.parametrize(
     ("first", "second"),
     [
         (("ko", 0.93), ("ja", 0.95)),  # they disagree
-        (("ko", 0.93), ("ko", 0.79)),  # one is unsure
+        (("ko", 0.93), ("ko", 0.69)),  # one is unsure
+        (("ko", 0.79), ("ko", 0.75)),  # neither is confident
         (("en", 0.99), ("en", 0.99)),  # Parakeet follows it
         (("mt", 0.99), ("mt", 0.99)),  # so does Maltese
     ],
