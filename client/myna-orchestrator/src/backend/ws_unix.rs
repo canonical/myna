@@ -108,11 +108,13 @@ async fn query_capabilities_within(
     socket_path: &std::path::Path,
     timeout: std::time::Duration,
 ) -> Result<Capabilities, BackendError> {
+    let began = std::time::Instant::now();
     tokio::time::timeout(timeout, query_capabilities_unbounded(socket_path))
         .await
         .unwrap_or_else(|_| {
             Err(BackendError::Transport(format!(
-                "no capabilities reply within {timeout:?}"
+                "no capabilities reply within {timeout:?} (gave up after {:?})",
+                began.elapsed()
             )))
         })
 }

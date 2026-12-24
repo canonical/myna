@@ -204,6 +204,7 @@ impl WsUnixIe115Backend {
 #[async_trait::async_trait]
 impl BackendClient for WsUnixIe115Backend {
     async fn open_session(&self, mut config: SessionConfig) -> Result<BackendHandle, BackendError> {
+        myna_core::info_log!("backend", "connecting to {}", self.socket_path.display());
         let stream = UnixStream::connect(&self.socket_path).await.map_err(|e| {
             myna_core::info_log!(
                 "backend",
