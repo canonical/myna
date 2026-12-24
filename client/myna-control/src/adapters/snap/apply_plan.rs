@@ -141,7 +141,9 @@ pub fn run_plan(kind: PlanKind, json: &str) -> PlanExit {
     let mut results = Vec::with_capacity(plan.len());
     let mut exit = PlanExit::Success;
     for operation in plan {
-        let result = run_operation(&operation, execute);
+        let result = run_operation(&operation, execute, || {
+            std::thread::sleep(START_LIMIT_PAUSE);
+        });
         let failed = result.exit_status != Some(0);
         results.push(result);
         if failed {
@@ -159,6 +161,20 @@ pub fn run_plan(kind: PlanKind, json: &str) -> PlanExit {
     exit
 }
 
+/// systemd refuses a start within its limit window (10 s) of a service's
+/// crash loop, and a person who reaches the engine notice has just seen one.
+/// snapd reports that as a failed `systemctl start` and nothing more (the
+/// reason is only in the journal), so a restart whose start failed is tried
+/// again a few seconds later, until the window has passed, instead of failing
+/// a change that only had to wait. A service that really cannot start fails
+/// after the same few seconds.
+const START_LIMIT_RETRIES: usize = 8;
+const START_LIMIT_PAUSE: std::time::Duration = std::time::Duration::from_secs(2);
+
+fn start_failed(result: &PlanResult) -> bool {
+    result.exit_status != Some(0) && result.stderr.contains("systemctl command [start ")
+}
+
 /// A Myna snap's install the store answered with an error that may not
 /// recur runs once more. Each store error goes to stderr, which the caller
 /// logs as evidence of the store's availability.
@@ -169,8 +185,26 @@ pub fn run_plan(kind: PlanKind, json: &str) -> PlanExit {
 fn run_operation(
     operation: &PlanOperation,
     execute: impl Fn(&PlanOperation) -> PlanResult,
+    pause: impl Fn(),
 ) -> PlanResult {
-    let result = execute(operation);
+    let mut result = execute(operation);
+    if matches!(
+        operation
+            .arguments
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>()[..],
+        ["restart", _]
+    ) {
+        for _ in 0..START_LIMIT_RETRIES {
+            if !start_failed(&result) {
+                break;
+            }
+            pause();
+            result = execute(operation);
+        }
+        return result;
+    }
     let ["install", INSTALL_FLAG, snap] = operation
         .arguments
         .iter()
@@ -412,11 +446,15 @@ mod tests {
     fn runs(results: &[(i32, &str)]) -> (usize, PlanResult) {
         let operation = op(&["install", INSTALL_FLAG, "myna"]);
         let count = std::cell::Cell::new(0);
-        let result = run_operation(&operation, |operation| {
-            let (exit_status, stderr) = results[count.get()];
-            count.set(count.get() + 1);
-            ran(operation, exit_status, stderr)
-        });
+        let result = run_operation(
+            &operation,
+            |operation| {
+                let (exit_status, stderr) = results[count.get()];
+                count.set(count.get() + 1);
+                ran(operation, exit_status, stderr)
+            },
+            || {},
+        );
         (count.get(), result)
     }
 
@@ -443,8 +481,66 @@ mod tests {
                 count.set(count.get() + 1);
                 ran(operation, 1, TIMEOUT)
             },
+            || {},
         );
         assert_eq!(count.get(), 1);
+    }
+
+    const REFUSED: &str = "error: cannot perform the following tasks:\n- Run service command \
+        \"restart\" for running services of snap \"myna-parakeet\" (systemctl command [start \
+        snap.myna-parakeet.server.service] failed with exit status 1: stderr:\nJob for \
+        snap.myna-parakeet.server.service failed because the control process exited with \
+        error code.)\n";
+
+    /// A restart refused `refusals` times, then accepted; the runs and pauses.
+    fn restart_after(refusals: usize) -> (usize, usize, PlanResult) {
+        let (runs, pauses) = (std::cell::Cell::new(0), std::cell::Cell::new(0));
+        let result = run_operation(
+            &op(&["restart", "myna-parakeet"]),
+            |operation| {
+                runs.set(runs.get() + 1);
+                if runs.get() <= refusals {
+                    ran(operation, 1, REFUSED)
+                } else {
+                    ran(operation, 0, "")
+                }
+            },
+            || pauses.set(pauses.get() + 1),
+        );
+        (runs.get(), pauses.get(), result)
+    }
+
+    #[test]
+    fn a_restart_whose_start_failed_waits_and_goes_through() {
+        let (runs, pauses, result) = restart_after(3);
+        assert_eq!((runs, pauses, result.exit_status), (4, 3, Some(0)));
+    }
+
+    #[test]
+    fn a_restart_that_keeps_failing_to_start_is_the_change_failing() {
+        let (runs, pauses, result) = restart_after(usize::MAX);
+        assert_eq!(
+            (runs, pauses, result.exit_status),
+            (START_LIMIT_RETRIES + 1, START_LIMIT_RETRIES, Some(1))
+        );
+    }
+
+    #[test]
+    fn a_restart_that_failed_otherwise_is_not_retried() {
+        let runs = std::cell::Cell::new(0);
+        let result = run_operation(
+            &op(&["restart", "myna-parakeet"]),
+            |operation| {
+                runs.set(runs.get() + 1);
+                ran(
+                    operation,
+                    1,
+                    "error: snap \"myna-parakeet\" is not installed",
+                )
+            },
+            || panic!("no pause"),
+        );
+        assert_eq!((runs.get(), result.exit_status), (1, Some(1)));
     }
 
     #[test]
