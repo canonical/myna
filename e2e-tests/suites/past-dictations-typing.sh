@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: rig
-# shard: 6
+# shard: 3
 # requires: E2E_TEXT_SNAP
 # What a real dictation types (steps 6 to 8 of past-dictations: curly quotes,
 # a stutter, a long reading, a whole clip), on its own so the two halves run in

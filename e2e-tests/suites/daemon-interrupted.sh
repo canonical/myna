@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: dictation
-# shard: 31
+# shard: 5
 # requires: E2E_MYNA_SNAP
 # A dictation the daemon is taken from, and what the person finds after:
 #
