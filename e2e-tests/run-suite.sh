@@ -512,7 +512,8 @@ attempt() {
     if [ -n "${E2E_COVERAGE:-}" ]; then
         # The snap's processes write under their snap's common dir, which the
         # guest user reads: next to the apps' own profiles.
-        lxc exec "$RUN" -- su ubuntu -c 'mkdir -p myna-shot/out/prof; cp -n snap/myna/common/prof/*.profraw myna-shot/out/prof/ 2>/dev/null' || true
+        lxc exec "$RUN" -- su - ubuntu -c 'mkdir -p myna-shot/out/prof; ls -la snap/myna/common/prof 2>&1 | tail -n +2; cp -n snap/myna/common/prof/*.profraw myna-shot/out/prof/' 2>&1 \
+            | sed 's/^/cov: /' | stamp_lines "$ARTIFACTS/suite.log" || true
     fi
     lxc file pull -r "$RUN/home/ubuntu/myna-shot/out" "$ARTIFACTS/" || true
     # A press the suite had to repeat is no pass to hide: it stays in the log.
