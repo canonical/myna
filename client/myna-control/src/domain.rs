@@ -373,10 +373,20 @@ impl BackendStatus {
         &self.notices
     }
 
+    /// Whether modelctl says no model fits the engine the backend sits on:
+    /// the state `use-engine --auto` leaves.
+    pub fn no_model_fits(&self) -> bool {
+        self.notices
+            .iter()
+            .any(|notice| notice.starts_with(NO_MODEL_NOTICE))
+    }
+
     pub fn services(&self) -> &[ServiceHealth] {
         &self.services
     }
 }
+
+const NO_MODEL_NOTICE: &str = "No model for ";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ModelOption {

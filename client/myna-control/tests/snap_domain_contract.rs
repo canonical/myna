@@ -350,6 +350,7 @@ fn a_status_with_no_model_that_fits_keeps_modelctls_notice() {
         ]
     );
     assert!(!status.services()[0].is_active());
+    assert!(status.no_model_fits());
 }
 
 #[test]
@@ -358,4 +359,5 @@ fn a_status_without_notices_has_none() {
         parse_status(STATUS).unwrap().notices(),
         <&[String]>::default()
     );
+    assert!(!parse_status(STATUS).unwrap().no_model_fits());
 }

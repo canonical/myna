@@ -230,6 +230,42 @@ pub(super) fn display_title_for(snap_name: &str) -> String {
     model_family(snap_name).name
 }
 
+/// The row that offers the way out of "no model fits": its name is how the
+/// apply's progress finds it.
+pub(super) const ENGINE_RECOVERY: &str = "myna-engine-recovery";
+
+fn engine_recovery_row(
+    snap: &str,
+    ui: &Rc<BackendUi>,
+    applying: Option<&ApplyingView>,
+) -> adw::ActionRow {
+    let title = gettextrs::gettext("Switch back to the automatic engine");
+    let row = adw::ActionRow::builder().title(&title).build();
+    row.set_widget_name(ENGINE_RECOVERY);
+    if let Some(applying) = applying {
+        row.set_subtitle(&escape_markup(&applying.progress));
+        row.add_suffix(&progress_spinner());
+        row.set_sensitive(false);
+        return row;
+    }
+    row.set_sensitive(ui::capabilities::can_configure_backends());
+    let button = gtk::Button::builder()
+        .label(gettextrs::gettext("Switch"))
+        .valign(gtk::Align::Center)
+        .css_classes(["suggested-action"])
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label(&title)]);
+    let (ui, snap) = (Rc::downgrade(ui), snap.to_owned());
+    button.connect_clicked(move |_| {
+        if let Some(ui) = ui.upgrade() {
+            ui.request_automatic_engine(&snap);
+        }
+    });
+    row.add_suffix(&button);
+    row.set_activatable_widget(Some(&button));
+    row
+}
+
 pub(super) fn setting_widget_name(key: &str) -> String {
     format!("myna-setting-{}", key.replace('.', "-"))
 }
@@ -359,6 +395,13 @@ fn populate_backend_page(page_widget: &ui::BackendPage, page: &BackendPage, ui: 
                 .subtitle(escape_markup(notice))
                 .build();
             overview.add(&notice_row);
+        }
+        if status.no_model_fits() {
+            overview.add(&engine_recovery_row(
+                page.identity().provider(),
+                ui,
+                ui.apply_state_view(page.identity().provider()).as_ref(),
+            ));
         }
     }
     groups.push(overview);

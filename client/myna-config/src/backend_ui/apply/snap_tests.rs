@@ -1,6 +1,6 @@
 //! Tests that drive the snap adapter's modelctl and snap commands.
 
-use super::super::page::descendants;
+use super::super::page::{ENGINE_RECOVERY, descendants};
 use super::super::tests::*;
 use super::super::*;
 use super::*;
@@ -182,6 +182,8 @@ pub(in super::super) struct ApplyMachine {
     held: std::cell::Cell<bool>,
     /// Unset, a `set` runs but the value does not stick.
     keeping: std::cell::Cell<bool>,
+    /// Sits on an engine no model fits, until `use-engine --auto`.
+    stuck: std::cell::Cell<bool>,
     plans: RefCell<Vec<Vec<Vec<String>>>>,
 }
 
@@ -199,6 +201,7 @@ impl ApplyMachine {
             refusal: RefCell::new(None),
             held: std::cell::Cell::new(false),
             keeping: std::cell::Cell::new(true),
+            stuck: std::cell::Cell::new(false),
             plans: RefCell::new(Vec::new()),
         }
     }
@@ -239,9 +242,11 @@ impl BackendRepository for ApplyMachine {
                 .expect("modelctl parse"),
         );
         snapshot.set_status(
-            myna_control::adapters::snap::modelctl::parse_status(include_str!(
-                "../../../../myna-control/tests/fixtures/snap-status.json"
-            ))
+            myna_control::adapters::snap::modelctl::parse_status(if self.stuck.get() {
+                include_str!("../../../../myna-control/tests/fixtures/snap-status-no-model.json")
+            } else {
+                include_str!("../../../../myna-control/tests/fixtures/snap-status.json")
+            })
             .expect("status parse"),
         );
         snapshot.set_models(
@@ -351,6 +356,9 @@ impl PackageRuntime for ApplyMachine {
                     }
                 }
                 Some("use-model") => *self.model.borrow_mut() = arguments[3].clone(),
+                Some("use-engine") if arguments.get(3).map(String::as_str) == Some("--auto") => {
+                    self.stuck.set(false);
+                }
                 _ => {}
             }
             results.push(myna_control::domain::CommandResult::new(
@@ -897,6 +905,69 @@ fn a_runtime_that_configures_edits_the_settings_with_no_notice() {
         let streaming = setting::<adw::SwitchRow>(&ui, "streaming").expect("streaming row");
         assert!(streaming.is_sensitive());
         assert!(!labels(&ui).iter().any(|text| text == READ_ONLY_NOTICE));
+        window.destroy();
+    });
+}
+
+fn recovery_row(ui: &BackendUi) -> Option<adw::ActionRow> {
+    find_named_descendant(ui.backend_slot.child()?.upcast_ref(), ENGINE_RECOVERY)?
+        .downcast()
+        .ok()
+}
+
+fn notices(ui: &BackendUi) -> usize {
+    descendants(ui.backend_slot.child().expect("page").upcast_ref())
+        .iter()
+        .filter_map(|widget| widget.downcast_ref::<adw::ActionRow>())
+        .filter(|row| row.title() == "Needs attention")
+        .count()
+}
+
+#[test]
+fn a_backend_with_no_model_fitting_offers_the_automatic_engine_and_clears_on_it() {
+    on_gtk_thread(|| {
+        let (ui, machine, window) = applying_ui();
+        assert!(recovery_row(&ui).is_none(), "nothing to recover from");
+        machine.stuck.set(true);
+        ui.trigger_snapshot("myna-parakeet");
+        settle(|| recovery_row(&ui).is_some());
+        assert_eq!(notices(&ui), 1);
+
+        machine.held.set(true);
+        let row = recovery_row(&ui).expect("recovery row");
+        let button = descendants(row.upcast_ref())
+            .into_iter()
+            .find_map(|widget| widget.downcast::<gtk::Button>().ok())
+            .expect("the row's button");
+        button.emit_clicked();
+        settle(|| !machine.plans().is_empty());
+
+        let row = recovery_row(&ui).expect("the row stays for its progress");
+        assert!(
+            descendants(row.upcast_ref())
+                .iter()
+                .any(ObjectExt::is::<gtk::Spinner>),
+            "progress while it runs"
+        );
+        assert_eq!(
+            row.subtitle().as_deref(),
+            Some("Applying and restarting the model…")
+        );
+        assert!(
+            machine.plans()[0]
+                .iter()
+                .any(
+                    |operation| operation.get(2).map(String::as_str) == Some("use-engine")
+                        && operation.get(3).map(String::as_str) == Some("--auto")
+                ),
+            "{:?}",
+            machine.plans()
+        );
+
+        machine.held.set(false);
+        settle(|| applied(&ui));
+        assert!(recovery_row(&ui).is_none(), "the notice clears");
+        assert_eq!(notices(&ui), 0);
         window.destroy();
     });
 }

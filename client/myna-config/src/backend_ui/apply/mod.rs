@@ -15,7 +15,7 @@ use myna_control::backend_apply::{
 };
 use myna_control::command::CancellationToken;
 use myna_control::diagnostics;
-use myna_control::domain::ConfigValue;
+use myna_control::domain::{ConfigValue, StagedChange};
 use myna_control::failure::failure_details;
 pub(crate) use myna_control::failure::system_error_details;
 use myna_control::markup::escape_markup;
@@ -26,7 +26,7 @@ use super::diagnostics::{
     diagnostic_surface_label, problem_from_surface_error, service_state_label,
 };
 use super::page::{
-    APPLY_PROGRESS, APPLY_PROGRESS_INTERVAL, BackendFocus, config_value_display,
+    APPLY_PROGRESS, APPLY_PROGRESS_INTERVAL, BackendFocus, ENGINE_RECOVERY, config_value_display,
     find_named_descendant, setting_widget_name,
 };
 
@@ -87,6 +87,9 @@ pub(super) fn abandon_all_apply_state(
     }
 }
 
+const ENGINE_KEY: &str = "engine";
+const AUTOMATIC_ENGINE: &str = "auto";
+
 impl BackendUi {
     pub(super) fn apply_state_view(&self, snap_name: &str) -> Option<ApplyingView> {
         self.apply_state
@@ -131,6 +134,50 @@ impl BackendUi {
                 return;
             }
         };
+        self.start_apply(snap_name, key, value, preview);
+    }
+
+    /// The notice that no model fits offers the way out: the engine the
+    /// machine can run. It applies like any change, as the engine row's
+    /// `auto`, and the row stays on the page for the progress.
+    pub(super) fn request_automatic_engine(self: &Rc<Self>, snap_name: &str) {
+        let ui = Rc::downgrade(self);
+        let snap_name = snap_name.to_owned();
+        glib::idle_add_local_once(move || {
+            if let Some(ui) = ui.upgrade() {
+                ui.apply_automatic_engine(&snap_name);
+            }
+        });
+    }
+
+    fn apply_automatic_engine(self: &Rc<Self>, snap_name: &str) {
+        let Some(page) = self.controller.page(snap_name) else {
+            return;
+        };
+        if self.apply_state.borrow().contains_key(snap_name) {
+            return;
+        }
+        let value = ConfigValue::Text(AUTOMATIC_ENGINE.to_owned());
+        let Ok(change) = StagedChange::new(ENGINE_KEY, ConfigValue::Null, value.clone()) else {
+            return;
+        };
+        let identity = page.snapshot().map_or_else(
+            || page.identity().clone(),
+            |snapshot| snapshot.identity().clone(),
+        );
+        let Ok(preview) = ApplyPreview::new(identity, vec![change]) else {
+            return;
+        };
+        self.start_apply(snap_name, ENGINE_KEY, value, preview);
+    }
+
+    fn start_apply(
+        self: &Rc<Self>,
+        snap_name: &str,
+        key: &str,
+        value: ConfigValue,
+        preview: ApplyPreview,
+    ) {
         let Ok(operation) = self
             .operation_coordinator
             .begin(OperationKind::BackendApply)
@@ -239,6 +286,7 @@ impl BackendUi {
         }
         let Some(row) =
             find_named_descendant(self.backend_page.upcast_ref(), &setting_widget_name(&key))
+                .or_else(|| find_named_descendant(self.backend_page.upcast_ref(), ENGINE_RECOVERY))
         else {
             return;
         };
