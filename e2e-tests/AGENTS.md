@@ -168,7 +168,8 @@ carry `out/cpu-guest.log` and `cpu-host.log` (`tools/cpu-sample.sh`): busy,
 steal, CPU pressure, unwritten memory, I/O pressure and disk KB read and
 written a second, in the VM and on the host, `out/stall-guest.log`
 (`tools/stall-probe.py`, a SCHED_FIFO 10 ms timer in the guest that logs every
-wakeup 40 ms late: the host stopped the vCPUs) and `suite.log` (the suite's output
+wakeup 40 ms late: the host stopped the vCPUs; it logs nothing across a freeze that stops the
+guest's clocks, which `suspend-resume` records in `out/clocks.log` instead) and `suite.log` (the suite's output
 with UTC times). A suite that still fails after the retry is classified by
 `tools/inconclusive.py` (`classified.txt`): when every FAIL line follows a daemon
 "ms of audio was lost" line, nothing else failed, and each such loss has a probe

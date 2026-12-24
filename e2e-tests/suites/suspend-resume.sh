@@ -33,11 +33,21 @@ evidence() {
     return 0
 }
 
+# clocks LABEL: the guest's monotonic, boot and wall clocks, to out/clocks.log.
+# A freeze that stopped the monotonic clock shows as boot and wall running on
+# while it does not, and a jump of it at the thaw as a gap of its own.
+clocks() {
+    on "python3 -I -c 'import sys, time as t; print(sys.argv[1], \"mono %.3f boot %.3f wall %.3f\" % (t.clock_gettime(t.CLOCK_MONOTONIC), t.clock_gettime(t.CLOCK_BOOTTIME), t.time()))' '$1' >> myna-shot/out/clocks.log; pgrep -f stall-probe.py >/dev/null && echo probe alive >> myna-shot/out/clocks.log || echo probe GONE >> myna-shot/out/clocks.log" >/dev/null 2>&1
+}
+
 # suspend SECONDS: freeze the VM that long, thaw it and set its clock.
 suspend() {
+    clocks "before-freeze-$1s"
     lxc pause "$VM" </dev/null && sleep "$1" && lxc start "$VM" </dev/null || return 1
     for _ in $(seq 90); do timeout 5 lxc exec "$VM" -- true </dev/null >/dev/null 2>&1 && break; sleep 1; done
+    clocks "after-thaw-$1s"
     on "sudo date -s @$(date +%s)" >/dev/null 2>&1
+    clocks "after-step-$1s"
 }
 
 on 'mkdir -p myna-shot/out'
@@ -76,6 +86,7 @@ assert_dict "the first words land while recording" "wait_until 20 field_has plai
 suspend 30 || { echo "FAIL: the VM did not resume"; FAILED=1; }
 sleep 3
 on "$LIB; dictation_prop State > myna-shot/out/state-after-suspend" >/dev/null 2>&1
+echo "note: the guest's clocks around each freeze: $(on 'cat myna-shot/out/clocks.log' 2>/dev/null | tr '\n' ';')"
 echo "note: the state right after the resume: $(on 'cat myna-shot/out/state-after-suspend' 2>/dev/null)"
 evidence 2a
 # A press ends a dictation that is still recording; one that ended is idle.
