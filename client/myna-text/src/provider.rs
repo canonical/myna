@@ -353,8 +353,8 @@ impl Provider {
         };
         let ms = started.elapsed().as_millis();
         myna_core::info_log!("text", "{op} {model} -> {outcome} in {ms} ms");
-        #[expect(clippy::expect_used, reason = "derived Serialize on Reply cannot fail")]
-        serde_json::to_string(&reply).expect("a reply serialises")
+        serde_json::to_string(&reply)
+            .unwrap_or_else(|_| r#"{"error":"the reply could not be encoded"}"#.to_owned())
     }
 }
 
