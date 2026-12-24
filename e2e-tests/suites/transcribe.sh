@@ -89,9 +89,7 @@ typed_path_broken() {
 
 step 0 "the rig: the deb, the recordings"
 lxc file push "$E2E_MYNA_DEB" "$VM/root/myna-config.deb"
-PROXY=$(apt_proxy)
-assert_on "the myna-config deb installs with its dependencies" \
-    "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q ${PROXY:+-o Acquire::http::Proxy=$PROXY} /root/myna-config.deb && dpkg -s myna-config | grep -q '^Status: install ok installed' && which gst-launch-1.0 gst-discoverer-1.0"
+assert_apt "the myna-config deb installs with its dependencies" /root/myna-config.deb -- "dpkg -s myna-config | grep -q '^Status: install ok installed' && which gst-launch-1.0 gst-discoverer-1.0"
 on 'mkdir -p myna-shot/out Documents Music Desktop'
 for name in meeting talk; do
     lxc file push --uid 1000 --gid 1000 "$REPO/tests/spread/adapter-smoke/fixture.wav" \

@@ -58,11 +58,8 @@ daemon_idle() { assert_soon "the daemon is idle" "$LIB && dictation_state_is idl
 
 step 0 "the rig: the deb, the diarization snap connected, a two-voice clip"
 lxc file push "$E2E_MYNA_DEB" "$VM/root/myna-config.deb"
-PROXY=$(apt_proxy)
-assert_on "the myna-config deb installs with its dependencies" \
-    "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q ${PROXY:+-o Acquire::http::Proxy=$PROXY} /root/myna-config.deb && dpkg -s myna-config | grep -q '^Status: install ok installed' && which gst-launch-1.0 gst-discoverer-1.0"
-assert_on "espeak-ng is installed for the voices" \
-    "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q ${PROXY:+-o Acquire::http::Proxy=$PROXY} espeak-ng"
+assert_apt "the myna-config deb installs with its dependencies" /root/myna-config.deb -- "dpkg -s myna-config | grep -q '^Status: install ok installed' && which gst-launch-1.0 gst-discoverer-1.0"
+assert_apt "espeak-ng is installed for the voices" espeak-ng
 on 'mkdir -p myna-shot/out Documents Music'
 # Four turns, a man and a woman, each long enough to be a turn.
 on 'python3 - <<PY

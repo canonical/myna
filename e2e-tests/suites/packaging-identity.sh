@@ -66,9 +66,7 @@ echo "-- 3. the desktop starts the snap's HUD, which leaves with the daemon"
 if [ "$DESKTOP" = gnome ]; then
     # GNOME's shell extension hosts the HUD; it is scanned at a login.
     lxc file push "$E2E_MYNA_DEB" "$VM/root/myna-config.deb"
-    PROXY=$(apt_proxy)
-    assert_on "the myna-config deb installs with its dependencies" \
-        "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q ${PROXY:+-o Acquire::http::Proxy=$PROXY} /root/myna-config.deb"
+    assert_apt "the myna-config deb installs with its dependencies" /root/myna-config.deb
     on "gsettings set org.gnome.shell enabled-extensions \"['myna-shell@canonical.com']\"" >/dev/null 2>&1
     gnome_relogin
     if [ "$(extension_state)" = 1 ]; then echo "PASS: the extension is active"; else echo "FAIL: the extension is active"; FAILED=1; fi

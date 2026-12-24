@@ -63,9 +63,7 @@ CAPTIONS_GRAPH='{"id":"cap-es","name":"Caption a video or call","kind":"captions
 
 step 0 "the rig: the deb, a translation pair, a player named Firefox"
 lxc file push "$E2E_MYNA_DEB" "$VM/root/myna-config.deb"
-PROXY=$(apt_proxy)
-assert_on "the myna-config deb installs with its dependencies" \
-    "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q ${PROXY:+-o Acquire::http::Proxy=$PROXY} /root/myna-config.deb && dpkg -s myna-config | grep -q '^Status: install ok installed'"
+assert_apt "the myna-config deb installs with its dependencies" /root/myna-config.deb -- "dpkg -s myna-config | grep -q '^Status: install ok installed'"
 on 'mkdir -p myna-shot/out Documents'
 lxc file push --uid 1000 --gid 1000 "$(dirname "$0")/../../tests/spread/adapter-smoke/fixture.wav" \
     "$VM/home/ubuntu/myna-shot/speech.wav"

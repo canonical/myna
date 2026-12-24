@@ -29,9 +29,7 @@ on 'mkdir -p myna-shot/out'
 START=$(on 'date +%s')
 if [ "$DESKTOP" = gnome ]; then
     lxc file push "$E2E_MYNA_DEB" "$VM/root/myna-config.deb"
-    PROXY=$(apt_proxy)
-    assert_on "the myna-config deb installs with its dependencies" \
-        "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q ${PROXY:+-o Acquire::http::Proxy=$PROXY} /root/myna-config.deb && dpkg -s myna-config | grep -q '^Status: install ok installed'"
+    assert_apt "the myna-config deb installs with its dependencies" /root/myna-config.deb -- "dpkg -s myna-config | grep -q '^Status: install ok installed'"
     on "gsettings set org.gnome.shell enabled-extensions \"['myna-shell@canonical.com']\"" >/dev/null 2>&1
     gnome_relogin
 else

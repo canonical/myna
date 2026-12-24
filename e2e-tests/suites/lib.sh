@@ -81,6 +81,34 @@ SHOT_DISPLAY=xvfb
 
 shot() { on "myna-shot/shot.sh --display $SHOT_DISPLAY $(printf '%q ' "$@")"; }
 
+# apt_install PACKAGE...: the apt-get install line the suites run in a VM. A
+# stalled mirror connection gives up after 30 s and is tried again, where
+# apt's own 120 s with no retry let one choices-steps-translate install run
+# past the step limit with dpkg not yet started.
+apt_install() {
+    local proxy
+    proxy=$(apt_proxy)
+    echo "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q -o Acquire::http::Timeout=30 -o Acquire::Retries=3 ${proxy:+-o Acquire::http::Proxy=$proxy} $*"
+}
+
+# assert_apt DESCRIPTION PACKAGE... [-- THEN]: assert_on for an apt install
+# whose output is kept in out/apt-install.log and, on a failure, shown.
+assert_apt() {
+    local desc=$1 then='' pkgs=() log=myna-shot/out/apt-install.log
+    shift
+    while [ $# -gt 0 ]; do
+        if [ "$1" = -- ]; then then=$2; break; fi
+        pkgs+=("$1"); shift
+    done
+    if on "mkdir -p myna-shot/out; { $(apt_install "${pkgs[@]}"); } >>$log 2>&1${then:+ && $then}"; then
+        echo "PASS: $desc"
+    else
+        echo "FAIL: $desc"; FAILED=1
+        echo "-- apt's output, the tail of $log:"
+        on "tail -n 30 $log" 2>&1 | sed 's/^/    /'
+    fi
+}
+
 assert_on() {
     if on "$2" >/dev/null 2>&1; then echo "PASS: $1"; else echo "FAIL: $1"; FAILED=1; fi
 }

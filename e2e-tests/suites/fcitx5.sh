@@ -45,8 +45,7 @@ evidence() {
 # Dictate the whole clip into the focused field and wait for the daemon.
 DICTATE='dictation_toggle && wait_until 10 dictation_state_is recording && wait_until 10 dictation_hears_audio'
 
-PROXY=$(apt_proxy)
-APT="sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q ${PROXY:+-o Acquire::http::Proxy=$PROXY}"
+APT=$(apt_install)
 on 'mkdir -p myna-shot/out'
 lxc file push --uid 1000 --gid 1000 "$REPO/tests/spread/adapter-smoke/fixture.wav" "$VM/home/ubuntu/myna-shot/speech.wav"
 lxc file push "$E2E_MYNA_DEB" "$VM/root/myna-config.deb"
