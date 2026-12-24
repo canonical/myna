@@ -70,8 +70,10 @@
 # it. A failure fails the run.
 # E2E_COVERAGE=1 builds the binaries with coverage instrumentation, and
 # after the run writes what the suites executed to
-# client/target/coverage/e2e-<tag>.cobertura.xml for dev/patch_cov.py.
-# Not with --binary: the export needs the build's own objects.
+# client/target/coverage/e2e-<tag>.cobertura.xml for dev/patch_cov.py. With
+# --binary (CI: the config-binary job built it so) the profiles stay in
+# artifacts/<tag>-<suite>/out/prof for whoever holds the objects, the snap's
+# binaries included (tools/cov-snap.sh).
 # A suite headed `# requires: VAR...` needs every VAR set: without one it is
 # SKIPPED, listed in the job summary, and the run fails. Two headers declare a
 # suite that is rightly left out, listed there as not run: `# opt-in` (unless
@@ -158,10 +160,9 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
-if [ -n "${E2E_COVERAGE:-}" ] && [ -n "$BINARY" ]; then
-    echo "E2E_COVERAGE needs the binary run-suite builds, not --binary" >&2
-    exit 2
-fi
+# A --binary built with E2E_COVERAGE (the config-binary job) keeps its
+# profiles in artifacts/ and leaves the export to whoever holds the objects.
+PREBUILT=$BINARY
 if [ -z "$BINARY" ]; then
     # The binary is built once on the GTK 4.14/adw 1.5 floor and runs on every
     # series. A worktree's .git does not resolve inside the workshop, so the
@@ -188,8 +189,27 @@ if [ -z "$BINARY" ]; then
     for bin in myna-config myna-hud-host; do
         (cd "$REPO" && workshop exec myna-noble -- cat "/home/workshop/$TARGET/release/$bin") > "$RUN_DIR/$bin"
     done
+    # The snap's own binaries, so the daemon is measured too (cov-snap.sh).
+    if [ -n "${E2E_COVERAGE:-}" ]; then
+        # shellcheck disable=SC2016 # expands in the workshop
+        (cd "$REPO" && workshop exec myna-noble -- bash -c \
+            "export CARGO_TARGET_DIR=\$HOME/$TARGET $ENV; cd /project/client && cargo build --release -q --bins -p myna-desktop -p myna-cli -p myna-hud -p myna-captions")
+        mkdir -p "$RUN_DIR/snapbins"
+        for bin in myna-desktop myna myna-hud myna-captions; do
+            (cd "$REPO" && workshop exec myna-noble -- cat "/home/workshop/$TARGET/release/$bin") > "$RUN_DIR/snapbins/$bin"
+        done
+    fi
 fi
 [ -z "$BUILD_ONLY" ] || exit 0
+# The tree's myna snap with the instrumented binaries in it: the daemon, HUD
+# and captions then write profiles under their snap's common dir.
+cov_myna_snap() {
+    [ -n "${E2E_COVERAGE:-}" ] && [ -n "${E2E_MYNA_SNAP:-}" ] && [ -d "$(dirname "$BINARY")/snapbins" ] || return 0
+    [ "$E2E_MYNA_SNAP" != "$RUN_DIR/myna-cov.snap" ] || return 0
+    "$HERE/tools/cov-snap.sh" "$E2E_MYNA_SNAP" "$(dirname "$BINARY")/snapbins" "$RUN_DIR/myna-cov.snap" || exit 1
+    export E2E_MYNA_SNAP=$RUN_DIR/myna-cov.snap
+}
+cov_myna_snap
 
 # Passes stdin through, and keeps it in FILE with the UTC time each line came,
 # which is what inconclusive.py lays against the guest's lost audio.
@@ -489,6 +509,11 @@ attempt() {
     [ "$E2E_DESKTOP" != gnome ] \
         || lxc exec "$RUN" -- /home/ubuntu/myna-shot/cores.sh harvest /home/ubuntu/myna-shot/out/cores \
         | stamp_lines "$ARTIFACTS/suite.log" || true
+    if [ -n "${E2E_COVERAGE:-}" ]; then
+        # The snap's processes write under their snap's common dir, which the
+        # guest user reads: next to the apps' own profiles.
+        lxc exec "$RUN" -- su ubuntu -c 'mkdir -p myna-shot/out/prof; cp -n snap/myna/common/prof/*.profraw myna-shot/out/prof/ 2>/dev/null' || true
+    fi
     lxc file pull -r "$RUN/home/ubuntu/myna-shot/out" "$ARTIFACTS/" || true
     # A press the suite had to repeat is no pass to hide: it stays in the log.
     if [ -s "$ARTIFACTS/out/press-retries.log" ]; then
@@ -540,6 +565,7 @@ late_inputs() {
     while IFS='=' read -r k v; do
         [ -z "$k" ] || export "$k=$v"
     done <<< "$out"
+    cov_myna_snap
 }
 # A backend the branch did not build (its inputs are main's) has no late
 # input; a suite that sideloads one takes main's build from the channel.
@@ -687,7 +713,7 @@ elif [ "$ran" = 0 ]; then
 fi
 # This run's suites only: artifacts/ keeps earlier runs' too, from other
 # builds. A lost-audio first attempt ran the same build and counts.
-if [ -n "${E2E_COVERAGE:-}" ]; then
+if [ -n "${E2E_COVERAGE:-}" ] && [ -z "$PREBUILT" ]; then
     PROF=$REPO/client/target/e2e-prof-$TAG
     rm -rf "$PROF"; mkdir -p "$PROF" "$REPO/client/target/coverage"
     for SUITE in "${SUITES[@]}"; do

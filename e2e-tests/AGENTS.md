@@ -758,6 +758,19 @@ tree id, for the
 patch gate. The pkexec root executor drops the environment: what it runs is
 not counted.
 
+CI keeps the profiles per suite on request: `gh workflow run ready.yml --ref
+BRANCH -f coverage=true` (after a snaps run for the SHA; `ready-targeted.yml`
+has the same input) builds the config-binary job's binaries instrumented,
+including the snap's (myna-desktop, myna, myna-hud, myna-captions, repacked
+into the tree's myna snap by `tools/cov-snap.sh` with `LLVM_PROFILE_FILE` in
+`$SNAP_USER_COMMON/prof`, collected into `out/prof` after each suite), and
+every `e2e-SET-SHARD` artifact then holds TAG-SUITE/out/prof/. Offline:
+`gh run download RUN -p 'e2e-*' -p config-binary`, then
+`tools/coverage-export-suites.py` (one lcov per suite and set, on a machine
+whose `rustc` is the build's) and `tools/coverage-redundancy.py` (lines lost
+if a suite goes, greedy cover). Instrumented runs are slower: never a timing
+baseline.
+
 # Important
 
 - The GNOME VM keeps the name `myna-e2e-<release>`; other desktops are

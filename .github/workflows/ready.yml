@@ -20,6 +20,11 @@ on:
   # A push made with GITHUB_TOKEN starts no run, a dispatch does: the Core
   # Desktop bump (bump-core-desktop.yml) lands this way.
   workflow_dispatch:
+    inputs:
+      coverage:
+        description: Keep every E2E suite's coverage profiles (the redundancy audit)
+        type: boolean
+        default: false
 
 # Another label must not cancel the matrix in progress.
 concurrency:
@@ -40,6 +45,7 @@ jobs:
     uses: ./.github/workflows/e2e.yml
     with:
       full: true
+      coverage: ${{ inputs.coverage || false }}
 
   # Myna installed with `make install` where there is no snapd, on every
   # desktop the E2E matrix runs (e2e-tests/native/).

@@ -32,6 +32,10 @@ on:
     - cron: "17 3 * * *"
   workflow_dispatch:
     inputs:
+      coverage:
+        description: Instrument myna-config and the snap's binaries and keep every suite's profiles (the redundancy audit)
+        type: boolean
+        default: false
       upgrade_channel:
         description: Run only the upgrade suite, refreshing to this channel (e.g. latest/edge/rc1)
         type: string
@@ -40,6 +44,10 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_call:
     inputs:
+      coverage:
+        description: Instrument myna-config and the snap's binaries and keep every suite's profiles (the redundancy audit)
+        type: boolean
+        default: false
       full:
         description: Run the full matrix for a pull request
         type: boolean
@@ -465,12 +473,15 @@ jobs:
       - if: always()
         run: workshop tasks || true
       - run: dev/timed.sh e2e-tests/run-suite.sh --release noble --build-only
+        env:
+          E2E_COVERAGE: ${{ inputs.coverage && '1' || '' }}
       - uses: actions/upload-artifact@v7
         with:
           name: config-binary
           path: |
             e2e-tests/.run/myna-config
             e2e-tests/.run/myna-hud-host
+            e2e-tests/.run/snapbins
           retention-days: 7
 
   # The provisioned VMs the shards import. Where this tree's provisioning
@@ -627,6 +638,7 @@ jobs:
               ${{ inputs.upgrade_channel && 'SUITES=upgrade' || '' }}
         env:
           E2E_PROVISION: ${{ steps.image.outputs.imported && '0' || '1' }}
+          E2E_COVERAGE: ${{ inputs.coverage && '1' || '' }}
           E2E_POOL: e2e
           E2E_UPGRADE_CHANNEL: ${{ inputs.upgrade_channel }}
           E2E_BACKEND_CHANNEL: ${{ needs.backends.outputs.channel }}

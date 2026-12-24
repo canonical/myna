@@ -28,6 +28,10 @@ on:
         description: Id of a full Ready run on an ancestor of this ref, to judge the landing rule against
         type: string
         default: ""
+      coverage:
+        description: Keep these suites' coverage profiles (e2e.yml)
+        type: boolean
+        default: false
       post_status:
         description: When the rule holds, set the ready-result status on this commit
         type: boolean
@@ -73,6 +77,7 @@ jobs:
       full: true
       suites: ${{ inputs.suites }}
       targets: ${{ inputs.targets }}
+      coverage: ${{ inputs.coverage }}
 
   targeted-result:
     if: always()
