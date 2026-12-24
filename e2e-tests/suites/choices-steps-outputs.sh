@@ -23,7 +23,7 @@ dictate three steps.wav
 evidence three
 typed_has "typed, with the step" '👍'
 typed_lacks "and not in words" 'thumbs up emoji'
-assert_dict "the field is cleared, then pasted into" 'field_clear && field_focus other && field_focus plain && key ctrl+v'
+assert_dict "the field is cleared, then pasted into" 'field_clear && field_focus other && field_focus plain && paste_chord'
 assert_dict "the clipboard holds the dictation, with the step" "held() { field_get plain | grep -q '👍'; }; wait_until 20 held"
 assert_wait "the file holds it, with the step" "grep -q '👍' $OUTFILE"
 
@@ -50,7 +50,7 @@ shot --polkit allow --monitor "choices-steps-file-clip-$REL" \
     "$(slowpoll "$FILE_RESULT | grep -q other")" \
     "waitfor:Copied to the clipboard" shot:$S/06-copied.png \
     || { echo "the file was not reported as copied" >&2; FAILED=1; }
-assert_dict "the field is cleared, then pasted into" 'field_clear && field_focus other && field_focus plain && key ctrl+v'
+assert_dict "the field is cleared, then pasted into" 'field_clear && field_focus other && field_focus plain && paste_chord'
 assert_dict "the clipboard holds the Spanish text" "held() { field_get plain | grep -qiE '$ES_WORDS'; }; wait_until 20 held"
 assert_dict "and none of the English words" "! field_get plain | grep -qiE '$EN_WORDS'"
 evidence file

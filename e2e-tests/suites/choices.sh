@@ -177,7 +177,7 @@ store_state pick
 assert_on "the clipboard output is stored" "grep -q '\"spec\":\"sink.clipboard\"' $STORE"
 assert_on "As spoken, which has the output, is the active setup" "$EDIT set active-dictation-graph \"'just-my-words'\""
 dictate
-assert_dict "the field is cleared, then pasted into" 'field_clear && field_focus other && field_focus plain && key ctrl+v'
+assert_dict "the field is cleared, then pasted into" 'field_clear && field_focus other && field_focus plain && paste_chord'
 assert_words "the clipboard holds the dictation" clipboard
 evidence clipboard
 
@@ -199,7 +199,7 @@ shot --polkit allow --monitor "choices-file-$REL" \
 # shellcheck disable=SC2016 # expands in the VM
 assert_on "no text file was written for it" \
     '[ -z "$(find $HOME/Documents -name "clip-only*.txt")" ]'
-assert_dict "the field is cleared, then pasted into" 'field_clear && field_focus other && field_focus plain && key ctrl+v'
+assert_dict "the field is cleared, then pasted into" 'field_clear && field_focus other && field_focus plain && paste_chord'
 assert_dict "the clipboard holds the transcript" "held() { field_get plain | grep -qiE 'elephant|umbrella'; }; wait_until 20 held"
 evidence file-clipboard
 

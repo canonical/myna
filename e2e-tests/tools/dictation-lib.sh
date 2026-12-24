@@ -244,6 +244,21 @@ key() {
     return $rc
 }
 
+field_filled() { [ -n "$(field_get "$1")" ]; }
+# paste_chord: ctrl+v into the focused, cleared plain field. KWin with IBus
+# now and then hands the field a bare "v" and no paste (the first key after a
+# focus change loses its modifiers, as press_keys in triggers.sh sees for
+# the shortcuts). That signature alone, the field gaining just a "v", takes
+# the "v" back and pastes once more; the retry is logged.
+paste_chord() {
+    key ctrl+v || return 1
+    wait_until 5 field_filled plain
+    [ "$(field_get plain)" = v ] || return 0
+    echo "$(date -u +%T) the paste reached the field as a bare v; pressed again" \
+        >> "$HOME/myna-shot/out/press-retries.log"
+    field_clear && field_focus other && field_focus plain && key ctrl+v
+}
+
 # Type TEXT (letters, digits, "/", "." and "-") on the virtual
 # keyboard, as a person types a path into a file chooser.
 keys_type() {
