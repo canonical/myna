@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # snapshot: bare
 # desktops: kde
-# shard: 25
+# shard: 8
 # What a person sees in onboarding while the network under the model install
 # misbehaves, and that Install works afterwards. The network is shaped from
 # the host, on the VM's tap device (LXD's rate limit for a slow link, an
@@ -24,9 +24,12 @@
 #           failed, why, and offers Install; no change is left running and
 #           with the link restored Install runs to Done
 #
-# E2E_FAULT_CASES=slow-cut,never runs only those; E2E_FAULT_LIMIT is the slow
+# The cases are two suites of about six minutes each, so neither sets the
+# shard floor: this one runs slow-cut, onboarding-faults-never the other.
+# E2E_FAULT_CASES=slow-cut,never runs both here; E2E_FAULT_LIMIT is the slow
 # link's rate (default 8Mbit).
 set -uo pipefail
+: "${E2E_FAULT_CASES:=slow-cut}"
 # shellcheck source=e2e-tests/suites/lib.sh
 source "$(dirname "$0")/lib.sh"
 # Steps here wait on downloads for up to 25 minutes.
