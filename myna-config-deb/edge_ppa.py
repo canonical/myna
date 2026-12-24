@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""Keep ppa:charles05/myna-edge under its quota, and see an upload land.
+
+    edge_ppa.py prune [--keep N] [--dry-run]
+    edge_ppa.py wait UPLOADED_FILE [--minutes M]
+
+prune deletes every publication of myna-config except those of the N newest
+commits (the git<n> of the version), which frees what Launchpad counts against
+the PPA's 8 GiB. It needs the PPA owner's credentials: LP_CREDENTIALS holds a
+launchpadlib credentials file (an OAuth token with write access to the PPA).
+
+wait reads the lines `SERIES VERSION` upload-edge.sh wrote for what it dput,
+and fails unless the PPA publishes every one in time: dput says "Successfully
+uploaded" even when Launchpad rejects the upload afterwards (over quota, a
+silent key). It asks anonymously.
+"""
+
+import argparse
+import os
+import re
+import sys
+import tempfile
+import time
+
+PPA_OWNER = "charles05"
+PPA_NAME = "myna-edge"
+SOURCE = "myna-config"
+LIVE = ("Pending", "Published")
+
+
+def commit_number(version):
+    """The git<n> of 0.3.3+git2002.c23ec8a24-0ubuntu1~26.04~edge1, or None."""
+    m = re.search(r"\+git(\d+)\.", version)
+    return int(m.group(1)) if m else None
+
+
+def superseded(publications, keep):
+    """The publications to delete: [(commit number, version, ref)] minus the
+    ones of the `keep` newest commits. A version with no commit number (a
+    release build) is never touched."""
+    numbers = sorted({n for n, _, _ in publications if n is not None}, reverse=True)
+    kept = set(numbers[:keep])
+    return [p for p in publications if p[0] is not None and p[0] not in kept]
+
+
+def missing(wanted, published):
+    """The (series, version) pairs of `wanted` that `published` lacks."""
+    return [w for w in wanted if w not in published]
+
+
+def read_uploaded(path):
+    pairs = []
+    with open(path) as f:
+        for line in f:
+            if line.strip():
+                series, version = line.split()
+                pairs.append((series, version))
+    return pairs
+
+
+def ppa(lp):
+    return lp.people[PPA_OWNER].getPPAByName(name=PPA_NAME)
+
+
+def login_owner():
+    creds = os.environ.get("LP_CREDENTIALS")
+    if not creds:
+        sys.exit("edge_ppa: LP_CREDENTIALS is not set")
+    from launchpadlib.launchpad import Launchpad
+
+    with tempfile.NamedTemporaryFile("w", suffix=".creds") as f:
+        f.write(creds)
+        f.flush()
+        os.chmod(f.name, 0o600)
+        return Launchpad.login_with(
+            "myna-edge-prune", "production", credentials_file=f.name, version="devel"
+        )
+
+
+def prune(args):
+    lp = login_owner()
+    archive = ppa(lp)
+    found = []
+    for status in LIVE:
+        for pub in archive.getPublishedSources(source_name=SOURCE, status=status):
+            found.append((commit_number(pub.source_package_version), pub.source_package_version, pub))
+    doomed = superseded(found, args.keep)
+    print(f"edge_ppa: {len(found)} live publications, deleting {len(doomed)}, keeping {args.keep} commits")
+    for _, version, pub in doomed:
+        print(f"  {pub.distro_series_link.rsplit('/', 1)[-1]} {version}")
+        if not args.dry_run:
+            pub.requestDeletion(removal_comment="superseded by a newer main commit")
+
+
+def wait(args):
+    from launchpadlib.launchpad import Launchpad
+
+    wanted = read_uploaded(args.uploaded)
+    if not wanted:
+        sys.exit("edge_ppa: nothing was uploaded")
+    deadline = time.time() + args.minutes * 60
+    while True:
+        lp = Launchpad.login_anonymously("myna-edge-check", "production", version="devel")
+        archive = ppa(lp)
+        published = set()
+        for series, version in wanted:
+            pubs = archive.getPublishedSources(
+                source_name=SOURCE, version=version, exact_match=True
+            )
+            if any(p.distro_series_link.rsplit("/", 1)[-1] == series for p in pubs):
+                published.add((series, version))
+        left = missing(wanted, published)
+        if not left:
+            print(f"edge_ppa: all {len(wanted)} uploads are published")
+            return
+        if time.time() > deadline:
+            sys.exit(
+                "edge_ppa: not published after "
+                f"{args.minutes} min (rejected? over quota?): "
+                + ", ".join(f"{s} {v}" for s, v in left)
+            )
+        time.sleep(60)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("prune")
+    p.add_argument("--keep", type=int, default=3, help="newest commits to keep")
+    p.add_argument("--dry-run", action="store_true")
+    p.set_defaults(fn=prune)
+    w = sub.add_parser("wait")
+    w.add_argument("uploaded")
+    w.add_argument("--minutes", type=int, default=30)
+    w.set_defaults(fn=wait)
+    args = ap.parse_args(argv)
+    args.fn(args)
+
+
+if __name__ == "__main__":
+    main()

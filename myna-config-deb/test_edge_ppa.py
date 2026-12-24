@@ -1,0 +1,54 @@
+#!/usr/bin/python3 -I
+"""Tests for edge_ppa.py: python3 -I myna-config-deb/test_edge_ppa.py"""
+
+import importlib.util
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+spec = importlib.util.spec_from_file_location("edge_ppa", HERE / "edge_ppa.py")
+edge = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(edge)
+
+
+def pub(n, series="resolute"):
+    version = f"0.3.3+git{n}.abc-0ubuntu1~26.04~edge1"
+    return (edge.commit_number(version), version, f"{series}-{n}")
+
+
+class EdgeTest(unittest.TestCase):
+    def test_commit_number(self):
+        self.assertEqual(edge.commit_number("0.3.3+git2002.c23ec8a24-0ubuntu1~26.04~edge1"), 2002)
+        self.assertIsNone(edge.commit_number("0.3.3-0ubuntu1~ppa1"))
+
+    def test_the_newest_commits_stay_on_every_series(self):
+        pubs = [pub(n, s) for n in (1968, 1970, 2001, 2002) for s in ("noble", "resolute")]
+        doomed = edge.superseded(pubs, keep=2)
+        self.assertEqual({n for n, _, _ in doomed}, {1968, 1970})
+        self.assertEqual(len(doomed), 4)
+
+    def test_a_release_version_is_never_deleted(self):
+        pubs = [(None, "0.3.3-0ubuntu1~ppa1", "x"), pub(1), pub(2)]
+        doomed = edge.superseded(pubs, keep=1)
+        self.assertEqual([p[0] for p in doomed], [1])
+
+    def test_nothing_to_delete_under_the_keep_count(self):
+        self.assertEqual(edge.superseded([pub(5), pub(6)], keep=3), [])
+
+    def test_missing_uploads(self):
+        wanted = [("noble", "v1"), ("resolute", "v1")]
+        self.assertEqual(edge.missing(wanted, {("noble", "v1")}), [("resolute", "v1")])
+        self.assertEqual(edge.missing(wanted, set(wanted)), [])
+
+    def test_the_uploaded_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "uploaded"
+            p.write_text("noble 1.0~edge1\n\nresolute 1.0~edge1\n")
+            self.assertEqual(
+                edge.read_uploaded(p), [("noble", "1.0~edge1"), ("resolute", "1.0~edge1")]
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -221,8 +221,9 @@ test-dev: ## Stdlib developer-tool and check-runner self-tests (also in make che
 	TMPDIR=$(CURDIR)/.cache/check-tests python3 -I -m unittest discover -s dev/checks -p 'test_*.py'
 
 .PHONY: test-e2e-tools
-test-e2e-tools: ## The e2e harness's own unit tests (e2e-tests/tools/test_*.py; stdlib only, no workshop)
+test-e2e-tools: ## The e2e harness and edge-PPA scripts' own unit tests (test_*.py; stdlib only, no workshop)
 	python3 -I -m unittest discover -s e2e-tests/tools -p 'test_*.py'
+	python3 -I -m unittest discover -s myna-config-deb -p 'test_*.py'
 
 .PHONY: test-noble
 test-noble: ## Myna Settings suites on Noble's GTK and libadwaita (workshop myna-noble: config-check)

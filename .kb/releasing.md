@@ -42,6 +42,8 @@ Versions are `X.Y.Z+git<n>.<sha>-0ubuntu1~[<release>~]edge<attempt>`: `~edge` so
 
 The edge deb installs Myna's snaps from `latest/edge/main`, the channel `snaps.yml` releases main's snaps to, so the edge PPA alone drives a fresh install of one commit; the release PPA's deb and every build that names no flavour (the tree, CI's sbuild matrix) install from `latest/edge`. E2E builds Settings with `edge` too (`ppa` on a release tag's run), so its onboarding installs the commit's snaps (`e2e-tests/AGENTS.md`). `upload-edge.sh` passes `PPA_TAG=edge`, `build-source.sh` writes it into `debian/rules` as `MYNA_SNAP_FLAVOUR`, and `client/myna-control/data/snap-channels` maps the flavour to the channel. Snaps installed before keep their channel; Diagnostics names any that differ. Moving the release PPA to `latest/stable` is one line in that file.
 
+The PPA's quota is 8 GiB and counts every superseded publication until it is deleted: from git1970 on (2026-12-24) Launchpad rejected uploads by mail while `dput` still said "Successfully uploaded". The `edge` job now prunes before it uploads (`myna-config-deb/edge_ppa.py prune --keep 3`, the three newest commits stay) and fails when a series does not publish within 30 minutes (`edge_ppa.py wait`). Pruning needs the owner's token: `EDGE_PPA_LP_CREDS` holds a launchpadlib credentials file of `~charles05` with write access to the PPA; without it the job warns and prunes nothing. Deleted files free their space on Launchpad's schedule, up to a day.
+
 One-time bootstrap (if setting up or rotating the bot key):
 
 1. Create PPA `myna-edge` under `~charles05` with processors `amd64`, `arm64`, `amd64v3` (debug symbols off).
