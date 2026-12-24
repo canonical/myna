@@ -17,6 +17,39 @@ pub fn append(pending: &mut String, text: &str) {
     pending.push_str(text);
 }
 
+/// Joins the committed pieces of one utterance. A server whose pieces carry
+/// their own leading space (contract I2) ends some inside a word, "laz" and
+/// "y dog", and those meet verbatim: the first piece that begins with a space
+/// after another piece says so. A server whose pieces are stripped never
+/// does, and gets [`append`]'s spaces.
+#[derive(Debug, Default)]
+pub struct Joiner {
+    seen: bool,
+    spaced: bool,
+}
+
+impl Joiner {
+    /// Add `text` to `pending` like [`append`], or verbatim from a server
+    /// whose pieces carry their spaces.
+    pub fn append(&mut self, pending: &mut String, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        self.spaced |= self.seen && text.starts_with(char::is_whitespace);
+        self.seen = true;
+        if self.spaced {
+            pending.push_str(text);
+        } else {
+            append(pending, text);
+        }
+    }
+
+    /// Whether the pieces seen so far carry their own spaces.
+    pub fn spaced(&self) -> bool {
+        self.spaced
+    }
+}
+
 /// Whether `text` dictated after `before` needs a space between them. Not
 /// at the start of a line or after an opening bracket, not before closing
 /// punctuation, and not next to scripts written without spaces.
@@ -56,6 +89,26 @@ fn written_without_spaces(c: char) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pieces_that_carry_their_spaces_meet_verbatim() {
+        let joined = |pieces: &[&str]| {
+            let (mut joiner, mut text) = (Joiner::default(), String::new());
+            for piece in pieces {
+                joiner.append(&mut text, piece);
+            }
+            text
+        };
+        assert_eq!(
+            joined(&["The", " quick", " lazy dog jumps over the laz", "y fox"]),
+            "The quick lazy dog jumps over the lazy fox"
+        );
+        assert_eq!(
+            joined(&["each other", "to empathize"]),
+            "each other to empathize"
+        );
+        assert_eq!(joined(&["One.", "Two", "."]), "One. Two.");
+    }
 
     #[test]
     fn nothing_appended_leaves_no_space_behind() {

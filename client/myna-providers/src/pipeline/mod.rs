@@ -93,7 +93,8 @@ pub trait Processor: Send {
         None
     }
 
-    /// `text` was typed as heard, without being held for processing.
+    /// `text` was typed as heard, without being held for processing: what
+    /// the flush added to the dictation, joined to the text before it.
     fn passed(&mut self, _text: &str) {}
 
     /// The dictation ended so: `unprocessed` is held text it never typed.
@@ -594,8 +595,8 @@ impl Processor for Pipeline {
     }
 
     fn passed(&mut self, text: &str) {
-        crate::hold::append(&mut self.record.heard, text);
-        crate::hold::append(&mut self.record.typed, text);
+        self.record.heard.push_str(text);
+        self.record.typed.push_str(text);
     }
 
     fn unreachable(&self) -> Option<String> {

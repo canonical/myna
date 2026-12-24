@@ -289,6 +289,8 @@ pub(super) struct CommitBuffer {
     last_inserted: Option<char>,
     /// Whether buffered text was discarded or refused (see [`Self::dropped`]).
     dropped: bool,
+    /// How this utterance's pieces join.
+    joiner: myna_core::join::Joiner,
 }
 
 impl CommitBuffer {
@@ -298,7 +300,7 @@ impl CommitBuffer {
     /// (leading-space) whitespace concatenate verbatim (contract I2);
     /// stripped-segment servers get a separator - never a double space.
     pub(super) fn push(&mut self, text: &str) {
-        crate::hold::append(&mut self.pending, text);
+        self.joiner.append(&mut self.pending, text);
     }
 
     /// Whether text this utterance produced reached no field: the ending
@@ -342,29 +344,39 @@ impl CommitBuffer {
             self.dropped = true;
             return Ending::None;
         }
-        let mut text = if held.on {
+        let (mut text, passed) = if held.on {
             let rest = self.pending.split_off(ready);
             let heard = std::mem::replace(&mut self.pending, rest.trim_start().to_owned());
             if heard.trim().is_empty() {
                 return Ending::None;
             }
-            held.processor.process(heard.trim().to_owned()).await
+            (held.processor.process(heard.trim().to_owned()).await, false)
         } else {
-            let text = std::mem::take(&mut self.pending);
-            held.processor.passed(&text);
-            text
+            (std::mem::take(&mut self.pending), true)
         };
-        if !held.processor.types() || (held.on && text.trim().is_empty()) {
-            return Ending::None;
-        }
         let separate = if self.committed_any {
-            self.last_inserted
-                .is_some_and(|before| crate::hold::continues_after(before, &text))
+            !(passed && self.joiner.spaced())
+                && self
+                    .last_inserted
+                    .is_some_and(|before| crate::hold::continues_after(before, &text))
         } else {
             target
                 .char_before_cursor()
                 .is_some_and(|before| crate::hold::continues_after(before, &text))
         };
+        if passed {
+            // The record gets what this flush adds to the dictation: its
+            // own text, after the space between flushes when there is one.
+            let space = if separate && self.committed_any {
+                " "
+            } else {
+                ""
+            };
+            held.processor.passed(&format!("{space}{text}"));
+        }
+        if !held.processor.types() || (held.on && text.trim().is_empty()) {
+            return Ending::None;
+        }
         if separate {
             text.insert(0, ' ');
         }

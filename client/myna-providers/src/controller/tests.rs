@@ -412,6 +412,66 @@ async fn a_dictation_is_spaced_from_the_text_before_the_cursor() {
 }
 
 #[tokio::test]
+async fn a_word_a_streaming_model_ends_inside_is_not_split() {
+    // Nemotron committed "the laz" and then "y dog": its pieces carry their
+    // own spaces, so one that has none continues the word before it.
+    let mut target = ScriptedTarget::default();
+    let mut buffer = CommitBuffer::default();
+    for piece in ["The quick", " fox jumps over the laz", "y dog"] {
+        buffer.push(piece);
+        buffer.flush_all(&mut target, true).await;
+    }
+    assert_eq!(
+        target.commits,
+        vec!["The quick", " fox jumps over the laz", "y dog"]
+    );
+}
+
+struct Recording(String);
+
+#[async_trait]
+impl Processor for Recording {
+    async fn process(&mut self, text: String) -> String {
+        text
+    }
+
+    fn passed(&mut self, text: &str) {
+        self.0.push_str(text);
+    }
+}
+
+#[tokio::test]
+async fn the_record_of_a_split_word_reads_as_typed() {
+    let mut recording = Recording(String::new());
+    let mut target = ScriptedTarget::default();
+    let mut buffer = CommitBuffer::default();
+    for piece in ["The quick", " fox jumps over the laz", "y dog"] {
+        buffer.push(piece);
+        let mut held = Held {
+            on: false,
+            processor: &mut recording,
+            draft: &mut NoDraftView,
+            tail: String::new(),
+            lost: String::new(),
+        };
+        let all = buffer.pending.len();
+        buffer.flush(&mut target, true, all, &mut held).await;
+    }
+    assert_eq!(recording.0, "The quick fox jumps over the lazy dog");
+}
+
+#[tokio::test]
+async fn pieces_of_a_server_that_strips_them_are_still_spaced() {
+    let mut target = ScriptedTarget::default();
+    let mut buffer = CommitBuffer::default();
+    for piece in ["One.", "Two", "."] {
+        buffer.push(piece);
+        buffer.flush_all(&mut target, true).await;
+    }
+    assert_eq!(target.commits, vec!["One.", " Two", "."]);
+}
+
+#[tokio::test]
 async fn a_dictation_is_not_spaced_where_no_space_belongs() {
     let unspaced = [
         (' ', "Many"),

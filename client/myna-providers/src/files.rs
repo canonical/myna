@@ -293,16 +293,23 @@ pub async fn serve(
     }
 }
 
+/// What the backend said, joined as its pieces say.
+#[derive(Default)]
+struct Told {
+    text: String,
+    joiner: myna_core::join::Joiner,
+}
+
 /// Take what the backend said into the job's text, word times and failure.
 fn heard_from_backend(
     event: OrchestratorEvent,
     processor: &mut dyn Processor,
-    text: &mut String,
+    told: &mut Told,
     words: &mut Vec<Segment>,
     failure: &mut Option<String>,
 ) {
     match event {
-        OrchestratorEvent::Final(piece) => crate::hold::append(text, &piece),
+        OrchestratorEvent::Final(piece) => told.joiner.append(&mut told.text, &piece),
         OrchestratorEvent::Segments(segs) => words.extend(segs),
         OrchestratorEvent::Language(language) => processor.heard_language(&language),
         OrchestratorEvent::Error { failure: f, .. } => {
@@ -349,7 +356,7 @@ pub async fn run_queued(
     let (events, mut heard) = mpsc::channel::<OrchestratorEvent>(64);
     let Session { run, .. } = session.start(events);
     let cancel = processor.cancel();
-    let mut text = String::new();
+    let mut told = Told::default();
     let mut words: Vec<Segment> = Vec::new();
     let mut failure: Option<String> = None;
     let mut cancelled = false;
@@ -358,7 +365,7 @@ pub async fn run_queued(
     {
         tokio::pin!(run);
         let mut absorb = |event: OrchestratorEvent, processor: &mut dyn Processor| {
-            heard_from_backend(event, processor, &mut text, &mut words, &mut failure);
+            heard_from_backend(event, processor, &mut told, &mut words, &mut failure);
         };
         let mut give_up: Option<tokio::time::Instant> = None;
         while open || done.is_none() {
@@ -418,11 +425,11 @@ pub async fn run_queued(
         });
         return;
     }
-    label_speakers(files, &words, &mut text, activity).await;
+    label_speakers(files, &words, &mut told.text, activity).await;
     if processor.holds() {
-        processor.process(text.trim().to_owned()).await;
+        processor.process(told.text.trim().to_owned()).await;
     } else {
-        processor.passed(&text);
+        processor.passed(&told.text);
     }
     processor.finished(Ending::Typed, "").await;
 }
