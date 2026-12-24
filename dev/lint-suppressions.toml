@@ -417,6 +417,16 @@ lint = "PT009"
 why = "Runs under stdlib python3 -I -m unittest without pytest."
 
 [[python.approved]]
+path = "dev/checks/kb_links.py"
+lint = "S607"
+why = "git is deliberately resolved from the operator-controlled PATH; the argv is fixed."
+
+[[python.approved]]
+path = "dev/checks/test_kb_links.py"
+lint = "PT009"
+why = "Runs under stdlib python3 -I -m unittest without pytest."
+
+[[python.approved]]
 path = "dev/checks/heavy.py"
 lint = "S108"
 why = "Shared host-wide flock path in /var/tmp is opened with O_NOFOLLOW and verified as a regular file."

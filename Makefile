@@ -161,6 +161,10 @@ lint-api: ## The committed api/ descriptions are what the code defines (`make ap
 	python3 -I dev/gen_api.py
 	$(WS) test --workspace --lib the_committed_interface
 
+.PHONY: lint-kb-links
+lint-kb-links: ## Every file path AGENTS.md and the .kb/ documents cite is in the tree
+	python3 dev/checks/kb_links.py
+
 .PHONY: lint-snaps
 lint-snaps: ## Validate snap engine/runtime/model manifests with modelctl lint-package, and the text snaps' components
 	./dev/lint-packages.sh

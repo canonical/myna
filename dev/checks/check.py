@@ -34,6 +34,16 @@ CHECKS = {
     "lint-boundary": ("client/", "server/", "extensions/", "dev/checks/"),
     "i18n-check": ("client/", "dev/i18n.sh"),
     "lint-api": ("api/", "client/myna-desktop/", "server/src/myna/", "dev/gen_api.py"),
+    "lint-kb-links": (
+        "client/",
+        "server/",
+        "dev/",
+        "e2e-tests/",
+        "tests/",
+        "extensions/",
+        "install/",
+        "myna-config-deb/",
+    ),
 }
 
 
@@ -48,6 +58,9 @@ def select(files: list[str] | None, only: str | None) -> list[str]:
         return list(CHECKS)
     selected = set()
     for path in files:
+        if path.endswith("AGENTS.md") or "/.kb/" in f"/{path}":
+            selected.add("lint-kb-links")
+            continue
         if path.endswith(".md") or path.startswith(("docs/", "specs/", ".kb/")):
             continue
         if path == "Makefile" or path.startswith((".workshop/", "dev/checks/")):
