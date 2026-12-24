@@ -87,24 +87,43 @@ pub struct Device {
 #[derive(Clone, Copy)]
 pub struct ModelFamily(&'static Declared<'static>);
 
-static CATALOG: LazyLock<Vec<ModelFamily>> = LazyLock::new(|| {
+/// The catalog, known to name at least one family.
+struct Catalog {
+    first: ModelFamily,
+    all: Vec<ModelFamily>,
+}
+
+static CATALOG: LazyLock<Catalog> = LazyLock::new(|| {
     #[expect(
         clippy::expect_used,
         reason = "the embedded catalog is static and read by unit tests"
     )]
-    let declared: Vec<Declared<'static>> =
-        serde_json::from_str(include_str!("../data/speech-models.json"))
-            .expect("the catalog reads");
-    declared
-        .into_iter()
-        .map(|declared| ModelFamily(Box::leak(Box::new(declared))))
-        .collect()
+    let catalog =
+        serde_json::from_str::<Vec<Declared<'static>>>(include_str!("../data/speech-models.json"))
+            .ok()
+            .and_then(|declared| {
+                let all: Vec<ModelFamily> = declared
+                    .into_iter()
+                    .map(|declared| ModelFamily(Box::leak(Box::new(declared))))
+                    .collect();
+                Some(Catalog {
+                    first: *all.first()?,
+                    all,
+                })
+            })
+            .expect("the catalog reads and names a family");
+    catalog
 });
 
 impl ModelFamily {
     /// Every family, in the order Settings lists them.
     pub fn all() -> &'static [ModelFamily] {
-        &CATALOG
+        &CATALOG.all
+    }
+
+    /// The first family of the catalog, which is never empty.
+    pub fn first() -> ModelFamily {
+        CATALOG.first
     }
 
     /// The family a provider id names, neutral or `myna-` prefixed.

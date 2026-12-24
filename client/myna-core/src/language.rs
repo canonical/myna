@@ -155,8 +155,7 @@ pub fn user_language<S: AsRef<str>>(preferred: &[S]) -> Option<String> {
 /// out of every family Myna knows.
 pub fn recommend<S: AsRef<str>>(preferred: &[S]) -> ModelFamily {
     let all = ModelFamily::all();
-    #[expect(clippy::indexing_slicing, reason = "the catalog is never empty")]
-    recommend_among(preferred, all).unwrap_or(all[0])
+    recommend_among(preferred, all).unwrap_or_else(ModelFamily::first)
 }
 
 /// The family among `candidates` to recommend for `preferred` languages,
