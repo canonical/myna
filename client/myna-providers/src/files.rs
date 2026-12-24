@@ -76,6 +76,9 @@ struct Jobs {
     backend_dir: Option<ProviderDirs>,
     /// Why a job with speaker labels on came out without them.
     unlabelled: Option<String>,
+    /// The stopped job ended without the backend's answer: what it had not
+    /// said yet is not in the result.
+    gave_up: bool,
 }
 
 /// How long a stopped job waits in silence for the backend to finish what it
@@ -158,6 +161,7 @@ impl FileJobs {
         };
         jobs.running = Some((job.setup, job.name));
         jobs.pcm = Some(job.pcm);
+        jobs.gave_up = false;
         // A stop that arrived after the last job ended is not this one's.
         let _ = self.stop.notified().now_or_never();
         self.hurry.store(false, Ordering::SeqCst);
@@ -231,6 +235,22 @@ impl FileJobs {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .speakers = speakers;
+    }
+
+    pub(crate) fn set_gave_up(&self) {
+        self.jobs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .gave_up = true;
+    }
+
+    /// Whether the running job ended on the grace after Stop, the backend
+    /// still busy, and not on its own end. Cleared when the next job begins.
+    pub(crate) fn took_the_grace(&self) -> bool {
+        self.jobs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .gave_up
     }
 
     fn set_unlabelled(&self, why: String) {
@@ -401,6 +421,7 @@ pub async fn run_queued(
                     while let Ok(event) = heard.try_recv() {
                         absorb(event, processor);
                     }
+                    files.set_gave_up();
                     break;
                 }
             }
@@ -770,6 +791,43 @@ mod tests {
         let result = rx.try_recv().expect("a result");
         assert!(result.ok);
         assert_eq!(taker.passed, "The first part.");
+    }
+
+    /// A stopped job that ends on the grace with nothing heard says so, so
+    /// the result is not read as a recording without speech.
+    #[test]
+    fn a_stopped_file_that_gives_up_with_nothing_heard_is_marked() {
+        let files = Arc::new(FileJobs::default());
+        let (queued, _write) = job("files", "talk.txt");
+        assert!(files.submit(queued));
+        let mut taker = Taker {
+            files: Arc::clone(&files),
+            passed: String::new(),
+        };
+        let mut session = |_events: mpsc::Sender<OrchestratorEvent>| {
+            let run: crate::controller::SessionRun =
+                Box::pin(async move { std::future::pending().await });
+            Session::from((run, myna_core::StopHandle::default()))
+        };
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .start_paused(true)
+            .build()
+            .unwrap()
+            .block_on(async {
+                let stopper = async {
+                    while !files.stop() {
+                        tokio::task::yield_now().await;
+                    }
+                };
+                tokio::time::timeout(std::time::Duration::from_secs(60), async {
+                    tokio::join!(run_queued(&files, &mut session, &mut taker, None), stopper)
+                })
+                .await
+                .expect("a stopped job ends without the backend");
+            });
+        assert_eq!(taker.passed, "");
+        assert!(files.took_the_grace());
     }
 
     /// Whisper reads a stop after the decode it is in and then decodes its

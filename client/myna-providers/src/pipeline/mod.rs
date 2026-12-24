@@ -697,7 +697,11 @@ impl Pipeline {
         let message = if ending == Ending::Cancelled {
             gettext("Cancelled")
         } else if entry.typed.trim().is_empty() {
-            gettext("No speech found")
+            if files.took_the_grace() {
+                gettext("Stopped before the speech model answered; nothing was saved")
+            } else {
+                gettext("No speech found")
+            }
         } else {
             self.notice.clone().unwrap_or_default()
         };

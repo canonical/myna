@@ -181,7 +181,11 @@ msgstr ""
 msgid "Cancelled"
 msgstr ""
 
-#: ../myna-providers/src/pipeline/mod.rs:688
+#: ../myna-providers/src/pipeline/mod.rs:701
+msgid "Stopped before the speech model answered; nothing was saved"
+msgstr ""
+
+#: ../myna-providers/src/pipeline/mod.rs:703
 msgid "No speech found"
 msgstr ""
 

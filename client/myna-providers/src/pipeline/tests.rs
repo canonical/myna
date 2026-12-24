@@ -1121,6 +1121,51 @@ async fn file_job_in(
     rx.try_recv().unwrap()
 }
 
+/// A file job that heard nothing, ended on the grace after Stop or on its own.
+async fn silent_file_job(gave_up: bool, tag: &str) -> crate::files::FileResult {
+    use crate::files::{FileJob, FileJobs};
+    let (dir, talk, _) = granted(tag, "talk.txt");
+    let files = std::sync::Arc::new(FileJobs::default());
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    files.announce_on(tx);
+    let mut p = pipeline(None, Vec::new())
+        .await
+        .files(std::sync::Arc::clone(&files));
+    p.record_to = None;
+    let (read, _write) = std::os::unix::net::UnixStream::pair().unwrap();
+    assert!(files.submit(FileJob {
+        setup: "s".into(),
+        name: talk.to_string_lossy().into_owned(),
+        pcm: read.into(),
+    }));
+    p.prepare();
+    if gave_up {
+        files.set_gave_up();
+    }
+    p.finished(Ending::Typed, "").await;
+    std::fs::remove_dir_all(&dir).unwrap();
+    rx.try_recv().unwrap()
+}
+
+#[tokio::test]
+async fn a_stopped_file_that_gave_up_before_the_model_answered_does_not_say_no_speech() {
+    let result = silent_file_job(true, "gave-up").await;
+    assert!(!result.ok, "{result:?}");
+    assert_eq!(
+        result.message,
+        "Stopped before the speech model answered; nothing was saved"
+    );
+}
+
+#[tokio::test]
+async fn a_file_with_no_speech_says_so() {
+    let result = silent_file_job(false, "no-speech").await;
+    assert!(
+        !result.ok && result.message == "No speech found",
+        "{result:?}"
+    );
+}
+
 #[tokio::test]
 async fn a_file_with_only_the_clipboard_is_copied_and_saves_no_text() {
     use myna_graphs::graphs::Sink;
