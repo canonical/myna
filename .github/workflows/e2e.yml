@@ -526,6 +526,34 @@ jobs:
       missing_only: true
       fast: ${{ github.event_name == 'pull_request' && !inputs.full }}
 
+  # The marker the shards wait for (e2e-tests/ci-wait.sh): the deb, the myna
+  # snap and the config binary are done, `ok=1` when none failed. Always
+  # uploaded, so a failed build fails the shards at once, not at the end of
+  # their wait. Not a need of the shards: they start without it.
+  late:
+    needs: [changes, myna-deb, myna-snap, config-binary]
+    if: always() && needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: The marker
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          mkdir late-ready
+          ok=1
+          for r in $RESULTS; do
+              case $r in success|skipped) ;; *) ok=0 ;; esac
+          done
+          printf 'ok=%s\n' "$ok" > late-ready/marker
+          cat late-ready/marker
+      - uses: actions/upload-artifact@v7
+        with:
+          name: late-ready
+          path: late-ready/marker
+          overwrite: true
+          retention-days: 1
+
   # Each desktop's suites run in thirty-two shards (`# shard: N` in each suite,
   # E2E_SHARDS in run-suite.sh), assigned by e2e-tests/tools/balance-shards.py
   # from the suite times of run 51314736118 so that the slowest shard, setup
@@ -535,10 +563,13 @@ jobs:
   # tool when suites are added or their times move; its test fails a shard
   # over 17 minutes.
   e2e:
-    needs: [changes, plan, fake-backend, text-snap, myna-deb, diarization-snap, config-binary, images, backends, store-inputs, backends-build, myna-snap]
-    # `backends-build` and `myna-snap` are needs: a shard that waited for them
-    # itself polled the API (about 90 shards, 6 pages each, every 15 s) until
-    # the installation's rate limit answered (run 51191953802).
+    needs: [changes, plan, fake-backend, text-snap, diarization-snap, images, backends, store-inputs, backends-build]
+    # The deb, the myna snap and the config binary (6 to 10 minutes) are not
+    # needs: a shard starts when the small builds are in, sets up and pulls its
+    # VM image meanwhile (about 4 minutes), then waits for the `late` job's
+    # marker (e2e-tests/ci-wait.sh) before it takes them. A shard that waited
+    # on the jobs list itself ran the installation out of REST limit (run
+    # 51191953802); the marker is one artifact asked for conditionally.
     # An upgrade run builds neither of the two it does not use; every other
     # need must have succeeded.
     if: >-
@@ -571,12 +602,6 @@ jobs:
         with:
           name: fake-backend-snap
           path: fake-snap
-      # What ci-late.sh hands the suites that sideload them: read from disk,
-      # no API call.
-      - uses: actions/download-artifact@v8
-        with:
-          name: myna-snap
-          path: ci-late/myna-snap
       - if: ${{ !inputs.upgrade_channel }}
         uses: actions/download-artifact@v8
         with:
@@ -589,17 +614,8 @@ jobs:
           path: ci-late/branch-backends
       - uses: actions/download-artifact@v8
         with:
-          name: config-binary
-          path: config-binary
-      - uses: actions/download-artifact@v8
-        with:
           name: text-snap
           path: text-snap
-      - if: ${{ !inputs.upgrade_channel }}
-        uses: actions/download-artifact@v8
-        with:
-          name: myna-deb-${{ matrix.release }}
-          path: myna-deb
       - if: ${{ !inputs.upgrade_channel }}
         uses: actions/download-artifact@v8
         with:
@@ -664,10 +680,42 @@ jobs:
             mv ci-inputs/blobs/* e2e-tests/.run/backend-cache/
           fi
           {
-            echo "E2E_MYNA_DEB=$(ls "$PWD"/myna-deb/myna-config_*_amd64.deb)"
             echo "E2E_DIARIZATION_SNAP=$(ls "$PWD"/diarization-snap-built/myna-diarization_*_amd64.snap)"
             echo "E2E_DIARIZATION_COMP=$(ls "$PWD"/diarization-snap-built/myna-diarization+model-nemotron-3-diarization-int8*.comp)"
           } >> "$GITHUB_ENV"
+      # The builds, once the `late` job says they are in: the deb, the myna snap
+      # and the config binary. One artifact asked for conditionally, not the
+      # jobs list (ci-wait.sh).
+      - name: Wait for the builds
+        run: e2e-tests/ci-wait.sh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: late-ready
+          path: late-ready
+      - name: A build failed
+        run: |
+          cat late-ready/marker
+          . late-ready/marker
+          [ "$ok" = 1 ] || { echo "a build job failed: see the jobs above"; exit 1; }
+      # What ci-late.sh hands the suites that sideload them: read from disk,
+      # no API call.
+      - uses: actions/download-artifact@v8
+        with:
+          name: myna-snap
+          path: ci-late/myna-snap
+      - uses: actions/download-artifact@v8
+        with:
+          name: config-binary
+          path: config-binary
+      - if: ${{ !inputs.upgrade_channel }}
+        uses: actions/download-artifact@v8
+        with:
+          name: myna-deb-${{ matrix.release }}
+          path: myna-deb
+      - if: ${{ !inputs.upgrade_channel }}
+        run: echo "E2E_MYNA_DEB=$(ls "$PWD"/myna-deb/myna-config_*_amd64.deb)" >> "$GITHUB_ENV"
       - run: |
           {
             echo "E2E_TEXT_COMP=$(ls "$PWD"/text-snap/myna-text+model-disfluency-en.comp)"
@@ -840,9 +888,19 @@ jobs:
       - if: always()
         uses: actions/checkout@v6
         with:
-          sparse-checkout: e2e-tests/tools
+          sparse-checkout: |
+            e2e-tests
+            .github/workflows
       - if: always()
         run: python3 -I e2e-tests/tools/test_inconclusive.py
+      # The page's own tests, here beside the shards' end and not in the
+      # gallery job, which ends the run.
+      - if: always()
+        run: |
+          python3 -I e2e-tests/tools/test_gallery.py
+          python3 -I e2e-tests/tools/test_suite_notes.py
+          python3 -I e2e-tests/tools/test_shards.py
+          python3 -I e2e-tests/tools/test_targeted.py
       - if: always() && needs.changes.outputs.run == 'true'
         uses: actions/download-artifact@v8
         continue-on-error: true
@@ -886,15 +944,13 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v6
-      - run: python3 -I e2e-tests/tools/test_gallery.py
-      - run: python3 -I e2e-tests/tools/test_suite_notes.py
-      - run: python3 -I e2e-tests/tools/test_shards.py
-      - run: python3 -I e2e-tests/tools/test_targeted.py
       - uses: actions/download-artifact@v8
         with:
           pattern: screenshots-*
           path: shots
-      - run: sudo apt-get update -q && sudo apt-get install -y -q webp
+      # The runner image's package index serves the install; `update` only
+      # when it does not (it cost 8 to 39 s of a page that ends the run).
+      - run: sudo apt-get install -y -q webp || { sudo apt-get update -q && sudo apt-get install -y -q webp; }
       - name: Build the page
         run: |
           python3 -I e2e-tests/tools/gallery.py --shots shots --out screenshots.html \

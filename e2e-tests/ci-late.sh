@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # The branch's own builds, for run-suite.sh (E2E_LATE_INPUTS) to take just
 # before the first suite that installs them: the tree's myna snap and, for a
-# branch that built any, its backends. e2e.yml's shards need the jobs that
-# build them and download their artifacts into LATE_DIR (default ci-late)
+# branch that built any, its backends. e2e.yml's shards wait for the late job's
+# marker (ci-wait.sh) and download the artifacts of the jobs that build them into
+# LATE_DIR (default ci-late)
 # before the first suite, so this reads the disk and makes no API call: a
 # shard that polled the API for them hit the installation's rate limit in
 # run 51191953802 (about 90 shards, six pages of jobs every 15 s). Prints the
