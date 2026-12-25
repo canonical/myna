@@ -1839,3 +1839,19 @@ def test_a_window_too_short_to_halve_is_decoded_with_its_edges_trimmed(monkeypat
     assert tokens == covered[0]
     assert timestamps == pytest.approx([t + 0.2 for t in covered[1]])
     assert len(model.calls) == 1 + len(_RETRY_PADS) + 1, "the wider trim is not tried"
+
+
+def test_a_display_decode_of_a_finished_utterance_is_abandoned_not_decoded():
+    from myna.core.finish import FinishSignal
+
+    model = _LadderModel(lambda n, call: (["a"], [0.0]))
+    done = FinishSignal()
+    done.set()
+
+    def transcribe(samples, *, bias=None):
+        from myna.testbed.parakeet import _Abandoned
+
+        raise _Abandoned
+
+    model.transcribe = transcribe
+    assert model.transcribe_words(np.zeros(16_000, np.float32), display=True, finishing=done) == []

@@ -94,6 +94,7 @@ from myna.core import (
     TranscriptionFinal,
     TranscriptionProgress,
 )
+from myna.core.finish import FINISHING, FinishSignal
 from myna.core.language import LanguageReport
 from myna.core.session import COMMIT_EARLY
 from myna.core.zones import zone as _zone
@@ -285,6 +286,13 @@ _CUT_FRAME = 800  # 50 ms
 _CUT_HOP = 160
 
 _DISPLAY_ONLY = threading.local()
+
+# The signal of the utterance a display decode belongs to, on the decode thread.
+_FINISHING = threading.local()
+
+
+class _Abandoned(Exception):
+    """A display decode given up on because the utterance's audio has ended."""
 
 
 # Parakeet TDT 0.6B v3 is multilingual across 25 European languages,
@@ -1013,6 +1021,8 @@ class _ParakeetOnnx:
         on = self.device
         try:
             return self._transcribe(samples, bias)
+        except _Abandoned:
+            raise
         except Exception:
             if on != "cuda":
                 raise
@@ -1051,11 +1061,7 @@ class _ParakeetOnnx:
                     {"waveforms": waveforms, "waveforms_lens": waveforms_lens},
                 )
             with _zone("encode"):
-                encoder_out, encoder_lens = self._encoder.run(
-                    ["outputs", "encoded_lengths"],
-                    {"audio_signal": features, "length": features_lens},
-                    self._encoder_run_options,
-                )
+                encoder_out, encoder_lens = self._run_encoder(features, features_lens)
             # [1, 1024, T] → [1, T, 1024]. Forced contiguous (T09): a plain
             # np.transpose is a strided view, so every one of the ~71 per-frame
             # slices `_decode_step` takes below would itself be a non-contiguous
@@ -1064,6 +1070,34 @@ class _ParakeetOnnx:
             with _zone("transpose"):
                 encoder_out = np.ascontiguousarray(np.transpose(encoder_out, (0, 2, 1)))
             return self._decode_sequence(encoder_out[0], int(encoder_lens[0]), bias=bias)
+
+    def _run_encoder(
+        self, features: NDArray[np.float32], features_lens: NDArray[np.int64]
+    ) -> tuple[NDArray[np.float32], NDArray[np.int64]]:
+        """The encoder run. A display decode of an utterance whose audio has
+        ended is terminated mid-run: its text would be replaced by the final
+        one, which waits for the decode thread."""
+        feeds = {"audio_signal": features, "length": features_lens}
+        outputs = ["outputs", "encoded_lengths"]
+        finishing = getattr(_FINISHING, "signal", None)
+        if finishing is None or not getattr(_DISPLAY_ONLY, "on", False):
+            return self._encoder.run(outputs, feeds, self._encoder_run_options)
+        if finishing.is_set():
+            raise _Abandoned
+        import onnxruntime as ort
+
+        options = encoder_run_options(ort, self.device) or ort.RunOptions()
+
+        def terminate() -> None:
+            options.terminate = True
+
+        try:
+            with finishing.on_set(terminate):
+                return self._encoder.run(outputs, feeds, options)
+        except Exception as exc:
+            if finishing.is_set():
+                raise _Abandoned from exc
+            raise
 
     def _padded(
         self, samples: NDArray[np.float32], pad_s: float, bias: KeywordBias | None = None
@@ -1182,6 +1216,7 @@ class _ParakeetOnnx:
         *,
         display: bool = False,
         on_lost: Callable[[float], None] | None = None,
+        finishing: FinishSignal | None = None,
     ) -> list[Word]:
         """``display`` marks a pass that only feeds what is shown or read for a
         mark, never committed: it is decoded once, without the retry ladder a
@@ -1192,13 +1227,17 @@ class _ParakeetOnnx:
         back without a word, or with a stretch of loud audio no word covers,
         after the whole retry ladder."""
         _DISPLAY_ONLY.on = display
+        _FINISHING.signal = finishing
         try:
             if display:
                 tokens, timestamps = self.transcribe(samples, bias=bias)
             else:
                 tokens, timestamps = self._transcribe_guarded(samples, bias)
+        except _Abandoned:
+            return []
         finally:
             _DISPLAY_ONLY.on = False
+            _FINISHING.signal = None
         if on_lost is not None:
             gap = _gap(samples, timestamps)
             if gap >= UNTRANSCRIBED_GAP_S:
@@ -1578,6 +1617,7 @@ class ParakeetAdapter:
         from myna.testbed.streaming.strategies import SilenceCut
 
         emit = LanguageReport(sink)
+        finishing = FINISHING.get()
         # T10: `decode` runs on run_streaming_loop's dedicated worker thread
         # (not the event loop), so a detected warning can't be `await
         # emit(...)`ed directly from here -- it's handed to the loop via
@@ -1611,8 +1651,11 @@ class ParakeetAdapter:
             if guard is not None and guard.language is not None:
                 return guarded(guard, samples, offset, display)
             majflt_before = sample_majflt()
+            if display and finishing is not None and finishing.is_set():
+                return Hypothesis(words=[])
+            abandon = {"finishing": finishing} if display and finishing is not None else {}
             words = model.transcribe_words(
-                samples, bias, display=display, on_lost=None if display else lost.append
+                samples, bias, display=display, on_lost=None if display else lost.append, **abandon
             )
             if guard is not None and not display:
                 # A starved machine can finish the detector after this decode

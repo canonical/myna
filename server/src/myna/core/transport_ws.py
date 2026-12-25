@@ -74,6 +74,7 @@ from myna.core.events import (
     event_from_wire,
     event_to_wire,
 )
+from myna.core.finish import FINISHING, FinishSignal
 from myna.core.protocol import (
     PROTOCOL_VERSION,
     SUPPORTED_PROTOCOL_VERSIONS,
@@ -171,6 +172,7 @@ class _Ingress:
         self._aborted = False
         self._session: asyncio.Future[None] | None = None
         self.dropped_at: float | None = None
+        self.finishing = FinishSignal()
         self._putters: list[asyncio.Future[None]] = []
         self._getters: list[asyncio.Future[None]] = []
 
@@ -180,6 +182,7 @@ class _Ingress:
             await self._put(pcm[start : start + self._piece_bytes])
 
     async def put_boundary(self) -> None:
+        self.finishing.set()
         await self._put(_BOUNDARY)
 
     @property
@@ -205,11 +208,13 @@ class _Ingress:
         self._wake(self._putters)
         if isinstance(item, _Boundary):
             self._boundary_pending = False
+            self.finishing = FinishSignal()
             return item
         self._bytes -= len(item)
         return PcmChunk(data=item, format=self._format)
 
     def close(self) -> None:
+        self.finishing.set()
         self._closed = True
         self._wake(self._getters)
 
@@ -722,6 +727,7 @@ class _SessionHandler:
                 _log.warning("session failed: %s: %s", event.code, event.message)
             await emit(event)
 
+        FINISHING.set(ingress.finishing)
         session = asyncio.ensure_future(service.run_session(config, audio, logged))
         ingress.serve(session)
         await asyncio.wait({session})  # the handler's exit aborts, cancelling it too
