@@ -75,6 +75,9 @@ lab_bench() {
 lab_denials() {
     # Last, so the window is the whole run: the machine was deployed for it.
     journalctl -b --no-pager > journal.log
+    # What the snaps' services said (the providers' language guard, loads, the
+    # daemon): job.yaml collects it. A suite that wrote its own keeps it.
+    [ -e daemon.log ] || journalctl -b --no-pager -u 'snap.myna*' > daemon.log || true
     python3 -I "$HERE/../lib/apparmor_denials.py" journal.log > apparmor.out || { cat apparmor.out; exit 1; }
     cat apparmor.out
 }
