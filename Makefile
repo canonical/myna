@@ -548,7 +548,7 @@ bench-keywords: ## Keyword recall and false hits, sent vs not, against an in-tre
 # performance first: `make bench-check` prints the command.
 PERF_GATE_ARGS ?=
 .PHONY: perf-gate
-perf-gate: ## Performance gate on chug: streaming, batch and file journeys against dev/perf-baseline-chug.json
+perf-gate: ## Performance gate on chug: backend and built-client journeys against dev/perf-baseline-chug.json
 	@test -f corpus/perf-src/manifest.json || uv run --project server --isolated --no-dev --extra benchmarker \
 		python -m myna.benchmarker download-corpus --preset fleurs-test:en_us --out corpus/perf-src
 	uv run --project server --isolated --no-dev --extra parakeet --extra benchmarker python dev/perf_gate.py $(PERF_GATE_ARGS)

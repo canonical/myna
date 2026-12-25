@@ -87,3 +87,37 @@ def test_perf_stat_output_is_read_by_event():
     text = "3282373,,instructions,2299011,100.00,,\n0,,context-switches,2299011,100.00,,\n"
     assert perf_gate.parse_perf(text) == {"instructions": 3282373.0, "context-switches": 0.0}
     assert perf_gate.parse_perf("<not counted>,,instructions,0,0.00,,\n") == {}
+
+
+def test_the_daemon_numbers_sit_beside_the_backends_and_are_judged_on_their_own():
+    reps = [
+        {"latencies": [0.3], "audio_s": 30.0, "cpu_s": 6.0, "instructions": 3e10,
+         "context_switches": 600.0, "wall_s": 32.0, "client_cpu_s": 0.3,
+         "client_instructions": 3e8, "client_memory_mb": 9.0},
+        {"latencies": [0.32], "audio_s": 30.0, "cpu_s": 6.3, "instructions": 3e10,
+         "context_switches": 600.0, "wall_s": 32.0, "client_cpu_s": 0.6,
+         "client_instructions": 6e8, "client_memory_mb": 12.0},
+    ]  # fmt: skip
+    got = perf_gate.summarise(reps, 1700.0)
+    assert got["client_cpu_s_per_audio_s"] == pytest.approx(0.015)
+    assert got["client_instructions_per_audio_s"] == pytest.approx(1.5e7)
+    assert got["client_memory_mb"] == 12.0
+    base = {"dictation-batch": {**got}}
+    slower_daemon = {"dictation-batch": {**got, "client_cpu_s_per_audio_s": 0.03}}
+    assert perf_gate.compare(base, base) == []
+    (breach,) = perf_gate.compare(slower_daemon, base)
+    assert breach.startswith("dictation-batch client_cpu_s_per_audio_s")
+
+
+def test_every_journey_has_judged_metrics_and_a_threshold_for_each():
+    assert set(perf_gate.JOURNEYS) == set(perf_gate.JUDGED)
+    for judged in perf_gate.JUDGED.values():
+        assert set(judged) <= set(perf_gate.THRESHOLDS)
+
+
+def test_a_session_without_daemon_numbers_still_summarises():
+    reps = [
+        {"latencies": [0.3], "audio_s": 3.0, "cpu_s": 1.0, "instructions": 1e9,
+         "context_switches": 3.0, "wall_s": 3.0},
+    ]  # fmt: skip
+    assert "client_cpu_s_per_audio_s" not in perf_gate.summarise(reps, 1.0)

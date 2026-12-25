@@ -12,6 +12,17 @@ gate uses: three journeys,
     batch      the same clips flat out, latency from the last audio to the final
     file       one ~5 minute clip flat out, wall time and real-time factor
 
+and three through the built client, release binaries of the tree:
+
+    dictation-streaming, dictation-batch
+               a ~30 s session through ``myna-desktop`` (own scope, private
+               bus, virtual microphone, IBus, a GTK field), latency from the
+               stop toggle to the last change of the field
+    transcribe ``myna transcribe`` on the ~5 minute clip, the core in-process
+
+The client's CPU, instructions and peak memory are judged as ``client_*``
+beside the backend's.
+
 Latency is noisy, so each journey also carries proxies that are not: CPU
 seconds per audio second (the scope's cpu.stat), instructions and context
 switches per audio second (perf stat on the server), and the cgroup's
@@ -49,7 +60,14 @@ from typing import Any
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
 CACHE = Path.home() / ".cache/myna"
-JOURNEYS = ("streaming", "batch", "file")
+JOURNEYS = (
+    "streaming",
+    "batch",
+    "file",
+    "dictation-streaming",
+    "dictation-batch",
+    "transcribe",
+)
 
 # Fractions a metric may grow over its baseline before it is red. Instructions
 # repeat to about 1% on one machine, CPU seconds to 3%, latency to 10 to 15%.
@@ -61,7 +79,25 @@ THRESHOLDS = {
     "context_switches_per_audio_s": 0.30,
     "memory_peak_mb": 0.15,
     "rtf": 0.20,
+    "client_cpu_s_per_audio_s": 0.10,
+    "client_instructions_per_audio_s": 0.10,
+    "client_memory_mb": 0.15,
 }
+CLIENT_JOURNEYS = {"dictation-streaming", "dictation-batch", "transcribe"}
+CLIENT = [
+    "client_cpu_s_per_audio_s",
+    "client_instructions_per_audio_s",
+    "client_memory_mb",
+]
+DICTATION = [
+    "latency_median",
+    "latency_p95",
+    "cpu_s_per_audio_s",
+    "instructions_per_audio_s",
+    "context_switches_per_audio_s",
+    "memory_peak_mb",
+    *CLIENT,
+]
 # Per journey, the metrics that are judged. The file journey's latency is one
 # clip's wall time, which rtf already says.
 JUDGED = {
@@ -82,6 +118,17 @@ JUDGED = {
         "memory_peak_mb",
     ],
     "file": ["rtf", "cpu_s_per_audio_s", "instructions_per_audio_s", "memory_peak_mb"],
+    "dictation-streaming": DICTATION,
+    "dictation-batch": DICTATION,
+    "transcribe": [
+        "rtf",
+        "cpu_s_per_audio_s",
+        "instructions_per_audio_s",
+        "memory_peak_mb",
+        "client_cpu_s_per_audio_s",
+        "client_instructions_per_audio_s",
+        "client_memory_mb",
+    ],
 }
 # Below this a latency or count is quantisation, not a measurement: a +20%
 # threshold on 0.003 s would flag a timer tick.
@@ -134,7 +181,15 @@ def summarise(reps: list[dict[str, Any]], memory_peak_mb: float) -> dict[str, fl
     def per_audio(key: str) -> float:
         return statistics.median(r[key] / r["audio_s"] for r in reps)
 
+    client: dict[str, float] = {}
+    if all("client_cpu_s" in r for r in reps):
+        client = {
+            "client_cpu_s_per_audio_s": per_audio("client_cpu_s"),
+            "client_instructions_per_audio_s": per_audio("client_instructions"),
+            "client_memory_mb": max(r["client_memory_mb"] for r in reps),
+        }
     return {
+        **client,
         "latency_median": statistics.median(latencies),
         "latency_p95": percentile(latencies, 0.95),
         "rtf": statistics.median(r["wall_s"] / r["audio_s"] for r in reps),
@@ -180,11 +235,14 @@ def memory_peak_mb(cg: Path) -> float:
 
 class Server:
     """The tree's Parakeet server in a scope of its own, so its cpu.stat and
-    memory.peak are the server's alone."""
+    memory.peak are the server's alone. It publishes a share, so ``self.dir``
+    is a provider directory the client binaries discover it in."""
 
     def __init__(self, tree: Path, python: str, model: Path, guard: Path, streaming: bool) -> None:
         self.dir = Path(tempfile.mkdtemp(prefix="perf-gate-", dir=os.environ.get("TMPDIR")))
-        self.socket = self.dir / "myna.sock"
+        self.share = self.dir / "share"
+        self.share.mkdir()
+        self.socket = self.share / "myna.sock"
         src = tree / "server/src"
         args = [
             "--adapter",
@@ -195,6 +253,9 @@ class Server:
             "--socket",
             str(self.socket),
             "--streaming" if streaming else "--no-streaming",
+            "--share-provider",
+            "--provider-id",
+            "myna-parakeet",
         ]
         if "--language-guard-model" in (src / "myna/server/cli.py").read_text():
             args += ["--language-guard-model", str(guard)]
@@ -271,18 +332,22 @@ class Perf:
 # -- the corpus ------------------------------------------------------------------
 
 
-def corpus(src: Path, out: Path, clips: int, file_seconds: float) -> tuple[Path, Path]:
+def corpus(
+    src: Path, out: Path, clips: int, file_seconds: float, dictation_seconds: float = 30.0
+) -> tuple[Path, Path, Path]:
     """Two manifests under ``out``, derived from a FLEURS en_us manifest by
     sorted clip id so every run (and every machine) takes the same audio: the
     first ``clips`` clips, and one clip of the next ones joined to about
-    ``file_seconds`` (what a transcribed recording is)."""
+    ``file_seconds`` (what a transcribed recording is), and ``audio/dictation.wav``,
+    the first clips joined to about ``dictation_seconds`` (what is dictated)."""
     manifest = json.loads((src / "manifest.json").read_text())
     ordered = sorted(manifest["clips"], key=lambda c: c["id"])
     short, rest = ordered[:clips], ordered[clips:]
     out.mkdir(parents=True, exist_ok=True)
     short_manifest = out / "short.json"
     long_manifest = out / "file.json"
-    if not (short_manifest.exists() and long_manifest.exists()):
+    dictation = out / "audio/dictation.wav"
+    if not (short_manifest.exists() and long_manifest.exists() and dictation.exists()):
         for clip in short:
             link = out / clip["path"]
             link.parent.mkdir(parents=True, exist_ok=True)
@@ -300,6 +365,18 @@ def corpus(src: Path, out: Path, clips: int, file_seconds: float) -> tuple[Path,
                 break
         joined = out / "audio/file.wav"
         joined.parent.mkdir(parents=True, exist_ok=True)
+        spoken, length = [], 0.0
+        for clip in short:
+            with wave.open(str(out / clip["path"])) as w:
+                spoken.append(w.readframes(w.getnframes()))
+            length += clip["duration_seconds"]
+            if length >= dictation_seconds:
+                break
+        with wave.open(str(dictation), "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(16000)
+            w.writeframes(b"".join(spoken))
         with wave.open(str(joined), "wb") as w:
             w.setnchannels(1)
             w.setsampwidth(2)
@@ -321,14 +398,21 @@ def corpus(src: Path, out: Path, clips: int, file_seconds: float) -> tuple[Path,
         for name, items in ((short_manifest, short), (long_manifest, [entry])):
             name.write_text(json.dumps({**head, "clips": items}))
             stamp_corpus(name)
-    return short_manifest, long_manifest
+    return short_manifest, long_manifest, dictation
 
 
 # -- running ---------------------------------------------------------------------
 
 
 def bench(
-    python: str, src: Path, sock: Path, manifest: Path, out: Path, label: str, *flags: str
+    python: str,
+    src: Path,
+    sock: Path,
+    manifest: Path,
+    out: Path,
+    label: str,
+    *flags: str,
+    warm: bool = False,
 ) -> list[dict[str, Any]]:
     cmd = [
         python,
@@ -348,7 +432,7 @@ def bench(
     r = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
         cmd, env={**os.environ, "PYTHONPATH": str(src)}, capture_output=True, text=True
     )
-    if r.returncode != 0:
+    if r.returncode != 0 and not warm:
         raise RuntimeError(
             f"bench failed ({r.returncode}):\n{r.stdout[-1500:]}\n{r.stderr[-1500:]}"
         )
@@ -360,10 +444,10 @@ def journey(
     server: Server,
     python: str,
     bench_src: Path,
-    manifests: tuple[Path, Path],
+    manifests: tuple[Path, Path, Path],
     repeats: int,
 ) -> dict[str, float]:
-    short, long_ = manifests
+    short, long_, _ = manifests
     manifest = long_ if name == "file" else short
     flags = ["--realtime"] if name == "streaming" else []
     if name == "streaming":
@@ -378,7 +462,8 @@ def journey(
         f"warm/{name}",
         *flags,
         "--budget-seconds",
-        "120",
+        "60",
+        warm=True,
     )
     reps = []
     for i in range(repeats):
@@ -422,6 +507,146 @@ def journey(
     return result
 
 
+def transcribe(
+    server: Server, binaries: Path, clip: Path, audio_s: float, repeats: int
+) -> dict[str, float]:
+    """``myna transcribe`` on the long clip, the core in its own process: the
+    CLI's CPU, instructions and peak memory come from its rusage and perf
+    stat, the server's from its scope."""
+    config = server.dir / "config"
+    config.mkdir(exist_ok=True)
+    env = {**os.environ, "MYNA_CONFIG_DIR": str(config)}
+
+    def once() -> dict[str, Any]:
+        stats = Path(tempfile.mkstemp(suffix=".perf")[1])
+        out = server.dir / "transcribe.json"
+        perf = Perf(server.proc.pid)
+        cpu0 = cpu_seconds(server.cg)
+        t0 = time.perf_counter()
+        with out.open("w") as fp:
+            proc = subprocess.Popen(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+                [  # noqa: S607 - PATH tool of the measured machine; approval in lint-suppressions.toml
+                    "perf",
+                    "stat",
+                    "-x,",
+                    "-e",
+                    "instructions,context-switches",
+                    "-o",
+                    str(stats),
+                    "--",
+                    str(binaries / "myna"),
+                    "transcribe",
+                    str(clip),
+                    "--provider-dir",
+                    str(server.dir),
+                    "--json",
+                ],
+                env=env,
+                stdout=fp,
+                stderr=subprocess.DEVNULL,
+            )
+            _, status, usage = os.wait4(proc.pid, 0)
+        wall = time.perf_counter() - t0
+        cpu = cpu_seconds(server.cg) - cpu0
+        counts = perf.stop()
+        client = parse_perf(stats.read_text())
+        stats.unlink()
+        if status != 0:
+            raise RuntimeError(f"myna transcribe exited {status}: {out.read_text()[:500]}")
+        said = json.loads(out.read_text())
+        if len(said["text"].split()) < audio_s / 3:
+            raise RuntimeError(f"myna transcribe heard too little: {said['text'][:200]}")
+        return {
+            "latencies": [wall],
+            "audio_s": audio_s,
+            "cpu_s": cpu,
+            "instructions": counts["instructions"],
+            "context_switches": counts.get("context-switches", 0.0),
+            "wall_s": wall,
+            "client_cpu_s": usage.ru_utime + usage.ru_stime,
+            "client_instructions": client["instructions"],
+            "client_context_switches": client.get("context-switches", 0.0),
+            "client_memory_mb": usage.ru_maxrss / 1024,
+            "wer": 0.0,
+        }
+
+    once()
+    reps = []
+    for i in range(repeats):
+        reps.append(once())
+        print(
+            f"  transcribe {i + 1}/{repeats}: {reps[-1]['wall_s']:.2f}s"
+            f" for {audio_s:.0f}s of audio,"
+            f" cli cpu {reps[-1]['client_cpu_s']:.2f}s, server cpu {reps[-1]['cpu_s']:.1f}s",
+            flush=True,
+        )
+    return summarise(reps, memory_peak_mb(server.cg))
+
+
+def dictation(
+    name: str, server: Server, binaries: Path, clip: Path, repeats: int
+) -> dict[str, float]:
+    """Sessions through the built daemon, run by dev/perf_session.py inside
+    dev/gated-tests.sh's private desktop services."""
+    cmd = [
+        str(HERE / "gated-tests.sh"),
+        sys.executable,
+        str(HERE / "perf_session.py"),
+        "--daemon",
+        str(binaries / "myna-desktop"),
+        "--provider-dir",
+        str(server.dir),
+        "--server-pid",
+        str(server.proc.pid),
+        "--clip",
+        str(clip),
+        "--repeats",
+        str(repeats),
+        "--real-runtime",
+        os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"),
+    ]
+    r = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+        cmd,
+        env={**os.environ, "PYTHONPATH": str(HERE)},
+        capture_output=True,
+        text=True,
+    )
+    lines = [x for x in r.stdout.splitlines() if x.startswith("{")]
+    if r.returncode != 0 or not lines:
+        raise RuntimeError(
+            f"{name} failed ({r.returncode}):\n{r.stdout[-1500:]}\n{r.stderr[-2500:]}"
+        )
+    reps = json.loads(lines[-1])["reps"]
+    for i, rep in enumerate(reps):
+        print(
+            f"  {name} {i + 1}/{len(reps)}: stop to text {rep['latencies'][0]:.3f}s,"
+            f" daemon cpu {rep['client_cpu_s']:.1f}s, server cpu {rep['cpu_s']:.1f}s",
+            flush=True,
+        )
+    return summarise(reps, memory_peak_mb(server.cg))
+
+
+def binaries(tree: Path, given: Path | None) -> Path:
+    """The release ``myna`` and ``myna-desktop`` of the tree, built when absent."""
+    target = given or Path(os.environ.get("CARGO_TARGET_DIR", tree / "client/target")) / "release"
+    if not all((target / b).exists() for b in ("myna", "myna-desktop")):
+        cargo = shutil.which("cargo") or "cargo"
+        subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+            [cargo, "build", "--release", "-q", "-p", "myna-cli", "-p", "myna-desktop"],
+            cwd=tree / "client",
+            check=True,
+        )
+    return target
+
+
+def long_clip(manifest: Path) -> Path:
+    return manifest.parent / json.loads(manifest.read_text())["clips"][0]["path"]
+
+
+def long_seconds(manifest: Path) -> float:
+    return json.loads(manifest.read_text())["clips"][0]["duration_seconds"]
+
+
 def preflight(python: str, src: Path) -> bool:
     r = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
         [python, "-m", "myna.benchmarker", "check", "--sweep"],
@@ -462,6 +687,9 @@ def report(history: Path, out: Path) -> None:
                     ("batch", "instructions_per_audio_s"),
                     ("file", "rtf"),
                     ("file", "instructions_per_audio_s"),
+                    ("dictation-streaming", "latency_median"),
+                    ("dictation-batch", "latency_median"),
+                    ("transcribe", "rtf"),
                 )
                 if j in row["metrics"]
             )
@@ -472,7 +700,10 @@ def report(history: Path, out: Path) -> None:
         "<style>body{font:14px sans-serif}td,th{padding:2px 8px;text-align:right}</style>"
         "<h1>Myna perf gate, chug</h1><table><tr><th>when</th><td>label</td>"
         "<td>stream med s</td><td>stream instr/s</td><td>batch med s</td><td>batch instr/s</td>"
-        "<td>file rtf</td><td>file instr/s</td><td>verdict</td></tr>" + "".join(cells) + "</table>"
+        "<td>file rtf</td><td>file instr/s</td><td>dict stream med s</td>"
+        "<td>dict batch med s</td><td>transcribe rtf</td><td>verdict</td></tr>"
+        + "".join(cells)
+        + "</table>"
     )
 
 
@@ -492,37 +723,63 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--clips", type=int, default=20)
     ap.add_argument("--file-seconds", type=float, default=300.0)
     ap.add_argument("--repeats", type=int, default=3)
+    ap.add_argument("--session-repeats", type=int, default=4, help="dictation sessions per mode")
+    ap.add_argument("--bin-dir", type=Path, help="release myna and myna-desktop, else built")
     ap.add_argument("--journeys", default=",".join(JOURNEYS))
     ap.add_argument("--baseline", type=Path, default=HERE / "perf-baseline-chug.json")
     ap.add_argument("--history", type=Path, default=Path("results/perf-history.jsonl"))
     ap.add_argument("--label", default="")
+    ap.add_argument("--rev", default="", help="the tree's revision when it is a copy without .git")
     ap.add_argument("--update-baseline", action="store_true")
     ap.add_argument("--no-preflight", action="store_true")
     args = ap.parse_args(argv)
 
     tree = args.tree.resolve()
+    rev = args.rev or git_rev(tree)
     bench_src = REPO / "server/src"
     if not args.no_preflight and not preflight(args.python, bench_src):
         print("perf-gate: this machine is not fit to benchmark on; not judging", file=sys.stderr)
         return 3
     work = CACHE / "perf-gate"
-    manifests = corpus(args.corpus, work / "corpus", args.clips, args.file_seconds)
-    current: dict[str, dict[str, float]] = {}
+    manifests = corpus(
+        args.corpus,
+        work / f"corpus-{args.clips}-{int(args.file_seconds)}",
+        args.clips,
+        args.file_seconds,
+    )
     wanted = args.journeys.split(",")
-    for mode, names in ((True, ["streaming"]), (False, ["batch", "file"])):
+    bins = binaries(tree, args.bin_dir) if set(wanted) & CLIENT_JOURNEYS else args.bin_dir
+    current: dict[str, dict[str, float]] = {}
+    for mode, names in (
+        (True, ["streaming", "dictation-streaming"]),
+        (False, ["batch", "file", "dictation-batch", "transcribe"]),
+    ):
         names = [n for n in names if n in wanted]
         if not names:
             continue
         print(
-            f"perf-gate: server {'streaming' if mode else 'batch'} from {tree} ({git_rev(tree)})",
+            f"perf-gate: server {'streaming' if mode else 'batch'} from {tree} ({rev})",
             flush=True,
         )
         server = Server(tree, args.python, args.model, args.guard_model, streaming=mode)
         try:
             for name in names:
-                current[name] = journey(
-                    name, server, args.python, bench_src, manifests, args.repeats
-                )
+                if name.startswith("dictation"):
+                    current[name] = dictation(
+                        name, server, bins, manifests[2], args.session_repeats
+                    )
+                elif name == "transcribe":
+                    current[name] = transcribe(
+                        server,
+                        bins,
+                        long_clip(manifests[1]),
+                        long_seconds(manifests[1]),
+                        args.repeats,
+                    )
+                else:
+                    current[name] = journey(
+                        name, server, args.python, bench_src, manifests, args.repeats
+                    )
         finally:
             server.stop()
     baseline_file = json.loads(args.baseline.read_text()) if args.baseline.exists() else {}
@@ -540,8 +797,8 @@ def main(argv: list[str] | None = None) -> int:
     record = {
         "when": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()),
         "host": socketlib.gethostname(),
-        "rev": git_rev(tree),
-        "label": args.label or git_rev(tree),
+        "rev": rev,
+        "label": args.label or rev,
         "metrics": current,
         "breaches": breaches,
     }

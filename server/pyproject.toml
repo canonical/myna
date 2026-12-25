@@ -215,6 +215,7 @@ select = ["E", "W", "F", "I", "UP", "B", "C90", "S", "SIM", "RET", "PT", "RUF", 
 "../dev/language-detector/export_whisper_lid_onnx.py" = ["T201"]
 "../dev/patch_cov.py" = ["T201"]
 "../dev/perf_gate.py" = ["T201"]
+"../dev/perf_session.py" = ["T201"]
 "../dev/plugin_eval.py" = ["T201"]
 "../dev/plugin_eval_record.py" = ["T201"]
 "../dev/plugin_eval_synth.py" = ["T201"]
