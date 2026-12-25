@@ -146,12 +146,24 @@ def main(argv: list[str] | None = None) -> int:
         log = scratch / "field.log"
         procs.append(
             subprocess.Popen(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
-                ["python3", str(scratch / "field.py"), str(log), str(scratch / "field.ready")],  # noqa: S607 - PATH tool of the measured machine; approval in lint-suppressions.toml
+                # The system interpreter: the gate's virtual environment has no PyGObject.
+                [
+                    "/usr/bin/python3",
+                    str(scratch / "field.py"),
+                    str(log),
+                    str(scratch / "field.ready"),
+                ],
                 env={**os.environ, "GDK_BACKEND": "x11", "GTK_IM_MODULE": "ibus"},
             )
         )
         field = procs[-1]
-        wait_for("the field's window", lambda: (scratch / "field.ready").exists(), 30)
+        wait_for(
+            "the field's window (it exited)" if field.poll() is not None else "the field's window",
+            lambda: (scratch / "field.ready").exists() or field.poll() is not None,
+            30,
+        )
+        if field.poll() is not None:
+            raise RuntimeError(f"the field exited with {field.returncode} before its window")
 
         def focused() -> bool:
             run(["xdotool", "search", "--name", "perf-field", "windowfocus"])
