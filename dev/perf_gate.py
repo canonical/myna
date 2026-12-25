@@ -56,7 +56,7 @@ import tempfile
 import time
 import wave
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
@@ -65,6 +65,7 @@ JOURNEYS = (
     "streaming",
     "batch",
     "file",
+    "streaming-long",
     "dictation-streaming",
     "dictation-batch",
     "transcribe",
@@ -112,6 +113,14 @@ JUDGED = {
         "memory_peak_mb",
     ],
     "batch": [
+        "latency_median",
+        "latency_p95",
+        "cpu_s_per_audio_s",
+        "instructions_per_audio_s",
+        "context_switches_per_audio_s",
+        "memory_peak_mb",
+    ],
+    "streaming-long": [
         "latency_median",
         "latency_p95",
         "cpu_s_per_audio_s",
@@ -338,22 +347,31 @@ class Perf:
 # -- the corpus ------------------------------------------------------------------
 
 
+class Corpus(NamedTuple):
+    short: Path
+    file: Path
+    dictation: Path
+    utterance: Path
+
+
 def corpus(
     src: Path, out: Path, clips: int, file_seconds: float, dictation_seconds: float = 30.0
-) -> tuple[Path, Path, Path]:
-    """Two manifests under ``out``, derived from a FLEURS en_us manifest by
+) -> Corpus:
+    """The manifests under ``out``, derived from a FLEURS en_us manifest by
     sorted clip id so every run (and every machine) takes the same audio: the
     first ``clips`` clips, and one clip of the next ones joined to about
     ``file_seconds`` (what a transcribed recording is), and ``audio/dictation.wav``,
-    the first clips joined to about ``dictation_seconds`` (what is dictated)."""
+    the first clips joined to about ``dictation_seconds`` (what is dictated), which
+    ``utterance.json`` also names as one long streaming utterance."""
     manifest = json.loads((src / "manifest.json").read_text())
     ordered = sorted(manifest["clips"], key=lambda c: c["id"])
     short, rest = ordered[:clips], ordered[clips:]
     out.mkdir(parents=True, exist_ok=True)
     short_manifest = out / "short.json"
     long_manifest = out / "file.json"
+    utterance_manifest = out / "utterance.json"
     dictation = out / "audio/dictation.wav"
-    if not (short_manifest.exists() and long_manifest.exists() and dictation.exists()):
+    if not all(p.exists() for p in (short_manifest, long_manifest, utterance_manifest, dictation)):
         for clip in short:
             link = out / clip["path"]
             link.parent.mkdir(parents=True, exist_ok=True)
@@ -371,10 +389,11 @@ def corpus(
                 break
         joined = out / "audio/file.wav"
         joined.parent.mkdir(parents=True, exist_ok=True)
-        spoken, length = [], 0.0
+        spoken, spoken_texts, length = [], [], 0.0
         for clip in short:
             with wave.open(str(out / clip["path"])) as w:
                 spoken.append(w.readframes(w.getnframes()))
+            spoken_texts.append(clip["text"])
             length += clip["duration_seconds"]
             if length >= dictation_seconds:
                 break
@@ -401,10 +420,23 @@ def corpus(
         sys.path.insert(0, str(REPO / "server/src"))
         from myna.testbed.corpus import stamp_corpus
 
-        for name, items in ((short_manifest, short), (long_manifest, [entry])):
+        said = {
+            **entry,
+            "id": "perf-utterance",
+            "path": "audio/dictation.wav",
+            "text": " ".join(spoken_texts),
+            "duration_seconds": round(length, 2),
+            "category": "long-form",
+            "sha256": hashlib.sha256(dictation.read_bytes()).hexdigest(),
+        }
+        for name, items in (
+            (short_manifest, short),
+            (long_manifest, [entry]),
+            (utterance_manifest, [said]),
+        ):
             name.write_text(json.dumps({**head, "clips": items}))
             stamp_corpus(name)
-    return short_manifest, long_manifest, dictation
+    return Corpus(short_manifest, long_manifest, dictation, utterance_manifest)
 
 
 # -- running ---------------------------------------------------------------------
@@ -450,20 +482,20 @@ def journey(
     server: Server,
     python: str,
     bench_src: Path,
-    manifests: tuple[Path, Path, Path],
+    manifests: Corpus,
     repeats: int,
 ) -> dict[str, float]:
-    short, long_, _ = manifests
-    manifest = long_ if name == "file" else short
-    flags = ["--realtime"] if name == "streaming" else []
-    if name == "streaming":
-        flags.append("--streaming")
+    manifest = {"file": manifests.file, "streaming-long": manifests.utterance}.get(
+        name, manifests.short
+    )
+    streaming = name in ("streaming", "streaming-long")
+    flags = ["--realtime", "--streaming"] if streaming else []
     scratch = server.dir
     bench(
         python,
         bench_src,
         server.socket,
-        short,
+        manifests.short,
         scratch / "warm.jsonl",
         f"warm/{name}",
         *flags,
@@ -775,7 +807,7 @@ def main(argv: list[str] | None = None) -> int:
     bins = binaries(tree, args.bin_dir) if set(wanted) & CLIENT_JOURNEYS else args.bin_dir
     current: dict[str, dict[str, float]] = {}
     for mode, names in (
-        (True, ["streaming", "dictation-streaming"]),
+        (True, ["streaming", "streaming-long", "dictation-streaming"]),
         (False, ["batch", "file", "dictation-batch", "transcribe"]),
     ):
         names = [n for n in names if n in wanted]
@@ -790,14 +822,19 @@ def main(argv: list[str] | None = None) -> int:
             for name in names:
                 if name.startswith("dictation"):
                     current[name] = dictation(
-                        name, server, bins, manifests[2], args.session_repeats, args.keep_logs
+                        name,
+                        server,
+                        bins,
+                        manifests.dictation,
+                        args.session_repeats,
+                        args.keep_logs,
                     )
                 elif name == "transcribe":
                     current[name] = transcribe(
                         server,
                         bins,
-                        long_clip(manifests[1]),
-                        long_seconds(manifests[1]),
+                        long_clip(manifests.file),
+                        long_seconds(manifests.file),
                         args.repeats,
                     )
                 else:
