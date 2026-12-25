@@ -78,10 +78,12 @@ jobs:
       # verdict is read from the log. The two suppressed tags are noble's
       # lintian not knowing the current Standards-Version and watch format.
       - name: Build and lintian
+        env:
+          DEB_BUILD_OPTIONS: nocheck
         run: |
           series=${{ matrix.series }}
           SERIES=$series make build-deb \
-            SBUILD_ARGS="--chroot-mode=unshare --no-clean-source --run-lintian --lintian-opt=--suppress-tags=newer-standards-version,unknown-debian-watch-file-standard"
+            SBUILD_ARGS="--chroot-mode=unshare --no-clean-source --profiles=nocheck --run-lintian --lintian-opt=--suppress-tags=newer-standards-version,unknown-debian-watch-file-standard"
           log=$(ls target/deb/"$series"/myna-config_*_${{ matrix.arch }}.build)
           grep -E '^([EW]: |Lintian: )' "$log"
           grep -E '^ +Finished |^ +Running (unittests|tests)|^test result|^Build finished|dh_auto_(build|test)' "$log" | cut -c1-120 || true
@@ -115,14 +117,55 @@ jobs:
           path: target/deb/${{ matrix.series }}/*.deb
           if-no-files-found: error
 
+  # The workspace's tests (`cargo test --release --workspace`), in the same
+  # chroot of the series, beside `build` and not after it: with the profile
+  # the package builds nothing else (debian/rules), so the two halves of what
+  # was one 15 to 19 minute sbuild run take 9 each.
+  check:
+    needs: changes
+    if: needs.changes.outputs.deb == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        series: [noble, resolute, stonking, tenacious]
+        arch: [amd64, arm64]
+    name: check (${{ matrix.series }}, ${{ matrix.arch }})
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: ./.github/actions/sbuild-chroot
+        with:
+          series: ${{ matrix.series }}
+          arch: ${{ matrix.arch }}
+
+      - name: Test
+        run: |
+          SERIES=${{ matrix.series }} make build-deb \
+            SBUILD_ARGS="--chroot-mode=unshare --no-clean-source --profiles=pkg.myna-config.checkonly"
+          log=$(ls target/deb/${{ matrix.series }}/myna-config_*_${{ matrix.arch }}.build)
+          grep -E '^ +Finished |^ +Running (unittests|tests)|^test result' "$log" | cut -c1-120 || true
+
+      - if: failure()
+        run: cp -L target/deb/${{ matrix.series }}/myna-config_*_${{ matrix.arch }}.build sbuild.log
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sbuild-check-log-${{ matrix.series }}-${{ matrix.arch }}
+          retention-days: 14
+          path: sbuild.log
+
   # The release PPA's series, as the build matrix. Uploads are source-only;
   # Launchpad builds them on amd64 and arm64.
   edge:
     name: edge PPA upload
-    needs: [changes, build]
+    needs: [changes, build, check]
     if: >-
       always() && github.ref == 'refs/heads/main' && github.event_name != 'schedule' && needs.changes.result == 'success'
       && (needs.build.result == 'success' || needs.build.result == 'skipped')
+      && (needs.check.result == 'success' || needs.check.result == 'skipped')
     runs-on: ubuntu-latest
     env:
       EDGE_PPA_GPG_KEY: ${{ secrets.EDGE_PPA_GPG_KEY }}

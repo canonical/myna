@@ -38,18 +38,26 @@ override_dh_auto_configure:
 	    "$(CURDIR)/vendor" > $(CARGO_HOME)/config.toml
 	dh_auto_configure $(ADDON) -- -DMYNA_VERSION=$(DEB_VERSION_UPSTREAM)
 
+# The pkg.myna-config.checkonly profile runs the workspace's tests and builds
+# nothing else: deb.yml runs it beside the build, whose own profile is nocheck.
+CHECKONLY := $(filter pkg.myna-config.checkonly,$(DEB_BUILD_PROFILES))
+
 override_dh_auto_build:
+ifeq ($(CHECKONLY),)
 	$(CARGO) build --release --workspace
 	dh_auto_build $(ADDON)
+endif
 
 override_dh_auto_test:
 	$(CARGO) test --release --workspace
 
 override_dh_auto_install:
+ifeq ($(CHECKONLY),)
 	install -Dm755 target/release/myna-config debian/myna-config/usr/bin/myna-config
 	install -Dm755 target/release/myna-hud-host debian/myna-config/usr/libexec/myna-config/myna-hud-host
 	sh myna-config/build/install-translations.sh myna-config/po debian/myna-config
 	dh_auto_install $(ADDON)
+endif
 
 # dh_clean deletes *.orig, and cargo checks each vendored crate's
 # Cargo.toml.orig against the checksum in .cargo-checksum.json.
