@@ -84,6 +84,7 @@ jobs:
             SBUILD_ARGS="--chroot-mode=unshare --no-clean-source --run-lintian --lintian-opt=--suppress-tags=newer-standards-version,unknown-debian-watch-file-standard"
           log=$(ls target/deb/"$series"/myna-config_*_${{ matrix.arch }}.build)
           grep -E '^([EW]: |Lintian: )' "$log"
+          grep -E '^ +Finished |^ +Running (unittests|tests)|^test result|^Build finished|dh_auto_(build|test)' "$log" | cut -c1-120 || true
           grep -qx 'Lintian: pass' "$log"
 
       # The built deb in a fresh chroot of the series, the only place its
