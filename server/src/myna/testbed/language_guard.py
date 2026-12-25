@@ -162,7 +162,7 @@ def log_mel(window: NDArray[np.float32], filters: NDArray[np.float32]) -> NDArra
     return scaled[None]
 
 
-def whisper_detector(model_dir: str, threads: int = 2) -> Detect:
+def whisper_detector(model_dir: str, threads: int = 4) -> Detect:
     """Whisper base's language detector from the directory
     ``dev/language-detector/export_whisper_lid_onnx.py`` writes."""
     import onnxruntime as ort
@@ -246,12 +246,18 @@ class LanguageGuard:
 
     async def _decide(self, windows: list[NDArray[np.int16]]) -> None:
         def run() -> str | None:
-            heard = [self._detect(w.astype(np.float32) / 32768.0) for w in windows]
-            flagged = verdict(heard[0], heard[1])
+            heard = [self._detect(windows[0].astype(np.float32) / 32768.0)]
+            # Two windows must name the same language outside Parakeet's: a
+            # first one inside it settles the verdict, and the second costs
+            # as much again.
+            if heard[0][0] not in PARAKEET_LANGUAGES:
+                heard.append(self._detect(windows[1].astype(np.float32) / 32768.0))
+                flagged = verdict(heard[0], heard[1])
+            else:
+                flagged = None
             log.info(
-                "language guard heard %s, %s (levels %s, from %.1f s): %s",
-                heard[0],
-                heard[1],
+                "language guard heard %s (levels %s, from %.1f s): %s",
+                heard,
                 [round(float(np.sqrt(np.mean((w / 32768.0) ** 2))), 4) for w in windows],
                 (self._speech_from or 0) / RATE,
                 flagged or "ok",
@@ -271,9 +277,15 @@ class LanguageGuard:
             await self._task
         return self.language
 
-    async def watch(self, audio: AsyncIterator[PcmChunk]) -> AsyncIterator[PcmChunk]:
+    async def watch(
+        self, audio: AsyncIterator[PcmChunk], *, settle: bool = True
+    ) -> AsyncIterator[PcmChunk]:
+        """``audio`` as it comes. By default the stream ends only once the
+        verdict is in, so a streaming session's last decode cannot race it; a
+        session that decodes once, then asks ``settled``, passes ``settle=False``
+        and works while the detector does."""
         async for chunk in audio:
             self.feed(chunk.data)
             yield chunk
-        # The last decode must not race a verdict still being worked out.
-        await self.settled()
+        if settle:
+            await self.settled()

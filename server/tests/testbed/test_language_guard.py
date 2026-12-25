@@ -98,6 +98,39 @@ async def test_the_windows_count_from_the_first_speech_not_from_the_start():
 
 
 @pytest.mark.asyncio
+async def test_a_first_window_in_a_supported_language_needs_no_second():
+    seen = []
+
+    def detect(window):
+        seen.append(len(window))
+        return "en", 0.99
+
+    guard = LanguageGuard(detect)
+    async for _ in guard.watch(audio_of(tone(8))):
+        pass
+    assert await guard.settled() is None
+    assert seen == [48_000]
+
+
+@pytest.mark.asyncio
+async def test_a_stream_that_does_not_settle_ends_while_the_detector_still_works():
+    import threading
+
+    release = threading.Event()
+
+    def detect(window):
+        release.wait(10)
+        return "ko", 0.9
+
+    guard = LanguageGuard(detect)
+    async for _ in guard.watch(audio_of(tone(8)), settle=False):
+        pass
+    assert guard.language is None
+    release.set()
+    assert await guard.settled() == "ko"
+
+
+@pytest.mark.asyncio
 async def test_a_file_in_a_language_it_cannot_follow_says_so_not_nonsense():
     adapter = ParakeetAdapter(streaming=False, language_detector=lambda w: ("ko", 0.95))
     adapter._model = _FakeParakeetModel("invented english words")

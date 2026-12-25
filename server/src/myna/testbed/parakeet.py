@@ -1445,10 +1445,12 @@ class ParakeetAdapter:
                 await emit(TranscriptionProgress(phase=PHASE_READY))
 
             guard = await self._new_guard(config, emit)
+            streams = config.streams(self._streaming)
             if guard is not None:
-                audio = guard.watch(audio)
+                # A batch decode asks for the verdict after it, so the two run together.
+                audio = guard.watch(audio, settle=streams)
 
-            if config.streams(self._streaming):
+            if streams:
                 await self._run_streaming_session(
                     model,
                     audio,
