@@ -1620,6 +1620,7 @@ dependencies = [
  "bytes",
  "futures-util",
  "proc-macro2",
+ "rustix",
  "serde",
  "serde_json",
  "syn 2.0.118",
