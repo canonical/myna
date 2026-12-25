@@ -40,6 +40,7 @@ Exit 0 within thresholds, 1 on a breach, 3 when the machine is not fit.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import html
 import json
@@ -83,6 +84,7 @@ THRESHOLDS = {
     "client_instructions_per_audio_s": 0.10,
     "client_memory_mb": 0.15,
 }
+SESSION_TIMEOUT_S = 900
 CLIENT_JOURNEYS = {"dictation-streaming", "dictation-batch", "transcribe"}
 CLIENT = [
     "client_cpu_s_per_audio_s",
@@ -257,7 +259,10 @@ class Server:
             "--provider-id",
             "myna-parakeet",
         ]
-        if "--language-guard-model" in (src / "myna/server/cli.py").read_text():
+        if (
+            str(guard) != "none"
+            and "--language-guard-model" in (src / "myna/server/cli.py").read_text()
+        ):
             args += ["--language-guard-model", str(guard)]
         cmd = [
             "systemd-run",
@@ -314,6 +319,7 @@ class Perf:
                 "-o",
                 str(self.out),
             ],
+            stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
         time.sleep(0.5)
@@ -584,7 +590,7 @@ def transcribe(
 
 
 def dictation(
-    name: str, server: Server, binaries: Path, clip: Path, repeats: int
+    name: str, server: Server, binaries: Path, clip: Path, repeats: int, keep: Path | None = None
 ) -> dict[str, float]:
     """Sessions through the built daemon, run by dev/perf_session.py inside
     dev/gated-tests.sh's private desktop services."""
@@ -604,17 +610,29 @@ def dictation(
         str(repeats),
         "--real-runtime",
         os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"),
+        *(["--keep", str(keep / name)] if keep else []),
     ]
-    r = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
-        cmd,
-        env={**os.environ, "PYTHONPATH": str(HERE)},
-        capture_output=True,
-        text=True,
-    )
-    lines = [x for x in r.stdout.splitlines() if x.startswith("{")]
-    if r.returncode != 0 or not lines:
+    out, err = server.dir / "session.out", server.dir / "session.err"
+    with out.open("w") as o, err.open("w") as e:
+        proc = subprocess.Popen(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+            cmd,
+            env={**os.environ, "PYTHONPATH": str(HERE)},
+            stdout=o,
+            stderr=e,
+            start_new_session=True,
+        )
+        try:
+            code = proc.wait(SESSION_TIMEOUT_S)
+        except subprocess.TimeoutExpired:
+            code = None
+        finally:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(proc.pid, signal.SIGKILL)
+    lines = [x for x in out.read_text().splitlines() if x.startswith("{")]
+    if code != 0 or not lines:
         raise RuntimeError(
-            f"{name} failed ({r.returncode}):\n{r.stdout[-1500:]}\n{r.stderr[-2500:]}"
+            f"{name} failed ({'timed out' if code is None else code}):\n"
+            f"{out.read_text()[-1500:]}\n{err.read_text()[-2500:]}"
         )
     reps = json.loads(lines[-1])["reps"]
     for i, rep in enumerate(reps):
@@ -712,7 +730,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--tree", type=Path, default=REPO, help="checkout whose server is measured")
     ap.add_argument("--python", default=sys.executable, help="python with the server's deps")
     ap.add_argument("--model", type=Path, default=CACHE / "models/parakeet-tdt-0.6b-v3-int8")
-    ap.add_argument("--guard-model", type=Path, default=CACHE / "models/whisper-base-lid-onnx")
+    ap.add_argument(
+        "--guard-model",
+        type=Path,
+        default=CACHE / "models/whisper-base-lid-onnx",
+        help="the language guard's detector, or 'none' to measure without it",
+    )
     ap.add_argument(
         "--corpus",
         type=Path,
@@ -724,6 +747,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--file-seconds", type=float, default=300.0)
     ap.add_argument("--repeats", type=int, default=3)
     ap.add_argument("--session-repeats", type=int, default=4, help="dictation sessions per mode")
+    ap.add_argument("--keep-logs", type=Path, help="keep the daemon log and session timelines here")
     ap.add_argument("--bin-dir", type=Path, help="release myna and myna-desktop, else built")
     ap.add_argument("--journeys", default=",".join(JOURNEYS))
     ap.add_argument("--baseline", type=Path, default=HERE / "perf-baseline-chug.json")
@@ -766,7 +790,7 @@ def main(argv: list[str] | None = None) -> int:
             for name in names:
                 if name.startswith("dictation"):
                     current[name] = dictation(
-                        name, server, bins, manifests[2], args.session_repeats
+                        name, server, bins, manifests[2], args.session_repeats, args.keep_logs
                     )
                 elif name == "transcribe":
                     current[name] = transcribe(

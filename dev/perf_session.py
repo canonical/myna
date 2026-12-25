@@ -21,6 +21,7 @@ import json
 import os
 import shutil
 import signal
+import socket as socketlib
 import subprocess
 import sys
 import tempfile
@@ -47,6 +48,7 @@ def activate(app):
     window.set_child(entry)
     window.present()
     entry.grab_focus()
+    GLib.timeout_add(700, lambda: open(sys.argv[2], "w").close() or False)
     entry.connect(
         "changed", lambda e: log.write(f"{time.time()}\\t{json.dumps(e.get_text())}\\n")
     )
@@ -70,7 +72,7 @@ def wait_for(what: str, test, seconds: float) -> None:
         time.sleep(0.1)
 
 
-def scoped(argv: list[str], real_runtime: str) -> subprocess.Popen:
+def scoped(argv: list[str], real_runtime: str, out: Path) -> subprocess.Popen:
     """``argv`` in a scope of its own under the real user manager, with this
     (private) environment: the scope's cgroup is then the process's alone."""
     private = [f"{k}={v}" for k, v in os.environ.items()]
@@ -93,6 +95,8 @@ def scoped(argv: list[str], real_runtime: str) -> subprocess.Popen:
             *argv,
         ],
         env=env,
+        stdout=out.open("w"),
+        stderr=subprocess.STDOUT,
     )
 
 
@@ -114,40 +118,56 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--clip", type=Path, required=True)
     ap.add_argument("--repeats", type=int, default=4)
     ap.add_argument("--real-runtime", required=True)
+    ap.add_argument("--keep", help="a directory for the daemon log and each session's timeline")
     args = ap.parse_args(argv)
 
     scratch = Path(tempfile.mkdtemp(prefix="perf-session-", dir=os.environ.get("TMPDIR")))
     procs: list[subprocess.Popen] = []
+    perfs: list[Perf] = []
+    daemon_log = scratch / "daemon.log"
     try:
         with wave.open(str(args.clip)) as w:
             audio_s = w.getnframes() / w.getframerate()
-        os.environ["DISPLAY"] = display = f":{90 + os.getpid() % 100}"
-        procs.append(
-            subprocess.Popen(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
-                ["Xvfb", display, "-screen", "0", "800x300x24"],  # noqa: S607 - PATH tool of the measured machine; approval in lint-suppressions.toml
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
+        read_fd, write_fd = os.pipe()
+        xvfb = subprocess.Popen(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+            ["Xvfb", "-displayfd", str(write_fd), "-screen", "0", "800x300x24"],  # noqa: S607 - PATH tool of the measured machine; approval in lint-suppressions.toml
+            pass_fds=[write_fd],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
         )
-        time.sleep(1)
+        procs.append(xvfb)
+        os.close(write_fd)
+        with os.fdopen(read_fd) as fd:
+            number = fd.readline().strip()
+        if not number or xvfb.poll() is not None:
+            raise RuntimeError("Xvfb did not start")
+        os.environ["DISPLAY"] = f":{number}"
         (scratch / "field.py").write_text(FIELD)
         log = scratch / "field.log"
         procs.append(
             subprocess.Popen(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
-                ["python3", str(scratch / "field.py"), str(log)],  # noqa: S607 - PATH tool of the measured machine; approval in lint-suppressions.toml
+                ["python3", str(scratch / "field.py"), str(log), str(scratch / "field.ready")],  # noqa: S607 - PATH tool of the measured machine; approval in lint-suppressions.toml
                 env={**os.environ, "GDK_BACKEND": "x11", "GTK_IM_MODULE": "ibus"},
             )
         )
         field = procs[-1]
-        time.sleep(2)
-        run(["xdotool", "search", "--name", "perf-field", "windowfocus"])
+        wait_for("the field's window", lambda: (scratch / "field.ready").exists(), 30)
+
+        def focused() -> bool:
+            run(["xdotool", "search", "--name", "perf-field", "windowfocus"])
+            return "perf-field" in run(["xdotool", "getwindowfocus", "getwindowname"]).stdout
+
+        wait_for("the field to hold the focus", focused, 20)
 
         cfg = scratch / "cfg"
         cfg.mkdir()
         os.environ["MYNA_CONFIG_DIR"] = str(cfg)
+        os.environ["MYNA_DEBUG"] = "1"
+        daemon_log = scratch / "daemon.log"
         daemon = scoped(
             [str(args.daemon), "--provider-dir", str(args.provider_dir), "--control"],
             args.real_runtime,
+            daemon_log,
         )
         procs.append(daemon)
         wait_for(
@@ -159,23 +179,29 @@ def main(argv: list[str] | None = None) -> int:
         if not dcg.name.startswith("run-"):
             raise RuntimeError(f"the daemon is not in a scope of its own: {dcg}")
 
-        def toggle() -> None:
-            r = run([str(args.daemon), "--toggle"])
-            if r.returncode != 0:
-                raise RuntimeError(f"toggle failed: {r.stdout} {r.stderr}")
+        control = Path(os.environ["XDG_RUNTIME_DIR"]) / "myna-desktop.sock"
+
+        def toggle() -> float:
+            """What ``myna-desktop --toggle`` sends, without its process start:
+            the time returned is the moment before the daemon is poked."""
+            with socketlib.socket(socketlib.AF_UNIX) as sock:
+                at = time.time()
+                sock.connect(str(control))
+                sock.sendall(b"toggle")
+            return at
 
         def session(i: int) -> dict:
             field.send_signal(signal.SIGUSR1)
             time.sleep(0.5)
             dperf, sperf = Perf(daemon.pid), Perf(args.server_pid)
+            perfs.extend([dperf, sperf])
             d0, s0 = cpu_seconds(dcg), cpu_seconds(scg)
             started = time.time()
             toggle()
             time.sleep(1.0)
             run(["pw-play", "--target", "myna-virtual-speaker", str(args.clip)])
             time.sleep(0.3)
-            stopped = time.time()
-            toggle()
+            stopped = toggle()
             while True:
                 events = [e for e in field_events(log) if e[0] > started]
                 quiet = time.time() - (events[-1][0] if events else stopped)
@@ -184,7 +210,22 @@ def main(argv: list[str] | None = None) -> int:
                 if time.time() > stopped + 60:
                     raise RuntimeError("the field kept changing for 60 s after stop")
             if not events or not events[-1][1].strip():
-                raise RuntimeError(f"session {i}: nothing was typed into the field")
+                raise RuntimeError(
+                    f"session {i}: nothing was typed into the field; the daemon said:\n"
+                    + daemon_log.read_text()[-2500:]
+                )
+            keep = args.keep
+            if keep:
+                Path(keep).mkdir(parents=True, exist_ok=True)
+                (Path(keep) / f"session-{i}.json").write_text(
+                    json.dumps(
+                        {
+                            "started": started,
+                            "stopped": stopped,
+                            "events": [(t - stopped, len(x)) for t, x in events],
+                        }
+                    )
+                )
             wall = time.time() - started
             d_cpu, s_cpu = cpu_seconds(dcg) - d0, cpu_seconds(scg) - s0
             dc, sc = dperf.stop(), sperf.stop()
@@ -208,6 +249,12 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"reps": reps}))
         return 0
     finally:
+        keep = args.keep
+        if keep and daemon_log.exists():
+            Path(keep).mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(daemon_log, Path(keep) / "daemon.log")
+        for perf in perfs:
+            perf.proc.kill()
         for p in reversed(procs):
             p.send_signal(signal.SIGTERM)
         for p in procs:
