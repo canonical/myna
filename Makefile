@@ -553,6 +553,23 @@ perf-gate: ## Performance gate on chug: backend and built-client journeys agains
 		python -m myna.benchmarker download-corpus --preset fleurs-test:en_us --out corpus/perf-src
 	uv run --project server --isolated --no-dev --extra parakeet --extra benchmarker python dev/perf_gate.py $(PERF_GATE_ARGS)
 
+# One perf-gate journey with the region profiler on (.kb/profiling.md): the
+# daemon is built with its `profile` feature into a target dir of its own, so
+# the gate's release binaries stay as shipped. Zone files and the per-stage
+# tables land in results/profile/<journey>-<time>/.
+JOURNEY ?= dictation-streaming
+.PHONY: profile
+profile: ## Per-stage timings of one perf-gate journey on chug: make profile JOURNEY=dictation-streaming
+	@test -f corpus/perf-src/manifest.json || uv run --project server --isolated --no-dev --extra benchmarker \
+		python -m myna.benchmarker download-corpus --preset fleurs-test:en_us --out corpus/perf-src
+	cd client && export CARGO_TARGET_DIR=$(CURDIR)/client/target-profile && cargo build --release -q -p myna-cli \
+		&& cargo build --release -q -p myna-desktop --features profile
+	@dir=results/profile/$(JOURNEY)-$$(date +%Y%m%d-%H%M%S); mkdir -p $$dir/zones && \
+	MYNA_PROFILE_DIR=$(CURDIR)/$$dir/zones uv run --project server --isolated --no-dev --extra parakeet --extra benchmarker \
+		python dev/perf_gate.py --journeys $(JOURNEY) --bin-dir client/target-profile/release \
+		--history $$dir/history.jsonl --keep-logs $$dir/logs --no-baseline-check $(PERF_GATE_ARGS); \
+	python3 dev/profile_report.py $$dir/zones | tee $$dir/table.txt; echo "captures: $$dir"
+
 # FLEURS clips of each installed backend's recommended languages, over its own
 # socket, gated per snap, model and language by dev/accuracy-ceilings.yaml. A few
 # minutes, no root; a backend that is not installed is skipped.

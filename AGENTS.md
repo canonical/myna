@@ -57,6 +57,7 @@ The client pushes PCM to a backend; backends never access the microphone. Both l
 - `.kb/dev-core.md` - Running the tree's daemon, Settings and a backend without snaps (`make dev-up`), and the audit of where snaps differ from the raw core.
 - `.kb/ci-tiers.md` - What GitHub runs when, how a batch lands, which reds block, and how to watch and rerun a run.
 - `.kb/packaging-agnostic-core.md` - Settled decisions for the snap-free core: boundary gate, offline models, compat, CLI as proving consumer, install layout.
+- `.kb/profiling.md` - The region profiler: `make profile` on chug, zones in the daemon and backend on one clock, per-stage tables, adding a zone.
 - `.kb/verification.md` - Which check answers which question (lab first), what done means, and the test traps that cost days.
 - `client/AGENTS.md` - Rust client architecture and local knowledge.
 - `client/myna-cli/AGENTS.md` - The `myna` command line, which runs the core in-process, and its public `--json` contract.
