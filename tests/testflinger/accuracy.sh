@@ -22,6 +22,8 @@ snap remove --purge myna-whisper
 
 lab_bench
 $BENCH run --config "$HERE/fleurs.yaml"
-$BENCH summarize --in fleurs.jsonl --no-ci --by-category --gate "$HERE/ceilings.yaml"
+$BENCH summarize --in fleurs.jsonl --no-ci --by-category --gate "$HERE/ceilings.yaml" || gate=$?
 
+# The journal and daemon.log are most wanted when the gate is red.
 lab_denials
+exit "${gate:-0}"

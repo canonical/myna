@@ -23,5 +23,8 @@ cat /sys/class/accel/accel0/device/fw_version
 snap set system experimental.user-daemons=true
 lab_bench
 $BENCH run --config "$HERE/npu.yaml"
-$BENCH summarize --in npu.jsonl --no-ci --by-category --gate "$HERE/npu-ceilings.yaml"
+$BENCH summarize --in npu.jsonl --no-ci --by-category --gate "$HERE/npu-ceilings.yaml" || gate=$?
+
+# The journal and daemon.log are most wanted when the gate is red.
 lab_denials
+exit "${gate:-0}"
