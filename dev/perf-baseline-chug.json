@@ -30,13 +30,13 @@
       "repeats": 4
     },
     "batch": {
-      "latency_median": 0.27313351098564453,
-      "latency_p95": 0.3343671358859865,
-      "rtf": 0.02837570276772327,
-      "cpu_s_per_audio_s": 0.3018092948038175,
-      "instructions_per_audio_s": 1549663482.2322376,
-      "context_switches_per_audio_s": 28.637327677624604,
-      "memory_peak_mb": 1587.55859375,
+      "latency_median": 0.2742,
+      "latency_p95": 0.3474,
+      "rtf": 0.02887,
+      "cpu_s_per_audio_s": 0.2926,
+      "instructions_per_audio_s": 1467000000.0,
+      "context_switches_per_audio_s": 89.09,
+      "memory_peak_mb": 1574.0,
       "clips": 20,
       "repeats": 3,
       "wer": 0.05235
