@@ -6,7 +6,12 @@ license.workspace = true
 rust-version.workspace = true
 description = "Core types and wire codec for the myna dictation orchestrator"
 
+[features]
+# Region profiler (.kb/profiling.md): zones are compiled to nothing without it.
+profile = ["dep:rustix"]
+
 [dependencies]
+rustix = { version = "1", default-features = false, features = ["std", "time", "thread"], optional = true }
 serde.workspace = true
 serde_json.workspace = true
 bytes.workspace = true

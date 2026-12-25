@@ -167,6 +167,7 @@ async fn pump_capture<S: AudioSource>(
                     fault.get_or_insert(err);
                 }
                 None => {
+                    myna_core::zone::mark("capture.end_of_audio");
                     myna_core::dbg_log!(
                         "capture",
                         "end of audio after {chunks} chunks / {bytes} bytes"

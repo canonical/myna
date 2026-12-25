@@ -41,6 +41,7 @@ pub mod store;
 pub mod transcript;
 pub mod voice_wire;
 pub mod word_diff;
+pub mod zone;
 
 pub use audio::{AudioFormat, PcmChunk};
 pub use capabilities::Capabilities;

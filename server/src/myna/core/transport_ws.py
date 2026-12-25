@@ -100,6 +100,7 @@ from myna.core.wire_ie115 import (
     session_config_from_ie115,
     session_config_to_ie115,
 )
+from myna.core.zones import mark, zone
 
 _TERMINAL = ("transcription.done", "transcription.error")
 
@@ -492,7 +493,7 @@ class _SessionHandler:
             return
 
         async def emit(event: TranscriptionEvent) -> None:
-            with contextlib.suppress(ConnectionClosed):
+            with contextlib.suppress(ConnectionClosed), zone("srv.send"):
                 await ws.send(json.dumps(event_to_wire(event)))
 
         await self._pump_session(ws, config, emit=emit)
@@ -567,7 +568,8 @@ class _SessionHandler:
             of the frame that names the item."""
             with contextlib.suppress(ConnectionClosed):
                 for frame in frames:
-                    await ws.send(json.dumps(frame))
+                    with zone("srv.send"):
+                        await ws.send(json.dumps(frame))
 
         with contextlib.suppress(ConnectionClosed):
             await ws.send(
@@ -602,6 +604,7 @@ class _SessionHandler:
                         wire = append_to_pcm(message, config.audio_format)
                         await ingress.put(resampler.feed(wire.data))
                     elif mtype == INPUT_AUDIO_COMMIT:
+                        mark("srv.commit_received")
                         # Acknowledged here, at receipt, as OpenAI does: from
                         # the adapter's side of the queue the ack would wait
                         # behind every region the utterance still has to

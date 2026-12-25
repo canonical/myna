@@ -557,6 +557,7 @@ impl DesktopController {
         Utterance,
         Option<String>,
     ) {
+        let _zone = myna_core::zone::enter("ctrl.finish_utterance");
         let DrivenUtterance {
             outcome,
             mut ending,
@@ -678,6 +679,7 @@ impl DesktopController {
         match outcome {
             Ok(SessionOutcome::Completed { transcript }) => {
                 myna_core::info_log!("ctrl", "utterance completed");
+                myna_core::zone::mark("ctrl.completed");
                 ensure_finalizing(&mut self.state);
                 let warning = utterance.warning.as_ref();
                 let completion = completion_indicator_state(

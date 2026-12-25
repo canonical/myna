@@ -487,6 +487,7 @@ pub(super) async fn finish_release(
     indicator: &mut dyn Indicator,
 ) {
     myna_core::info_log!("ctrl", "release: graceful stop, finalizing");
+    myna_core::zone::mark("ctrl.stop_called");
     stop.stop();
     enter_finalizing(state, indicator).await;
 }
@@ -506,6 +507,7 @@ pub(super) async fn handle_trigger_edge(
     }
     match edge {
         Some(TriggerEdge::Release) => {
+            myna_core::zone::mark("ctrl.release_edge");
             // Stop reading the trigger for this utterance: any
             // further edges (the next push-to-talk cycle) belong to
             // the next session, not this finalizing one.

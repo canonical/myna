@@ -69,7 +69,6 @@ import os
 import re
 import threading
 from collections.abc import AsyncIterator, Callable
-from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -97,6 +96,7 @@ from myna.core import (
 )
 from myna.core.language import LanguageReport
 from myna.core.session import COMMIT_EARLY
+from myna.core.zones import zone as _zone
 from myna.server.lifecycle import GPU_UNAVAILABLE_MESSAGE, MemoryPressureMonitor, sample_majflt
 from myna.testbed.adapter import Candidate, runtime_versions
 from myna.testbed.keyword_acoustic import tdt_log_likelihood
@@ -133,22 +133,6 @@ from myna.testbed.streaming.strategies import (
     Hypothesis,
     Word,
 )
-
-# Tracy zones (dev tooling only): `tracy_client` is built from source
-# by hand and never present in a production
-# install, so this is a permanent import-time branch, not a per-call one -
-# `_zone` costs one nullcontext() when disabled.
-try:
-    from tracy_client import ScopedZone as _TracyZone
-
-    _TRACY = True
-except ImportError:
-    _TRACY = False
-
-
-def _zone(name: str) -> AbstractContextManager[None]:
-    return _TracyZone(name) if _TRACY else nullcontext()
-
 
 _log = logging.getLogger(__name__)
 
