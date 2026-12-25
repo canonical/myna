@@ -104,7 +104,9 @@ def field_events(log: Path) -> list[tuple[float, str]]:
     if not log.exists():
         return []
     out = []
-    for line in log.read_text().splitlines():
+    text = log.read_text()
+    # The field may be mid-write: only whole lines count.
+    for line in text[: text.rfind("\n") + 1].splitlines():
         ts, _, text = line.partition("\t")
         out.append((float(ts), json.loads(text)))
     return out

@@ -51,12 +51,13 @@ def after_stop(rows: list[dict]) -> list[str]:
     stops = [r["s"] for r in rows if r["n"] == "harness.stop_poke"][1:]
     if not stops:
         return ["no harness.stop_poke marks: not a dictation journey"]
-    bounds = [*stops, float("inf")]
+    finals = [r["s"] for r in rows if r["n"] == "harness.field_final"]
     first: dict[str, list[float]] = defaultdict(list)
-    for start, end in zip(stops, bounds[1:], strict=True):
+    for start in stops:
+        end = next((f for f in finals if f > start), float("inf"))
         seen: dict[str, float] = {}
         for r in rows:
-            if start <= r["s"] < end:
+            if start <= r["s"] + r["d"] and r["s"] <= end:
                 name = r["n"] + (" (end)" if r["d"] else "")
                 seen.setdefault(name, (r["s"] + r["d"] - start) / 1e6)
         for name, at in seen.items():
