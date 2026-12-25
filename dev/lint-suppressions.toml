@@ -387,6 +387,16 @@ lint = "S603"
 why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
 
 [[python.approved]]
+path = "dev/perf_gate.py"
+lint = "S603"
+why = "Argument vectors invoke systemd-run, perf and the benchmarker without a shell; no remote command input."
+
+[[python.approved]]
+path = "dev/perf_gate.py"
+lint = "S607"
+why = "systemd-run, perf and git are looked up on PATH of the machine the gate measures."
+
+[[python.approved]]
 path = "dev/test_gen_api.py"
 lint = "PT009"
 why = "Runs under stdlib python3 -I -m unittest without pytest."

@@ -42,6 +42,17 @@ make accuracy
 
 `dev/accuracy.py` sends the first ten FLEURS clips of each recommended language to every installed backend's own socket, in the mode its daemon runs, and gates the error rate by `dev/accuracy-ceilings.yaml` (baseline plus the larger of 1.5 points and 10%, per snap, model and language). A breach names the row, the language and the worst clips. A backend that is not installed is skipped and a model without a baseline is reported, not gated. After a model or engine change, re-measure on chug (five runs) and edit the baseline in the same commit.
 
+Performance gate (chug only, about 25 minutes, no root beyond the governor):
+
+```shell
+for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo performance | sudo tee $g; done
+make perf-gate                      # judge this tree against dev/perf-baseline-chug.json
+make perf-gate PERF_GATE_ARGS=--update-baseline    # on a build known good, then commit the file
+make perf-gate PERF_GATE_ARGS='--tree ../other-checkout'   # measure another checkout's server
+```
+
+`dev/perf_gate.py` starts the tree's Parakeet server (the shipped adapter and language guard) in its own systemd scope and sweeps 20 fixed FLEURS en_us clips through `myna-bench bench`, three repeats: streaming (realtime pace), batch (flat out) and file transcription (one 5 minute clip flat out). Beside latency it records what does not wobble: CPU seconds per audio second (the scope's cpu.stat), instructions and context switches per audio second (`perf stat`) and memory.peak. A metric above its baseline by more than its threshold (instructions and CPU +10%, latency +20%, p95 +30%, memory +15%, context switches +30%) is red and named with journey and numbers. Instructions repeat within about 1%, CPU seconds within 3%; latency is the noisy one, so read a latency-only red with the proxies. The preflight is `make bench-check`: on a busy or powersave machine the gate refuses (exit 3) instead of judging. Every run is appended to `results/perf-history.jsonl` and `results/perf-trend.html`. The baseline is the machine's own: re-measure it, in the same commit, after a change that is meant to move these numbers. The gate measures the backend through its socket, not the daemon and client around it; the policy is to run it before landing any batch that touches `server/`, the client's audio or orchestrator, or the backend snaps, and after the nightly.
+
 Keyword biasing loop (~2 min on CPU against in-tree server, host-staged because workshop lacks cached weights):
 
 ```shell

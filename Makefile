@@ -541,6 +541,18 @@ KEYWORD_SERVER_ARGS ?=
 bench-keywords: ## Keyword recall and false hits, sent vs not, against an in-tree parakeet server
 	./dev/keyword-eval.sh $(KEYWORD_LABEL) -- $(KEYWORD_SERVER_ARGS)
 
+# chug only: the tree's Parakeet server in its own cgroup, three journeys
+# (streaming, batch, file) through myna-bench, latency plus CPU seconds,
+# instructions and context switches per audio second, against
+# dev/perf-baseline-chug.json (server/.kb/benchmarking.md). Governor
+# performance first: `make bench-check` prints the command.
+PERF_GATE_ARGS ?=
+.PHONY: perf-gate
+perf-gate: ## Performance gate on chug: streaming, batch and file journeys against dev/perf-baseline-chug.json
+	@test -f corpus/perf-src/manifest.json || uv run --project server --isolated --no-dev --extra benchmarker \
+		python -m myna.benchmarker download-corpus --preset fleurs-test:en_us --out corpus/perf-src
+	uv run --project server --isolated --no-dev --extra parakeet --extra benchmarker python dev/perf_gate.py $(PERF_GATE_ARGS)
+
 # FLEURS clips of each installed backend's recommended languages, over its own
 # socket, gated per snap, model and language by dev/accuracy-ceilings.yaml. A few
 # minutes, no root; a backend that is not installed is skipped.

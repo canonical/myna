@@ -1,0 +1,43 @@
+{
+  "host": "chug",
+  "rev": "aeaf677c2",
+  "when": "2026-12-25T10:49:47",
+  "metrics": {
+    "streaming": {
+      "latency_median": 0.1605608804966323,
+      "latency_p95": 0.29588776179880366,
+      "rtf": 1.0202944344141478,
+      "cpu_s_per_audio_s": 1.0528079577929215,
+      "instructions_per_audio_s": 8025617593.350186,
+      "context_switches_per_audio_s": 49.83512859969224,
+      "memory_peak_mb": 1561.9453125,
+      "clips": 10,
+      "repeats": 3,
+      "wer": 0.04863
+    },
+    "batch": {
+      "latency_median": 0.2633310910023283,
+      "latency_p95": 0.29706333967915266,
+      "rtf": 0.028629415629724982,
+      "cpu_s_per_audio_s": 0.3206181028797538,
+      "instructions_per_audio_s": 1622940476.6652012,
+      "context_switches_per_audio_s": 32.82040008793141,
+      "memory_peak_mb": 1566.37109375,
+      "clips": 10,
+      "repeats": 3,
+      "wer": 0.04863
+    },
+    "file": {
+      "latency_median": 3.8842109279939905,
+      "latency_p95": 3.897692148614442,
+      "rtf": 0.05286079107231886,
+      "cpu_s_per_audio_s": 0.23484477408818724,
+      "instructions_per_audio_s": 1932054752.2182906,
+      "context_switches_per_audio_s": 9.186173108328797,
+      "memory_peak_mb": 2069.09375,
+      "clips": 1,
+      "repeats": 3,
+      "wer": 0.0625
+    }
+  }
+}

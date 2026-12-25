@@ -1,0 +1,589 @@
+#!/usr/bin/env python3
+"""Gate performance on chug: streaming, batch and file transcription.
+
+    python3 dev/perf_gate.py [--tree DIR] [--update-baseline]     (or: make perf-gate)
+
+Starts the tree's Parakeet server (``python -m myna.server``, the adapter the
+snap runs, with its language guard) in its own systemd scope and sweeps a
+fixed FLEURS clip set through ``myna-bench bench``, the benchmarker the lab
+gate uses: three journeys,
+
+    streaming  a realtime-paced clip, latency from the last audio to the final
+    batch      the same clips flat out, latency from the last audio to the final
+    file       one ~5 minute clip flat out, wall time and real-time factor
+
+Latency is noisy, so each journey also carries proxies that are not: CPU
+seconds per audio second (the scope's cpu.stat), instructions and context
+switches per audio second (perf stat on the server), and the cgroup's
+memory.peak. They are compared with the baseline kept in dev/ for this
+machine, with a threshold each; a red names the journey and the metric. Every
+run is appended to results/perf-history.jsonl and rendered in
+results/perf-trend.html.
+
+Preflight is ``myna-bench check --sweep`` (governor, load, competing
+servers): on a machine it refuses, the gate refuses to judge (exit 3).
+
+Exit 0 within thresholds, 1 on a breach, 3 when the machine is not fit.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import html
+import json
+import os
+import re
+import shutil
+import signal
+import socket as socketlib
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+import wave
+from pathlib import Path
+from typing import Any
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent
+CACHE = Path.home() / ".cache/myna"
+JOURNEYS = ("streaming", "batch", "file")
+
+# Fractions a metric may grow over its baseline before it is red. Instructions
+# repeat to about 1% on one machine, CPU seconds to 3%, latency to 10 to 15%.
+THRESHOLDS = {
+    "latency_median": 0.20,
+    "latency_p95": 0.30,
+    "cpu_s_per_audio_s": 0.10,
+    "instructions_per_audio_s": 0.10,
+    "context_switches_per_audio_s": 0.30,
+    "memory_peak_mb": 0.15,
+    "rtf": 0.20,
+}
+# Per journey, the metrics that are judged. The file journey's latency is one
+# clip's wall time, which rtf already says.
+JUDGED = {
+    "streaming": [
+        "latency_median",
+        "latency_p95",
+        "cpu_s_per_audio_s",
+        "instructions_per_audio_s",
+        "context_switches_per_audio_s",
+        "memory_peak_mb",
+    ],
+    "batch": [
+        "latency_median",
+        "latency_p95",
+        "cpu_s_per_audio_s",
+        "instructions_per_audio_s",
+        "context_switches_per_audio_s",
+        "memory_peak_mb",
+    ],
+    "file": ["rtf", "cpu_s_per_audio_s", "instructions_per_audio_s", "memory_peak_mb"],
+}
+# Below this a latency or count is quantisation, not a measurement: a +20%
+# threshold on 0.003 s would flag a timer tick.
+FLOORS = {"latency_median": 0.02, "latency_p95": 0.02, "context_switches_per_audio_s": 1.0}
+
+
+def percentile(values: list[float], q: float) -> float:
+    ordered = sorted(values)
+    if not ordered:
+        return float("nan")
+    k = (len(ordered) - 1) * q
+    lo = int(k)
+    hi = min(lo + 1, len(ordered) - 1)
+    return ordered[lo] + (ordered[hi] - ordered[lo]) * (k - lo)
+
+
+def compare(
+    current: dict[str, dict[str, float]],
+    baseline: dict[str, dict[str, float]],
+    thresholds: dict[str, float] = THRESHOLDS,
+) -> list[str]:
+    """The breaches, each naming journey, metric, both values and the limit."""
+    out = []
+    for journey, metrics in current.items():
+        base = baseline.get(journey)
+        if base is None:
+            continue
+        for name in JUDGED[journey]:
+            if name not in metrics or name not in base or not base[name]:
+                continue
+            got, want = metrics[name], base[name]
+            if want < FLOORS.get(name, 0.0):
+                continue
+            limit = want * (1 + thresholds[name])
+            if got > limit:
+                out.append(
+                    f"{journey} {name}: {got:.4g} > {limit:.4g}"
+                    f" (baseline {want:.4g}, +{thresholds[name]:.0%} allowed,"
+                    f" +{got / want - 1:.0%} seen)"
+                )
+    return out
+
+
+def summarise(reps: list[dict[str, Any]], memory_peak_mb: float) -> dict[str, float]:
+    """One journey's numbers from its repeats: each rep is
+    ``{"latencies": [...], "audio_s": x, "cpu_s": x, "instructions": x,
+    "context_switches": x, "wall_s": x}``."""
+    latencies = [x for r in reps for x in r["latencies"]]
+
+    def per_audio(key: str) -> float:
+        return statistics.median(r[key] / r["audio_s"] for r in reps)
+
+    return {
+        "latency_median": statistics.median(latencies),
+        "latency_p95": percentile(latencies, 0.95),
+        "rtf": statistics.median(r["wall_s"] / r["audio_s"] for r in reps),
+        "cpu_s_per_audio_s": per_audio("cpu_s"),
+        "instructions_per_audio_s": per_audio("instructions"),
+        "context_switches_per_audio_s": per_audio("context_switches"),
+        "memory_peak_mb": memory_peak_mb,
+        "clips": len(reps[0]["latencies"]),
+        "repeats": len(reps),
+    }
+
+
+def parse_perf(text: str) -> dict[str, float]:
+    """``perf stat -x,`` lines: value,unit,event,..."""
+    out: dict[str, float] = {}
+    for line in text.splitlines():
+        fields = line.split(",")
+        if len(fields) < 3 or not re.fullmatch(r"\d+", fields[0].strip() or "x"):
+            continue
+        event = fields[2].split(":")[0]
+        out[event] = out.get(event, 0.0) + float(fields[0])
+    return out
+
+
+# -- the machine ---------------------------------------------------------------
+
+
+def cgroup_dir(pid: int) -> Path:
+    line = Path(f"/proc/{pid}/cgroup").read_text().strip().splitlines()[0]
+    return Path("/sys/fs/cgroup") / line.split(":", 2)[2].lstrip("/")
+
+
+def cpu_seconds(cg: Path) -> float:
+    for line in (cg / "cpu.stat").read_text().splitlines():
+        if line.startswith("usage_usec"):
+            return int(line.split()[1]) / 1e6
+    raise RuntimeError(f"no usage_usec in {cg}/cpu.stat")
+
+
+def memory_peak_mb(cg: Path) -> float:
+    return int((cg / "memory.peak").read_text()) / 2**20
+
+
+class Server:
+    """The tree's Parakeet server in a scope of its own, so its cpu.stat and
+    memory.peak are the server's alone."""
+
+    def __init__(self, tree: Path, python: str, model: Path, guard: Path, streaming: bool) -> None:
+        self.dir = Path(tempfile.mkdtemp(prefix="perf-gate-", dir=os.environ.get("TMPDIR")))
+        self.socket = self.dir / "myna.sock"
+        src = tree / "server/src"
+        args = [
+            "--adapter",
+            "parakeet",
+            "--model",
+            str(model),
+            "--preload",
+            "--socket",
+            str(self.socket),
+            "--streaming" if streaming else "--no-streaming",
+        ]
+        if "--language-guard-model" in (src / "myna/server/cli.py").read_text():
+            args += ["--language-guard-model", str(guard)]
+        cmd = [
+            "systemd-run",
+            "--user",
+            "--scope",
+            "--collect",
+            "-q",
+            "-p",
+            "MemoryAccounting=yes",
+            python,
+            "-m",
+            "myna.server",
+            *args,
+        ]
+        self.log = (self.dir / "server.log").open("w")
+        self.proc = subprocess.Popen(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+            cmd, env={**os.environ, "PYTHONPATH": str(src)}, stdout=self.log, stderr=self.log
+        )
+        deadline = time.time() + 180
+        while not self.socket.exists():
+            if self.proc.poll() is not None or time.time() > deadline:
+                raise RuntimeError(
+                    f"server did not listen:\n{(self.dir / 'server.log').read_text()[-2000:]}"
+                )
+            time.sleep(0.5)
+        self.cg = cgroup_dir(self.proc.pid)
+        if not self.cg.name.startswith("run-"):
+            raise RuntimeError(f"the server is not in a scope of its own: {self.cg}")
+
+    def stop(self) -> None:
+        self.proc.send_signal(signal.SIGTERM)
+        try:
+            self.proc.wait(30)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+        self.log.close()
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+
+class Perf:
+    """``perf stat`` on the server's pid for the length of a with block."""
+
+    def __init__(self, pid: int) -> None:
+        self.out = Path(tempfile.mkstemp(suffix=".perf")[1])
+        self.proc = subprocess.Popen(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+            [  # noqa: S607 - PATH tool of the measured machine; approval in lint-suppressions.toml
+                "perf",
+                "stat",
+                "-x,",
+                "-e",
+                "instructions,context-switches",
+                "-p",
+                str(pid),
+                "-o",
+                str(self.out),
+            ],
+            stderr=subprocess.DEVNULL,
+        )
+        time.sleep(0.5)
+
+    def stop(self) -> dict[str, float]:
+        self.proc.send_signal(signal.SIGINT)
+        self.proc.wait(30)
+        text = self.out.read_text()
+        self.out.unlink()
+        counts = parse_perf(text)
+        if "instructions" not in counts:
+            raise RuntimeError(f"perf stat counted no instructions:\n{text}")
+        return counts
+
+
+# -- the corpus ------------------------------------------------------------------
+
+
+def corpus(src: Path, out: Path, clips: int, file_seconds: float) -> tuple[Path, Path]:
+    """Two manifests under ``out``, derived from a FLEURS en_us manifest by
+    sorted clip id so every run (and every machine) takes the same audio: the
+    first ``clips`` clips, and one clip of the next ones joined to about
+    ``file_seconds`` (what a transcribed recording is)."""
+    manifest = json.loads((src / "manifest.json").read_text())
+    ordered = sorted(manifest["clips"], key=lambda c: c["id"])
+    short, rest = ordered[:clips], ordered[clips:]
+    out.mkdir(parents=True, exist_ok=True)
+    short_manifest = out / "short.json"
+    long_manifest = out / "file.json"
+    if not (short_manifest.exists() and long_manifest.exists()):
+        for clip in short:
+            link = out / clip["path"]
+            link.parent.mkdir(parents=True, exist_ok=True)
+            if not link.exists():
+                shutil.copyfile(src / clip["path"], link)
+        pcm, texts, seconds = [], [], 0.0
+        for clip in rest:
+            with wave.open(str(src / clip["path"])) as w:
+                if (w.getframerate(), w.getnchannels(), w.getsampwidth()) != (16000, 1, 2):
+                    continue
+                pcm.append(w.readframes(w.getnframes()))
+            texts.append(clip["text"])
+            seconds += clip["duration_seconds"]
+            if seconds >= file_seconds:
+                break
+        joined = out / "audio/file.wav"
+        joined.parent.mkdir(parents=True, exist_ok=True)
+        with wave.open(str(joined), "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(16000)
+            w.writeframes(b"".join(pcm))
+        entry = {
+            **short[0],
+            "id": "perf-file",
+            "path": "audio/file.wav",
+            "text": " ".join(texts),
+            "duration_seconds": round(seconds, 2),
+            "category": "long-form",
+        }
+        entry["sha256"] = hashlib.sha256(joined.read_bytes()).hexdigest()
+        head = {k: v for k, v in manifest.items() if k not in ("clips", "corpus_id")}
+        sys.path.insert(0, str(REPO / "server/src"))
+        from myna.testbed.corpus import stamp_corpus
+
+        for name, items in ((short_manifest, short), (long_manifest, [entry])):
+            name.write_text(json.dumps({**head, "clips": items}))
+            stamp_corpus(name)
+    return short_manifest, long_manifest
+
+
+# -- running ---------------------------------------------------------------------
+
+
+def bench(
+    python: str, src: Path, sock: Path, manifest: Path, out: Path, label: str, *flags: str
+) -> list[dict[str, Any]]:
+    cmd = [
+        python,
+        "-m",
+        "myna.benchmarker",
+        "bench",
+        "--socket",
+        str(sock),
+        "--manifest",
+        str(manifest),
+        "--label",
+        label,
+        "--out",
+        str(out),
+        *flags,
+    ]
+    r = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+        cmd, env={**os.environ, "PYTHONPATH": str(src)}, capture_output=True, text=True
+    )
+    if r.returncode != 0:
+        raise RuntimeError(
+            f"bench failed ({r.returncode}):\n{r.stdout[-1500:]}\n{r.stderr[-1500:]}"
+        )
+    return [json.loads(line) for line in out.read_text().splitlines() if line.strip()]
+
+
+def journey(
+    name: str,
+    server: Server,
+    python: str,
+    bench_src: Path,
+    manifests: tuple[Path, Path],
+    repeats: int,
+) -> dict[str, float]:
+    short, long_ = manifests
+    manifest = long_ if name == "file" else short
+    flags = ["--realtime"] if name == "streaming" else []
+    if name == "streaming":
+        flags.append("--streaming")
+    scratch = server.dir
+    bench(
+        python,
+        bench_src,
+        server.socket,
+        short,
+        scratch / "warm.jsonl",
+        f"warm/{name}",
+        *flags,
+        "--budget-seconds",
+        "120",
+    )
+    reps = []
+    for i in range(repeats):
+        perf = Perf(server.proc.pid)
+        cpu0 = cpu_seconds(server.cg)
+        t0 = time.perf_counter()
+        rows = bench(
+            python,
+            bench_src,
+            server.socket,
+            manifest,
+            scratch / f"{name}-{i}.jsonl",
+            f"perf/{name}",
+            *flags,
+        )
+        wall = time.perf_counter() - t0
+        cpu = cpu_seconds(server.cg) - cpu0
+        counts = perf.stop()
+        key = "time_to_terminal" if name == "file" else "finalize_latency"
+        lat = [r[key] for r in rows if r.get(key) is not None]
+        if not lat:
+            raise RuntimeError(f"{name}: no latency in the rows")
+        reps.append(
+            {
+                "latencies": lat,
+                "audio_s": sum(r["audio_seconds"] for r in rows),
+                "cpu_s": cpu,
+                "instructions": counts["instructions"],
+                "context_switches": counts.get("context-switches", 0.0),
+                "wall_s": wall if name != "file" else statistics.median(lat),
+                "wer": statistics.mean(r["wer"] for r in rows),
+            }
+        )
+        print(
+            f"  {name} {i + 1}/{repeats}: median {statistics.median(lat):.3f}s,"
+            f" cpu {cpu:.1f}s over {reps[-1]['audio_s']:.0f}s of audio",
+            flush=True,
+        )
+    result = summarise(reps, memory_peak_mb(server.cg))
+    result["wer"] = statistics.mean(r["wer"] for r in reps)
+    return result
+
+
+def preflight(python: str, src: Path) -> bool:
+    r = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+        [python, "-m", "myna.benchmarker", "check", "--sweep"],
+        env={**os.environ, "PYTHONPATH": str(src)},
+        capture_output=True,
+        text=True,
+    )
+    sys.stdout.write(r.stdout + r.stderr)
+    return r.returncode == 0
+
+
+def git_rev(tree: Path) -> str:
+    git = shutil.which("git") or "git"
+    r = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+        [git, "-C", str(tree), "rev-parse", "--short", "HEAD"], capture_output=True, text=True
+    )
+    return r.stdout.strip() or "unknown"
+
+
+def verdict(row: dict[str, Any]) -> str:
+    if not row["breaches"]:
+        return "ok"
+    return "red: " + html.escape("; ".join(row["breaches"]))
+
+
+def report(history: Path, out: Path) -> None:
+    rows = [json.loads(x) for x in history.read_text().splitlines() if x.strip()][-30:]
+    cells = []
+    for row in rows:
+        cells.append(
+            f"<tr><th>{html.escape(row['when'][:16])}</th><td>{html.escape(row['label'])}</td>"
+            + "".join(
+                f"<td>{row['metrics'][j].get(m, float('nan')):.4g}</td>"
+                for j, m in (
+                    ("streaming", "latency_median"),
+                    ("streaming", "instructions_per_audio_s"),
+                    ("batch", "latency_median"),
+                    ("batch", "instructions_per_audio_s"),
+                    ("file", "rtf"),
+                    ("file", "instructions_per_audio_s"),
+                )
+                if j in row["metrics"]
+            )
+            + f"<td>{verdict(row)}</td></tr>"
+        )
+    out.write_text(
+        "<!doctype html><meta charset=utf-8><title>Myna perf gate</title>"
+        "<style>body{font:14px sans-serif}td,th{padding:2px 8px;text-align:right}</style>"
+        "<h1>Myna perf gate, chug</h1><table><tr><th>when</th><td>label</td>"
+        "<td>stream med s</td><td>stream instr/s</td><td>batch med s</td><td>batch instr/s</td>"
+        "<td>file rtf</td><td>file instr/s</td><td>verdict</td></tr>" + "".join(cells) + "</table>"
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--tree", type=Path, default=REPO, help="checkout whose server is measured")
+    ap.add_argument("--python", default=sys.executable, help="python with the server's deps")
+    ap.add_argument("--model", type=Path, default=CACHE / "models/parakeet-tdt-0.6b-v3-int8")
+    ap.add_argument("--guard-model", type=Path, default=CACHE / "models/whisper-base-lid-onnx")
+    ap.add_argument(
+        "--corpus",
+        type=Path,
+        default=Path("corpus/perf-src"),
+        help="a FLEURS en_us manifest dir, from myna-bench download-corpus"
+        " --preset fleurs-test:en_us --out DIR",
+    )
+    ap.add_argument("--clips", type=int, default=20)
+    ap.add_argument("--file-seconds", type=float, default=300.0)
+    ap.add_argument("--repeats", type=int, default=3)
+    ap.add_argument("--journeys", default=",".join(JOURNEYS))
+    ap.add_argument("--baseline", type=Path, default=HERE / "perf-baseline-chug.json")
+    ap.add_argument("--history", type=Path, default=Path("results/perf-history.jsonl"))
+    ap.add_argument("--label", default="")
+    ap.add_argument("--update-baseline", action="store_true")
+    ap.add_argument("--no-preflight", action="store_true")
+    args = ap.parse_args(argv)
+
+    tree = args.tree.resolve()
+    bench_src = REPO / "server/src"
+    if not args.no_preflight and not preflight(args.python, bench_src):
+        print("perf-gate: this machine is not fit to benchmark on; not judging", file=sys.stderr)
+        return 3
+    work = CACHE / "perf-gate"
+    manifests = corpus(args.corpus, work / "corpus", args.clips, args.file_seconds)
+    current: dict[str, dict[str, float]] = {}
+    wanted = args.journeys.split(",")
+    for mode, names in ((True, ["streaming"]), (False, ["batch", "file"])):
+        names = [n for n in names if n in wanted]
+        if not names:
+            continue
+        print(
+            f"perf-gate: server {'streaming' if mode else 'batch'} from {tree} ({git_rev(tree)})",
+            flush=True,
+        )
+        server = Server(tree, args.python, args.model, args.guard_model, streaming=mode)
+        try:
+            for name in names:
+                current[name] = journey(
+                    name, server, args.python, bench_src, manifests, args.repeats
+                )
+        finally:
+            server.stop()
+    baseline_file = json.loads(args.baseline.read_text()) if args.baseline.exists() else {}
+    if (
+        baseline_file
+        and not args.update_baseline
+        and baseline_file.get("host") != socketlib.gethostname()
+    ):
+        print(
+            f"perf-gate: the baseline is {baseline_file.get('host')}'s; numbers do not carry over",
+            file=sys.stderr,
+        )
+        return 3
+    breaches = [] if args.update_baseline else compare(current, baseline_file.get("metrics", {}))
+    record = {
+        "when": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()),
+        "host": socketlib.gethostname(),
+        "rev": git_rev(tree),
+        "label": args.label or git_rev(tree),
+        "metrics": current,
+        "breaches": breaches,
+    }
+    args.history.parent.mkdir(parents=True, exist_ok=True)
+    with args.history.open("a") as fp:
+        fp.write(json.dumps(record) + "\n")
+    report(args.history, args.history.with_name("perf-trend.html"))
+    for journey_name, metrics in current.items():
+        print(
+            journey_name
+            + ": "
+            + ", ".join(f"{k} {v:.4g}" for k, v in metrics.items() if k in THRESHOLDS)
+        )
+    if args.update_baseline:
+        args.baseline.write_text(
+            json.dumps(
+                {
+                    "host": record["host"],
+                    "rev": record["rev"],
+                    "when": record["when"],
+                    "metrics": current,
+                },
+                indent=2,
+            )
+            + "\n"
+        )
+        print(f"perf-gate: baseline written to {args.baseline}")
+        return 0
+    if not baseline_file:
+        print(
+            "perf-gate: no baseline yet; run with --update-baseline on a good build",
+            file=sys.stderr,
+        )
+        return 0
+    if breaches:
+        print("perf-gate: RED")
+        for b in breaches:
+            print("  " + b)
+        return 1
+    print("perf-gate: within thresholds")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
