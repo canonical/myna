@@ -71,7 +71,7 @@ import threading
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -289,6 +289,9 @@ _DISPLAY_ONLY = threading.local()
 
 # The signal of the utterance a display decode belongs to, on the decode thread.
 _FINISHING = threading.local()
+
+
+_Encoded = tuple[NDArray[np.float32], NDArray[np.int64]]
 
 
 class _Abandoned(Exception):
@@ -1073,7 +1076,7 @@ class _ParakeetOnnx:
 
     def _run_encoder(
         self, features: NDArray[np.float32], features_lens: NDArray[np.int64]
-    ) -> tuple[NDArray[np.float32], NDArray[np.int64]]:
+    ) -> _Encoded:
         """The encoder run. A display decode of an utterance whose audio has
         ended is terminated mid-run: its text would be replaced by the final
         one, which waits for the decode thread."""
@@ -1081,7 +1084,7 @@ class _ParakeetOnnx:
         outputs = ["outputs", "encoded_lengths"]
         finishing = getattr(_FINISHING, "signal", None)
         if finishing is None or not getattr(_DISPLAY_ONLY, "on", False):
-            return self._encoder.run(outputs, feeds, self._encoder_run_options)
+            return cast(_Encoded, self._encoder.run(outputs, feeds, self._encoder_run_options))
         if finishing.is_set():
             raise _Abandoned
         import onnxruntime as ort
@@ -1093,7 +1096,7 @@ class _ParakeetOnnx:
 
         try:
             with finishing.on_set(terminate):
-                return self._encoder.run(outputs, feeds, options)
+                return cast(_Encoded, self._encoder.run(outputs, feeds, options))
         except Exception as exc:
             if finishing.is_set():
                 raise _Abandoned from exc
