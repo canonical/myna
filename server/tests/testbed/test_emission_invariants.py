@@ -1008,3 +1008,26 @@ async def test_the_first_text_of_a_dictation_never_opens_on_a_comma():
     )
     assert transcript.startswith("And in a fashion")
     assert all(not e.text.startswith(",") for e in _finals(events))
+
+
+@pytest.mark.asyncio
+async def test_the_seam_is_decoded_while_the_speaker_talks_not_after_the_last_commit():
+    """A draft already shows the words after the cut, so the seam decode runs
+    then; the final commit does not wait for another one."""
+    decode = _sentence_decode("my fingers,", "as you can see")
+    order = []
+
+    def commit_decode(samples, offset):
+        order.append("commit")
+        return decode(samples, offset)
+
+    def display_decode(samples, offset):
+        order.append("display")
+        return decode(samples, offset)
+
+    _, transcript = await _chunked_session(
+        1.0, decode=commit_decode, decide_seams=True, display_decode=display_decode
+    )
+
+    assert transcript.endswith("my fingers, as you can see."), transcript
+    assert order[-1] == "commit", order

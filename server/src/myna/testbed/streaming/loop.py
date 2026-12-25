@@ -65,6 +65,7 @@ from myna.core import (
     TranscriptionFinal,
     TranscriptionProgress,
 )
+from myna.core.zones import zone
 from myna.testbed.harness import StreamingTelemetry
 
 from .strategies import (
@@ -704,6 +705,7 @@ class _StreamingRun:
         self.idle_end = 0.0  # audio ingested by then
         self.seam: tuple[str, str] | None = None
         self.seam_audio: tuple[NDArray[np.float32], int, int] | None = None
+        self.seam_guess: tuple[str, int, list[Word]] | None = None
 
     async def timed_decode(
         self, samples: NDArray[np.float32], offset: float, kind: str
@@ -713,7 +715,7 @@ class _StreamingRun:
             if kind in ("partial", "seam") and self.run_display is not None
             else self.run_decode
         )
-        with _frame(f"decode:{kind}"):
+        with _frame(f"decode:{kind}"), zone(f"decode.{kind}"):
             if self.telemetry is None:
                 return await run(samples, offset)
             t0 = time.perf_counter()
@@ -762,10 +764,33 @@ class _StreamingRun:
         if self.seam_audio is None:
             return []
         before, start, cut = self.seam_audio
-        through = to_samples(fresh[min(len(fresh), SEAM_WORDS) - 1].end + 0.3)
+        heard = fresh[:SEAM_WORDS]
+        through = to_samples(heard[-1].end + 0.3)
+        guess, self.seam_guess = self.seam_guess, None
+        text = _norm("".join(w.text for w in heard))
+        if guess is not None and guess[0] == text and abs(guess[1] - through) <= to_samples(0.1):
+            return guess[2]
         after = self.window.samples(first=cut, end=through)
         hyp = await self.timed_decode(np.concatenate([before, after]), start / RATE, "seam")
         return list(hyp.words)
+
+    async def guess_seam(self, words: list[Word]) -> None:
+        """Decode a seam while the speaker is still talking, from the words a
+        draft shows, so the commit at the end finds it done. The commit uses it
+        only when its own first words are the same and end within a tenth of a
+        second of them; otherwise it decodes the seam itself."""
+        if self.seam is None or self.seam_audio is None or self.seam_guess is not None:
+            return
+        if len(words) < SEAM_WORDS:
+            return
+        before, start, cut = self.seam_audio
+        heard = words[:SEAM_WORDS]
+        through = to_samples(heard[-1].end + 0.3)
+        if through > self.window.received:
+            return
+        after = self.window.samples(first=cut, end=through)
+        hyp = await self.timed_decode(np.concatenate([before, after]), start / RATE, "seam")
+        self.seam_guess = (_norm("".join(w.text for w in heard)), through, list(hyp.words))
 
     async def commit(self, words: tuple[Word, ...] | list[Word], *, at_cut: bool = False) -> bool:
         """Commit what ``words`` adds. At a cut the last word's mark waits for
@@ -806,6 +831,7 @@ class _StreamingRun:
         if self.decide_seams:
             context = max(self.window.retained_start, cut - to_samples(SEAM_CONTEXT_S))
             self.seam_audio = (self.window.samples(first=context, end=cut), context, cut)
+            self.seam_guess = None
         if not keep_overlap:
             await self.commit(hyp.words, at_cut=True)
             self.committed_through = max(self.committed_through, cut / RATE)
@@ -948,6 +974,8 @@ class _StreamingRun:
                             await self.emit_unstable(text)
                         else:
                             await self.emit(TranscriptionProgress())
+                        if words:
+                            await self.guess_seam(words)
                     else:
                         await self.emit(TranscriptionProgress())  # liveness on quiet ticks
                 continue
