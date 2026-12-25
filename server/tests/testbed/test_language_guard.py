@@ -265,3 +265,21 @@ async def test_a_commit_decoded_before_the_verdict_arrived_is_not_typed():
     events = await run(adapter, tone(20.0))
     assert texts(events) == []
     assert events[-1].text == ""
+
+
+def test_the_detector_does_not_spin_idle_threads_beside_the_decode(tmp_path, monkeypatch):
+    # Spinning threads of a second pool took a batch final from 0.31 s to
+    # 0.57 s on four cores.
+    ort = pytest.importorskip("onnxruntime")
+    (tmp_path / "languages.json").write_text('["en"]')
+    np.save(tmp_path / "mel-filters.npy", np.zeros((80, 201), dtype=np.float32))
+    seen = []
+    monkeypatch.setattr(
+        ort, "InferenceSession", lambda path, options: seen.append(options) or object()
+    )
+    from myna.testbed.language_guard import whisper_detector
+
+    whisper_detector(str(tmp_path))
+    assert len(seen) == 2
+    for options in seen:
+        assert options.get_session_config_entry("session.intra_op.allow_spinning") == "0"

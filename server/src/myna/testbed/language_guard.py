@@ -171,6 +171,7 @@ def whisper_detector(model_dir: str, threads: int = 4) -> Detect:
     options = ort.SessionOptions()
     options.intra_op_num_threads = threads
     options.inter_op_num_threads = 1
+    options.add_session_config_entry("session.intra_op.allow_spinning", "0")
     encoder = ort.InferenceSession(str(root / "encoder.int8.onnx"), options)
     decoder = ort.InferenceSession(str(root / "decoder.int8.onnx"), options)
     codes: list[str] = json.loads((root / "languages.json").read_text(encoding="utf-8"))
