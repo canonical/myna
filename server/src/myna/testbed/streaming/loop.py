@@ -710,7 +710,7 @@ class _StreamingRun:
     ) -> Hypothesis:
         run = (
             self.run_display
-            if kind == "partial" and self.run_display is not None
+            if kind in ("partial", "seam") and self.run_display is not None
             else self.run_decode
         )
         with _frame(f"decode:{kind}"):
@@ -755,7 +755,10 @@ class _StreamingRun:
 
     async def seam_decode(self, fresh: list[Word]) -> list[Word]:
         """Decode the audio either side of the last cut: what came before it,
-        kept at the cut, and this region up to a little past its first words."""
+        kept at the cut, and this region up to a little past its first words.
+        Only its punctuation and casing are read, so it is a display decode:
+        a region the model reads as nothing would otherwise run the whole
+        retry ladder for a mark the commit already has."""
         if self.seam_audio is None:
             return []
         before, start, cut = self.seam_audio

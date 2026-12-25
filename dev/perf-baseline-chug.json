@@ -1,7 +1,7 @@
 {
   "host": "chug",
-  "rev": "c0565b6fc",
-  "when": "2026-12-25T11:59:00",
+  "rev": "c0565b6fc+stream-final",
+  "when": "2026-12-25T13:47:55",
   "metrics": {
     "streaming": {
       "latency_median": 0.16494802999659441,
@@ -16,16 +16,16 @@
       "wer": 0.05235
     },
     "dictation-streaming": {
-      "client_cpu_s_per_audio_s": 0.0059427225471085105,
-      "client_instructions_per_audio_s": 12945292.868745938,
-      "client_memory_mb": 10.80859375,
-      "latency_median": 0.7911630868911743,
-      "latency_p95": 0.8993896961212158,
-      "rtf": 1.167049165512541,
-      "cpu_s_per_audio_s": 1.31069504548408,
-      "instructions_per_audio_s": 11464031106.02664,
-      "context_switches_per_audio_s": 46.81611435997401,
-      "memory_peak_mb": 1709.41015625,
+      "client_cpu_s_per_audio_s": 0.005875471085120209,
+      "client_instructions_per_audio_s": 12915352.046783626,
+      "client_memory_mb": 10.2265625,
+      "latency_median": 0.5286316871643066,
+      "latency_p95": 0.5374584317207336,
+      "rtf": 1.1585545702519704,
+      "cpu_s_per_audio_s": 1.2420102339181294,
+      "instructions_per_audio_s": 10914754638.092918,
+      "context_switches_per_audio_s": 38.10916179337232,
+      "memory_peak_mb": 1734.65625,
       "clips": 1,
       "repeats": 4
     },
@@ -80,6 +80,18 @@
       "memory_peak_mb": 2030.20703125,
       "clips": 1,
       "repeats": 3
+    },
+    "streaming-long": {
+      "latency_median": 0.2498279040446505,
+      "latency_p95": 0.2513235807477031,
+      "rtf": 1.0130844954852847,
+      "cpu_s_per_audio_s": 1.2088253411306047,
+      "instructions_per_audio_s": 10614365426.608187,
+      "context_switches_per_audio_s": 42.56010396361273,
+      "memory_peak_mb": 1732.19921875,
+      "clips": 1,
+      "repeats": 3,
+      "wer": 0.0959
     }
   }
 }

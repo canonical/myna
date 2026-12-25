@@ -547,6 +547,21 @@ def test_a_window_the_short_pads_cannot_recover_is_nudged_wider():
     assert tokens == covered[0]
 
 
+def test_a_display_decode_reads_a_collapsed_window_once():
+    """A preview, or the seam's mark, is not worth the rungs a commit gets."""
+    samples = _speech(6.0)
+    shown, committed = (
+        _LadderModel(lambda n, call: ([], [])),
+        _LadderModel(lambda n, call: ([], [])),
+    )
+
+    shown.transcribe_words(samples, display=True)
+    committed.transcribe_words(samples)
+
+    assert len(shown.sizes) == 1
+    assert len(committed.sizes) > 1
+
+
 def test_a_window_no_rung_reads_costs_no_more_than_its_budget(monkeypatch):
     """Singing: every rung comes back empty, and so do both halves' ladders."""
     monkeypatch.setattr(parakeet_module, "_SPLIT_DEPTH", 2)
@@ -1686,8 +1701,8 @@ def test_a_display_only_decode_skips_the_audio_check(monkeypatch):
     bias = keyword_bias(["Siobhan"], model._vocab, model._blank_idx)
     monkeypatch.setattr(
         model,
-        "_transcribe_guarded",
-        lambda s, b: model._decode_sequence(encodings, len(encodings), bias=b),
+        "transcribe",
+        lambda s, bias=None: model._decode_sequence(encodings, len(encodings), bias=bias),
     )
 
     model.transcribe_words(np.zeros(1, np.float32), bias, display=True)

@@ -1199,14 +1199,20 @@ class _ParakeetOnnx:
         display: bool = False,
         on_lost: Callable[[float], None] | None = None,
     ) -> list[Word]:
-        """``display`` marks a pass that only feeds the unstable display.
+        """``display`` marks a pass that only feeds what is shown or read for a
+        mark, never committed: it is decoded once, without the retry ladder a
+        commit gets, which cost up to three more decodes of a window the model
+        reads as nothing.
 
         ``on_lost`` hears the seconds of a region that held speech and came
         back without a word, or with a stretch of loud audio no word covers,
         after the whole retry ladder."""
         _DISPLAY_ONLY.on = display
         try:
-            tokens, timestamps = self._transcribe_guarded(samples, bias)
+            if display:
+                tokens, timestamps = self.transcribe(samples, bias=bias)
+            else:
+                tokens, timestamps = self._transcribe_guarded(samples, bias)
         finally:
             _DISPLAY_ONLY.on = False
         if on_lost is not None:

@@ -642,7 +642,9 @@ def _speech_pcm(rng):
     return pcm
 
 
-async def _chunked_session(partial_cadence, partial_tail=None, decode=None, decide_seams=False):
+async def _chunked_session(
+    partial_cadence, partial_tail=None, decode=None, decide_seams=False, display_decode=None
+):
     """16 s speech, 1 s pause (cuts past the 15 s arm), 4 s speech (I5 tail)."""
     rng = np.random.default_rng(7)
     pcm = _speech_pcm(rng)
@@ -668,6 +670,7 @@ async def _chunked_session(partial_cadence, partial_tail=None, decode=None, deci
         partial_cadence_seconds=partial_cadence,
         partial_tail_seconds=partial_tail,
         decide_seams=decide_seams,
+        display_decode=display_decode,
     )
     events.append(TranscriptionDone(text=transcript))
     return events, transcript
@@ -960,6 +963,31 @@ async def test_the_seam_of_a_pause_cut_is_punctuated_by_a_decode_that_hears_both
     assert transcript.endswith(joined), transcript
     assert_append_only_and_complete(events)
     assert_unstable_wellformed(events)
+
+
+@pytest.mark.asyncio
+async def test_the_seam_decode_is_a_display_decode_and_the_commits_are_not():
+    """The seam only reads a mark and a capital, so it must not run what a
+    commit runs (the retry ladder, the language check): at the end of a long
+    utterance that was 0.3 s of the wait for the final text."""
+    decode = _sentence_decode("my fingers,", "as you can see")
+    committed, shown = [], []
+
+    def commit_decode(samples, offset):
+        committed.append(len(samples))
+        return decode(samples, offset)
+
+    def display_decode(samples, offset):
+        shown.append(len(samples))
+        return decode(samples, offset)
+
+    _, transcript = await _chunked_session(
+        None, decode=commit_decode, decide_seams=True, display_decode=display_decode
+    )
+
+    assert transcript.endswith("my fingers, as you can see."), transcript
+    assert len(shown) == 1
+    assert len(committed) == 2
 
 
 @pytest.mark.asyncio
