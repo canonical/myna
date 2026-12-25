@@ -142,6 +142,8 @@ jobs:
           arch: ${{ matrix.arch }}
 
       - name: Test
+        env:
+          DEB_BUILD_OPTIONS: noautodbgsym
         run: |
           SERIES=${{ matrix.series }} make build-deb \
             SBUILD_ARGS="--chroot-mode=unshare --no-clean-source --profiles=pkg.myna-config.checkonly"
