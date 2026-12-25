@@ -598,7 +598,16 @@ jobs:
       packages: read
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/download-artifact@v8
+      - id: dl_fake_backend_snap
+        timeout-minutes: 7
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: fake-backend-snap
+          path: fake-snap
+      - if: ${{ steps.dl_fake_backend_snap.outcome != 'success' && steps.dl_fake_backend_snap.outcome != 'skipped' }}
+        timeout-minutes: 15
+        uses: actions/download-artifact@v8
         with:
           name: fake-backend-snap
           path: fake-snap
@@ -612,11 +621,29 @@ jobs:
         with:
           name: branch-backends
           path: ci-late/branch-backends
-      - uses: actions/download-artifact@v8
+      - id: dl_text_snap
+        timeout-minutes: 7
+        continue-on-error: true
+        uses: actions/download-artifact@v8
         with:
           name: text-snap
           path: text-snap
-      - if: ${{ !inputs.upgrade_channel }}
+      - if: ${{ steps.dl_text_snap.outcome != 'success' && steps.dl_text_snap.outcome != 'skipped' }}
+        timeout-minutes: 15
+        uses: actions/download-artifact@v8
+        with:
+          name: text-snap
+          path: text-snap
+      - id: dl_diarization_snap
+        if: ${{ !inputs.upgrade_channel }}
+        timeout-minutes: 7
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: diarization-snap
+          path: diarization-snap-built
+      - if: ${{ steps.dl_diarization_snap.outcome != 'success' && steps.dl_diarization_snap.outcome != 'skipped' }}
+        timeout-minutes: 15
         uses: actions/download-artifact@v8
         with:
           name: diarization-snap
@@ -648,22 +675,61 @@ jobs:
           suites=$(e2e-tests/run-suite.sh --release ${{ matrix.release }} --desktop ${{ matrix.desktop }} --shard ${{ matrix.shard }} --list)
           # shellcheck disable=SC2086
           echo "groups=$(python3 -I e2e-tests/tools/shard_inputs.py $suites)" | tee -a "$GITHUB_OUTPUT"
-      - if: ${{ !inputs.upgrade_channel && contains(steps.need.outputs.groups, 'funasr') }}
+      # A download of the artifact store that stalls does not come back (a
+      # shard sat 23 minutes in store-blobs, run 51846817751; another 74): each
+      # is bounded and asked for again.
+      - id: store_funasr
+        if: ${{ !inputs.upgrade_channel && contains(steps.need.outputs.groups, 'funasr') }}
+        timeout-minutes: 7
+        continue-on-error: true
         uses: actions/download-artifact@v8
         with:
           name: store-funasr
           path: ci-inputs
-      - if: ${{ !inputs.upgrade_channel && contains(steps.need.outputs.groups, 'nemotron') }}
+      - if: ${{ steps.store_funasr.outcome != 'success' && steps.store_funasr.outcome != 'skipped' }}
+        timeout-minutes: 15
+        uses: actions/download-artifact@v8
+        with:
+          name: store-funasr
+          path: ci-inputs
+      - id: store_nemotron
+        if: ${{ !inputs.upgrade_channel && contains(steps.need.outputs.groups, 'nemotron') }}
+        timeout-minutes: 7
+        continue-on-error: true
         uses: actions/download-artifact@v8
         with:
           name: store-nemotron
           path: ci-inputs
-      - if: ${{ !inputs.upgrade_channel && contains(steps.need.outputs.groups, 'zh') }}
+      - if: ${{ steps.store_nemotron.outcome != 'success' && steps.store_nemotron.outcome != 'skipped' }}
+        timeout-minutes: 15
+        uses: actions/download-artifact@v8
+        with:
+          name: store-nemotron
+          path: ci-inputs
+      - id: store_zh
+        if: ${{ !inputs.upgrade_channel && contains(steps.need.outputs.groups, 'zh') }}
+        timeout-minutes: 7
+        continue-on-error: true
         uses: actions/download-artifact@v8
         with:
           name: store-zh
           path: ci-inputs/zh
-      - if: ${{ !inputs.upgrade_channel && needs.backends.outputs.channel != '' }}
+      - if: ${{ steps.store_zh.outcome != 'success' && steps.store_zh.outcome != 'skipped' }}
+        timeout-minutes: 15
+        uses: actions/download-artifact@v8
+        with:
+          name: store-zh
+          path: ci-inputs/zh
+      - id: store_blobs
+        if: ${{ !inputs.upgrade_channel && needs.backends.outputs.channel != '' }}
+        timeout-minutes: 7
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: store-blobs
+          path: ci-inputs/blobs
+      - if: ${{ steps.store_blobs.outcome != 'success' && steps.store_blobs.outcome != 'skipped' }}
+        timeout-minutes: 15
         uses: actions/download-artifact@v8
         with:
           name: store-blobs
@@ -701,15 +767,42 @@ jobs:
           [ "$ok" = 1 ] || { echo "a build job failed: see the jobs above"; exit 1; }
       # What ci-late.sh hands the suites that sideload them: read from disk,
       # no API call.
-      - uses: actions/download-artifact@v8
+      - id: dl_myna_snap
+        timeout-minutes: 7
+        continue-on-error: true
+        uses: actions/download-artifact@v8
         with:
           name: myna-snap
           path: ci-late/myna-snap
-      - uses: actions/download-artifact@v8
+      - if: ${{ steps.dl_myna_snap.outcome != 'success' && steps.dl_myna_snap.outcome != 'skipped' }}
+        timeout-minutes: 15
+        uses: actions/download-artifact@v8
+        with:
+          name: myna-snap
+          path: ci-late/myna-snap
+      - id: dl_config_binary
+        timeout-minutes: 7
+        continue-on-error: true
+        uses: actions/download-artifact@v8
         with:
           name: config-binary
           path: config-binary
-      - if: ${{ !inputs.upgrade_channel }}
+      - if: ${{ steps.dl_config_binary.outcome != 'success' && steps.dl_config_binary.outcome != 'skipped' }}
+        timeout-minutes: 15
+        uses: actions/download-artifact@v8
+        with:
+          name: config-binary
+          path: config-binary
+      - id: dl_myna_deb_rel
+        if: ${{ !inputs.upgrade_channel }}
+        timeout-minutes: 7
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: myna-deb-${{ matrix.release }}
+          path: myna-deb
+      - if: ${{ steps.dl_myna_deb_rel.outcome != 'success' && steps.dl_myna_deb_rel.outcome != 'skipped' }}
+        timeout-minutes: 15
         uses: actions/download-artifact@v8
         with:
           name: myna-deb-${{ matrix.release }}

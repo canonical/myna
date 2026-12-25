@@ -103,7 +103,7 @@ one once, beside the snap builds, and the shards import it. The shards start wit
 the images, pull their VM meanwhile, and wait for the `late` job's marker
 (`ci-wait.sh`: one conditional request every 20 s, free while unchanged; a
 shard that polled the jobs list hit the rate limit, run 51191953802), then
-download the builds' artifacts:
+download the builds' artifacts (each download is bounded at 7 minutes and asked for once more: a stalled artifact-store read does not come back, 23 and 74 minutes seen):
 `ci-backends.sh` is run twice (`MODE=plan` for the channel, `MODE=build` in the
 `backends-build` job), and `run-suite.sh` takes the builds through
 `E2E_LATE_INPUTS` (`ci-late.sh`, which reads the disk) only before the first
