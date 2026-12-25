@@ -32,6 +32,8 @@ for s in $BUILT; do
     case $s in
         piper) echo "E2E_PIPER_DIR=$dir" ;;
         translation)
+            # Only a shard running a zh suite has E2E_ZH_DIR.
+            [ -n "${E2E_ZH_DIR:-}" ] || continue
             cp "$snap" "$E2E_ZH_DIR/myna-translation.snap"
             cp "$dir"/myna-translation+*.comp "$E2E_ZH_DIR/" ;;
         *)
