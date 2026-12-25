@@ -264,7 +264,7 @@ jobs:
       - name: Build the deb
         if: steps.cache.outputs.cache-hit != 'true'
         env:
-          DEB_BUILD_OPTIONS: nocheck
+          DEB_BUILD_OPTIONS: nocheck noautodbgsym
         run: |
           SERIES=${{ matrix.series }} make build-deb SBUILD_ARGS="--chroot-mode=unshare --no-clean-source --profiles=nocheck"
           mkdir -p deb-cache
