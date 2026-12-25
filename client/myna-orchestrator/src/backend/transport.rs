@@ -145,6 +145,7 @@ async fn pump<D: Dialect>(
                     )]
                     let mut writer = idle.take().expect("an idle writer is the arm's precondition");
                     writing = Some(Box::pin(async move {
+                        let _z = myna_core::zone::enter("ws.send");
                         let sent = writer.send(message).await;
                         (writer, sent)
                     }));
@@ -159,6 +160,7 @@ async fn pump<D: Dialect>(
                     )]
                     let mut writer = idle.take().expect("an idle writer is the arm's precondition");
                     writing = Some(Box::pin(async move {
+                        let _z = myna_core::zone::enter("ws.send");
                         let sent = writer.send(message).await;
                         (writer, sent)
                     }));

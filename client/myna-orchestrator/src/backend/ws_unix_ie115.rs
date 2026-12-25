@@ -378,6 +378,7 @@ impl Dialect for Ie115 {
         match item {
             Outbound::Audio(chunk) => Message::binary(chunk.data),
             Outbound::Finish => {
+                myna_core::zone::mark("ws.commit_encoded");
                 let hurried = self
                     .hurry
                     .as_ref()
@@ -395,7 +396,15 @@ impl Dialect for Ie115 {
     fn decode(&mut self, text: &str) -> Result<Vec<TranscriptionEvent>, BackendError> {
         let value: Value = serde_json::from_str(text)
             .map_err(|e| BackendError::Transport(format!("bad JSON: {e}")))?;
-        Ok(decode_frame(&value))
+        let events = decode_frame(&value);
+        for event in &events {
+            match event {
+                TranscriptionEvent::Final(_) => myna_core::zone::mark("ws.final_received"),
+                TranscriptionEvent::Done(_) => myna_core::zone::mark("ws.done_received"),
+                TranscriptionEvent::Progress(_) | TranscriptionEvent::Error(_) => {}
+            }
+        }
+        Ok(events)
     }
 }
 

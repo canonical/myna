@@ -29,6 +29,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from myna.core import PcmChunk
+from myna.core.zones import zone
 
 log = logging.getLogger(__name__)
 
@@ -247,12 +248,14 @@ class LanguageGuard:
 
     async def _decide(self, windows: list[NDArray[np.int16]]) -> None:
         def run() -> str | None:
-            heard = [self._detect(windows[0].astype(np.float32) / 32768.0)]
+            with zone("guard.detect"):
+                heard = [self._detect(windows[0].astype(np.float32) / 32768.0)]
             # Two windows must name the same language outside Parakeet's: a
             # first one inside it settles the verdict, and the second costs
             # as much again.
             if heard[0][0] not in PARAKEET_LANGUAGES:
-                heard.append(self._detect(windows[1].astype(np.float32) / 32768.0))
+                with zone("guard.detect"):
+                    heard.append(self._detect(windows[1].astype(np.float32) / 32768.0))
                 flagged = verdict(heard[0], heard[1])
             else:
                 flagged = None

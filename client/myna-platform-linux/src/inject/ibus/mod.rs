@@ -505,6 +505,7 @@ impl Wire for IbusWire {
     }
 
     async fn commit(&mut self, text: &str) -> Result<Wrote, InjectError> {
+        let _zone = myna_core::zone::enter("inject.commit");
         // One commit elsewhere: mutter keeps only the last of back-to-back
         // commits (mutter#5087), and XIM never reaches mutter's text-input.
         let pieces = match self.state.commit_limit() {
@@ -525,6 +526,7 @@ impl Wire for IbusWire {
     /// is `PREEDIT_CLEAR`: focus-out must discard the volatile text, never
     /// commit it.
     async fn show_preedit(&mut self, text: &str) -> bool {
+        let _zone = myna_core::zone::enter("inject.preedit");
         let cursor = u32::try_from(text.chars().count()).unwrap_or(u32::MAX);
         match self
             .emit(
