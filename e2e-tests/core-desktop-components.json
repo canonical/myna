@@ -68,6 +68,12 @@
       "sha256": "5617d13e633d203b590effc38725282a3ace983e2a0cd681c5eaac3cf46b7f2b"
     },
     {
+      "repo": "canonical/colord-snap",
+      "asset": "colord.snap",
+      "as": "colord.snap",
+      "sha256": "ae30aee53f8823d315d8ea45cee7a36efae838fe2008325376f15618f647bf7b"
+    },
+    {
       "repo": "canonical/ubuntu-desktop-a11y",
       "asset": "ubuntu-desktop-a11y.snap",
       "as": "ubuntu-desktop-a11y.snap",

@@ -58,6 +58,7 @@ COMPONENTS = [
     ("canonical/fprintd-snap", "fprintd.snap", "fprintd.snap"),
     ("canonical/boltd-snap", "bolt.snap", "bolt.snap"),
     ("canonical/geoclue-snap", "geoclue.snap", "geoclue.snap"),
+    ("canonical/colord-snap", "colord.snap", "colord.snap"),
     ("canonical/ubuntu-desktop-a11y", "ubuntu-desktop-a11y.snap", "ubuntu-desktop-a11y.snap"),
     ("canonical/distrobox-snap", "distrobox.snap", "distrobox.snap"),
     ("canonical/ubuntu-toolbox-seed", "ubuntu-toolbox-seed.snap", "ubuntu-toolbox-seed.snap"),

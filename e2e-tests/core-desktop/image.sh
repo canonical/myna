@@ -44,6 +44,7 @@ while read -r pin; do revisions+=(--revision "$pin"); done \
     --snap "$s/fprintd.snap" \
     --snap "$s/bolt.snap" \
     --snap "$s/geoclue.snap" \
+    --snap "$s/colord.snap" \
     --snap "$s/ubuntu-desktop-a11y.snap" \
     --snap "$s/ubuntu-desktop-session.snap" \
     --snap "$s/gnome-desktop-runtime.snap" \
