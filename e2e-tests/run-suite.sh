@@ -196,9 +196,11 @@ if [ -z "$BINARY" ]; then
             "export CARGO_TARGET_DIR=\$HOME/$TARGET $ENV; cd /project/client && cargo build --release -q --bins -p myna-desktop -p myna-cli")
         # Its merge tool, so a shard keeps one profdata per suite, not every
         # process's dump (each daemon start writes 5 MB): see below.
+        # It finds libLLVM beside itself (rpath $ORIGIN/../lib).
+        rm -rf "$RUN_DIR/llvm"
+        mkdir -p "$RUN_DIR/llvm"
         # shellcheck disable=SC2016 # expands in the workshop
-        (cd "$REPO" && workshop exec myna-noble -- bash -c 'cat "$(rustc --print sysroot)"/lib/rustlib/*/bin/llvm-profdata') > "$RUN_DIR/llvm-profdata"
-        chmod 755 "$RUN_DIR/llvm-profdata"
+        (cd "$REPO" && workshop exec myna-noble -- bash -c 'cd "$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n "s/^host: //p")" && tar c bin/llvm-profdata lib/libLLVM.so.*') | tar x -C "$RUN_DIR/llvm"
         mkdir -p "$RUN_DIR/snapbins"
         for bin in myna-desktop myna; do
             (cd "$REPO" && workshop exec myna-noble -- cat "/home/workshop/$TARGET/release/$bin") > "$RUN_DIR/snapbins/$bin"
@@ -523,9 +525,9 @@ attempt() {
     lxc file pull -r "$RUN/home/ubuntu/myna-shot/out" "$ARTIFACTS/" || true
     # A prebuilt binary's shard has no workshop to export in: the suite's
     # profiles become one profdata here and the raw dumps go.
-    if [ -n "${E2E_COVERAGE:-}" ] && [ -f "$(dirname "$BINARY")/llvm-profdata" ] && compgen -G "$ARTIFACTS/out/prof/*.profraw" >/dev/null; then
-        chmod +x "$(dirname "$BINARY")/llvm-profdata" # an artifact keeps no modes
-        "$(dirname "$BINARY")/llvm-profdata" merge -sparse -o "$ARTIFACTS/out/prof/suite.profdata" "$ARTIFACTS"/out/prof/*.profraw \
+    if [ -n "${E2E_COVERAGE:-}" ] && [ -f "$(dirname "$BINARY")/llvm/bin/llvm-profdata" ] && compgen -G "$ARTIFACTS/out/prof/*.profraw" >/dev/null; then
+        chmod +x "$(dirname "$BINARY")/llvm/bin/llvm-profdata" # an artifact keeps no modes
+        "$(dirname "$BINARY")/llvm/bin/llvm-profdata" merge -sparse -o "$ARTIFACTS/out/prof/suite.profdata" "$ARTIFACTS"/out/prof/*.profraw \
             && rm -f "$ARTIFACTS"/out/prof/*.profraw
     fi
     # A press the suite had to repeat is no pass to hide: it stays in the log.

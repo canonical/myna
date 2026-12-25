@@ -482,7 +482,7 @@ jobs:
             e2e-tests/.run/myna-config
             e2e-tests/.run/myna-hud-host
             e2e-tests/.run/snapbins
-            e2e-tests/.run/llvm-profdata
+            e2e-tests/.run/llvm
           retention-days: 7
 
   # The provisioned VMs the shards import. Where this tree's provisioning
