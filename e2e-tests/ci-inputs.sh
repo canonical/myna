@@ -3,7 +3,11 @@
 # variables run-suite.sh reads, one VAR=PATH per line (e2e.yml appends them to
 # GITHUB_ENV; locally, `set -a; . <(e2e-tests/ci-inputs.sh ...)`):
 #
-#   e2e-tests/ci-inputs.sh CHANNEL OUT_DIR [MYNA_TEXT_SNAP]
+#   [INPUTS="funasr nemotron zh"] e2e-tests/ci-inputs.sh CHANNEL OUT_DIR [MYNA_TEXT_SNAP]
+#
+# INPUTS names the groups to fetch and print, default all three: a shard
+# whose suites need one (tools/shard_inputs.py) takes just that, so it does
+# not download the 767 MB nemotron component for suites that never use it.
 #
 # From the store's CHANNEL: myna-funasr, myna-nemotron and myna-translation
 # with the components the suites sideload. OUT_DIR/zh holds what the Chinese
@@ -46,12 +50,14 @@ store() {
     rm -rf "$out/tmp"
 }
 
-store "$out" myna-funasr model-sensevoice
-store "$out" myna-nemotron model-nemotron-en
-store "$out/zh" myna-translation model-translate-en-es model-translate-zh-hans-en
-[ -z "$text" ] || cp "$text" "$out/zh/myna-text.snap"
+want() { case " ${INPUTS-funasr nemotron zh} " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
-if [ ! -s "$out/zh/zh.wav" ]; then
+if want funasr; then store "$out" myna-funasr model-sensevoice; fi
+if want nemotron; then store "$out" myna-nemotron model-nemotron-en; fi
+if want zh; then store "$out/zh" myna-translation model-translate-en-es model-translate-zh-hans-en; fi
+[ -z "$text" ] || ! want zh || cp "$text" "$out/zh/myna-text.snap"
+
+if want zh && [ ! -s "$out/zh/zh.wav" ]; then
     corpus=$out/corpus
     timeout 300 uv run --frozen --project "$REPO/server" --with 'huggingface_hub>=0.24' --with soundfile \
         python -m myna.benchmarker download-corpus-zh -n 4 --out "$corpus" --cache "$corpus/cache" >&2
@@ -62,9 +68,10 @@ if [ ! -s "$out/zh/zh.wav" ]; then
 fi
 
 for s in funasr nemotron; do
+    want "$s" || continue
     S=$(echo "$s" | tr '[:lower:]' '[:upper:]')
     case $s in funasr) c=model-sensevoice ;; nemotron) c=model-nemotron-en ;; esac
     echo "E2E_${S}_SNAP=$out/myna-$s.snap"
     echo "E2E_${S}_COMP=$out/myna-$s+$c.comp"
 done
-echo "E2E_ZH_DIR=$out/zh"
+if want zh; then echo "E2E_ZH_DIR=$out/zh"; fi
