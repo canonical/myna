@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # snapshot: bare
 # desktops: kde
-# shard: 1
+# shard: 31
 # The never case of onboarding-faults (the link is dropped and stays down), on
 # its own so the two cases run in different shards: see that suite.
 set -uo pipefail

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: installed
-# shard: 11
+# shard: 7
 # What Orca says on the Captions and Transcribe pages and the Add Step page,
 # by keyboard, with the names, roles and help each one carries.
 # Same rig as a11y-orca. Three independent Settings runs, one per page; each

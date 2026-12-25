@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: dictation
-# shard: 24
+# shard: 15
 # requires: E2E_TEXT_SNAP E2E_TEXT_COMP
 # A step's settings, stored with a setup, reach the confined myna-text
 # provider through the daemon and change what is typed.

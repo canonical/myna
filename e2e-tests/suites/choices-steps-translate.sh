@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: translation
-# shard: 19
+# shard: 6
 # requires: E2E_MYNA_DEB E2E_TEXT_SNAP E2E_TEXT_COMP
 # Translate to Spanish, then to German, on the same speech, picked on the
 # installed snap and deb (the rig is lib/choices-steps.sh).
