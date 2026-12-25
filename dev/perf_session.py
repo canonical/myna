@@ -110,6 +110,24 @@ def field_events(log: Path) -> list[tuple[float, str]]:
     return out
 
 
+def profile_marks(session: int, stop_mono: int, stopped: float, last: float, first: float) -> None:
+    """Under ``make profile``: this session's stop poke and field changes on the
+    ``CLOCK_MONOTONIC`` the daemon and the backend stamp their zones with."""
+    out = os.environ.get("MYNA_PROFILE_DIR")
+    if not out:
+        return
+    skew = time.monotonic_ns() - int(time.time() * 1e9)
+    with (Path(out) / f"harness-{os.getpid()}.jsonl").open("a") as f:
+        for name, wall in (
+            ("harness.stop_poke", stopped),
+            ("harness.field_first", first),
+            ("harness.field_final", last),
+        ):
+            stamp = stop_mono if name == "harness.stop_poke" else int(wall * 1e9) + skew
+            row = {"p": os.getpid(), "t": 0, "n": name, "s": stamp, "d": 0, "session": session}
+            f.write(json.dumps(row) + "\n")
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--daemon", type=Path, required=True)
@@ -214,6 +232,7 @@ def main(argv: list[str] | None = None) -> int:
             run(["pw-play", "--target", "myna-virtual-speaker", str(args.clip)])
             time.sleep(0.3)
             stopped = toggle()
+            stopped_mono = time.monotonic_ns()
             while True:
                 events = [e for e in field_events(log) if e[0] > started]
                 quiet = time.time() - (events[-1][0] if events else stopped)
@@ -226,6 +245,7 @@ def main(argv: list[str] | None = None) -> int:
                     f"session {i}: nothing was typed into the field; the daemon said:\n"
                     + daemon_log.read_text()[-2500:]
                 )
+            profile_marks(i, stopped_mono, stopped, events[-1][0], events[0][0] if events else 0.0)
             keep = args.keep
             if keep:
                 Path(keep).mkdir(parents=True, exist_ok=True)

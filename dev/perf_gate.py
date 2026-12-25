@@ -787,6 +787,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--label", default="")
     ap.add_argument("--rev", default="", help="the tree's revision when it is a copy without .git")
     ap.add_argument("--update-baseline", action="store_true")
+    ap.add_argument(
+        "--no-baseline-check", action="store_true", help="measure only (make profile): never judge"
+    )
     ap.add_argument("--no-preflight", action="store_true")
     args = ap.parse_args(argv)
 
@@ -843,6 +846,10 @@ def main(argv: list[str] | None = None) -> int:
                     )
         finally:
             server.stop()
+    if args.no_baseline_check:
+        for journey_name, metrics in current.items():
+            print(journey_name, json.dumps(metrics, sort_keys=True))
+        return 0
     baseline_file = json.loads(args.baseline.read_text()) if args.baseline.exists() else {}
     if (
         baseline_file
