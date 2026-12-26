@@ -23,7 +23,7 @@ dictate control steps.wav
 evidence control
 typed_lacks "the control has no address joined" '@'
 typed_has "the control has its emoji in words" 'thumbs up emoji'
-typed_has "the control has its spoken line break" 'new line'
+typed_has "the control has its spoken line break" 'new ?line'
 
 step 2 "Tidy up speech, Numbers, Addresses, Spoken punctuation and Emoji"
 use "a setup of the five steps types" five "$TIDY,$NUMBERS,$ADDRESSES,$PUNCT,$EMOJI" "$TYPE"
@@ -40,7 +40,7 @@ typed_has "Emoji turned its words into the picture" '👍'
 # from run to run, so what Numbers did is a note, not a failure.
 on "grep -qE 'half past 4|3\\.5 out of 10' myna-shot/out/typed.txt" >/dev/null 2>&1 \
     && echo "PASS: Numbers as digits wrote figures" || echo "note: no figure in the text, the speech model may have written the words it was given"
-typed_lacks "Spoken punctuation took the line break out of the words" 'new line'
+typed_lacks "Spoken punctuation took the line break out of the words" 'new ?line'
 assert_on "and typed a line break" "[ \"\$(wc -l < myna-shot/out/typed.txt)\" -ge 2 ]"
 typed_lacks "Tidy up speech dropped the repeated word" 'on on'
 on "grep -q 'on on' myna-shot/out/typed-control.txt" >/dev/null 2>&1 \
