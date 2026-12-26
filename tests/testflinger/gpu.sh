@@ -1,0 +1,51 @@
+#!/bin/bash
+# The NVIDIA suite of the Testflinger nightly, run as root from a checkout on
+# the NVIDIA machine after gpu-prepare.sh and a reboot: whisper and parakeet
+# on their gpu-nvidia engines with the HUD up, dictating through a virtual
+# microphone, under the AppArmor denial gate (gpu-denials.sh). A CPU fallback,
+# a down HUD or a dictation that is not typed fails it. Results land in out/.
+set -eux
+HERE=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=tests/testflinger/lib.sh
+. "$HERE/lib.sh"
+lab_setup
+nvidia-smi
+
+U=ubuntu
+uid=$(id -u "$U")
+RT=/run/user/$uid
+user() { sudo -u "$U" env XDG_RUNTIME_DIR="$RT" DBUS_SESSION_BUS_ADDRESS="unix:path=$RT/bus" "$@"; }
+
+# A user manager and a headless Wayland compositor for the HUD. The daemon is
+# started by that manager, so the session must exist before the snaps.
+loginctl enable-linger "$U"
+systemctl start "user@$uid.service"
+for _ in $(seq 30); do [ -S "$RT/bus" ] && break; sleep 1; done
+user systemd-run --user --unit=lab-shell gnome-shell --headless --wayland --no-x11 --virtual-monitor 1600x1000
+for _ in $(seq 60); do [ -S "$RT/wayland-0" ] && break; sleep 1; done
+[ -S "$RT/wayland-0" ] || { user journalctl --user -u lab-shell --no-pager || true; echo "no Wayland compositor" >&2; exit 1; }
+user systemctl --user set-environment WAYLAND_DISPLAY=wayland-0 XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=GNOME
+user systemctl --user start pipewire.socket pipewire-pulse.socket wireplumber.service
+
+snap set system experimental.user-daemons=true
+snap install --channel=latest/edge/main myna
+
+W=$HERE/out
+rc=0
+for engine in whisper parakeet; do
+    case $engine in
+    whisper) snap install --channel=latest/edge/main myna-whisper+gpu-nvidia+model-tiny ;;
+    parakeet) snap install --channel=latest/edge/main myna-parakeet+gpu-nvidia+model-parakeet-fp32 ;;
+    esac
+    gate=/home/$U/gpu-gate
+    user mkdir -p "$gate"
+    user env GATE_DIR="$gate" "$HERE/gpu-denials.sh" "$engine" || rc=1
+    # job.yaml collects out/*.out.
+    cp "$gate/$engine.log" "$W/$engine.gate.out" || true
+    cp "$gate/$engine.journal" "$W/$engine.journal.out" || true
+    cp "$gate/$engine.server.log" "$W/$engine.server.out" || true
+    snap remove --purge "myna-$engine"
+done
+
+lab_denials
+exit "$rc"

@@ -6,7 +6,7 @@
 # TESTFLINGER_SECRET_KEY set. A failed or interrupted run cancels the job so
 # it does not hold the machine.
 #
-# Usage: submit.sh QUEUE[,QUEUE...] accuracy|continuity|npu
+# Usage: submit.sh QUEUE[,QUEUE...] accuracy|continuity|npu|gpu
 # Several queues are alternatives, best first: a queue whose agents are all
 # reserved or offline is skipped at once, a busy one after BUSY_WAIT_SECS,
 # and a machine that fails to provision hands the job to the next. When none
@@ -23,6 +23,7 @@ case $SUITE in
     continuity) DISTRO=resolute ;;
     npu) DISTRO=noble ;;
     latency) DISTRO=noble ;;
+    gpu) DISTRO=noble ;;
     *) echo "unknown suite $SUITE" >&2; exit 2 ;;
 esac
 # Inside $HOME: the testflinger-cli snap cannot read /tmp.
@@ -160,6 +161,10 @@ if [ "$SUITE" = npu ]; then
     # Iterating on prepare/suite scripts: keep what the last run left, which
     # saves the 14 minute install. A first run still needs the image.
     [ -z "${TESTFLINGER_SKIP_PROVISION:-}" ] || PROVISION="skip: true"
+fi
+if [ "$SUITE" = gpu ] && [ -n "${TESTFLINGER_SKIP_PROVISION:-}" ]; then
+    # Script iteration: keep the driver and session the last run installed.
+    PROVISION="skip: true"
 fi
 IFS=, read -r -a QUEUE_LIST <<<"$QUEUES"
 MULTI=0
