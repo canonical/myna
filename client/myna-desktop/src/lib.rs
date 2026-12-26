@@ -37,6 +37,7 @@ pub mod indicator;
 pub mod platform;
 pub mod portal_mount;
 pub mod process;
+pub mod providers;
 pub mod shortcut;
 pub mod sound;
 

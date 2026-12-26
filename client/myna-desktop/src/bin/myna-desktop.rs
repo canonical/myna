@@ -94,6 +94,13 @@ OPTIONS:
                        --backend-dir. Default: $MYNA_PROVIDER_DIRS (colon
                        separated), else $XDG_RUNTIME_DIR/myna/providers and
                        /run/myna/providers. Not with --socket.
+    --spawn-providers <d>
+                       start the providers named in <d>/*.provider (EXEC=<shell
+                       command>) and start them again when they exit; for a
+                       packaging with no service manager (a Flatpak). They
+                       publish into $XDG_RUNTIME_DIR/myna-spawned, which is
+                       then the only provider directory searched, unless
+                       --provider-dir names others.
     --watch-mounts     snapd content shares: notice a share connected after
                        start, and ask to be replaced when one is detached
     --language <lang>  language hint sent in the session config (e.g. en)
@@ -140,6 +147,8 @@ struct Args {
     /// `None` = resolve from the persisted streaming mode; `Some` = forced.
     preedit: Option<bool>,
     no_dbus: bool,
+    /// Providers to run, and where they publish.
+    spawn_providers: Option<(PathBuf, PathBuf)>,
 }
 
 fn parse_args() -> Result<Args, String> {
@@ -151,6 +160,7 @@ fn parse_args_from(
 ) -> Result<Args, String> {
     let mut a = Args::default();
     let (mut socket, mut provider_dirs, mut watch_mounts) = (None, Vec::new(), false);
+    let mut spawn_dir = None;
     while let Some(arg) = it.next() {
         match arg.as_str() {
             "-h" | "--help" => {
@@ -160,6 +170,9 @@ fn parse_args_from(
             "--socket" => socket = Some(PathBuf::from(next(&mut it, "--socket")?)),
             "--provider-dir" | "--backend-dir" => {
                 provider_dirs.push(PathBuf::from(next(&mut it, &arg)?));
+            }
+            "--spawn-providers" => {
+                spawn_dir = Some(PathBuf::from(next(&mut it, "--spawn-providers")?));
             }
             "--watch-mounts" => watch_mounts = true,
             "--language" => a.language = Some(next(&mut it, "--language")?),
@@ -183,6 +196,19 @@ fn parse_args_from(
     }
     if socket.is_some() && !provider_dirs.is_empty() {
         return Err("--socket and --provider-dir are alternatives (pick one)".into());
+    }
+    if let Some(dir) = spawn_dir {
+        if socket.is_some() {
+            return Err("--spawn-providers and --socket are alternatives (pick one)".into());
+        }
+        let runtime = std::env::var_os("XDG_RUNTIME_DIR")
+            .filter(|dir| !dir.is_empty())
+            .ok_or("--spawn-providers needs $XDG_RUNTIME_DIR")?;
+        let published = PathBuf::from(runtime).join("myna-spawned");
+        if provider_dirs.is_empty() {
+            provider_dirs.push(published.clone());
+        }
+        a.spawn_providers = Some((dir, published));
     }
     a.backend = Some(match socket {
         Some(path) => BackendSocket::Fixed(path),
@@ -720,6 +746,9 @@ fn run_headless(backend_socket: BackendSocket, args: Args, resolved: Resolved) -
         }
     };
     let handles = Handles::new(&resolved);
+    if let Some((dir, published)) = args.spawn_providers.clone() {
+        rt.spawn(myna_desktop::providers::supervise(dir, published));
+    }
     let exit = if args.no_dbus {
         rt.block_on(run_controller(
             backend_socket,
