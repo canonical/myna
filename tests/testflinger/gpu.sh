@@ -9,7 +9,14 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=tests/testflinger/lib.sh
 . "$HERE/lib.sh"
 lab_setup
-nvidia-smi
+nvidia-smi || {
+    uname -r
+    dpkg -l 'linux-modules-nvidia*' 'nvidia-driver*' | grep '^ii' || true
+    modprobe -v nvidia || true
+    dmesg | grep -i -E 'nvidia|nvrm' | tail -30 || true
+    mokutil --sb-state || true
+    exit 1
+}
 
 U=ubuntu
 uid=$(id -u "$U")
@@ -32,10 +39,10 @@ snap install --channel=latest/edge/main myna
 
 W=$HERE/out
 rc=0
-for engine in whisper parakeet; do
+for engine in ${GPU_ENGINES:-whisper}; do
     case $engine in
-    whisper) snap install --channel=latest/edge/main myna-whisper+gpu-nvidia+model-tiny ;;
-    parakeet) snap install --channel=latest/edge/main myna-parakeet+gpu-nvidia+model-parakeet-fp32 ;;
+    whisper) timeout 2400 snap install --channel=latest/edge/main myna-whisper+gpu-nvidia+model-tiny ;;
+    parakeet) timeout 2400 snap install --channel=latest/edge/main myna-parakeet+gpu-nvidia+model-parakeet-fp32 ;;
     esac
     gate=/home/$U/gpu-gate
     user mkdir -p "$gate"
