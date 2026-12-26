@@ -255,6 +255,32 @@ async fn global_engine_of(conn: &Connection) -> Result<Option<String>, InjectErr
     })
 }
 
+/// Hand `engine` back to the person after a daemon died with ours global:
+/// now if `IBus` names none or ours, and once more if it then brings ours
+/// back, which it does when our factory reappears.
+async fn hand_back(conn: &Connection, engine: &str) {
+    for _ in 0..HAND_BACK_TRIES {
+        let now = global_engine_of(conn).await.ok().flatten();
+        if now
+            .as_deref()
+            .is_some_and(|n| !n.is_empty() && n != ENGINE_NAME)
+        {
+            return;
+        }
+        myna_core::info_log!(
+            "inject",
+            "IBus: handing {engine} back, the engine a dead daemon displaced"
+        );
+        drop(call(conn, "SetGlobalEngine", &(engine,)).await);
+        myna_clock::sleep(HAND_BACK_SETTLE).await;
+    }
+}
+
+/// How often and how long apart a restart checks that the person's engine
+/// stayed global.
+const HAND_BACK_TRIES: u32 = 3;
+const HAND_BACK_SETTLE: Duration = Duration::from_millis(300);
+
 /// `IBus` engine-over-`zbus` injector (the shipped backend).
 pub struct IbusInjector {
     conn: Connection,
@@ -277,7 +303,7 @@ impl IbusInjector {
     /// Connect to the `IBus` daemon at `address`, as `connect` does to the
     /// session's.
     pub async fn connect_to(address: Address) -> Result<Self, InjectError> {
-        let state = Arc::new(EngineState::new());
+        let state = Arc::new(EngineState::persistent());
         // Served by the builder, which returns only once the object server
         // listens: `ObjectServer::at` returns before, and a `CreateEngine`
         // arriving in between is dropped unanswered.
@@ -296,6 +322,11 @@ impl IbusInjector {
             .build()
             .await
             .map_err(|e| InjectError::Unavailable(format!("cannot connect to IBus: {e}")))?;
+        // A predecessor that died mid-dictation left our engine global, or
+        // `IBus` dropped it and brings it back once our factory is up again.
+        if let Some(left) = state.left_behind() {
+            hand_back(&conn, &left).await;
+        }
         Ok(Self { conn, state })
     }
 
@@ -321,7 +352,9 @@ impl IbusInjector {
     async fn switch(&self, displaced: Option<String>) -> Result<(u64, bool), InjectError> {
         // Before the switch, which focuses the engine before it returns.
         let lease = self.state.mint();
+        self.state.note(displaced.as_deref());
         if let Err(err) = call(&self.conn, "SetGlobalEngine", &(ENGINE_NAME,)).await {
+            self.state.unnote();
             self.state.retire(lease);
             return Err(err);
         }
