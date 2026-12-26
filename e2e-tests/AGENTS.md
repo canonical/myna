@@ -466,10 +466,12 @@ exactly when Parakeet does not say it times words, and no setup name,
 vocabulary word or home path in the text.
 
 The `daemon-interrupted` suite (`# requires: E2E_MYNA_SNAP`, snapshot
-`dictation`) takes the daemon from a dictation twice, by `systemctl --user
-restart` and by sideloading the tree's snap over the installed one (what a
-refresh does to the service), and checks it returns idle, the words typed
-before are in the field once and the next dictation works.
+`dictation`) takes the daemon from a dictation four times, by `systemctl --user
+restart`, by sideloading the tree's snap over the installed one (what a
+refresh does to the service), and by SIGKILL mid-dictation and at the
+press (a crash or an OOM kill), and checks it returns idle, the person's
+IBus engine is global again (a killed daemon leaves `myna-stt` there), the
+words typed before are in the field once and the next dictation works.
 
 The `fcitx5` suite (`# requires: E2E_MYNA_SNAP E2E_MYNA_DEB`, snapshot
 `dictation`, GNOME and Plasma) has fcitx5 with pinyin running before the

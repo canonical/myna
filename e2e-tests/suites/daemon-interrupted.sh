@@ -9,6 +9,10 @@
 #   2. the myna snap is refreshed mid-dictation (the sideloaded revision over
 #      the installed one, which stops the daemon and starts it as an
 #      auto-refresh does): the same three things
+#   3. the daemon is SIGKILLed mid-dictation (a crash or an OOM kill): the
+#      same, and the person's IBus engine is global again, not the dead
+#      daemon's myna-stt
+#   4. the daemon is SIGKILLed the instant the press starts a dictation
 # shellcheck disable=SC2016 # the commands expand in the VM
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
@@ -43,17 +47,26 @@ assert_dict "the field is focused and the window active" 'field_focus plain'
 assert_dict "a dictation works before" \
     'field_clear && dictation_toggle && wait_until 10 dictation_state_is recording && dictation_toggle && wait_until 10 dictation_state_is idle'
 
-# interrupted NAME COMMAND: the interruption mid-dictation and what follows.
+# interrupted NAME COMMAND [AT]: the interruption mid-dictation (AT unset) or
+# at the press (AT press), and what follows.
 interrupted() {
-    local name=$1 command=$2
+    local name=$1 command=$2 at=${3:-mid}
+    dict 'session_env; ibus engine > myna-shot/out/engine-before'
+    assert_dict "an IBus engine is global before" '[ -s myna-shot/out/engine-before ]'
     assert_dict "the field is cleared and focused afresh" 'field_clear && field_focus other && field_focus plain'
     dict dictation_toggle
-    assert_dict "recording" 'wait_until 10 dictation_state_is recording'
-    assert_dict "the first words land while recording" "wait_until 20 field_has plain 'quick brown fox'"
-    dict 'field_get plain > myna-shot/out/before-text'
+    if [ "$at" = press ]; then
+        dict 'field_get plain > myna-shot/out/before-text'
+    else
+        assert_dict "recording" 'wait_until 10 dictation_state_is recording'
+        assert_dict "the first words land while recording" "wait_until 20 field_has plain 'quick brown fox'"
+        dict 'field_get plain > myna-shot/out/before-text'
+    fi
     assert_dict "$name" "$command"
     assert_dict "the daemon is back and idle" 'wait_until 60 dictation_state_is idle'
-    assert_dict "what was typed before is in the field once" 'field_has_once plain "quick brown fox"'
+    assert_dict "the person's IBus engine is global again" \
+        'session_env; wait_until 10 sh -c "[ \"\$(ibus engine)\" = \"\$(cat myna-shot/out/engine-before)\" ]"'
+    [ "$at" = press ] || assert_dict "what was typed before is in the field once" 'field_has_once plain "quick brown fox"'
     # shellcheck disable=SC2016 # expands in the VM
     assert_dict "nothing typed before was lost" \
         '[[ "$(field_get plain)" == "$(cat myna-shot/out/before-text)"* ]]'
@@ -77,5 +90,13 @@ echo "-- 2. the snap is refreshed in the middle of a dictation"
 # refresh stops it, then the HUD goes, then the new revision goes in.
 interrupted "the snap is refreshed" 'systemctl --user stop snap.myna.myna.service; for _ in $(seq 20); do pkill -x myna-hud-host; pkill -x myna-hud; pgrep -x myna-hud >/dev/null || break; sleep 0.5; done; sudo snap install --dangerous /root/myna.snap && systemctl --user start snap.myna.myna.service'
 evidence 2
+
+echo "-- 3. the daemon is SIGKILLed in the middle of a dictation"
+interrupted "the daemon is killed" 'kill -9 "$(systemctl --user show -p MainPID --value snap.myna.myna.service)"'
+evidence 3
+
+echo "-- 4. the daemon is SIGKILLed as the press starts a dictation"
+interrupted "the daemon is killed at the press" 'kill -9 "$(systemctl --user show -p MainPID --value snap.myna.myna.service)"' press
+evidence 4
 
 suite_status
