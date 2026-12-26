@@ -39,6 +39,8 @@ Comment: NOTICE of the model directory, reproduced:
    tagger.onnx     3af63cff8d1c26dab9d49b876c6ad9673cec806d254333d21e2c7e2d27dafdd3
    tokenizer.json  851ca67100d372ca3ae031a6abd168f53489eebfd7d89523f35c5c9b4d372c3c
 License: Apache-2.0
+
+License: Apache-2.0
  On Debian systems the full text of the Apache License 2.0 is in
  /usr/share/common-licenses/Apache-2.0.
 
