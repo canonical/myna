@@ -44,6 +44,9 @@ struct Table {
     /// "não, apaga isso" takes back, "não apaga isso" says not to delete.
     marked_lead_ins: Vec<String>,
     abbreviations: Vec<String>,
+    /// Words that stand in for one another ("monday tuesday ..."), one
+    /// class a line: "Monday. Scratch that. Tuesday." swaps one word.
+    swaps: Vec<Vec<String>>,
 }
 
 impl Table {
@@ -64,6 +67,11 @@ impl Table {
                 }
                 None if section == "lead-ins" => table.lead_ins.push(bare(line)),
                 None if section == "abbreviations" => table.abbreviations.push(line.to_owned()),
+                None if section == "swaps" => {
+                    table
+                        .swaps
+                        .push(line.split_whitespace().map(bare).collect());
+                }
                 None => {}
             }
         }
@@ -73,6 +81,16 @@ impl Table {
     fn is_lead_in(&self, token: &str) -> bool {
         let word = bare(token);
         self.lead_ins.contains(&word) || (marked(token) && self.marked_lead_ins.contains(&word))
+    }
+
+    /// Whether `said` and `instead` are two words of one swap class.
+    fn swaps(&self, said: &str, instead: &str) -> bool {
+        let (said, instead) = (bare(said), bare(instead));
+        said != instead
+            && self
+                .swaps
+                .iter()
+                .any(|class| class.contains(&said) && class.contains(&instead))
     }
 
     /// How many of `tokens`, from the first, are one of the cues: the last
@@ -134,7 +152,20 @@ fn keep_in(tables: &[Table], tokens: &[&str]) -> Vec<bool> {
         let rest = tokens.get(at..).unwrap_or_default();
         let retraction = tables.iter().find_map(|table| {
             let length = table.cue(rest)?;
-            Some((length, retracted_from(tables, table, tokens, &kept)?))
+            let (from, start) = retracted_from(tables, table, tokens, &kept)?;
+            // "Meet me on Monday. Scratch that. Tuesday.": one word said
+            // instead of one of its kind takes back that word alone.
+            let instead = tokens
+                .get(at + length)
+                .filter(|new| tokens.len() == at + length + 1 || ends_sentence(tables, new));
+            let last = start
+                .checked_sub(1)
+                .and_then(|k| kept.get(k))
+                .and_then(|&i| tokens.get(i));
+            let swapped = instead
+                .zip(last)
+                .is_some_and(|(new, old)| table.swaps(old, new));
+            Some((length, if swapped { start - 1 } else { from }))
         });
         if let Some((length, from)) = retraction {
             kept.truncate(from);
@@ -153,14 +184,15 @@ fn keep_in(tables: &[Table], tokens: &[&str]) -> Vec<bool> {
     mask
 }
 
-/// How many of the `kept` words survive a cue of `table` said after them,
-/// none when the words before it do not leave it opening a clause.
+/// How many of the `kept` words survive a cue of `table` said after them
+/// and where the words it takes back end (past its lead-ins), none when the
+/// words before it do not leave it opening a clause.
 fn retracted_from(
     tables: &[Table],
     table: &Table,
     tokens: &[&str],
     kept: &[usize],
-) -> Option<usize> {
+) -> Option<(usize, usize)> {
     let word = |k: usize| kept.get(k).and_then(|&i| tokens.get(i).copied());
     let sentence_start = |end: usize| {
         (0..end)
@@ -182,15 +214,21 @@ fn retracted_from(
         }
         start = from;
     }
-    if start > 0 && !word(start - 1).is_some_and(marked) {
+    // A lead-in right before the cue ("bad sorry scratch that,") opens the
+    // clause when the speech model wrote no mark there.
+    // A word that negates unless a mark follows it ("não") is no lead-in here.
+    let led_in = start < kept.len()
+        && !word(start.wrapping_sub(1)).is_some_and(|t| table.marked_lead_ins.contains(&bare(t)));
+    if start > 0 && !led_in && !word(start - 1).is_some_and(marked) {
         return None;
     }
     let from = sentence_start(start);
-    Some(if from == start {
+    let from = if from == start {
         sentence_start(from.saturating_sub(1))
     } else {
         from
-    })
+    };
+    Some((from, start))
 }
 
 /// Whether `sentence` opens with a cue, past its lead-ins, so the cue
@@ -299,6 +337,48 @@ mod tests {
         assert_eq!(run_in(&table, "Um. Dois. Não. Apaga isso."), "Um.");
         let asked = "Um. Dois. Não apaga isso.";
         assert_eq!(run_in(&table, asked), asked);
+    }
+
+    #[test]
+    fn one_word_said_instead_of_one_of_its_kind_takes_back_that_word() {
+        for (heard, kept) in [
+            (
+                "Meet me on Monday. Scratch that. Tuesday.",
+                "Meet me on Tuesday.",
+            ),
+            (
+                "Meet me on Monday. Sorry, scratch that, Tuesday.",
+                "Meet me on Tuesday.",
+            ),
+            (
+                "Fine. See you in May. Strike that. June.",
+                "Fine. See you in June.",
+            ),
+            // Not of one kind, or more said than the word: the sentence goes.
+            ("Meet me on Monday. Scratch that. Fine.", "Fine."),
+            (
+                "Meet me on Monday. Scratch that. Tuesday works.",
+                "Tuesday works.",
+            ),
+            ("Meet me on Monday. Scratch that. May.", "May."),
+        ] {
+            assert_eq!(run(heard), kept, "{heard}");
+        }
+    }
+
+    #[test]
+    fn a_lead_in_before_the_cue_opens_it_when_no_mark_stands_there() {
+        assert_eq!(
+            run("It ships in plugins bad sorry scratch that, it ships in plugins good."),
+            "it ships in plugins good."
+        );
+        assert_eq!(run("It is red no wait scratch that. Blue."), "Blue.");
+        for text in [
+            "It is red scratch that, it is blue.",
+            "I like red scratch that I like blue",
+        ] {
+            assert_eq!(run(text), text);
+        }
     }
 
     #[test]
