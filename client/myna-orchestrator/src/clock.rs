@@ -5,8 +5,18 @@
 //! makes every timer fire early until real time catches up: a 5 s timeout
 //! after 60 us. These helpers check the time that really went by and, when
 //! the timer was early, wait out the rest on a thread of the OS instead.
+//!
+//! A timer registered at a reading that is itself ahead falls due late
+//! instead, up to the size of the leap. Every wait here therefore also runs
+//! against one shared thread that sleeps on the OS clock, and the first of
+//! the two to fire ends the wait.
 
+use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
+use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 use tokio::time::Instant;
 
@@ -20,7 +30,10 @@ pub async fn sleep(duration: Duration) {
 
 async fn sleep_after(duration: Duration, timer: impl Future<Output = ()>) {
     let end = Instant::now() + duration;
-    timer.await;
+    tokio::select! {
+        () = timer => {}
+        () = backstop(duration) => return,
+    }
     let left = end.saturating_duration_since(Instant::now());
     if left > SLACK {
         myna_core::info_log!(
@@ -52,6 +65,7 @@ async fn timeout_after<F: Future>(
         biased;
         out = &mut future => return Ok(out),
         () = timer => {}
+        () = backstop(duration) => return Err(Elapsed),
     }
     let left = end.saturating_duration_since(Instant::now());
     if left <= SLACK {
@@ -87,6 +101,147 @@ impl std::error::Error for Elapsed {}
 /// thawed (suspend-resume e2e, run 51850391344).
 pub async fn wait_on_thread(duration: Duration) {
     os_sleep(duration).await;
+}
+
+/// Fires once `duration` has gone by on the clock of the clock thread, which
+/// no reading taken by a runtime thread can move.
+fn backstop(duration: Duration) -> Backstop {
+    Backstop {
+        duration,
+        entry: None,
+    }
+}
+
+struct Backstop {
+    duration: Duration,
+    entry: Option<(u64, Arc<Slot>)>,
+}
+
+impl Future for Backstop {
+    type Output = ();
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
+        let this = &mut *self;
+        let (_, slot) = this.entry.get_or_insert_with(|| {
+            let slot = Arc::new(Slot::default());
+            (wheel().add(this.duration, &slot), slot)
+        });
+        *lock(&slot.waker) = Some(cx.waker().clone());
+        if slot.fired.load(Ordering::Acquire) {
+            Poll::Ready(())
+        } else {
+            Poll::Pending
+        }
+    }
+}
+
+impl Drop for Backstop {
+    fn drop(&mut self) {
+        if let Some((id, _)) = self.entry.take() {
+            wheel().remove(id);
+        }
+    }
+}
+
+#[derive(Default)]
+struct Slot {
+    fired: AtomicBool,
+    waker: Mutex<Option<Waker>>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// The pending [`Backstop`]s, served by one thread. Callers hand over a
+/// duration and the thread stamps the deadline with its own reading.
+struct Wheel {
+    state: Mutex<State>,
+    changed: Condvar,
+    next: AtomicU64,
+}
+
+#[derive(Default)]
+struct State {
+    inbox: Vec<(u64, Duration, Arc<Slot>)>,
+    due: BTreeMap<(std::time::Instant, u64), Arc<Slot>>,
+    at: HashMap<u64, std::time::Instant>,
+}
+
+fn wheel() -> &'static Wheel {
+    static WHEEL: OnceLock<&'static Wheel> = OnceLock::new();
+    WHEEL.get_or_init(|| {
+        let wheel: &'static Wheel = Box::leak(Box::new(Wheel {
+            state: Mutex::default(),
+            changed: Condvar::new(),
+            next: AtomicU64::new(0),
+        }));
+        let spawned = std::thread::Builder::new()
+            .name("myna-clock".into())
+            .spawn(move || wheel_thread(wheel));
+        if spawned.is_err() {
+            myna_core::info_log!("clock", "the OS clock thread did not start");
+        }
+        wheel
+    })
+}
+
+impl Wheel {
+    fn add(&self, duration: Duration, slot: &Arc<Slot>) -> u64 {
+        let id = self.next.fetch_add(1, Ordering::Relaxed);
+        lock(&self.state)
+            .inbox
+            .push((id, duration, Arc::clone(slot)));
+        self.changed.notify_one();
+        id
+    }
+
+    fn remove(&self, id: u64) {
+        let mut state = lock(&self.state);
+        state.inbox.retain(|(queued, ..)| *queued != id);
+        if let Some(at) = state.at.remove(&id) {
+            state.due.remove(&(at, id));
+        }
+    }
+}
+
+fn wheel_thread(wheel: &'static Wheel) {
+    let mut state = lock(&wheel.state);
+    loop {
+        let now = std::time::Instant::now();
+        for (id, duration, slot) in std::mem::take(&mut state.inbox) {
+            let at = now + duration;
+            state.at.insert(id, at);
+            state.due.insert((at, id), slot);
+        }
+        while let Some(entry) = state.due.first_entry() {
+            let (at, id) = *entry.key();
+            if at > now {
+                break;
+            }
+            let slot = entry.remove();
+            state.at.remove(&id);
+            slot.fired.store(true, Ordering::Release);
+            if let Some(waker) = lock(&slot.waker).take() {
+                waker.wake();
+            }
+        }
+        state = match state.due.keys().next().map(|&(at, _)| at) {
+            Some(at) => {
+                wheel
+                    .changed
+                    .wait_timeout(state, at.saturating_duration_since(now))
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .0
+            }
+            None => wheel
+                .changed
+                .wait(state)
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        };
+    }
 }
 
 async fn os_sleep(duration: Duration) {
@@ -132,6 +287,50 @@ mod tests {
         let out = timeout_after(WAIT, std::future::pending::<()>(), leapt()).await;
         assert_eq!(out, Err(Elapsed));
         assert!(began.elapsed() >= WAIT, "{:?}", began.elapsed());
+    }
+
+    /// A timer that never fires, as one registered at a leaped reading.
+    fn stuck() -> std::future::Pending<()> {
+        std::future::pending()
+    }
+
+    #[tokio::test]
+    async fn a_sleep_whose_timer_is_stuck_still_ends_on_time() {
+        let began = Real::now();
+        sleep_after(WAIT, stuck()).await;
+        assert!(began.elapsed() >= WAIT, "{:?}", began.elapsed());
+        assert!(began.elapsed() < WAIT * 3, "{:?}", began.elapsed());
+    }
+
+    #[tokio::test]
+    async fn a_timeout_whose_timer_is_stuck_still_ends_on_time() {
+        let began = Real::now();
+        let out = timeout_after(WAIT, std::future::pending::<()>(), stuck()).await;
+        assert_eq!(out, Err(Elapsed));
+        assert!(began.elapsed() >= WAIT, "{:?}", began.elapsed());
+        assert!(began.elapsed() < WAIT * 3, "{:?}", began.elapsed());
+    }
+
+    #[test]
+    fn a_dropped_backstop_leaves_nothing_on_the_wheel() {
+        let mut held = Box::pin(backstop(Duration::from_secs(3600)));
+        assert!(
+            held.as_mut()
+                .poll(&mut Context::from_waker(Waker::noop()))
+                .is_pending()
+        );
+        let id = held.entry.as_ref().map(|(id, _)| *id).unwrap();
+        let known = |id| {
+            let state = lock(&wheel().state);
+            state.at.contains_key(&id) || state.inbox.iter().any(|(queued, ..)| *queued == id)
+        };
+        let deadline = Real::now() + Duration::from_secs(5);
+        while !known(id) && Real::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(known(id));
+        drop(held);
+        assert!(!known(id));
     }
 
     #[tokio::test]
