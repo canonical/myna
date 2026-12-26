@@ -221,6 +221,40 @@ fn spawned_providers_publish_in_the_runtime_directory() {
     );
 }
 
+fn env_of(
+    pairs: &'static [(&'static str, &'static str)],
+) -> impl Fn(&str) -> Option<std::ffi::OsString> {
+    move |name| {
+        pairs
+            .iter()
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| std::ffi::OsString::from(value))
+    }
+}
+
+#[test]
+fn the_spawn_flag_names_where_providers_start_and_publish() {
+    let env = env_of(&[
+        ("XDG_RUNTIME_DIR", "/run/user/1"),
+        ("FLATPAK_ID", "com.x.App"),
+    ]);
+    let parsed = parse_args_in(args(&["--spawn-providers", "/app/engines"]), env).expect("parses");
+    assert_eq!(
+        parsed.spawn_providers,
+        Some((
+            PathBuf::from("/app/engines"),
+            PathBuf::from("/run/user/1/app/com.x.App/providers")
+        ))
+    );
+    let env = env_of(&[]);
+    let error = parse_args_in(args(&["--spawn-providers", "/d"]), env).unwrap_err();
+    assert!(error.contains("XDG_RUNTIME_DIR"));
+    let env = env_of(&[("XDG_RUNTIME_DIR", "/r")]);
+    let error =
+        parse_args_in(args(&["--spawn-providers", "/d", "--socket", "/s"]), env).unwrap_err();
+    assert!(error.contains("alternatives"));
+}
+
 #[test]
 fn spawned_providers_need_a_runtime_directory_and_no_fixed_socket() {
     assert!(

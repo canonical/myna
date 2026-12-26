@@ -154,11 +154,19 @@ struct Args {
 }
 
 fn parse_args() -> Result<Args, String> {
-    parse_args_from(std::env::args().skip(1).peekable())
+    parse_args_in(std::env::args().skip(1).peekable(), |name| {
+        std::env::var_os(name)
+    })
 }
 
-fn parse_args_from(
+#[cfg(test)]
+fn parse_args_from(it: std::iter::Peekable<impl Iterator<Item = String>>) -> Result<Args, String> {
+    parse_args_in(it, |name| std::env::var_os(name))
+}
+
+fn parse_args_in(
     mut it: std::iter::Peekable<impl Iterator<Item = String>>,
+    env: impl Fn(&str) -> Option<std::ffi::OsString>,
 ) -> Result<Args, String> {
     let mut a = Args::default();
     let (mut socket, mut provider_dirs, mut watch_mounts) = (None, Vec::new(), false);
@@ -202,8 +210,10 @@ fn parse_args_from(
     if let Some(dir) = spawn_dir {
         let published = spawn_published_dir(
             socket.is_some(),
-            std::env::var_os("XDG_RUNTIME_DIR"),
-            std::env::var("FLATPAK_ID").ok().as_deref(),
+            env("XDG_RUNTIME_DIR"),
+            env("FLATPAK_ID")
+                .and_then(|id| id.into_string().ok())
+                .as_deref(),
         )?;
         if provider_dirs.is_empty() {
             provider_dirs.push(published.clone());

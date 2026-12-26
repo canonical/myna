@@ -14,7 +14,7 @@ session_env
 log "desktop=$LAB_DESKTOP pipewire=$(pgrep -x pipewire | tr '\n' ' ') wireplumber=$(pgrep -x wireplumber | tr '\n' ' ')"
 pw-dump | jq -r '.[] | select(.info.props["node.name"]? | strings | startswith("myna-e2e")) | "\(.id) \(.info.props["node.name"]) \(.info.props["media.class"])"' > out/nodes.txt
 cat out/nodes.txt
-mic_up || exit 1
+mic_up en-sentence.wav || exit 1
 sleep 1
 chmod +x ./myna-flatpak-mic
 ./myna-flatpak-mic --seconds 3 out/native.wav > out/native.log 2>&1

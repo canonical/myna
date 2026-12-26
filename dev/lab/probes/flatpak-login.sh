@@ -36,7 +36,7 @@ for k in ${BG_KEYS:-}; do log "answering the dialog: key $k"; timeout 5 sh -c "e
 sleep 5
 snapshot 2-after-answer
 MARK=~/.var/app/$APPID/config/myna-desktop/portal-autostart
-log "marker: $(cat "$MARK" 2>/dev/null | tr '\n' ' ')"
+log "marker: $(tr '\n' ' ' < "$MARK" 2>/dev/null)"
 log "autostart file: $(ls ~/.config/autostart 2>&1 | tr '\n' ' '): $(grep -E '^(Exec|X-Flatpak)' ~/.config/autostart/$APPID.desktop 2>&1 | tr '\n' ' ')"
 flatpak permissions background > out/permissions.txt 2>&1; log "permissions: $(grep -i myna out/permissions.txt | tr -s ' ' | tr '\n' ';')"
 journalctl --user --no-pager -o cat > out/journal-1.txt 2>&1

@@ -9,7 +9,7 @@
 //! with no portal on the bus asks nothing and the next one does.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use futures_util::StreamExt;
@@ -38,7 +38,7 @@ trait Background {
 
 /// What the portal answered, kept so it is asked once.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Answer {
+pub enum Answer {
     Granted,
     Declined,
 }
@@ -66,31 +66,70 @@ pub fn commandline(args: impl IntoIterator<Item = String>) -> Vec<String> {
         .collect()
 }
 
+/// What asking came to.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// An earlier start already asked and kept the answer.
+    Remembered,
+    /// No portal is on the bus (yet): nothing was asked, the next start asks.
+    NoPortal,
+    /// The portal answered and the answer is kept.
+    Answered(Answer),
+    /// The portal could not be asked or did not answer.
+    Failed(String),
+}
+
 /// Ask the portal to start `commandline` at login, once.
 pub async fn request_once(commandline: Vec<String>) {
     let Some(marker) = marker() else { return };
     if marker.exists() {
         return;
     }
-    match ask(&commandline).await {
-        Ok(Some(answer)) => {
-            myna_core::info_log!("autostart", "the portal answered: {}", answer.word().trim());
-            let written = marker
-                .parent()
-                .map_or(Ok(()), std::fs::create_dir_all)
-                .and_then(|()| std::fs::write(&marker, answer.word()));
-            if let Err(error) = written {
-                myna_core::info_log!("autostart", "cannot remember the answer: {error}");
-            }
+    let connection = match Connection::session().await {
+        Ok(connection) => connection,
+        Err(error) => {
+            myna_core::info_log!("autostart", "no session bus: {error}");
+            return;
         }
-        Ok(None) => {}
-        Err(error) => myna_core::info_log!("autostart", "the portal gave no answer: {error}"),
+    };
+    match request_once_on(&connection, &marker, &commandline).await {
+        Outcome::Answered(answer) => {
+            myna_core::info_log!("autostart", "the portal answered: {}", answer.word().trim());
+        }
+        Outcome::Failed(error) => {
+            myna_core::info_log!("autostart", "the portal gave no answer: {error}");
+        }
+        Outcome::Remembered | Outcome::NoPortal => {}
     }
 }
 
-async fn ask(commandline: &[String]) -> Result<Option<Answer>, String> {
-    let connection = Connection::session().await.map_err(|e| e.to_string())?;
-    let dbus = zbus::fdo::DBusProxy::new(&connection)
+/// [`request_once`] on `connection`, remembering the answer in `marker`.
+pub async fn request_once_on(
+    connection: &Connection,
+    marker: &Path,
+    commandline: &[String],
+) -> Outcome {
+    if marker.exists() {
+        return Outcome::Remembered;
+    }
+    match ask(connection, commandline).await {
+        Ok(None) => Outcome::NoPortal,
+        Ok(Some(answer)) => {
+            let written = marker
+                .parent()
+                .map_or(Ok(()), std::fs::create_dir_all)
+                .and_then(|()| std::fs::write(marker, answer.word()));
+            match written {
+                Ok(()) => Outcome::Answered(answer),
+                Err(error) => Outcome::Failed(format!("cannot remember the answer: {error}")),
+            }
+        }
+        Err(error) => Outcome::Failed(error),
+    }
+}
+
+async fn ask(connection: &Connection, commandline: &[String]) -> Result<Option<Answer>, String> {
+    let dbus = zbus::fdo::DBusProxy::new(connection)
         .await
         .map_err(|e| e.to_string())?;
     let name = zbus::names::BusName::try_from(PORTAL_NAME).map_err(|e| e.to_string())?;
@@ -98,8 +137,8 @@ async fn ask(commandline: &[String]) -> Result<Option<Answer>, String> {
         return Ok(None);
     }
     let token = token("bg");
-    let expected = request_path(&connection, &token);
-    let request = RequestProxy::builder(&connection)
+    let expected = request_path(connection, &token);
+    let request = RequestProxy::builder(connection)
         .path(expected.as_str())
         .map_err(|e| e.to_string())?
         .build()
@@ -115,7 +154,7 @@ async fn ask(commandline: &[String]) -> Result<Option<Answer>, String> {
     options.insert("autostart", Value::from(true));
     options.insert("background", Value::from(true));
     options.insert("commandline", Value::from(commandline.to_vec()));
-    BackgroundProxy::new(&connection)
+    BackgroundProxy::new(connection)
         .await
         .map_err(|e| e.to_string())?
         .request_background("", options)
