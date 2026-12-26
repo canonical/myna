@@ -26,6 +26,10 @@ on:
         description: Keep the NPU machines as the last run left them (script iteration)
         type: boolean
         default: false
+      keywords:
+        description: NPU only - also run the keyword (distractor) tier with keywords sent
+        type: boolean
+        default: false
       platforms:
         description: Run only these platforms, space separated (intel amd nvidia arm64 resolute krackan strix-halo); empty runs all
         default: ""
@@ -77,6 +81,7 @@ jobs:
         env:
           QUEUE: ${{ matrix.queue || vars.TESTFLINGER_CONTINUITY_QUEUE || vars.TESTFLINGER_QUEUE }}
           TESTFLINGER_SKIP_PROVISION: ${{ inputs.skip_provision && '1' || '' }}
+          MYNA_NPU_KEYWORDS: ${{ inputs.keywords && '1' || '' }}
           TESTFLINGER_IMAGE: >-
             ${{ matrix.platform == 'krackan' && vars.TESTFLINGER_NPU_IMAGE_KRACKAN
             || matrix.platform == 'strix-halo' && vars.TESTFLINGER_NPU_IMAGE_STRIX_HALO || '' }}

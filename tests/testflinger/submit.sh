@@ -11,7 +11,8 @@
 # reserved or offline is skipped at once, a busy one after BUSY_WAIT_SECS,
 # and a machine that fails to provision hands the job to the next. When none
 # can take it the run fails within TOTAL_LIMIT_SECS naming each one's state.
-# npu provisions TESTFLINGER_IMAGE, a noble OEM ISO URL.
+# npu provisions TESTFLINGER_IMAGE, a noble OEM ISO URL. MYNA_NPU_KEYWORDS=1
+# adds the keyword (distractor) tier, with keywords sent.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 QUEUES=${1:?usage: submit.sh QUEUE[,QUEUE...] SUITE}
@@ -184,7 +185,7 @@ for QUEUE in "${QUEUE_LIST[@]}"; do
         fi
     fi
     sed -e "s/__QUEUE__/$QUEUE/" -e "s|__PROVISION__|$PROVISION|" -e "s/__SUITE__/$SUITE/g" \
-        -e "s/__COMMIT__/$COMMIT/" "$HERE/job.yaml" > "$WORK/job.yaml"
+        -e "s/__COMMIT__/$COMMIT/" -e "s/__KEYWORDS__/${MYNA_NPU_KEYWORDS:-}/" "$HERE/job.yaml" > "$WORK/job.yaml"
     JOB=$(testflinger-cli submit --quiet "$WORK/job.yaml")
     echo "job $JOB: $SUITE on $QUEUE ($DISTRO)"
     # The workflow cancels this job if the runner kills us before the trap runs.

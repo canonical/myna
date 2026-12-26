@@ -1,0 +1,16 @@
+# Opt-in NPU tier (MYNA_NPU_KEYWORDS=1, run by npu.sh): the keyword tier, 284
+# LibriSpeech dev-clean clips with their keywords and distractors, sent to
+# myna-whisper's amd-npu engine. Reads recall and distractor false hits.
+manifest: out/keywords/manifest.json
+out: out/npu-keywords.jsonl
+sweep_budget_seconds: 3600
+send_keywords: true
+repeats: 1
+warmup_clips: 2
+pace: [realtime]
+targets:
+  - snap: myna-whisper
+    channel: latest/edge/main
+    components: [model-tiny, amd-npu-runtime, model-large-v3-turbo-npu]
+    engines: [amd-npu]
+    languages: [en]
