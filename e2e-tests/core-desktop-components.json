@@ -11,25 +11,25 @@
       "repo": "canonical/ubuntu-core-desktop-snapd",
       "asset": "snapd.snap",
       "as": "snapd.snap",
-      "sha256": "2bb9c0b7322ccdce75122a50b7e3f9206e470765f28bd3347f42226fc7b4e884"
+      "sha256": "980502c20dece0940a93d6c6b453e4fe9fe614212885d400da0703d32ff3c194"
     },
     {
       "repo": "canonical/core-base-desktop",
       "asset": "core26-desktop.snap",
       "as": "core26-desktop-variant.snap",
-      "sha256": "1e5e43eb04475eb8121d51fa20898b5ffebd345d8a0ec58814a78edc82d4afac"
+      "sha256": "629f1eae2626d1a4025f09113026a92e84d29317e7a1178cc9155101af099ed7"
     },
     {
       "repo": "canonical/ubuntu-desktop-session-snap",
       "asset": "ubuntu-desktop-session.snap",
       "as": "ubuntu-desktop-session.snap",
-      "sha256": "5f7cbc4262411a4924093e8a7724bb1b8746430daa33a091955c99b0be360847"
+      "sha256": "a7cc60d3646dca6374e54a5725b1f89288efca5cde5977f0c0689aa4c76b31c8"
     },
     {
       "repo": "canonical/gnome-desktop-runtime",
       "asset": "gnome-desktop-runtime.snap",
       "as": "gnome-desktop-runtime.snap",
-      "sha256": "4753d785e0d2b6485d978e3c43a193f864bbc718493eff918e253ff753f18122"
+      "sha256": "7c82082eb14332efdc524720399c3c34d12d9b9cc0de978207b9859fffde1382"
     },
     {
       "repo": "canonical/pipewire-snap",
@@ -47,7 +47,7 @@
       "repo": "canonical/provd-snap",
       "asset": "provd.snap",
       "as": "provd.snap",
-      "sha256": "fad3e7b9a62361a91eb3eeee302b96f1657e3cb569aa7b36b6af238ac0c42cdd"
+      "sha256": "551ad01da51876680dc1188d5e00c5b78c28f0fcac1aeb7ee3b7a0e665ce4c6c"
     },
     {
       "repo": "canonical/fprintd-snap",
@@ -108,7 +108,7 @@
     "gtk-common-themes": 1535,
     "mesa-2404": 1839,
     "network-manager": 1074,
-    "pc-kernel": 4023,
+    "pc-kernel": 4051,
     "snap-store": 1522,
     "udisks2": 126,
     "upower": 15
