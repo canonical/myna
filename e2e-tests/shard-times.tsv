@@ -22,7 +22,6 @@ captions-read-aloud-only	439	-	-
 choices	337	377	323
 choices-steps-outputs	317	335	346
 choices-steps-text	480	388	440
-choices-steps-translate	417	352	384
 daemon-interrupted	153	171	180
 diagnostics-drift	168	194	152
 dictation	211	202	206

@@ -439,7 +439,7 @@ and no `E2E_DIARIZATION_SNAP` it installs the snap and its component from the
 store instead (a `# requires:` word `A|B` is met by either), which proves what
 a person gets from the store.
 
-The `choices-steps-text`, `choices-steps-translate` and `choices-steps-outputs` suites
+The `choices-steps-text` and `choices-steps-outputs` suites
 (`# requires: E2E_MYNA_DEB E2E_TEXT_SNAP E2E_TEXT_COMP`, snapshot `rig`, each
 setting itself up from `suites/lib/choices-steps.sh`; one suite took 9 min) picks what no other suite does, on the real models and
 the tree's myna-text, with espeak-ng clips played into the virtual microphone:

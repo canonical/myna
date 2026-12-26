@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: rig
-# shard: 26
+# shard: 18
 # requires: E2E_MYNA_DEB
 # Three Settings choices that used to do something other than what they say,
 # on the installed snap and deb in a real desktop session, on the real models.

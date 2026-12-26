@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # snapshot: rig
 # desktops: gnome
-# shard: 27
+# shard: 23
 # requires: E2E_MYNA_SNAP
 # Captions follow every output stream of an app, not the first one: a browser
 # keeps a stream per tab, and the tab that plays is rarely the oldest.

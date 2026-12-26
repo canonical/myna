@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # snapshot: rig
-# shard: 12
+# shard: 31
 # requires: E2E_MYNA_DEB E2E_TEXT_SNAP E2E_TEXT_COMP
 # Steps Settings offers that no other suite picks, on the real models, seen in
 # the typed text (a person's "I picked it and nothing happened"; the rig is
-# lib/choices-steps.sh, the other parts are choices-steps-translate and
-# choices-steps-outputs):
+# lib/choices-steps.sh, the other part is choices-steps-outputs):
 #   1. a dictation with no steps hears the clip as said (the control for 2)
 #   2. Tidy up speech, Numbers as digits, Email and web addresses, Spoken
 #      punctuation and Emoji change each thing they name; Emoji alone
 #   3. Spanish speech, with English-only Tidy up speech in the setup: the step
 #      does not run and the Spanish words are typed as heard
+#   4. Translate to Spanish, then to German, on the same speech
 set -uo pipefail
 SUITE_NAME=choices-steps-text
 export SUITE_NAME
@@ -65,5 +65,20 @@ typed_has "Spanish: the Spanish words are typed" 'casa|familia|comer|quiero'
 typed_lacks "Spanish: no English was made of them" 'the |and |house'
 assert_on "Spanish: Tidy up speech did not run and the words are as heard" \
     "python3 -I myna-shot/typed-check.py unrun $HISTORY text.cleanup"
+
+step 4 "Translate to Spanish, then German"
+use "a setup translating to Spanish types" es "$TO_ES" "$TYPE"
+dictate es steps.wav
+evidence es
+typed_has "Spanish: Spanish words" 'martes|gracias|Cuesta|Escrib'
+typed_lacks "Spanish: none of the English sentences" 'I paid|We meet|Thank you|It costs'
+cp_es=$(on 'cp myna-shot/out/typed.txt myna-shot/out/typed-es.txt; cat myna-shot/out/typed.txt')
+use "a setup translating to German types" de "$TO_DE" "$TYPE"
+dictate de steps.wav
+evidence de
+typed_has "German: German words" 'Dienstag|Dank|kostet|Schreib'
+typed_lacks "German: none of the English sentences" 'I paid|We meet|Thank you|It costs'
+assert_on "German is not the Spanish text" '! cmp -s myna-shot/out/typed.txt myna-shot/out/typed-es.txt'
+echo "spanish: $cp_es"
 
 suite_status
