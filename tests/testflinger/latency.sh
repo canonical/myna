@@ -56,6 +56,18 @@ PYTHONPATH="$TREE/server/src" "$SNAP_DIR/bin/python3" "$HERE/latency_probe.py" \
     --guard "$HERE/out/detector" \
     --manifest "$HERE/out/fleurs-smoke/manifest.json" --clips 24 \
     --out probe-tree-detector.json 2>&1 | tee probe-tree-detector.out || true
+# Whisper tiny as the detector, to weigh its cost against its verdicts.
+if MYNA_LID_REPO=openai/whisper-tiny MYNA_LID_REVISION=169d4a4341b33bc18d8881c4b69c2e104e1cc0af \
+    "$HERE/out/uv-venv/bin/uv" run --script "$TREE/dev/language-detector/export_whisper_lid_onnx.py" \
+    "$HERE/out/detector-tiny" > detector-tiny-export.out 2>&1; then
+    PYTHONPATH="$TREE/server/src" "$SNAP_DIR/bin/python3" "$HERE/latency_probe.py" \
+        --model "/snap/myna-parakeet/components/$rev/model-parakeet-int8" \
+        --guard "$HERE/out/detector-tiny" \
+        --manifest "$HERE/out/fleurs-smoke/manifest.json" --clips 24 \
+        --out probe-tiny-detector.json 2>&1 | tee probe-tiny-detector.out || true
+else
+    echo "latency: tiny detector export failed, see detector-tiny-export.out"
+fi
 snap remove --purge myna-parakeet
 
 # 2. The bench through the installed snap, the server profiling.

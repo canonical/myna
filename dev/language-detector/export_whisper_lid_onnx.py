@@ -43,6 +43,7 @@ catches went from 71 and 56 to 71 and 57. See ``.kb/language-guard.md``.
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -54,8 +55,8 @@ from onnxruntime.quantization import QuantType, quantize_dynamic
 from transformers import WhisperFeatureExtractor, WhisperForConditionalGeneration
 from transformers.models.whisper import modeling_whisper
 
-REPO = "openai/whisper-base"
-REVISION = "e37978b90ca9030d5170a5c07aadb050351a65bb"
+REPO = os.environ.get("MYNA_LID_REPO", "openai/whisper-base")
+REVISION = os.environ.get("MYNA_LID_REVISION", "e37978b90ca9030d5170a5c07aadb050351a65bb")
 # What a staged directory says it was made from: the checkpoint, and this
 # script's output format (bump it when the files change shape).
 STAMP = f"{REPO}@{REVISION}+onnx2"
