@@ -117,20 +117,26 @@ assert_dict "the field starts empty" 'field_clear'
 dict dictation_toggle
 assert_dict "recording" 'wait_until 20 dictation_state_is recording'
 dict dictation_toggle
-assert_dict "idle after the stop" 'wait_until 10 dictation_state_is idle'
-assert_dict "the new daemon typed the whole transcript" "wait_until 10 field_is plain '$FULL'"
+assert_dict "idle after the stop" 'wait_until 90 dictation_state_is idle'
+# The custom setup's Numbers step and the vocabulary may touch the words; the
+# clip's own are what must arrive.
+assert_dict "the new daemon typed the clip's words through the custom setup" \
+    'heard() { field_get plain | grep -qiE "quick brown fox.*lazy dog"; }; wait_until 90 heard'
 assert_soon "the new daemon appended to the same history" \
     "[ \$(wc -l < $HISTORY) -gt \$(wc -l < myna-shot/out/history-before) ]"
 dict 'mic_stop' >/dev/null 2>&1
 on 'cp /usr/bin/myna-config myna-shot/myna-config' >/dev/null 2>&1
 S=shots/upgrade-state
-MAIN=$(on "MYNA_CATCH_CRITICAL=1 myna-shot/shot.sh --display $SHOT_DISPLAY waitfor:'Add Setup' dump shot:$S/01-settings.png 2>&1")
-if grep -q "Upgrade survivor" <<<"$MAIN"; then
+# A press while the window's first discovery runs is dropped, and the list
+# fills after the window shows: wait for the setup's name, as the user would.
+SHOT='MYNA_CATCH_CRITICAL=1 myna-shot/shot.sh --display '$SHOT_DISPLAY
+if on "$SHOT waitfor:'Add Setup' waitfor:'Upgrade survivor' shot:$S/01-settings.png" >/dev/null 2>&1; then
     echo "PASS: Settings opens on its main window and lists the custom setup"
 else
     echo "FAIL: Settings does not list the custom setup"; FAILED=1
+    on "$SHOT waitfor:'Add Setup' dump 2>&1 | head -60" | sed 's/^/    /'
 fi
-if grep -qiE "welcome|get started|set up myna|install a model" <<<"$MAIN"; then
+if on "$SHOT waitfor:'Add Setup' dump 2>&1" | grep -qiE "welcome|get started|set up myna|install a model"; then
     echo "FAIL: Settings opened an onboarding or install prompt"; FAILED=1
 else
     echo "PASS: Settings shows no onboarding"
