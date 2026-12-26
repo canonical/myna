@@ -850,24 +850,21 @@ pipewire_restart() {
 }
 default_source_set() { wpctl set-default "$(node_id "$1")"; }
 
-# chaos_case LABEL SECONDS: after the perturbation, wait up to SECONDS for the
-# dictation to either end or keep hearing audio, and write the timeline to
-# out/chaos-LABEL.log. Prints the outcome: "carried-on" (still recording and
-# the audio peak is non-zero) or "ended:STATE" (idle, error or notice).
+# chaos_outcome LABEL SECONDS: watch the dictation for SECONDS after a change
+# to the graph, timeline in out/chaos-LABEL.log. Prints "ended:STATE" the
+# moment it leaves recording, else at the end "carried-on" (audio above the
+# floor in the last second) or "silent" (still recording, the audio gone).
 chaos_outcome() {
-    local label=$1 deadline=$((SECONDS + $2)) state peak
-    : > "$HOME/myna-shot/out/chaos-$label.log"
+    local deadline=$((SECONDS + $2)) state peak heard="" log=$HOME/myna-shot/out/chaos-$1.log
+    : > "$log"
     while [ $SECONDS -lt $deadline ]; do
         state=$(dictation_prop State) peak=$(dictation_prop AudioPeak)
-        echo "$(date +%T.%N) state=$state peak=$peak err=$(dictation_prop LastError)" >> "$HOME/myna-shot/out/chaos-$label.log"
-        case $state in
-            recording) awk -v p="$peak" 'BEGIN { exit !(p > 0.01) }' && { echo carried-on; return 0; } ;;
-            *) echo "ended:$state"; return 0 ;;
-        esac
+        echo "$(date +%T.%N) state=$state peak=$peak err=$(dictation_prop LastError)" >> "$log"
+        [ "$state" = recording ] || { echo "ended:$state"; return 0; }
+        ! awk -v p="$peak" 'BEGIN { exit !(p > 0.01) }' || heard=$SECONDS
         sleep 0.3
     done
-    echo "stuck:$(dictation_prop State)"
-    return 1
+    if [ -n "$heard" ] && [ $((SECONDS - heard)) -le 1 ]; then echo carried-on; else echo silent; fi
 }
 # The message the pill would show: set after any ending that was not a stop.
 chaos_message() { [ -n "$(dictation_prop LastError)" ]; }

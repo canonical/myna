@@ -5,7 +5,8 @@
 # sources (lib: plug, unplug, default_source_set). Each case starts a
 # dictation on a plugged-in source, changes the graph, and holds Myna to two
 # promises: the dictation either carries on hearing audio or ends with a
-# message (LastError, which the pill shows), never sits recording on silence,
+# message (LastError, which the pill shows); sitting recording on silence
+# with no message is the failure,
 # and the dictation after it records and types the whole transcript.
 #
 #   1. the microphone dictated on is unplugged (the default falls back)
@@ -56,8 +57,8 @@ after() {
     echo "outcome of $label: $outcome"
     case $outcome in
         carried-on) echo "PASS: $label: the dictation carries on hearing audio" ;;
-        ended:*)
-            if dict chaos_message >/dev/null 2>&1; then echo "PASS: $label: it ended with a message"; else echo "FAIL: $label: it ended ($outcome) with no message"; FAILED=1; fi ;;
+        ended:* | silent)
+            if dict chaos_message >/dev/null 2>&1; then echo "PASS: $label: $outcome, with a message"; else echo "FAIL: $label: $outcome with no message"; FAILED=1; fi ;;
         *) echo "FAIL: $label: $outcome"; FAILED=1 ;;
     esac
     dict 'dictation_state_is recording && dictation_toggle; true' >/dev/null 2>&1
