@@ -175,7 +175,7 @@ async def test_streaming_cut_constants_are_configurable(monkeypatch):
     async def emit(_event):
         pass
 
-    await adapter._run_streaming_session(object(), empty_audio(), emit)
+    await adapter._run_streaming_session(SimpleNamespace(device="cpu"), empty_audio(), emit)
 
     strategy = captured["strategy"]
     assert isinstance(strategy, SilenceCut)
@@ -183,6 +183,31 @@ async def test_streaming_cut_constants_are_configurable(monkeypatch):
     assert strategy._silence_cut == 0.25
     assert strategy._force_cut == 7.0
     assert captured["kwargs"]["window_cap_seconds"] == 12.0
+
+
+@pytest.mark.parametrize(("device", "tail"), [("cpu", True), ("cuda", False)])
+async def test_only_the_cpu_engine_decodes_drafts_from_their_tail(monkeypatch, device, tail):
+    """A GPU draft is mostly fixed cost: a frozen head cost it draft accuracy
+    and saved little (server/.kb/model-evaluation.md)."""
+    adapter = ParakeetAdapter(streaming=True)
+    captured = {}
+
+    async def fake_loop(audio, emit, decode, strategy, **kwargs):
+        captured.update(kwargs)
+        return ""
+
+    monkeypatch.setattr("myna.testbed.streaming.loop.run_streaming_loop", fake_loop)
+
+    async def empty_audio():
+        for _ in ():
+            yield b""  # pragma: no cover - async iterator shape only
+
+    async def emit(_event):
+        pass
+
+    await adapter._run_streaming_session(SimpleNamespace(device=device), empty_audio(), emit)
+
+    assert captured["draft_tail"] is tail
 
 
 async def test_a_session_that_wants_its_text_early_is_cut_short(monkeypatch):
@@ -817,7 +842,7 @@ async def test_partial_dials_reach_the_loop(monkeypatch):
     async def emit(_event):
         pass
 
-    await adapter._run_streaming_session(object(), empty_audio(), emit)
+    await adapter._run_streaming_session(SimpleNamespace(device="cpu"), empty_audio(), emit)
 
     assert captured["partial_cadence_seconds"] == 0.25
     assert captured["partial_tail_seconds"] == 4.0
@@ -841,7 +866,7 @@ async def test_zero_tail_means_the_whole_window(monkeypatch):
     async def emit(_event):
         pass
 
-    await adapter._run_streaming_session(object(), empty_audio(), emit)
+    await adapter._run_streaming_session(SimpleNamespace(device="cpu"), empty_audio(), emit)
 
     assert captured["partial_tail_seconds"] is None
 
@@ -864,7 +889,7 @@ async def test_zero_cadence_disables_partials(monkeypatch):
     async def emit(_event):
         pass
 
-    await adapter._run_streaming_session(object(), empty_audio(), emit)
+    await adapter._run_streaming_session(SimpleNamespace(device="cpu"), empty_audio(), emit)
 
     assert captured["partial_cadence_seconds"] is None
 

@@ -68,6 +68,7 @@ from myna.core import (
 from myna.core.zones import zone
 from myna.testbed.harness import StreamingTelemetry
 
+from .drafts import Drafts
 from .strategies import (
     TAIL_GUARD_S,
     UNSPACED_CHARS,
@@ -543,8 +544,13 @@ async def run_streaming_loop(
     timestamp_granularity: str | None = None,
     collected_segments: list[Segment] | None = None,
     decide_seams: bool = False,
+    draft_tail: bool = False,
 ) -> str:
-    """``decide_seams`` withholds the mark a pause cut's region ends on and
+    """``draft_tail`` has a draft decode only what the words it already froze
+    leave it (see [`Drafts`]), for an engine whose decode cost grows with the
+    window; the default decodes the whole uncommitted window every tick.
+
+    ``decide_seams`` withholds the mark a pause cut's region ends on and
     decides it, with the next region's first word's capital, by one more
     decode across the cut (see [`_join_seam`]): for a decoder that guesses
     a full stop at the end of every region it hears alone (Parakeet).
@@ -598,6 +604,7 @@ async def run_streaming_loop(
             timestamp_granularity=timestamp_granularity,
             collected_segments=collected_segments,
             decide_seams=decide_seams,
+            draft_tail=draft_tail,
         )
     finally:
         executor.shutdown(wait=False)
@@ -622,6 +629,7 @@ async def _run(
     timestamp_granularity: str | None = None,
     collected_segments: list[Segment] | None = None,
     decide_seams: bool = False,
+    draft_tail: bool = False,
 ) -> str:
     # perf T03: additive, outside the commit/alignment logic below -- with
     # telemetry=None (every production call today) this is one branch per
@@ -645,6 +653,7 @@ async def _run(
         timestamp_granularity,
         collected_segments,
         decide_seams,
+        draft_tail,
     ).run()
 
 
@@ -671,6 +680,7 @@ class _StreamingRun:
         timestamp_granularity: str | None = None,
         collected_segments: list[Segment] | None = None,
         decide_seams: bool = False,
+        draft_tail: bool = False,
     ) -> None:
         self.audio = audio
         self.emit = emit
@@ -706,6 +716,7 @@ class _StreamingRun:
         self.seam: tuple[str, str] | None = None
         self.seam_audio: tuple[NDArray[np.float32], int, int] | None = None
         self.seam_guess: tuple[str, int, list[Word]] | None = None
+        self.drafts = Drafts() if draft_tail else None
 
     async def timed_decode(
         self, samples: NDArray[np.float32], offset: float, kind: str
@@ -722,6 +733,28 @@ class _StreamingRun:
             hyp = await run(samples, offset)
             self.telemetry.record(kind, len(samples) / RATE, time.perf_counter() - t0)
             return hyp
+
+    async def draft(self) -> list[Word] | None:
+        """The words a draft shows: the window decoded from the last frozen
+        word on (the whole of it under a tail cap, which trades the head away
+        by design), or ``None`` for nothing to show this tick."""
+        if self.partial_tail_seconds or self.drafts is None:
+            return await _chunked_partial(
+                self.window,
+                functools.partial(self.timed_decode, kind="partial"),
+                self.fresh_words,
+                self.partial_tail_seconds,
+            )
+        first = self.drafts.first_sample(self.window)
+        if first is None:
+            offset, samples = self.window.start, self.window.samples()
+        else:
+            offset, samples = first / RATE, self.window.samples(first=first)
+        hyp = await self.timed_decode(samples, offset, "partial")
+        if not hyp.words:
+            return None
+        shown = self.drafts.stitch(list(hyp.words), self.window.end)
+        return self.fresh_words(shown) or None
 
     async def emit_committed(self, text: str, words: list[Word]) -> None:
         segs = words_to_segments(words, text, self.timestamp_granularity)
@@ -845,6 +878,8 @@ class _StreamingRun:
         self.window.retire(cut, keep_overlap=keep_overlap)
         self.last_unstable = ""  # I4: the commit resolves the epoch
         self.last_partial_wall = 0.0  # the window shrank; its cost estimate is stale
+        if self.drafts is not None:
+            self.drafts.reset()
 
     async def force_boundary(self) -> None:
         """The window is full and audio is still waiting: final-process the
@@ -956,12 +991,7 @@ class _StreamingRun:
                     self.last_decode_end = self.window.end
                     if self.partial_cadence_seconds and self.window.window_seconds >= MIN_DECODE_S:
                         tick_t0 = time.perf_counter()
-                        words = await _chunked_partial(
-                            self.window,
-                            functools.partial(self.timed_decode, kind="partial"),
-                            self.fresh_words,
-                            self.partial_tail_seconds,
-                        )
+                        words = await self.draft()
                         self.last_partial_wall = time.perf_counter() - tick_t0
                         mark = ""
                         if words and self.seam is not None:

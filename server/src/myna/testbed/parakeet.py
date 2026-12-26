@@ -1734,6 +1734,7 @@ class ParakeetAdapter:
             timestamp_granularity=timestamp_granularity,
             collected_segments=segments,
             decide_seams=not early,
+            draft_tail=model.device == "cpu",
         )
         if lost and not transcript.strip():
             await emit(speech_lost_error())
