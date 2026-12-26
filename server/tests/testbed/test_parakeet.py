@@ -45,6 +45,7 @@ from myna.testbed.parakeet import (
     BATCH_WINDOW_CAP_S,
     CUDA_BUCKET_FRAMES,
     CUDA_PROVIDER,
+    FP16_ENCODER_FILE,
     FP32_ENCODER_FILE,
     FP32_JOINT_FILE,
     INT8_ENCODER_FILE,
@@ -913,6 +914,23 @@ def test_model_files_reads_the_precision_off_the_decoder_joint(tmp_path):
         assert files.decoder_joint == str(directory / joint)
 
 
+def test_model_files_prefers_an_fp16_encoder_on_cuda_only(tmp_path):
+    _touch(tmp_path, FP32_ENCODER_FILE, FP16_ENCODER_FILE, FP32_JOINT_FILE)
+    on_cuda = model_files(str(tmp_path), "cuda")
+    assert on_cuda.precision == "fp16"
+    assert on_cuda.encoder == str(tmp_path / FP16_ENCODER_FILE)
+    assert on_cuda.decoder_joint == str(tmp_path / FP32_JOINT_FILE)
+    on_cpu = model_files(str(tmp_path))
+    assert (on_cpu.precision, on_cpu.encoder) == ("fp32", str(tmp_path / FP32_ENCODER_FILE))
+
+
+def test_model_files_serves_an_fp16_only_dir_on_cuda_and_refuses_it_on_the_cpu(tmp_path):
+    _touch(tmp_path, FP16_ENCODER_FILE, FP32_JOINT_FILE)
+    assert model_files(str(tmp_path), "cuda").precision == "fp16"
+    with pytest.raises(FileNotFoundError, match=FP32_ENCODER_FILE):
+        model_files(str(tmp_path))
+
+
 def test_model_files_refuses_a_dir_with_two_precisions(tmp_path):
     _touch(tmp_path, FP32_ENCODER_FILE, FP32_JOINT_FILE, INT8_ENCODER_FILE, INT8_JOINT_FILE)
     with pytest.raises(FileNotFoundError, match="exactly one decoder_joint"):
@@ -1036,6 +1054,30 @@ def test_cuda_init_serves_on_the_cpu_when_the_cuda_provider_cannot_load(tmp_path
     assert model.device == "cpu"
     assert model._decoder_joint.requested_providers == ["CPUExecutionProvider"]
     assert model._encoder_run_options is None
+
+
+def test_cuda_init_loads_the_fp16_encoder_and_the_cpu_falls_back_to_the_fp32_one(
+    tmp_path, monkeypatch
+):
+    _touch(tmp_path, FP32_ENCODER_FILE, FP16_ENCODER_FILE, FP32_JOINT_FILE)
+    (tmp_path / "vocab.txt").write_text("<blk> 0\n", encoding="utf-8")
+    _fake_ort(monkeypatch, _FakeSession)
+    on_gpu = _ParakeetOnnx(str(tmp_path), device="cuda")
+    assert on_gpu._encoder.path == str(tmp_path / FP16_ENCODER_FILE)
+    assert on_gpu._decoder_joint.path == str(tmp_path / FP32_JOINT_FILE)
+
+    _fake_ort(monkeypatch, _CudaLessSession)
+    no_gpu = _ParakeetOnnx(str(tmp_path), device="cuda")
+    assert no_gpu.gpu_unavailable
+    assert no_gpu._encoder.path == str(tmp_path / FP32_ENCODER_FILE)
+
+
+def test_an_fp16_only_dir_without_a_gpu_says_the_encoder_needs_one(tmp_path, monkeypatch):
+    _touch(tmp_path, FP16_ENCODER_FILE, FP32_JOINT_FILE)
+    (tmp_path / "vocab.txt").write_text("<blk> 0\n", encoding="utf-8")
+    _fake_ort(monkeypatch, _CudaLessSession)
+    with pytest.raises(RuntimeError, match="needs the GPU"):
+        _ParakeetOnnx(str(tmp_path), device="cuda")
 
 
 class _OrtFail(Exception):
