@@ -94,7 +94,29 @@ assert_on "config writes a key, and reset restores it" \
     && myna config reset captions-fade-on-pause'
 assert_on "no unit failed" '[ -z "$(systemctl --user --failed --no-legend)" ] || { systemctl --user --failed --no-pager; exit 1; }'
 
-echo "-- 6. the HUD: the Shell extension myna-config ships, on a fresh login"
+HOSTED=''
+case $DESKTOP in xubuntu) HOSTED=x11 ;; kde) HOSTED=layer-shell ;; esac
+if [ -n "$HOSTED" ]; then
+    echo "-- 6. the pill, drawn by the host myna-config autostarts"
+    dict 'mic_stop' >/dev/null 2>&1
+    assert_dict "the HUD host started with the session" 'pgrep -u "$USER" -x myna-hud-host'
+    assert_dict "the host's binary is the packaged one" \
+        '[ "$(readlink /proc/$(pgrep -u "$USER" -xo myna-hud-host)/exe)" = /usr/libexec/myna-config/myna-hud-host ]'
+    assert_dict "the HUD runs as the session's kind of host ($HOSTED)" "wait_until 30 hud_host_kind_is $HOSTED"
+    dict journal_mark
+    dict 'daemon_restart'
+    assert_dict "the HUD registered with the new daemon" 'wait_until 30 hud_registered'
+    dict 'mic_start myna-shot/speech.wav'
+    assert_dict "the field is focused afresh" 'field_clear; field_focus other && field_focus plain'
+    dict dictation_toggle
+    assert_dict "recording" 'wait_until 20 dictation_state_is recording'
+    assert_dict "the first segment lands" "wait_until 10 field_is plain '$FIRST'"
+    assert_dict "the pill shows while listening" 'wait_until 10 pill_shows'
+    dict dictation_toggle
+    assert_dict "idle after the stop" 'wait_until 10 dictation_state_is idle'
+    assert_dict "the HUD logged no GTK critical" '! grep -q CRITICAL "$HOME/myna-shot/out/hud-host.log" 2>/dev/null'
+else
+    echo "-- 6. the HUD: the Shell extension myna-config ships, on a fresh login"
 UUID=myna-shell@canonical.com
 assert_on "the extension is in the shared extensions directory" "test -s /usr/share/gnome/gnome-shell/extensions/$UUID/metadata.json"
 assert_on "no snap path in the extension's metadata" "! grep -q snap /usr/share/gnome/gnome-shell/extensions/$UUID/metadata.json"
@@ -119,5 +141,6 @@ assert_dict "idle after the stop" 'wait_until 10 dictation_state_is idle'
 assert_dict "the whole transcript is in the field" "wait_until 10 field_is plain '$FULL'"
 assert_on "the extension is still active" "[ \"\$($EXTENSION_INFO | grep -o \"'state': <[0-9.]*>\" | grep -o '[0-9]' | head -1)\" = 1 ]"
 dict 'mic_stop' >/dev/null 2>&1
+fi
 
 suite_status
