@@ -63,6 +63,9 @@ after() {
     # The next dictation, on the e2e microphone, which is always there.
     assert_dict "$label: the e2e microphone is the default" 'default_source_set myna-e2e-mic; default_source_is myna-e2e-mic'
     assert_dict "$label: the field is cleared" 'field_clear'
+    # Refocused: GNOME Shell keeps a cleared field's old surrounding text
+    # until focus moves, so a dictation straight after would open with a space.
+    assert_dict "$label: the plain field is focused afresh" 'field_focus other && field_focus plain'
     assert_dict "$label: the next dictation records" 'dictation_start 20'
     assert_dict "$label: the next dictation hears audio" 'wait_until 10 dictation_hears_audio'
     assert_dict "$label: the next dictation types its first words" "wait_until 15 field_is plain '$FIRST'"
