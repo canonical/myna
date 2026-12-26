@@ -25,6 +25,36 @@ def test_log_mel_has_as_many_frames_as_the_encoder_takes():
     assert np.allclose(short, log_mel(window, filters)[:, :, :1000])
 
 
+def test_the_detector_feeds_the_encoder_as_many_frames_as_it_declares(tmp_path, monkeypatch):
+    import json
+
+    import onnxruntime as ort
+
+    from myna.testbed.language_guard import whisper_detector
+
+    seen = []
+
+    class Session:
+        def __init__(self, path, options):
+            self.encoder = path.endswith("encoder.int8.onnx")
+
+        def get_inputs(self):
+            return [types.SimpleNamespace(shape=[1, 80, 1000])]
+
+        def run(self, _outputs, feeds):
+            if self.encoder:
+                seen.append(feeds["mel"].shape)
+                return [np.zeros((1, 500, 512), dtype=np.float32)]
+            return [np.array([[0.0, 3.0]], dtype=np.float32)]
+
+    monkeypatch.setattr(ort, "InferenceSession", Session)
+    np.save(tmp_path / "mel-filters.npy", np.ones((80, 201), dtype=np.float32))
+    (tmp_path / "languages.json").write_text(json.dumps(["en", "ko"]), encoding="utf-8")
+    language, _ = whisper_detector(str(tmp_path))(np.zeros(48_000, dtype=np.float32))
+    assert seen == [(1, 80, 1000)]
+    assert language == "ko"
+
+
 def test_two_agreeing_confident_windows_outside_parakeet_flag_the_language():
     assert verdict(("ko", 0.93), ("ko", 0.81)) == "ko"
 
