@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: installed
-# shard: 7
+# shard: 28
 # backends: store
 # The VM's store Parakeet is tested here, never the branch's own build: snapd
 # cannot fetch gpu-nvidia for a sideloaded revision.

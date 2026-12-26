@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: dictation
-# shard: 25
+# shard: 10
 # Microphones that come and go while the daemon dictates, on virtual PipeWire
 # sources (lib: plug, unplug, default_source_set). Each case starts a
 # dictation on a plugged-in source, changes the graph, and holds Myna to two
