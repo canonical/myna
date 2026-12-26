@@ -5,6 +5,7 @@ Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
 XSBC-Original-Maintainer: Charles <charles05@canonical.com>
 Build-Depends: debhelper-compat (= 13),
                cargo (>= 1.85),
+               dh-python,
                libadwaita-1-dev (>= 1.6),
                libclang-dev,
                libglib2.0-dev,
@@ -27,6 +28,7 @@ Depends: ${misc:Depends},
          myna-diarization (>= ${source:Version}),
          myna-models (>= ${source:Version}),
          myna-piper (>= ${source:Version}),
+         myna-server (>= ${source:Version}),
          myna-text (>= ${source:Version}),
 Description: offline speech-to-text dictation, the full native stack
  Myna types what you say into the focused application, with the speech
@@ -109,6 +111,23 @@ Recommends: libonnxruntime1.23,
 Description: Myna speaker-labelling provider
  myna-diarization is the socket-activated provider that labels who spoke
  in a recording. Its model is fetched with myna-models.
+
+Package: myna-server
+Architecture: all
+Depends: ${misc:Depends},
+         ${python3:Depends},
+         myna-common (>= ${source:Version}),
+         python3-numpy,
+         python3-websockets,
+Recommends: myna-models,
+            python3-onnxruntime,
+Description: Myna speech-to-text server
+ The Python server that hosts a speech model behind Myna's socket
+ protocol. myna-server@FAMILY.socket, a systemd user unit, starts it on the
+ first connection and it exits when idle. The scripted fake family works
+ with the packages above; a model family needs its runtime as well
+ (python3-onnxruntime for the ONNX ones) and the model, fetched with
+ myna-models.
 
 Package: myna-models
 Architecture: all

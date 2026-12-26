@@ -19,7 +19,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)
 series=${SERIES:-resolute}
 
-if [ -n "$(git -C "$root" status --porcelain -- client install server/src/myna/models text-snap/models translation-snap/models myna-native-deb)" ]; then
+if [ -n "$(git -C "$root" status --porcelain -- client install server/src/myna text-snap/models translation-snap/models myna-native-deb)" ]; then
     echo "warning: uncommitted changes under what this packs are not staged (git archive reads HEAD)" >&2
 fi
 
@@ -35,7 +35,7 @@ git -C "$root" archive HEAD LICENSE install client/Cargo.toml client/Cargo.lock 
     client/myna-core client/myna-graphs client/myna-settings client/myna-platform client/myna-platform-linux \
     client/myna-freedesktop client/myna-audio client/myna-control client/myna-orchestrator client/myna-providers \
     client/myna-cli client/myna-desktop client/myna-hud client/myna-captions client/myna-text client/myna-piper \
-    client/myna-diarization server/src/myna/models text-snap/models translation-snap/models \
+    client/myna-diarization server/src/myna text-snap/models translation-snap/models \
     | tar -x -C "$stage"
 # The workspace sits at the top of the source, as install.sh expects client/.
 echo "$upstream" > "$stage/client/.version"
