@@ -250,6 +250,7 @@ impl Producer {
             snr_db: self.snr.snr_db(),
             last_voice: self.voice.last_voice(),
             last_speech: self.voice.last_speech(),
+            last_sound: self.voice.last_sound(),
         });
     }
 }
