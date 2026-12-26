@@ -66,6 +66,7 @@ interrupted() {
     assert_dict "the daemon is back and idle" 'wait_until 60 dictation_state_is idle'
     assert_dict "the person's IBus engine is global again" \
         'session_env; wait_until 10 sh -c "[ \"\$(ibus engine)\" = \"\$(cat myna-shot/out/engine-before)\" ]"'
+    echo "  IBus engine before: $(dict 'cat myna-shot/out/engine-before' 2>&1) now: $(dict 'session_env; ibus engine 2>&1 | tail -1' 2>&1)"
     [ "$at" = press ] || assert_dict "what was typed before is in the field once" 'field_has_once plain "quick brown fox"'
     # shellcheck disable=SC2016 # expands in the VM
     assert_dict "nothing typed before was lost" \
