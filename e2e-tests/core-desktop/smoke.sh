@@ -61,5 +61,7 @@ check denials bash /tmp/in-vm.sh denials "$start" /tmp/denials.allow
 vm shot "$art/screen.png" || true
 vm ssh "journalctl -b --no-pager -o short-monotonic" >"$art/journal.log" 2>&1 || true
 vm ssh "journalctl --user -b --no-pager" >"$art/user-journal.log" 2>&1 || true
+# The daemon's own lines: daemon.log is the output of the `daemon` check above.
+vm ssh "journalctl --user -b --no-pager -u snap.myna.myna.service" >"$art/myna-daemon.log" 2>&1 || true
 vm ssh "snap connections myna; snap list" >"$art/snaps.log" 2>&1 || true
 exit "$failed"
