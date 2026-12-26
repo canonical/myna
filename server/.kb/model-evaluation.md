@@ -43,7 +43,7 @@ Edge speech triggers it: random windows starting or ending mid-speech collapse ~
 Two distinct causes when a window opens mid-speech (rare in dictation: only forced 60 s cuts or mid-word starts):
 
 - **Silence gate (fixed)** - `faster-whisper` skips a 30 s window when `no_speech_prob > 0.6` and `avg_logprob <= _LOG_PROB_THRESHOLD` (-0.5); mid-word openings land inside both and silently drop text (pad ladders only jitter `no_speech_prob` across 0.6). Batch decode now sets `no_speech_threshold=None` whenever `has_speech` is true (quiet/empty audio keeps the gate).
-- **Beam pruning (unfixed)** - Beam 5 occasionally prunes the valid head hypothesis (~1/160 mid-speech windows); no beam size eliminates all losses, beam 1 costs +0.50 pp WER, and greedy-seeding requires patching private `faster-whisper` internals for no net win. Unrecovered losses surface as a warning or `speech_not_transcribed`.
+- **Beam pruning (unfixed, cannot be fixed cheaply)** - Beam 5 occasionally prunes the valid head hypothesis; no beam size eliminates all losses, beam 1 costs +0.50 pp WER, and greedy-seeding requires patching private `faster-whisper` internals for no net win. Unrecovered losses surface as a warning or `speech_not_transcribed`. Why it happens: a window that opens mid-word has two near-equal continuations, one that reads the clipped head ("go to the devil.") and one that skips to the first full sentence; their total log-likelihoods differ by 0.01 (-12.58 against -12.59), so beam search picks by noise and any perturbation reshuffles which windows lose (2026-12-26, small, one window opened at 26.6 s of the fixture, GPU fp16: beam 5 loses it, beam 6 keeps it for 6 s and 8 s windows and loses it for 12.4 s, `without_timestamps` keeps the 12.4 s windows and loses the others; `length_penalty`, `patience`, `max_initial_timestamp`, `best_of`, `temperature`, `suppress_blank` and `condition_on_previous_text` move nothing or reshuffle). How often: 3 head losses in 1410 fixture windows (GPU, 282 offsets x 5 lengths, all one 0.1 s slot of offsets, one phrase), 0 in 260 LibriSpeech windows and 0 in 439 fixture windows on the CPU; the "0.6%" of 2026-12-05 was one session in 160, whose 95% interval is 0.02 to 3.4%, so the 160-session rig cannot show an improvement (one discordant pair gives McNemar p = 1.0, and p < 0.05 needs six). Product windows open mid-speech only on a forced 60 s cut or a session started mid-word, so the product rate is far below the rig's. What was tried to catch it: a 3 s pre-decode still pays the 30 s padded encode (56% of a CPU decode on small int8), so it costs 40% of a decode; a greedy probe of 16 tokens over the cached encoder output costs 18% (CPU) to 27% (GPU) of a decode, flags 0.7% to 4.8% of windows by whether its first two words appear in the beam-5 text, and a re-decode with the probe's words as `prefix` recovered 2 of 3 losses and turned the third into a 14-word loss; keeping the longer of the two outputs gives 3 true losses to 1, 0 new, at +32% mean decode time against a +5% budget. Not shipped.
 
 ## Keyword biasing and post-decode correction
 
@@ -167,3 +167,22 @@ After the stutter rule stopped collapsing repeats set off by a comma (0/72 liter
 
 - v1 beats the shipped tagger on all three and is the pinned model (Charles, 2026-12-11), though 4/72 literal damage still misses the 1/72 bar: "or rather" twice, "card or, I mean, cash", "a coffee, actually, and" (loses "actually").
 - The rule change moved no tidy output: stutter and filler recall are unchanged.
+
+## Self-repair bar, second attempt (2026-12-26)
+
+Question: can rules, the pinned tagger plus a guard, or a retrain reach precision 0.95 with at most 1 of 72 literal cases damaged? `self-repair-en.md` has since grown to 67 repairs and 87 literals (the 72 are the ones that are neither `fluent` nor `lookalike`). Because that set tuned every earlier change, `self-repair-en-heldout.md` (29 repairs, 44 literals, written first and blind to every candidate) reads the numbers on text nobody tuned on. Words deleted, chug, tau 0.9:
+
+| system | tuned set P / R, literal damaged | held-out P / R, literal damaged |
+|---|---|---|
+| "scratch that" rule | 1.00 / 0.12, 0/87 | 1.00 / 0.00, 0/44 |
+| anchored cue rule | 0.94 / 0.25, 1/87 | 1.00 / 0.33, 0/44 |
+| cue rule "X, no, Y" | 0.75 / 0.52, 9/87 | 0.73 / 0.73, 3/44 |
+| pinned tagger v1 | 0.94 / 0.78, 5/87 (4/72) | 0.88 / 0.88, 3/44 |
+| v1 plus a guard that restores cue-only deletions | 0.95 / 0.76, 3/87 (2/72) | 0.88 / 0.88, 3/44 |
+| retrain v3 (aside negatives added to `gen.py`) | 0.95 / 0.73, 3/87 (2/72) | 0.84 / 0.81, 4/44 |
+
+- **No candidate meets the bar.** The best on the tuned set is precision 0.95 with 2/72 damaged; on unseen text the pinned tagger is 0.88 with 3/44. The tuned-set precision overstates by about 6 points.
+- The guard (a deletion of only "actually", "I mean", "wait", "no", "sorry" or "or rather" is put back) repairs "card or, I mean, cash" and "a coffee, actually, and" and nothing on unseen text. Retraining with comma-bracketed asides as negatives fixes the shapes it imitates and moves the held-out set the wrong way (4/44).
+- Raising tau to 0.97 (precision 0.93 tuned, 0.86 held-out) and keeping a deletion only when both v1 and v2 make it (0.93 and 0.85) buy no precision; the damaged cases are the same.
+- What stays damaged is "or rather", "wait" and "actually" used as asides ("He is, or rather was, a teacher", "Just a moment, wait, I can hear something"). "forty, or rather, fourteen" replaces and "a doctor, or rather a surgeon" refines; the words are the same and the difference is meaning, which a 46 MB word tagger and a rule on form do not have. Two of the five damaged literals in the tuned set are such refinements, and the labels there are a judgement call.
+- Ship bar for a model stays as set. Reaching it needs a larger, double-labelled set and a model that reads meaning; neither this tagger family nor a guard on its output gets there.
