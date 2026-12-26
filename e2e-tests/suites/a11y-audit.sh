@@ -35,7 +35,7 @@ page Plugins "click:Plugins@list item" "waitfor:Speech Models" "a11y:Plugins"
 page "Past Dictations" "click:Past Dictations" "waitfor:Keep a Record" "a11y:Past Dictations"
 
 step 3 "the menus"
-page "Main Menu" mark "click:Main Menu" "waitfor:About" "a11y:Main Menu:new"
+page "Main Menu" mark "click:Main Menu" "waitfor:Report an Issue" "a11y:Main Menu:new"
 page "Add Setup menu" mark "click:Add Setup" "waitfor:Start from scratch" "a11y:Add Setup menu:new"
 
 step 4 "a setup and its Add Step page"
