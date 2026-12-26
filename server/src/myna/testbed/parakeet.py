@@ -63,6 +63,7 @@ and for the retry that recovers most of it.
 from __future__ import annotations
 
 import asyncio
+import atexit
 import functools
 import logging
 import os
@@ -619,6 +620,13 @@ class _ParakeetOnnx:
             os.path.join(model_dir, "nemo128.onnx"), opts(1), providers=cpu
         )
         encoder_opts = opts(encoder_threads or _encoder_threads())
+        ort_profile = (
+            os.environ.get("MYNA_PROFILE_DIR") if os.environ.get("MYNA_ORT_PROFILE") else None
+        )
+        if ort_profile:
+            # The profiler run (.kb/profiling.md): ORT's own trace of the encoder, kernels included.
+            encoder_opts.enable_profiling = True
+            encoder_opts.profile_file_prefix = os.path.join(ort_profile, "ort-encoder")
         _log.info("parakeet encoder: %s on %s", files.precision, device)
         try:
             self._encoder = ort.InferenceSession(files.encoder, encoder_opts, providers=providers)
@@ -635,6 +643,8 @@ class _ParakeetOnnx:
         # a kernel module that did not build. The session it built is a
         # working CPU one, so serve on it, slower, and say so each session,
         # rather than fail every utterance (#49).
+        if ort_profile:
+            atexit.register(self._encoder.end_profiling)
         self.gpu_unavailable = device == "cuda" and not _on_cuda(self._encoder)
         if self.gpu_unavailable:
             _log.warning("parakeet: the CUDA provider did not load; serving on the CPU")

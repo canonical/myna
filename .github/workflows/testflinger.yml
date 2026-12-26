@@ -12,7 +12,9 @@
 # TESTFLINGER_SECRET_KEY; the lab runs only where TESTFLINGER_QUEUE is set,
 # which also names continuity's machine unless TESTFLINGER_CONTINUITY_QUEUE
 # does. `npu`: the amd-npu engine's accuracy on the XDNA2 machines (noble),
-# provisioned from the OEM ISO in TESTFLINGER_NPU_IMAGE_<platform>.
+# provisioned from the OEM ISO in TESTFLINGER_NPU_IMAGE_<platform>. `latency`:
+# a diagnostic, dispatched by hand with the `suites` input (never nightly):
+# where the batch final latency goes, with the region profiler on.
 name: Testflinger
 
 on:
@@ -26,6 +28,9 @@ on:
         default: false
       platforms:
         description: Run only these platforms, space separated (intel amd nvidia arm64 resolute krackan strix-halo); empty runs all
+        default: ""
+      suites:
+        description: Run only these suites, space separated (accuracy continuity npu latency); empty runs all but latency, the diagnostic
         default: ""
 
 jobs:
@@ -41,6 +46,9 @@ jobs:
           - {suite: accuracy, platform: amd, queue: 202104-28937}
           - {suite: accuracy, platform: nvidia, queue: 202202-29946}
           - {suite: accuracy, platform: arm64, queue: "202204-30166,202204-30167"}
+          - {suite: latency, platform: intel, queue: 202102-28727}
+          - {suite: latency, platform: amd, queue: 202104-28937}
+          - {suite: latency, platform: nvidia, queue: 202202-29946}
           - {suite: continuity, platform: resolute, queue: ""}
           - {suite: npu, platform: krackan, queue: 202502-36318}
           - {suite: npu, platform: strix-halo, queue: 202507-37016}
@@ -54,8 +62,13 @@ jobs:
         env:
           PLATFORMS: ${{ inputs.platforms }}
           PLATFORM: ${{ matrix.platform }}
+          SUITES: ${{ inputs.suites }}
+          SUITE: ${{ matrix.suite }}
         run: |
-          case " ${PLATFORMS:-$PLATFORM} " in *" $PLATFORM "*) echo run=1 ;; *) echo run=0 ;; esac >> "$GITHUB_OUTPUT"
+          run=0
+          case " ${PLATFORMS:-$PLATFORM} " in *" $PLATFORM "*) run=1 ;; esac
+          case " ${SUITES:-accuracy continuity npu} " in *" $SUITE "*) ;; *) run=0 ;; esac
+          echo "run=$run" >> "$GITHUB_OUTPUT"
       - if: steps.pick.outputs.run == '1'
         uses: actions/checkout@v6
       - if: steps.pick.outputs.run == '1'
