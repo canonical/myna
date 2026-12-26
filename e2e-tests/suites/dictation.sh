@@ -137,7 +137,16 @@ assert_dict "r$round: the field is cleared" 'field_clear'
 assert_dict "r$round: the plain field is focused afresh" 'field_focus other && field_focus plain'
 # Jitter: CPU hogs for the hold and the acquire, a random head start, so the
 # repeats and the poke handling come late and uneven.
-dict "mkdir -p myna-shot/out; n=\$(nproc); for i in \$(seq 1 \$((n*2))); do (timeout 6 sh -c 'while :; do :; done' &) ; done; sleep 0.\$((RANDOM%9)); field_sample_start myna-shot/out/field-timeline-5-$round.txt; key super+j@\$((1900+RANDOM%400))"
+( dict "mkdir -p myna-shot/out; field_sample_start myna-shot/out/field-timeline-5-$round.txt; key super+j@2000" ) &
+holder=$!
+# Jitter: freeze the whole guest for 250-690 ms at a random moment of the
+# hold, as a stolen vCPU does, so a repeat comes late or the release lands
+# right after the acquire.
+sleep "1.$((3 + RANDOM % 6))"
+pz=$((250 + RANDOM % 440))
+lxc pause "$VM"; sleep "0.$(printf %03d $pz)"; lxc resume "$VM"
+echo "jitter: paused ${pz} ms"
+wait "$holder"
 dict 'sleep 3'
 assert_dict "r$round: the held key starts recording" 'wait_until 10 dictation_state_is recording'
 assert_dict "r$round: the first segment lands" "wait_until 10 field_is plain '$FIRST'"
