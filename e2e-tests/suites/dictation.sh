@@ -144,7 +144,7 @@ holder=$!
 # right after the acquire.
 sleep "1.$((3 + RANDOM % 6))"
 pz=$((250 + RANDOM % 440))
-lxc pause "$VM"; sleep "0.$(printf %03d $pz)"; lxc resume "$VM"
+lxc pause "$VM"; sleep "0.$(printf %03d $pz)"; lxc start "$VM"
 echo "jitter: paused ${pz} ms"
 wait "$holder"
 dict 'sleep 3'
