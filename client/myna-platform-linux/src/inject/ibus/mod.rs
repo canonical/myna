@@ -330,7 +330,7 @@ impl IbusInjector {
         // engine, so wait for focus and give the write a grace to land.
         let focus_received = self.state.focus_arrived(lease).await;
         if focus_received {
-            tokio::time::sleep(CONTENT_TYPE_GRACE).await;
+            myna_clock::sleep(CONTENT_TYPE_GRACE).await;
         }
         Ok((lease, focus_received))
     }
@@ -357,7 +357,7 @@ where
         if now.as_deref() != before || tokio::time::Instant::now() >= deadline {
             return now;
         }
-        tokio::time::sleep(SWITCH_POLL).await;
+        myna_clock::sleep(SWITCH_POLL).await;
     }
 }
 
@@ -424,7 +424,7 @@ impl Injector for IbusInjector {
         };
 
         if self.state.left_settled(lease).await {
-            tokio::time::sleep(CONTENT_TYPE_GRACE).await;
+            myna_clock::sleep(CONTENT_TYPE_GRACE).await;
         }
         let content_type = self.state.content_type();
         let refusal = if self.state.on_fake(lease) {

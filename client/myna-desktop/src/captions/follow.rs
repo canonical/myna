@@ -293,7 +293,7 @@ impl Follow {
 
     /// Wait `for_how_long`, settling the steps' answers meanwhile.
     async fn pause(&mut self, for_how_long: Duration, answers: &mut watch::Receiver<u64>) {
-        let end = tokio::time::sleep(for_how_long);
+        let end = myna_clock::sleep(for_how_long);
         tokio::pin!(end);
         loop {
             tokio::select! {
@@ -440,19 +440,17 @@ impl Follow {
             self.show(Status::Starting, String::new());
         }
         let (opened, mut ready) = (tokio::time::Instant::now(), false);
-        let rotate = tokio::time::sleep(self.timing.rotate);
-        tokio::pin!(rotate);
-        let drain = tokio::time::sleep(Duration::MAX);
-        tokio::pin!(drain);
+        let mut rotate = myna_clock::Timer::after(self.timing.rotate);
+        let mut drain = myna_clock::Timer::never();
         let (mut rotating, mut open, mut failure) = (false, true, None::<(String, String)>);
         let mut turns_open = self.graph.speaker_labels;
         let mut done = None;
         let mut gone = false;
-        let mut refresh = tokio::time::interval(Duration::from_millis(500));
+        let mut refresh = myna_clock::interval(Duration::from_millis(500));
         loop {
             let due = self.labels.as_ref().and_then(Labels::due);
             tokio::select! {
-                () = tokio::time::sleep_until(due.unwrap_or_else(tokio::time::Instant::now)), if due.is_some() => {
+                () = myna_clock::sleep_until(due.unwrap_or_else(tokio::time::Instant::now)), if due.is_some() => {
                     self.write_labelled();
                     self.say_again();
                 }
@@ -473,11 +471,11 @@ impl Follow {
                 () = &mut rotate, if !rotating => {
                     rotating = true;
                     stop.stop();
-                    drain.as_mut().reset(tokio::time::Instant::now() + self.timing.drain);
+                    drain.reset(self.timing.drain);
                 }
                 () = &mut drain => break,
                 Ok(()) = answers.changed() => self.apply(),
-                _ = refresh.tick(), if self.steps.is_some() => self.on_refresh_steps(),
+                () = refresh.tick(), if self.steps.is_some() => self.on_refresh_steps(),
                 Ok(()) = stats.changed(), if !self.playing => {
                     self.on_sound(stats.borrow_and_update().peak, &target);
                 }
@@ -488,7 +486,7 @@ impl Follow {
                     if self.on_nodes_changed(&target, &mut gone) && !rotating {
                         rotating = true;
                         stop.stop();
-                        drain.as_mut().reset(tokio::time::Instant::now() + self.timing.drain);
+                        drain.reset(self.timing.drain);
                     }
                 }
             }

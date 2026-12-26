@@ -207,7 +207,7 @@ impl Toaster {
         let Some((id, _)) = self.live else { return };
         let toasts = Arc::clone(&self.toasts);
         self.pending_hide = Some(tokio::spawn(async move {
-            tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
+            myna_clock::sleep(std::time::Duration::from_millis(ms)).await;
             toasts.close(id).await;
         }));
     }
@@ -400,7 +400,7 @@ mod tests {
             indicator.set_state(IndicatorState::Finalizing).await;
             indicator.set_state(IndicatorState::Hidden).await;
         };
-        tokio::time::timeout(std::time::Duration::from_secs(2), sent)
+        myna_clock::timeout(std::time::Duration::from_secs(2), sent)
             .await
             .expect("a state change waited for the notification server");
     }
@@ -417,7 +417,7 @@ mod tests {
             if calls(&server).len() == 3 {
                 break;
             }
-            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            myna_clock::sleep(std::time::Duration::from_millis(5)).await;
         }
         let calls = calls(&server);
         assert_eq!(calls.len(), 3, "{calls:?}");

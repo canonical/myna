@@ -8,6 +8,7 @@ description = "Clients of Myna's providers and the processing-graph pipeline, wi
 
 [dependencies]
 myna-core = { path = "../myna-core" }
+myna-clock = { path = "../myna-clock" }
 myna-graphs = { path = "../myna-graphs" }
 myna-settings = { path = "../myna-settings" }
 myna-platform = { path = "../myna-platform" }

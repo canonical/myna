@@ -1516,6 +1516,7 @@ dependencies = [
  "bytes",
  "futures-util",
  "lewton",
+ "myna-clock",
  "myna-core",
  "myna-graphs",
  "pipewire",
@@ -1548,6 +1549,7 @@ dependencies = [
  "futures-util",
  "gio",
  "myna-audio",
+ "myna-clock",
  "myna-core",
  "myna-graphs",
  "myna-orchestrator",
@@ -1563,6 +1565,14 @@ dependencies = [
  "tokio",
  "tokio-tungstenite",
  "zbus",
+]
+
+[[package]]
+name = "myna-clock"
+version = "0.0.0"
+dependencies = [
+ "myna-core",
+ "tokio",
 ]
 
 [[package]]
@@ -1636,6 +1646,7 @@ dependencies = [
  "futures-util",
  "gettext-rs",
  "myna-audio",
+ "myna-clock",
  "myna-core",
  "myna-desktop",
  "myna-graphs",
@@ -1657,6 +1668,7 @@ name = "myna-diarization"
 version = "0.0.0"
 dependencies = [
  "futures-util",
+ "myna-clock",
  "myna-core",
  "parakeet-rs",
  "serde_json",
@@ -1715,6 +1727,7 @@ dependencies = [
  "gettext-rs",
  "libc",
  "myna-audio",
+ "myna-clock",
  "myna-core",
  "serde_json",
  "tokio",
@@ -1751,6 +1764,7 @@ dependencies = [
  "futures-util",
  "gio",
  "libc",
+ "myna-clock",
  "myna-core",
  "myna-freedesktop",
  "myna-platform",
@@ -1773,6 +1787,7 @@ dependencies = [
  "futures-util",
  "gettext-rs",
  "myna-audio",
+ "myna-clock",
  "myna-core",
  "myna-graphs",
  "myna-orchestrator",

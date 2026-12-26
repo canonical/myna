@@ -82,7 +82,7 @@ impl Shared {
             addon.writer.write_all(&request.frame()).await.ok()?;
             addon.answers.recv().await
         };
-        if let Ok(Some(answer)) = tokio::time::timeout(ANSWER, exchange).await {
+        if let Ok(Some(answer)) = myna_clock::timeout(ANSWER, exchange).await {
             return Ok(answer);
         }
         *slot = None;
@@ -152,7 +152,7 @@ impl Shared {
     async fn serve(&self, id: u64, stream: UnixStream) {
         let (reader, writer) = stream.into_split();
         let mut reader = BufReader::new(reader);
-        match tokio::time::timeout(ANSWER, protocol::read_hello(&mut reader)).await {
+        match myna_clock::timeout(ANSWER, protocol::read_hello(&mut reader)).await {
             Ok(Ok(PROTOCOL)) => {}
             other => {
                 myna_core::info_log!(
@@ -260,7 +260,7 @@ async fn serve(path: PathBuf, shared: Arc<Shared>) {
             }
             Err(err) => {
                 myna_core::dbg_log!("inject", "accept on {}: {err}", Path::display(&path));
-                tokio::time::sleep(Duration::from_secs(1)).await;
+                myna_clock::sleep(Duration::from_secs(1)).await;
             }
         }
         while connections.try_join_next().is_some() {}

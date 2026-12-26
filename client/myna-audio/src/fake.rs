@@ -94,7 +94,7 @@ impl CaptureBackend for ScriptedBackend {
                         let mut remaining = duration;
                         while !remaining.is_zero() {
                             let slice = remaining.min(Duration::from_millis(50));
-                            tokio::time::sleep(slice).await;
+                            myna_clock::sleep(slice).await;
                             remaining -= slice;
                             if spec.stop.is_stopped() {
                                 break 'script;

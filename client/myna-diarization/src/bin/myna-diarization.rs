@@ -81,7 +81,7 @@ async fn wait_for_model(models: &[PathBuf]) -> PathBuf {
         eprintln!("myna-diarization: waiting for {}", first.display());
     }
     loop {
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        myna_clock::sleep(Duration::from_millis(500)).await;
         if let Some(found) = models.iter().find(|m| m.exists()) {
             eprintln!("myna-diarization: model arrived");
             return found.clone();

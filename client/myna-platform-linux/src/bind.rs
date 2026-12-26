@@ -26,7 +26,7 @@ pub async fn bind_retrying(
             ),
             Err(e) => myna_core::dbg_log!(tag, "still cannot bind {what} {} ({e})", path.display()),
         }
-        tokio::time::sleep(delay).await;
+        myna_clock::sleep(delay).await;
         delay = (delay * 2).min(RETRY_MAX);
     }
 }

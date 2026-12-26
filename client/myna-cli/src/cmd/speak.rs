@@ -134,9 +134,9 @@ pub(crate) async fn run(args: &mut Args) -> Outcome {
         .speak_at(&text, language.as_deref(), voice.as_deref(), speed)
         .await
         .map_err(|e| failure(&e))?;
-    let waited = tokio::time::timeout(WITHIN, async {
+    let waited = myna_clock::timeout(WITHIN, async {
         while speaker.backlog() > 0 {
-            tokio::time::sleep(Duration::from_millis(50)).await;
+            myna_clock::sleep(Duration::from_millis(50)).await;
         }
     })
     .await;

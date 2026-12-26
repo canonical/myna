@@ -16,8 +16,7 @@ pub fn publish(
 ) {
     use crate::dbus::PropertyValue;
     tokio::spawn(async move {
-        let mut tick = tokio::time::interval(std::time::Duration::from_secs(1));
-        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        let mut tick = myna_clock::interval(std::time::Duration::from_secs(1));
         loop {
             tokio::select! {
                 out = rx.recv() => {
@@ -28,7 +27,7 @@ pub fn publish(
                     };
                     bus.lock().await.set_property(name, PropertyValue::Str(json)).await;
                 }
-                _ = tick.tick() => tracker.tick(),
+                () = tick.tick() => tracker.tick(),
             }
         }
     });

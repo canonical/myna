@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use tokio::sync::watch;
-use tokio::time::{Instant, MissedTickBehavior};
+use tokio::time::Instant;
 
 /// How often the shares are looked at: a directory listing and a stat each.
 pub const INTERVAL: Duration = Duration::from_secs(2);
@@ -42,8 +42,7 @@ pub fn watch(dirs: &[PathBuf]) -> watch::Receiver<bool> {
 }
 
 async fn follow(dirs: Vec<PathBuf>, lost: watch::Sender<bool>) {
-    let mut tick = tokio::time::interval(INTERVAL);
-    tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let mut tick = myna_clock::interval(INTERVAL);
     // The directory each share was when it was last seen filled.
     let mut held: BTreeMap<PathBuf, Id> = BTreeMap::new();
     let mut prev = BTreeMap::new();
@@ -181,11 +180,11 @@ mod tests {
 
     /// Long enough for the watcher to have looked at what the test just did.
     async fn looked() {
-        tokio::time::sleep(INTERVAL + Duration::from_millis(1)).await;
+        myna_clock::sleep(INTERVAL + Duration::from_millis(1)).await;
     }
 
     async fn lost_within(lost: &mut watch::Receiver<bool>, within: Duration) -> bool {
-        tokio::time::timeout(within, lost.wait_for(|lost| *lost))
+        myna_clock::timeout(within, lost.wait_for(|lost| *lost))
             .await
             .is_ok()
     }
@@ -275,7 +274,7 @@ mod tests {
         let mut lost = watch(&[backend.dir()]);
         looked().await;
         backend.detach("provider");
-        tokio::time::sleep(SETTLE.saturating_sub(Duration::from_secs(1))).await;
+        myna_clock::sleep(SETTLE.saturating_sub(Duration::from_secs(1))).await;
         backend.detach("provider-2");
         assert!(!lost_within(&mut lost, SETTLE).await);
         assert!(lost_within(&mut lost, INTERVAL * 2).await);
