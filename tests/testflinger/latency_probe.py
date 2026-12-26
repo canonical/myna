@@ -71,7 +71,7 @@ def load_clips(manifest: Path, category: str, limit: int) -> list[bytes]:
     return out
 
 
-async def one(adapter: ParakeetAdapter, pcm: bytes) -> float:
+async def one(adapter: ParakeetAdapter, pcm: bytes, paced: bool = False) -> float:
     done: asyncio.Future[float] = asyncio.get_running_loop().create_future()
     ended = [0.0]
 
@@ -80,19 +80,24 @@ async def one(adapter: ParakeetAdapter, pcm: bytes) -> float:
             done.set_result(time.perf_counter())
 
     async def audio():
-        for i in range(0, len(pcm), 32000):
-            yield PcmChunk(data=pcm[i : i + 32000], format=FORMAT)
+        step = 3200 if paced else 32000
+        for i in range(0, len(pcm), step):
+            if paced:
+                await asyncio.sleep(0.1)
+            yield PcmChunk(data=pcm[i : i + step], format=FORMAT)
         ended[0] = time.perf_counter()
 
     await adapter.run_session(SessionConfig(audio_format=FORMAT, language="en"), audio(), emit)
     return (await done) - ended[0]
 
 
-async def variant(name: str, adapter: ParakeetAdapter, clips: list[bytes]) -> dict[str, float]:
-    await one(adapter, clips[0])
-    await one(adapter, clips[1])
+async def variant(
+    name: str, adapter: ParakeetAdapter, clips: list[bytes], paced: bool = False
+) -> dict[str, float]:
+    await one(adapter, clips[0], paced)
+    await one(adapter, clips[1], paced)
     with Clock() as clock:
-        lat = [await one(adapter, c) for c in clips]
+        lat = [await one(adapter, c, paced) for c in clips]
     lat.sort()
     row = {
         "median": statistics.median(lat),
@@ -128,6 +133,7 @@ async def main() -> None:
     ap.add_argument("--category", default="en_us")
     ap.add_argument("--clips", type=int, default=24)
     ap.add_argument("--out", type=Path)
+    ap.add_argument("--paced", action="store_true", help="speak the clips in real time")
     args = ap.parse_args()
 
     clips = load_clips(args.manifest, args.category, args.clips)
@@ -139,6 +145,24 @@ async def main() -> None:
         flush=True,
     )
     result: dict[str, object] = {}
+    if args.paced:
+        paced_runs = [
+            ("guard off", lambda: ParakeetAdapter(args.model)),
+            (
+                "guard on, shipped",
+                lambda: ParakeetAdapter(args.model, language_guard_model=args.guard),
+            ),
+            ("guard off (again)", lambda: ParakeetAdapter(args.model)),
+            (
+                "guard on (again)",
+                lambda: ParakeetAdapter(args.model, language_guard_model=args.guard),
+            ),
+        ]
+        for name, make in paced_runs:
+            result[name] = await variant(name, make(), clips, paced=True)
+        if args.out:
+            args.out.write_text(json.dumps(result, indent=1))
+        return
     for threads in (1, 2, 4, 8):
         took = isolated_detector(args.guard, threads)
         result[f"detector alone, {threads} threads"] = took
