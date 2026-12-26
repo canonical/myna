@@ -94,8 +94,34 @@ jobs:
           compression-level: 0
           retention-days: 3
 
+  # The marker the shards wait for (e2e-tests/ci-wait.sh): `ok=1` when the
+  # binaries are built. Always uploaded, so a failed build fails the shards at
+  # once. Not a need of the shards: they provision their VM meanwhile.
+  late:
+    needs: [binaries]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: The marker
+        env:
+          RESULT: ${{ needs.binaries.result }}
+        run: |
+          mkdir native-ready
+          if [ "$RESULT" = success ]; then ok=1; else ok=0; fi
+          printf 'ok=%s\n' "$ok" > native-ready/marker
+          cat native-ready/marker
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-ready
+          path: native-ready/marker
+          overwrite: true
+          retention-days: 1
+
+  # Not a need of binaries: a shard installs the VM (2 to 3 minutes) while the
+  # binaries build, and waits for the marker before it takes them.
   native:
-    needs: [binaries, models]
+    needs: [models]
     strategy:
       fail-fast: false
       matrix:
@@ -114,6 +140,7 @@ jobs:
     env:
       SET: ${{ matrix.desktop }}-${{ matrix.release }}
     permissions:
+      actions: read
       contents: read
       packages: read
     steps:
@@ -122,13 +149,8 @@ jobs:
           fetch-depth: 0
       - uses: actions/download-artifact@v8
         with:
-          name: native-binaries
-          path: native-binaries
-      - uses: actions/download-artifact@v8
-        with:
           name: native-models
           path: native-models
-      - run: chmod +x native-binaries/*
       - uses: astral-sh/setup-uv@v6
       - uses: canonical/setup-lxd@v1
         with:
@@ -145,6 +167,25 @@ jobs:
         run: |
           dev/timed.sh e2e-tests/vm/image.sh pull --release ${{ matrix.release }} --desktop ${{ matrix.desktop }} \
             || dev/timed.sh e2e-tests/vm/provision.sh --release ${{ matrix.release }} --desktop ${{ matrix.desktop }}
+      - name: Wait for the binaries
+        run: e2e-tests/ci-wait.sh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          LATE_ARTIFACT: native-ready
+      - uses: actions/download-artifact@v8
+        with:
+          name: native-ready
+          path: native-ready
+      - name: The binaries failed
+        run: |
+          cat native-ready/marker
+          . native-ready/marker
+          [ "$ok" = 1 ] || { echo "the binaries job failed: see the jobs above"; exit 1; }
+      - uses: actions/download-artifact@v8
+        with:
+          name: native-binaries
+          path: native-binaries
+      - run: chmod +x native-binaries/*
       - name: The native suites
         env:
           E2E_POOL: e2e

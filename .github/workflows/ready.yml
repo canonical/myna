@@ -52,6 +52,7 @@ jobs:
   native:
     if: github.event_name != 'pull_request' || (github.event.label.name == 'ready' && !github.event.pull_request.draft)
     permissions:
+      actions: read
       contents: read
       packages: read
     uses: ./.github/workflows/native.yml

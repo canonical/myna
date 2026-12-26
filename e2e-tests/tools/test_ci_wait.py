@@ -17,11 +17,13 @@ class Server:
     def __init__(self, answers):
         self.answers = list(answers)
         self.seen = []
+        self.paths = []
         outer = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
                 outer.seen.append(self.headers.get("If-None-Match"))
+                outer.paths.append(self.path)
                 code, headers, body = outer.answers.pop(0) if outer.answers else outer.last
                 outer.last = (code, headers, body)
                 self.send_response(code)
@@ -69,6 +71,12 @@ READY = {"total_count": 1, "artifacts": [{"expired": False}]}
 
 
 class CiWaitTest(unittest.TestCase):
+    def test_another_marker_is_asked_for_by_name(self):
+        run, server = wait([(200, {}, READY)], LATE_ARTIFACT="native-ready")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn("name=native-ready&", server.paths[0])
+        self.assertIn("native-ready after", run.stdout)
+
     def test_a_conditional_poll_ends_when_the_artifact_appears(self):
         run, server = wait(
             [
