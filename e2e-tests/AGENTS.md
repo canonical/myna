@@ -398,7 +398,10 @@ download makes it about 9 minutes, so it has a shard to itself). It then
 clicks "Switch back to the automatic engine" on Model Settings' notice and
 expects the notice gone, a model and a runnable engine, and the server
 active. It clicks the moment the notice shows, inside
-systemd's start limit window, which the apply must wait out.
+systemd's start limit window, which the apply must wait out. Its
+`# backends: store` header keeps the VM's store backends: snapd cannot fetch
+gpu-nvidia for a sideloaded build ("snap not known to the store", in a
+second), so this suite never exercises a branch's own Parakeet build.
 
 The `backend-switch-connected` suite (`# requires: E2E_FUNASR_SNAP`, with
 `E2E_FUNASR_COMP` for its model-sensevoice component) drives what a person
