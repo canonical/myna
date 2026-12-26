@@ -45,6 +45,26 @@ lint = "unsafe_code"
 why = "Expose the single-threaded startup contract for socket activation's environment clearing"
 
 [[rust.approved]]
+path = "client/myna-desktop/src/bin/myna-flatpak-mic.rs"
+lint = "clippy::print_stdout"
+why = "A lab probe: its output is what the probe script records."
+
+[[rust.approved]]
+path = "client/myna-desktop/src/bin/myna-flatpak-mic.rs"
+lint = "clippy::print_stderr"
+why = "A lab probe: its output is what the probe script records."
+
+[[rust.approved]]
+path = "client/myna-desktop/src/bin/myna-flatpak-probe.rs"
+lint = "clippy::print_stdout"
+why = "A lab probe: its output is what the probe script records."
+
+[[rust.approved]]
+path = "client/myna-desktop/src/bin/myna-flatpak-probe.rs"
+lint = "clippy::print_stderr"
+why = "A lab probe: its output is what the probe script records."
+
+[[rust.approved]]
 path = "client/myna-piper/src/bin/myna-piper.rs"
 lint = "unsafe_code"
 why = "Adopt the activation socket during single-threaded startup before provider construction"
@@ -450,6 +470,11 @@ why = "Runs under stdlib python3 -I -m unittest without pytest."
 path = "dev/checks/kb_links.py"
 lint = "S607"
 why = "git is deliberately resolved from the operator-controlled PATH; the argv is fixed."
+
+[[python.approved]]
+path = "dev/checks/test_flatpak_sources.py"
+lint = "PT009"
+why = "Runs under stdlib python3 -I -m unittest without pytest."
 
 [[python.approved]]
 path = "dev/checks/test_kb_links.py"
