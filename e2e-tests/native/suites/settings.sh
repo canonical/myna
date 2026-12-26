@@ -28,7 +28,11 @@ source "$(dirname "$0")/../../suites/lib.sh"
 REPO=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 S=shots/native-settings
 BACKENDS='$HOME/.config/myna/backends'
-FILE="$BACKENDS/myna-whisper.toml"
+# SETTINGS_FAMILY and SETTINGS_LABEL name the real speech provider (debs-settings.sh
+# sets them to the packaged one); the tree-binary lane keeps Whisper.
+FAMILY=${SETTINGS_FAMILY:-whisper}
+LABEL=${SETTINGS_LABEL:-Whisper}
+FILE="$BACKENDS/myna-$FAMILY.toml"
 REPORT=native-settings-report.txt
 ROW="Unload when idle (seconds)"
 step() { echo "-- $1. $2"; }
@@ -44,7 +48,11 @@ on 'mkdir -p myna-shot/out' >/dev/null 2>&1
 assert_on "precondition: no snapd on the machine" '! command -v snap && [ ! -e /var/lib/snapd ]'
 assert_soon "the daemon runs as the installed unit" 'systemctl --user is-active myna-desktop.service'
 assert_soon "the daemon says it is a native install" "$BUS Packaging | grep -q native"
-lxc file push --uid 1000 --gid 1000 --mode 0755 "$E2E_NATIVE_CONFIG" "$VM/home/ubuntu/myna-shot/myna-config"
+if [ -n "${E2E_NATIVE_CONFIG:-}" ]; then
+    lxc file push --uid 1000 --gid 1000 --mode 0755 "$E2E_NATIVE_CONFIG" "$VM/home/ubuntu/myna-shot/myna-config"
+else
+    on 'cp /usr/bin/myna-config myna-shot/myna-config'
+fi
 
 step 1b "no daemon on the bus: Settings still reads the machine as native"
 # Before the stand-in below: a socket where snapd's would be is snapd.
@@ -82,7 +90,7 @@ assert_soon "something listens where snapd's socket would be" 'test -S /run/snap
 # package leaves it.
 on "mkdir -p $BACKENDS && printf '# mine\nstreaming = true\n' > $FILE"
 # A second speech provider, so there is a model to switch to.
-assert_on "a second provider listens" 'systemctl --user start myna-server@fake.socket'
+assert_on "a second provider listens" "systemctl --user start myna-server@fake.socket myna-server@$FAMILY.socket"
 assert_on "an on-demand scan publishes what the providers say" \
     'busctl --user call com.canonical.Myna.Dictation /com/canonical/Myna/Dictation com.canonical.Myna.Dictation ScanModelEngines'
 
@@ -102,7 +110,7 @@ MENU=$(nshot waitfor:"Add Setup" "click:As spoken@list item" waitfor:"Delete Set
     "$CHIP" waitfor:"Model Settings" dump 2>&1)
 if grep -q "Change the Shared Model" <<<"$MENU" \
     && grep -q "Same as everyone" <<<"$MENU" \
-    && grep -q "'Whisper'" <<<"$MENU" && grep -q "'Fake'" <<<"$MENU" \
+    && grep -q "'$LABEL'" <<<"$MENU" && grep -q "'Fake'" <<<"$MENU" \
     && ! grep -qi "snap" <<<"$MENU"; then
     echo "PASS: the menu lists both installed models, offers to change the shared one, names no snap"
 else
@@ -111,13 +119,13 @@ fi
 # What the daemon talks to when asked to transcribe: a provider runs only
 # once something connects to it, so stop both and see which one wakes.
 serves() { # provider
-    on "systemctl --user stop myna-server@whisper.service myna-server@fake.service
+    on "systemctl --user stop myna-server@$FAMILY.service myna-server@fake.service
         myna transcribe myna-shot/speech.wav >/dev/null 2>&1
         systemctl --user is-active myna-server@$1.service"
 }
-for chosen in fake whisper; do
-    other=whisper; [ "$chosen" = whisper ] && other=fake
-    label=Whisper; [ "$chosen" = fake ] && label=Fake
+for chosen in fake $FAMILY; do
+    other=$FAMILY; [ "$chosen" = "$FAMILY" ] && other=fake
+    label=$LABEL; [ "$chosen" = fake ] && label=Fake
     # A press while the window's first discovery runs is dropped: ask again.
     stored=''
     for attempt in 1 2 3; do
