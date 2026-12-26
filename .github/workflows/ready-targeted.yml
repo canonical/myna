@@ -24,6 +24,14 @@ on:
         description: Only these desktop:release pairs, e.g. "gnome:noble kde:resolute" (default every pair)
         type: string
         default: ""
+      repeat:
+        description: Run each selected shard this many times (a flake census); shards times repeat must stay under 256
+        type: string
+        default: "1"
+      max_parallel:
+        description: Cap on the matrix jobs running at once (default no cap)
+        type: string
+        default: ""
       base_run:
         description: Id of a full Ready run on an ancestor of this ref, to judge the landing rule against
         type: string
@@ -78,6 +86,8 @@ jobs:
       suites: ${{ inputs.suites }}
       targets: ${{ inputs.targets }}
       coverage: ${{ inputs.coverage }}
+      repeat: ${{ inputs.repeat }}
+      max_parallel: ${{ inputs.max_parallel }}
 
   targeted-result:
     if: always()

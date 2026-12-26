@@ -63,6 +63,14 @@ on:
         description: With suites, only these desktop:release pairs (space separated, default all)
         type: string
         default: ""
+      repeat:
+        description: With suites, run each shard this many times (a flake census; shards times repeat must stay under the matrix's 256 jobs)
+        type: string
+        default: "1"
+      max_parallel:
+        description: Cap on the matrix jobs running at once (default no cap)
+        type: string
+        default: ""
 
 # What the suites test carries dev/version.sh's version, as a release does:
 # Settings compares its own with the myna snap's and warns on a mismatch. The
@@ -115,6 +123,7 @@ jobs:
       desktop: ${{ steps.plan.outputs.desktop }}
       shard: ${{ steps.plan.outputs.shard }}
       exclude: ${{ steps.plan.outputs.exclude }}
+      round: ${{ steps.rounds.outputs.round }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -124,6 +133,10 @@ jobs:
           SUITES: ${{ inputs.suites }}
           TARGETS: ${{ inputs.targets }}
         run: python3 -I e2e-tests/tools/targeted.py plan --suites "$SUITES" --targets "$TARGETS"
+      - id: rounds
+        env:
+          REPEAT: ${{ inputs.repeat }}
+        run: python3 -I -c 'import json, os; print("round=" + json.dumps(list(range(1, int(os.environ["REPEAT"]) + 1))))' >> "$GITHUB_OUTPUT"
 
   # The dictation suite's scripted backend (fake-snap/): built once, shared by
   # every matrix job, which provisions it into the VM's `dictation` stage.
@@ -580,7 +593,9 @@ jobs:
       && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     strategy:
       fail-fast: false
+      max-parallel: ${{ fromJSON(inputs.max_parallel || '256') }}
       matrix:
+        round: ${{ fromJSON(inputs.suites != '' && needs.plan.outputs.round || '[1]') }}
         release: ${{ fromJSON(inputs.suites != '' && needs.plan.outputs.release || github.event_name == 'pull_request' && !inputs.full && '["resolute"]' || '["noble", "resolute", "stonking"]') }}
         desktop: ${{ fromJSON(inputs.suites != '' && needs.plan.outputs.desktop || github.event_name == 'pull_request' && !inputs.full && '["gnome"]' || '["gnome", "xubuntu", "kde"]') }}
         # An upgrade run is the one suite, which shard 1 holds.
@@ -590,7 +605,7 @@ jobs:
         exclude: ${{ fromJSON(inputs.suites != '' && needs.plan.outputs.exclude || '[{"desktop":"xubuntu","release":"resolute"},{"desktop":"xubuntu","release":"stonking"},{"desktop":"kde","release":"noble"}]') }}
     # GNOME keeps its release-only names (artifacts, the contact sheet); the
     # others are "e2e (xubuntu, noble, 1)" and so on.
-    name: ${{ matrix.desktop == 'gnome' && format('e2e ({0}, {1})', matrix.release, matrix.shard) || format('e2e ({0}, {1}, {2})', matrix.desktop, matrix.release, matrix.shard) }}
+    name: ${{ matrix.desktop == 'gnome' && format('e2e ({0}, {1})', matrix.release, matrix.shard) || format('e2e ({0}, {1}, {2})', matrix.desktop, matrix.release, matrix.shard) }}${{ matrix.round > 1 && format(' r{0}', matrix.round) || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -851,7 +866,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-${{ env.SET }}-${{ matrix.shard }}
+          name: e2e-${{ env.SET }}-${{ matrix.shard }}${{ matrix.round > 1 && format('-r{0}', matrix.round) || '' }}
           retention-days: 14
           path: e2e-tests/.run/artifacts/
       # The suites that failed only where the runner's host stopped the guest
@@ -860,7 +875,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: inconclusive-${{ env.SET }}-${{ matrix.shard }}
+          name: inconclusive-${{ env.SET }}-${{ matrix.shard }}${{ matrix.round > 1 && format('-r{0}', matrix.round) || '' }}
           retention-days: 14
           if-no-files-found: ignore
           path: e2e-tests/.run/inconclusive/
@@ -869,7 +884,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: screenshots-${{ env.SET }}-${{ matrix.shard }}
+          name: screenshots-${{ env.SET }}-${{ matrix.shard }}${{ matrix.round > 1 && format('-r{0}', matrix.round) || '' }}
           retention-days: 30
           if-no-files-found: ignore
           path: e2e-tests/.run/artifacts/screenshots/
