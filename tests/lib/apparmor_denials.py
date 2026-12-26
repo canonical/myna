@@ -124,10 +124,11 @@ ALLOWED: tuple[Allowed, ...] = (
         " transcribe.py:1151 with a SemLock hook, and the transcript is unchanged",
     ),
     Allowed(
-        {"operation": "unlink", "name": r"/dev/char/\d+:\d+"},
+        {"operation": "unlink|symlink", "name": r"/dev/char/\d+:\d+"},
         "NVIDIA's user-space libraries (CUDA, nvidia-smi) try to replace their"
         " /dev/char/<major>:<minor> symlinks, which the driver package already"
-        " installed; snapd's opengl interface grants /dev/nvidia* and nothing"
+        " installed (the HUD's GL stack among them, when a link is missing it"
+        " creates it); snapd's opengl interface grants /dev/nvidia* and nothing"
         " under /dev/char, as it should. The major of nvidia-uvm is assigned at"
         " boot. CUDA runs and transcribes regardless",
     ),
@@ -135,6 +136,18 @@ ALLOWED: tuple[Allowed, ...] = (
         {"operation": "open", "name": r"/proc/driver/nvidia/capabilities/mig/config"},
         "nvidia-smi, which modelctl runs for the compute capability, reads the"
         " MIG configuration; the capability is still reported",
+    ),
+    Allowed(
+        {
+            "subject": r"snap\.myna\.hud",
+            "operation": "dbus_method_call",
+            "interface": r"org\.freedesktop\.DBus",
+            "member": "RequestName",
+            "name": r"org\.freedesktop\.DBus",
+        },
+        "NVIDIA's NvFBC, loaded with the GL driver, asks the system bus for the"
+        " name nvidia.nvfbc.pid_<pid> when the HUD maps its pill; snapd's"
+        " opengl interface does not allow it and the HUD renders without it",
     ),
     Allowed(
         {"operation": "capable", "capname": "perfmon"},
