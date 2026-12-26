@@ -10,7 +10,7 @@ set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 cache=${1:?usage: fetch-models.sh CACHE}
-models=${E2E_NATIVE_MODELS:-$(tr '\n' ' ' < "$HERE/models")}
+models=${E2E_NATIVE_MODELS:-$(tr '\n' ' ' < "$HERE/models${DEBS:+-debs}")}
 mkdir -p "$cache"
 # Beside the cache, on disk: /tmp is memory.
 scratch=$(mktemp -d "${cache%/}.scratch.XXXXXX")
