@@ -825,3 +825,42 @@ field_clear() { field_action clear; wait_until 5 field_is plain ""; }
 # without the full stops that end a phrase: GNOME's Orca speaks "Next push
 # button." and Plasma's "Next button".
 orca_said() { sed -n "s/.*SPEECH OUTPUT: '\(.*\)' *\$/\1/p" "$1" | tr '\n' ' ' | sed -E 's/[.]( |$)/\1/g'; }
+
+# Virtual devices that come and go, for the device-chaos suite: a source
+# (what a USB or Bluetooth microphone is to the graph) that hears the e2e
+# speaker, kept alive by a pw-loopback process. plug NAME [CHANNELS RATE]
+# makes it, unplug NAME is the cable pulled.
+plug() {
+    local name=$1 pos=${2:-"FL FR"} rate=${3:-48000}
+    setsid pw-loopback -n "chaos-$name" -m "[ $pos ]" \
+        --capture-props="target.object=$MIC_SINK stream.capture.sink=true node.passive=true audio.rate=$rate" \
+        --playback-props="media.class=Audio/Source node.name=$name node.description=$name audio.rate=$rate" \
+        >/dev/null 2>&1 </dev/null &
+    echo $! > "$HOME/myna-shot/plug-$name.pid"
+    wait_until 10 node_id "$name" >/dev/null
+}
+unplug() { kill "$(cat "$HOME/myna-shot/plug-$1.pid")" 2>/dev/null; wait_until 10 sh -c "! pw-dump | jq -e '.[]|select(.info.props[\"node.name\"]==\"$1\")' >/dev/null"; }
+node_id() { pw-dump | jq -er ".[]|select(.info.props[\"node.name\"]==\"$1\")|.id" | head -1; }
+default_source_set() { wpctl set-default "$(node_id "$1")"; }
+
+# chaos_case LABEL SECONDS: after the perturbation, wait up to SECONDS for the
+# dictation to either end or keep hearing audio, and write the timeline to
+# out/chaos-LABEL.log. Prints the outcome: "carried-on" (still recording and
+# the audio peak is non-zero) or "ended:STATE" (idle, error or notice).
+chaos_outcome() {
+    local label=$1 deadline=$((SECONDS + $2)) state peak
+    : > "$HOME/myna-shot/out/chaos-$label.log"
+    while [ $SECONDS -lt $deadline ]; do
+        state=$(dictation_prop State) peak=$(dictation_prop AudioPeak)
+        echo "$(date +%T.%N) state=$state peak=$peak err=$(dictation_prop LastError)" >> "$HOME/myna-shot/out/chaos-$label.log"
+        case $state in
+            recording) awk -v p="$peak" 'BEGIN { exit !(p > 0.01) }' && { echo carried-on; return 0; } ;;
+            *) echo "ended:$state"; return 0 ;;
+        esac
+        sleep 0.3
+    done
+    echo "stuck:$(dictation_prop State)"
+    return 1
+}
+# The message the pill would show: set after any ending that was not a stop.
+chaos_message() { [ -n "$(dictation_prop LastError)" ]; }
