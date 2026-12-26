@@ -48,24 +48,9 @@ start_on() {
     assert_dict "the audio of $1 reaches the daemon" 'wait_until 10 dictation_hears_audio'
 }
 
-# after LABEL SECONDS [RESTORE]: what the dictation did once the graph
-# changed, and the dictation after it, once RESTORE (a VM command that brings
-# the graph back) has run.
-after() {
-    local label=$1 outcome
-    outcome=$(on "$LIB; chaos_outcome $label $2" 2>/dev/null | tail -n1)
-    echo "outcome of $label: $outcome"
-    dict "tail -n 3 myna-shot/out/chaos-$label.log; journalctl --user -u snap.myna.myna.service --no-pager -o cat | grep -E 'capture|audio|ctrl:' | tail -n 6 | cut -c1-200" 2>&1 | sed "s/^/  [$label] /"
-    case $outcome in
-        carried-on) echo "PASS: $label: the dictation carries on hearing audio" ;;
-        ended:* | silent)
-            if dict chaos_message >/dev/null 2>&1; then echo "PASS: $label: $outcome, with a message"; else echo "FAIL: $label: $outcome with no message"; FAILED=1; fi ;;
-        *) echo "FAIL: $label: $outcome"; FAILED=1 ;;
-    esac
-    dict 'dictation_state_is recording && dictation_toggle; true' >/dev/null 2>&1
-    assert_dict "$label: idle" 'dictation_idle 20'
-    evidence "$label"
-    [ -z "${3:-}" ] || dict "$3" >/dev/null 2>&1
+# next_dictation LABEL: a whole dictation on the e2e microphone, after a case.
+next_dictation() {
+    local label=$1
     # The next dictation, on the e2e microphone.
     assert_dict "$label: the e2e microphone is the default" 'default_source_set myna-e2e-mic; default_source_is myna-e2e-mic'
     assert_dict "$label: the field is cleared" 'field_clear'
@@ -77,6 +62,30 @@ after() {
     assert_dict "$label: the next dictation types its first words" "wait_until 15 field_is plain '$FIRST'"
     assert_dict "$label: and stops" 'dictation_stop; wait_until 15 dictation_state_is idle'
     assert_dict "$label: the whole transcript is in the field" "wait_until 15 field_is plain '$FULL'"
+}
+
+# after LABEL SECONDS [RESTORE [MESSAGE]]: what the dictation did once the
+# graph changed, and the dictation after it, once RESTORE (a VM command that
+# brings the graph back) has run. With MESSAGE, the dictation must have ended,
+# with a message that says it.
+after() {
+    local label=$1 outcome want=${4:-}
+    outcome=$(on "$LIB; chaos_outcome $label $2" 2>/dev/null | tail -n1)
+    echo "outcome of $label: $outcome"
+    dict "tail -n 3 myna-shot/out/chaos-$label.log; journalctl --user -u snap.myna.myna.service --no-pager -o cat | grep -E 'capture|audio|ctrl:' | tail -n 6 | cut -c1-200" 2>&1 | sed "s/^/  [$label] /"
+    case $outcome in
+        carried-on)
+            if [ -z "$want" ]; then echo "PASS: $label: the dictation carries on hearing audio"
+            else echo "FAIL: $label: carried on, expected it to end saying '$want'"; FAILED=1; fi ;;
+        ended:* | silent)
+            if dict "chaos_message '$want'" >/dev/null 2>&1; then echo "PASS: $label: $outcome, with a message"; else echo "FAIL: $label: $outcome with no message"; FAILED=1; fi ;;
+        *) echo "FAIL: $label: $outcome"; FAILED=1 ;;
+    esac
+    dict 'dictation_state_is recording && dictation_toggle; true' >/dev/null 2>&1
+    assert_dict "$label: idle" 'dictation_idle 20'
+    evidence "$label"
+    [ -z "${3:-}" ] || dict "$3" >/dev/null 2>&1
+    next_dictation "$label"
 }
 
 on 'mkdir -p myna-shot/out'
@@ -118,7 +127,20 @@ after no-microphone 15 'pipewire_restart'
 echo "-- 5. PipeWire restarts mid-dictation"
 start_on myna-e2e-mic
 dict 'pipewire_restart' >/dev/null 2>&1
-after pipewire-restart 20
+after pipewire-restart 20 '' 'audio service restarted'
+
+echo "-- 6. the graph has no source and no sink"
+dict 'systemctl --user stop wireplumber; for id in $(pw-dump | jq -r ".[]|select((.info.props[\"media.class\"]//\"\")|test(\"^Audio/(Source|Sink)\"))|.id"); do pw-cli destroy $id; done; true' >/dev/null 2>&1
+dict 'pw-dump | jq -r ".[]|.info.props[\"media.class\"]//empty" | sort | uniq -c' 2>&1 | sed 's/^/  [no-source graph] /'
+assert_dict "no source and no sink is left" '! pw-dump | jq -e ".[]|select((.info.props[\"media.class\"]//\"\")|test(\"^Audio/(Source|Sink)\"))" >/dev/null'
+assert_dict "the field is cleared" 'field_clear'
+dict 'dictation_toggle; true' >/dev/null 2>&1
+assert_dict "the dictation says there is no microphone" "wait_until 15 chaos_message 'No microphone'"
+assert_dict "and is not recording silence" '! dictation_state_is recording'
+evidence no-source
+dict 'pipewire_restart' >/dev/null 2>&1
+assert_dict "no-source: idle" 'dictation_idle 20'
+next_dictation no-source
 
 dict 'mic_stop; daemon_debug off' >/dev/null 2>&1
 suite_status

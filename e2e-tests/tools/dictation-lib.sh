@@ -867,4 +867,9 @@ chaos_outcome() {
     if [ -n "$heard" ] && [ $((SECONDS - heard)) -le 4 ]; then echo carried-on; else echo silent; fi
 }
 # The message the pill would show: set after any ending that was not a stop.
-chaos_message() { [ -n "$(dictation_prop LastError)" ]; }
+# chaos_message [TEXT]: the daemon reports an error, one that says TEXT if given.
+chaos_message() {
+    local message
+    message=$(dictation_prop LastError)
+    [ -n "$message" ] && { [ -z "${1:-}" ] || [[ $message == *"$1"* ]]; }
+}
