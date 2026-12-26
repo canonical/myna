@@ -158,6 +158,15 @@ async def main() -> None:
                 lambda: ParakeetAdapter(args.model, language_guard_model=args.guard),
             ),
         ]
+        for threads in (1, 2, 3):
+            paced_runs.append(
+                (
+                    f"guard on, {threads} threads",
+                    lambda n=threads: ParakeetAdapter(
+                        args.model, language_detector=whisper_detector(args.guard, n)
+                    ),
+                )
+            )
         for name, make in paced_runs:
             result[name] = await variant(name, make(), clips, paced=True)
         if args.out:
@@ -173,7 +182,7 @@ async def main() -> None:
         ("instant detector", ParakeetAdapter(args.model, language_detector=lambda w: ("en", 0.99))),
         ("guard off (again)", ParakeetAdapter(args.model)),
     ]
-    for threads in (1, 2, 8):
+    for threads in (1, 2, 3, 8):
         detector = whisper_detector(args.guard, threads)
         runs.append(
             (
