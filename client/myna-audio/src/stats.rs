@@ -50,4 +50,8 @@ pub struct AudioStats {
     /// coming: a word needs about half a second of it. For where noise
     /// must not stand for a speaker, such as a lone word with no voice yet.
     pub last_speech: Option<Duration>,
+    /// Capture time at which anything above the room's quiet was last heard:
+    /// within 36 dB of the loudest and twice the quietest. Lower than voice,
+    /// for deciding the input has gone quiet; `None` until a frame has been.
+    pub last_sound: Option<Duration>,
 }

@@ -46,6 +46,15 @@ const SPEECH_MIN: f32 = 0.004;
 const SPEECH_MAX: f32 = 0.08;
 const SILENCE_FACTOR: f32 = 0.6;
 
+/// A frame is a sound while its smoothed level is within this factor (-36 dB)
+/// of the loudest heard so far, and above `SOUND_NOISE_MARGIN` times the
+/// quietest. Far lower than voice needs: what lies below it holds nothing a
+/// recogniser still needs, which is what lets a stop tail end early. On
+/// FLEURS and Charles' recordings the last word was never lost by a cut at
+/// or after the last frame above it, less 100 ms.
+const SOUND_FACTOR: f32 = 0.015_848_9;
+const SOUND_NOISE_MARGIN: f32 = 2.0;
+
 /// Per-session voice tracker. Feed it one RMS per [`FRAME`], in order.
 #[derive(Clone, Debug)]
 pub(crate) struct VoiceTracker {
@@ -59,6 +68,8 @@ pub(crate) struct VoiceTracker {
     speech_level: f32,
     last_voice: Option<Duration>,
     last_speech: Option<Duration>,
+    loudest: f32,
+    last_sound: Option<Duration>,
     envelope: VecDeque<f32>,
     modulated_until: Duration,
     gap: Duration,
@@ -76,6 +87,8 @@ impl Default for VoiceTracker {
             speech_level: 0.0,
             last_voice: None,
             last_speech: None,
+            loudest: 0.0,
+            last_sound: None,
             envelope: VecDeque::with_capacity(ENVELOPE),
             modulated_until: Duration::ZERO,
             gap: Duration::ZERO,
@@ -100,7 +113,12 @@ impl VoiceTracker {
             None => rms,
         };
         self.smoothed = Some(smoothed);
-        self.noise_floor = Some(self.noise_floor.map_or(smoothed, |f| f.min(smoothed)));
+        let noise_floor = self.noise_floor.map_or(smoothed, |f| f.min(smoothed));
+        self.noise_floor = Some(noise_floor);
+        self.loudest = self.loudest.max(smoothed);
+        if smoothed >= (self.loudest * SOUND_FACTOR).max(noise_floor * SOUND_NOISE_MARGIN) {
+            self.last_sound = Some(self.position);
+        }
 
         let speech_threshold = (self.adaptive_floor * 5.0).clamp(SPEECH_MIN, SPEECH_MAX);
         if smoothed > speech_threshold {
@@ -204,6 +222,13 @@ impl VoiceTracker {
     /// if no voice has been heard.
     pub(crate) fn speech_level(&self) -> f32 {
         self.speech_level
+    }
+
+    /// Capture time at the end of the last frame that was a sound at all
+    /// (see `SOUND_FACTOR`): a cut at or after it, less 100 ms, loses no
+    /// word.
+    pub(crate) fn last_sound(&self) -> Option<Duration> {
+        self.last_sound
     }
 
     /// Capture time at the end of the last frame of sustained voice that
@@ -510,5 +535,26 @@ mod tests {
         feed(&mut t, 0.01, Duration::from_millis(200));
         feed(&mut t, 1e-4, Duration::from_millis(400));
         assert!(t.noise_floor() < 5e-4, "floor {}", t.noise_floor());
+    }
+
+    #[test]
+    fn a_sound_ends_where_the_level_drops_36_db_below_the_loudest() {
+        let mut t = VoiceTracker::default();
+        feed(&mut t, 1e-4, Duration::from_millis(200));
+        feed(&mut t, 0.1, Duration::from_millis(400));
+        let end = t.last_sound().unwrap();
+        feed(&mut t, 0.02, Duration::from_millis(100));
+        assert!(t.last_sound().unwrap() > end, "-14 dB is still a sound");
+        feed(&mut t, 0.0005, Duration::from_millis(400));
+        let end = t.last_sound().unwrap();
+        feed(&mut t, 0.0005, Duration::from_millis(400));
+        assert_eq!(t.last_sound(), Some(end), "-46 dB is not");
+    }
+
+    #[test]
+    fn a_steady_room_is_never_a_sound_above_its_own_level() {
+        let mut t = VoiceTracker::default();
+        feed(&mut t, 0.001, Duration::from_secs(2));
+        assert_eq!(t.last_sound(), None);
     }
 }
