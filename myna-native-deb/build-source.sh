@@ -35,12 +35,12 @@ git -C "$root" archive HEAD LICENSE install client/Cargo.toml client/Cargo.lock 
     client/myna-core client/myna-graphs client/myna-settings client/myna-platform client/myna-platform-linux \
     client/myna-freedesktop client/myna-audio client/myna-control client/myna-orchestrator client/myna-providers \
     client/myna-cli client/myna-desktop client/myna-hud client/myna-captions client/myna-text client/myna-piper \
-    client/myna-diarization server/src/myna text-snap/models translation-snap/models \
+    client/myna-diarization client/myna-clock server/src/myna text-snap/models translation-snap/models \
     | tar -x -C "$stage"
 # The workspace sits at the top of the source, as install.sh expects client/.
 echo "$upstream" > "$stage/client/.version"
 
-members='members = ["myna-control", "myna-core", "myna-graphs", "myna-settings", "myna-platform", "myna-platform-linux", "myna-freedesktop", "myna-audio", "myna-orchestrator", "myna-providers", "myna-cli", "myna-desktop", "myna-hud", "myna-captions", "myna-text", "myna-piper", "myna-diarization"]'
+members='members = ["myna-control", "myna-core", "myna-graphs", "myna-settings", "myna-platform", "myna-platform-linux", "myna-freedesktop", "myna-audio", "myna-orchestrator", "myna-providers", "myna-cli", "myna-desktop", "myna-hud", "myna-captions", "myna-text", "myna-piper", "myna-diarization", "myna-clock"]'
 if [ "$(grep -c '^members = ' "$stage/client/Cargo.toml")" != 1 ]; then
     echo "error: expected exactly one workspace members line in client/Cargo.toml" >&2
     exit 1
