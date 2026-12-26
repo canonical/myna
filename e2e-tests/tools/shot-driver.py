@@ -377,6 +377,8 @@ def region_pixels(node):
         ["import", "-window", "root", "-crop", f"{w}x{h}+{x}+{y}", "+repage", "-depth", "8", "rgb:-"],
         capture_output=True,
     )
+    if len(out.stdout) != w * h * 3:
+        return None  # partly off the screen: nothing to compare
     return (r.x, r.y, r.width, r.height), out.stdout
 
 
@@ -403,6 +405,21 @@ def descends_focusable(node):
     return False
 
 
+def takes_input(node):
+    """The widget and everything around it is sensitive: GTK reports a
+    widget's own flag, not what its insensitive row passes down."""
+    for _ in range(40):
+        if node is None:
+            return True
+        if not has_state(node, Atspi.StateType.SENSITIVE):
+            return False
+        try:
+            node = node.get_parent()
+        except Exception:
+            return True
+    return True
+
+
 def audit_page(page, only_new=False, limit=150):
     """Walk the page by Tab the way a keyboard user does and list what a
     screen reader or a keyboard user cannot use."""
@@ -415,7 +432,7 @@ def audit_page(page, only_new=False, limit=150):
         for n in nodes
         if role_of(n) in TAB_STOPS
         and name_of(n) not in WINDOW_CONTROLS
-        and has_state(n, Atspi.StateType.SENSITIVE)
+        and takes_input(n)
         and not (role_of(n) in ("entry", "password text") and not has_state(n, Atspi.StateType.EDITABLE))
     ]
     findings = []  # (widget, what)
