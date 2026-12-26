@@ -1,0 +1,15 @@
+# The latency suite's GPU sweep (latency.sh): Parakeet on the NVIDIA engine,
+# English batch and streaming, with the profiler on. Not gated.
+manifest: out/fleurs-smoke/manifest.json
+out: out/gpu.jsonl
+sweep_budget_seconds: 1500
+repeats: 3
+warmup_clips: 2
+pace: [realtime]
+targets:
+  - snap: myna-parakeet
+    channel: latest/edge/main
+    components: [model-parakeet-fp32, gpu-nvidia]
+    models: [parakeet-tdt-0.6b-v3-fp32]
+    engines: [nvidia-gpu]
+    languages: [en]

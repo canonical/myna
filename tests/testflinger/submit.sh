@@ -22,6 +22,7 @@ case $SUITE in
     accuracy) DISTRO=noble ;;
     continuity) DISTRO=resolute ;;
     npu) DISTRO=noble ;;
+    latency) DISTRO=noble ;;
     *) echo "unknown suite $SUITE" >&2; exit 2 ;;
 esac
 # Inside $HOME: the testflinger-cli snap cannot read /tmp.
