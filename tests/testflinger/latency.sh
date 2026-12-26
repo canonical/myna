@@ -38,6 +38,10 @@ collect() { # <name>
     kill "$WATCH" 2>/dev/null || true
     python3 -I "$TREE/dev/profile_report.py" "zones-$1" > "zones-$1.out" 2>&1 || true
     cat "zones-$1.out"
+    # The raw zones ride along: job.yaml collects *.jsonl.
+    cat "zones-$1"/server-*.jsonl > "zones-$1.jsonl" 2>/dev/null || true
+    python3 -I "$HERE/guard_overlap.py" "zones-$1" > "guard-overlap-$1.out" 2>&1 || true
+    cat "guard-overlap-$1.out"
 }
 
 # 1. The probe: the tree's server code over the snap's interpreter and models.
