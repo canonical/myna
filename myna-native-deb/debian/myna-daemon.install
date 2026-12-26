@@ -1,0 +1,4 @@
+usr/bin/myna-desktop
+usr/bin/myna-hud
+usr/bin/myna-captions
+usr/lib/systemd/user/myna-desktop.service

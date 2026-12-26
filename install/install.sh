@@ -15,7 +15,7 @@
 # already built), FAMILIES (speech families that get a venv; empty for none;
 # `fake` adds the scripted test double),
 # MYNA_VERSION (dev/version.sh's, for a tree with no git history),
-# SYSCONFDIR (/etc), PYTHON (python3), UV (uv), COMPILE_SCHEMAS (1; a packaging that merges
+# BINARIES (the programs to install, default all), SYSCONFDIR (/etc), PYTHON (python3), UV (uv), COMPILE_SCHEMAS (1; a packaging that merges
 # schemas compiles them itself), LDD (ldd), CHECK_RUNTIME (1 without DESTDIR, 0 with:
 # whether to warn about system packages the installed programs need and the machine
 # lacks). `install` records every path in $PREFIX/share/myna/install-manifest;
@@ -39,7 +39,9 @@ CHECK_RUNTIME=${CHECK_RUNTIME:-$([ -n "$DESTDIR" ] && echo 0 || echo 1)}
 # XDG_CONFIG_DIRS searches /etc/xdg, not /usr/local/etc/xdg.
 SYSCONFDIR=${SYSCONFDIR:-/etc}
 
-binaries=(myna myna-desktop myna-hud myna-captions myna-config myna-text myna-piper myna-diarization)
+# BINARIES names a subset: a packaging that ships Settings in its own package
+# leaves myna-config out, and with it the HUD host.
+read -ra binaries <<<"${BINARIES:-myna myna-desktop myna-hud myna-captions myna-config myna-text myna-piper myna-diarization}"
 
 # Where `uninstall` finds what `install` wrote.
 manifest=$DATADIR/myna/install-manifest
@@ -118,7 +120,8 @@ install_binaries() {
         [ -x "$BIN_DIR/$bin" ] || { echo "install: $BIN_DIR/$bin is not built (make install-build)" >&2; exit 1; }
         put 755 "$BIN_DIR/$bin" "$BINDIR/$bin"
     done
-    put 755 "$BIN_DIR/myna-hud-host" "$LIBEXECDIR/myna-config/myna-hud-host"
+    [[ " ${binaries[*]} " != *" myna-config "* ]] ||
+        put 755 "$BIN_DIR/myna-hud-host" "$LIBEXECDIR/myna-config/myna-hud-host"
 }
 
 # The fetcher is Python (a Rust one would need an HTTP stack, and the daemon

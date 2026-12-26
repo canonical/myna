@@ -1,0 +1,4 @@
+usr/bin/myna-text
+usr/lib/systemd/user/myna-text.*
+usr/lib/myna/libonnxruntime.so
+usr/share/myna/text

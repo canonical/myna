@@ -1,0 +1,20 @@
+.TH @UPPER@ 1 "@DATE@" "myna" "User Commands"
+.SH NAME
+@NAME@ \- @WHAT@
+.SH SYNOPSIS
+.B @NAME@
+.RI [ OPTION ]...
+.SH DESCRIPTION
+.B @NAME@
+is part of Myna, the offline speech-to-text dictation service. Run it with
+.B \-\-help
+for its options and subcommands; the full documentation is at
+.UR https://github.com/canonical/myna
+.UE .
+.SH OPTIONS
+.TP
+.BR \-h ", " \-\-help
+Print usage and exit.
+.SH SEE ALSO
+.BR myna (1),
+.BR myna-config (1)
