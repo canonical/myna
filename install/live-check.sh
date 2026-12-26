@@ -2,7 +2,8 @@
 # Prove an installed Myna under a real systemd user manager: socket-activate
 # every provider by connecting to it, start the daemon, reload, restart a
 # provider, stop everything. Run it as the user, inside a session, against
-# `make install` output (needs the `fake` family: FAMILIES="fake ...").
+# `make install` output (needs the `fake` family: FAMILIES="fake ..."; the
+# packages have no venv, they set LIVE_CHECK_PYTHON=/usr/bin/python3).
 #
 #   install/live-check.sh [PREFIX]
 set -euo pipefail
@@ -48,7 +49,7 @@ assert reply, reply
 PY
 }
 probe_speech() {
-    "$prefix/lib/myna/fake/bin/python" - "$providers/myna-fake/speech.sock" <<'PY'
+    "${LIVE_CHECK_PYTHON:-$prefix/lib/myna/fake/bin/python}" - "$providers/myna-fake/speech.sock" <<'PY'
 import asyncio, json, sys
 from websockets.asyncio.client import unix_connect
 

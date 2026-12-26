@@ -9,8 +9,9 @@
 #   1. no snapd; the packages are installed, no file of theirs is another's
 #   2. the units are enabled and the install is live under systemd's user manager
 #   3. a toggle dictates into a plain field through IBus
-#   4. the HUD draws while recording
-#   5. the command line: status, devices, models, transcribe, process, speak
+#   4. the whole transcript is in the field
+#   5. the command line: status, devices, models, transcribe, process, config
+#   6. the HUD: the Shell extension of myna-config on a fresh login, active through a dictation
 # shellcheck disable=SC2016 # the assertions expand in the VM
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
@@ -53,7 +54,7 @@ echo "-- 2. the units under systemd's user manager"
 assert_on "the daemon unit is enabled for every login" 'systemctl --user is-enabled myna-desktop.service'
 assert_on "the provider sockets are enabled" 'systemctl --user is-enabled myna-text.socket myna-piper.socket myna-diarization.socket'
 on 'systemctl --user stop myna-desktop.service "myna-*.socket" "myna-*.service"' >/dev/null
-assert_on "install/live-check.sh passes on /usr" 'cd myna-shot && timeout 300 ./live-check.sh /usr > out/live-check.log 2>&1; rc=$?; tail -5 out/live-check.log; exit $rc'
+assert_on "install/live-check.sh passes on /usr" 'cd myna-shot && LIVE_CHECK_PYTHON=/usr/bin/python3 timeout 300 ./live-check.sh /usr > out/live-check.log 2>&1; rc=$?; tail -5 out/live-check.log; exit $rc'
 on 'systemctl --user start myna-text.socket myna-piper.socket myna-desktop.service' >/dev/null
 
 echo "-- 3. a toggle dictates through IBus"
@@ -73,8 +74,7 @@ dict dictation_toggle
 assert_dict "recording" 'wait_until 20 dictation_state_is recording'
 assert_dict "the first segment lands while recording" "wait_until 10 field_is plain '$FIRST'"
 
-echo "-- 4. the HUD"
-assert_dict "the HUD registered with the daemon" 'wait_until 30 hud_registered'
+echo "-- 4. the whole transcript"
 dict dictation_toggle
 assert_dict "idle after the stop" 'wait_until 10 dictation_state_is idle'
 assert_dict "the whole transcript is in the field" "wait_until 10 field_is plain '$FULL'"
@@ -93,5 +93,31 @@ assert_on "config writes a key, and reset restores it" \
     'myna config set captions-fade-on-pause false && [ "$(myna config get captions-fade-on-pause --json | jq -r .entry.value)" = false ] \
     && myna config reset captions-fade-on-pause'
 assert_on "no unit failed" '[ -z "$(systemctl --user --failed --no-legend)" ] || { systemctl --user --failed --no-pager; exit 1; }'
+
+echo "-- 6. the HUD: the Shell extension myna-config ships, on a fresh login"
+UUID=myna-shell@canonical.com
+assert_on "the extension is in the shared extensions directory" "test -s /usr/share/gnome-shell/extensions/$UUID/metadata.json"
+assert_on "no snap path in the extension's metadata" "! grep -q snap /usr/share/gnome-shell/extensions/$UUID/metadata.json"
+dict 'mic_stop' >/dev/null 2>&1
+gnome_relogin "['$UUID']"
+assert_on "the Shell reports the extension active (state 1)" "[ \"\$($EXTENSION_INFO | grep -o \"'state': <[0-9.]*>\" | grep -o '[0-9]' | head -1)\" = 1 ]"
+dict journal_mark
+assert_dict "the fake family answers alone" 'systemctl --user start myna-server@fake.socket && daemon_restart'
+assert_dict "the extension registered with the daemon" 'wait_until 30 hud_registered'
+assert_dict "the virtual microphone is the default source" 'mic_make_default && default_source_is myna-e2e-mic'
+dict 'mic_start myna-shot/speech.wav'
+assert_dict "the virtual keyboard is up" 'keys_start'
+dict 'key escape'
+assert_dict "the field app is up" 'field_start'
+assert_dict "the field is focused" 'field_focus plain'
+dict dictation_toggle
+assert_dict "recording" 'wait_until 20 dictation_state_is recording'
+assert_dict "the first segment lands" "wait_until 10 field_is plain '$FIRST'"
+session_shot recording
+dict dictation_toggle
+assert_dict "idle after the stop" 'wait_until 10 dictation_state_is idle'
+assert_dict "the whole transcript is in the field" "wait_until 10 field_is plain '$FULL'"
+assert_on "the extension is still active" "[ \"\$($EXTENSION_INFO | grep -o \"'state': <[0-9.]*>\" | grep -o '[0-9]' | head -1)\" = 1 ]"
+dict 'mic_stop' >/dev/null 2>&1
 
 suite_status
