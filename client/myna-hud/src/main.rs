@@ -83,6 +83,11 @@ fn main() -> glib::ExitCode {
             return glib::ExitCode::new(EXIT_WRONG_SESSION);
         }
         gtk::gdk::set_allowed_backends(backend);
+    } else if let Some(backend) = myna_hud::platform::backend_for(platform.session.kind) {
+        // The display this process can reach is the only one GDK may try: on
+        // a Wayland session with no `x11` plug it must not probe the X
+        // socket, which AppArmor denies and the shell logs.
+        gtk::gdk::set_allowed_backends(backend);
     }
 
     // Lab / serve-dbus are developer harnesses that you want to run

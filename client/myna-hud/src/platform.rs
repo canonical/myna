@@ -32,6 +32,16 @@ impl Platform {
     }
 }
 
+/// The one GDK backend a process in this session can open, or `None` when
+/// the session is unknown and GDK is left to choose.
+pub fn backend_for(kind: myna_platform::SessionKind) -> Option<&'static str> {
+    match kind {
+        myna_platform::SessionKind::Wayland => Some("wayland"),
+        myna_platform::SessionKind::X11 => Some("x11"),
+        myna_platform::SessionKind::Unknown => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -42,6 +52,19 @@ mod tests {
                 .find(|(key, _)| *key == name)
                 .map(|(_, value)| (*value).to_owned())
         })
+    }
+
+    #[test]
+    fn a_wayland_session_never_opens_the_x11_backend() {
+        let wayland = Platform::select(&env(&[
+            ("XDG_CURRENT_DESKTOP", "ubuntu:GNOME"),
+            ("WAYLAND_DISPLAY", "wayland-0"),
+            ("DISPLAY", ":0"),
+        ]));
+        assert_eq!(backend_for(wayland.session.kind), Some("wayland"));
+        let x11 = Platform::select(&env(&[("XDG_CURRENT_DESKTOP", "XFCE"), ("DISPLAY", ":0")]));
+        assert_eq!(backend_for(x11.session.kind), Some("x11"));
+        assert_eq!(backend_for(Platform::select(&env(&[])).session.kind), None);
     }
 
     #[test]

@@ -905,8 +905,8 @@ fn build_model(state: &PillState) -> crate::ribbon::RibbonModel {
     })
 }
 
-/// Install the pill's stylesheet and icons on the display. The icons join
-/// hicolor, so the desktop's theme still wins wherever the HUD can see it.
+/// Install the pill's stylesheet and icons on the display. The icons are the
+/// HUD's own and the only ones its theme looks in.
 fn load_resources() {
     static ICONS: std::sync::Once = std::sync::Once::new();
     ICONS.call_once(|| {
@@ -925,6 +925,10 @@ fn load_resources() {
             &provider,
             gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
         );
-        gtk::IconTheme::for_display(&display).add_resource_path("/com/canonical/Myna/Hud/icons");
+        // The pill's three icons are all in the binary: with no search path
+        // GTK reads no icon directory, which a confined HUD cannot open.
+        let theme = gtk::IconTheme::for_display(&display);
+        theme.set_search_path(&[]);
+        theme.add_resource_path("/com/canonical/Myna/Hud/icons");
     }
 }
