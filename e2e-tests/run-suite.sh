@@ -644,7 +644,10 @@ for SUITE in "${SUITES[@]}"; do
         continue
     fi
     # The first suite with myna installed has the late inputs it needs.
-    if [ -n "$late_pending" ] && [ "$SNAP" != bare ] && ! grep -qx '# myna: store' "$FILE"; then
+    # A suite that keeps the store's myna but sideloads the tree's over it
+    # (`# requires: E2E_MYNA_SNAP`, upgrade-state) needs them too.
+    if [ -n "$late_pending" ] && [ "$SNAP" != bare ] \
+        && { ! grep -qx '# myna: store' "$FILE" || grep -qE '^# requires: .*E2E_MYNA_SNAP' "$FILE"; }; then
         late_inputs
     fi
     # Every variable a suite requires must be set.
