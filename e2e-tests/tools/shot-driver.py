@@ -25,12 +25,14 @@ Runs inside the e2e VM under xvfb-run (DISPLAY set). Steps are argv words:
                        does not take input
   unnamed              fail, listing them, when a showing interactive widget (button,
                        switch, slider, combo box, entry, ...) has no accessible name
-  a11y:<page>          audit the page showing, naming <page> in the report; the
+  mark                 remember the widgets showing, for a11y:<page>:new
+  a11y:<page>[:new]    audit the page showing, naming <page> in the report; the
                        run fails after its last step, listing every finding, when a showing interactive widget has
                        no name or one that is an icon name, is not focusable, is
                        never reached by Tab, or shows no focus indicator when it
                        has the keyboard focus (the screen differs around it
                        from the next stop's)
+                       (with :new, only what showed since `mark`: a menu's items)
   checked:<name>       wait (<=60 s) until the widget with that name is checked
                        (use "name@radio button": a list item shares the name)
   waittext:<name>=<s>  wait (<=60 s) until the widget ("name@text") has text
@@ -340,7 +342,7 @@ ICON_NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)+(\.svg|\.png)?$")
 
 def describe(node):
     try:
-        r = node.get_extents(Atspi.CoordType.SCREEN)
+        r = node.get_extents(Atspi.CoordType.WINDOW)
         return f"[{role_of(node)}] {name_of(node)!r} at {r.x},{r.y} {r.width}x{r.height}"
     except Exception:
         return f"[{role_of(node)}] {name_of(node)!r}"
@@ -366,12 +368,13 @@ def region_pixels(node):
     """The raw pixels around the widget, or None where it is off screen, too
     small to see or has no extents."""
     try:
-        r = node.get_extents(Atspi.CoordType.SCREEN)
+        r = node.get_extents(Atspi.CoordType.WINDOW)
+        left, top, _, _ = window_content()
     except Exception:
         return None
     if r.width < 4 or r.height < 4 or r.x < 0 or r.y < 0:
         return None
-    x, y, w, h = max(r.x - 6, 0), max(r.y - 6, 0), r.width + 12, r.height + 12
+    x, y, w, h = max(left + r.x - 6, 0), max(top + r.y - 6, 0), r.width + 12, r.height + 12
     out = subprocess.run(
         ["import", "-window", "root", "-crop", f"{w}x{h}+{x}+{y}", "+repage", "-depth", "8", "rgb:-"],
         capture_output=True,
@@ -379,15 +382,41 @@ def region_pixels(node):
     return (r.x, r.y, r.width, r.height), out.stdout
 
 
-def audit_page(page, limit=150):
+MARKED = []  # the widgets showing when `mark` ran
+WINDOW_CONTROLS = ("Minimize", "Maximize", "Restore", "Close")  # the window manager's
+
+
+def descends_focusable(node):
+    """Whether a widget inside this one takes the focus: the wrapper of a
+    menu button or drop down is not a Tab stop, what it holds is."""
+    try:
+        count = node.get_child_count()
+    except Exception:
+        return False
+    for i in range(count):
+        try:
+            child = node.get_child_at_index(i)
+        except Exception:
+            continue
+        if child is not None and (
+            has_state(child, Atspi.StateType.FOCUSABLE) or descends_focusable(child)
+        ):
+            return True
+    return False
+
+
+def audit_page(page, only_new=False, limit=150):
     """Walk the page by Tab the way a keyboard user does and list what a
     screen reader or a keyboard user cannot use."""
     root = app()
     nodes = [n for n, _ in walk(root)]
+    if only_new:
+        nodes = [n for n in nodes if not any(n is m for m in MARKED)]
     targets = [
         n
         for n in nodes
         if role_of(n) in TAB_STOPS
+        and name_of(n) not in WINDOW_CONTROLS
         and has_state(n, Atspi.StateType.SENSITIVE)
         and not (role_of(n) in ("entry", "password text") and not has_state(n, Atspi.StateType.EDITABLE))
     ]
@@ -398,7 +427,7 @@ def audit_page(page, limit=150):
             findings.append(f"no name: {describe(n)}")
         elif ICON_NAME.match(name):
             findings.append(f"name is an icon name: {describe(n)}")
-        if not has_state(n, Atspi.StateType.FOCUSABLE):
+        if not has_state(n, Atspi.StateType.FOCUSABLE) and not descends_focusable(n):
             findings.append(f"not focusable: {describe(n)}")
     stops = []
     shots = []
@@ -445,8 +474,9 @@ def audit_page(page, limit=150):
         return False
 
     for n in targets:
-        if has_state(n, Atspi.StateType.FOCUSABLE) and not reached(n):
+        if (has_state(n, Atspi.StateType.FOCUSABLE) or descends_focusable(n)) and not reached(n):
             findings.append(f"Tab never reaches: {describe(n)}")
+    print("shot-driver: Tab stops: " + "; ".join(describe(s) for s in stops), flush=True)
     print(
         f"shot-driver: a11y {page!r}: {len(targets)} controls, {len(stops)} Tab stops, "
         f"{len(findings)} findings",
@@ -876,8 +906,11 @@ def run_step(step):
         bad = unnamed()
         if bad:
             sys.exit("shot-driver: interactive widgets without a name: " + "; ".join(bad))
+    elif verb == "mark":
+        MARKED[:] = [n for n, _ in walk(app())]
     elif verb == "a11y":
-        for line in audit_page(arg):
+        page, _, only = arg.partition(":")
+        for line in audit_page(page, only_new=only == "new"):
             print(f"shot-driver: FINDING {line}", flush=True)
             FINDINGS.append(line)
     elif verb == "checked":

@@ -15,32 +15,33 @@ set -uo pipefail
 source "$(dirname "$0")/lib.sh"
 
 step() { echo "-- $1. $2"; }
-# page NAME STEP...: Settings opens, goes to the page, and the page is audited.
+# page NAME STEP...: Settings opens and goes to the page, which the STEPs
+# audit (a11y:NAME), and no interactive widget on it is unnamed.
 page() {
     local name=$1
     shift
-    shot --polkit allow waitfor:Diagnostics "waitfor:Add Setup" "$@" "a11y:$name" unnamed \
+    shot --polkit allow waitfor:Diagnostics "waitfor:Add Setup" "$@" unnamed \
         || { echo "the $name page has accessibility findings" >&2; FAILED=1; }
 }
 
 step 1 "the tabs"
-page Dictation settle:1
-page Captions "tab:Captions" "waitfor:Appearance"
-page Transcribe "tab:Transcribe" "waitfor:Setups"
-page Diagnostics "tab:Diagnostics" "waitfor:Refresh diagnostics"
+page Dictation settle:1 "a11y:Dictation"
+page Captions "tab:Captions" "waitfor:Appearance" "a11y:Captions"
+page Transcribe "tab:Transcribe" "waitfor:Setups" "a11y:Transcribe"
+page Diagnostics "tab:Diagnostics" "waitfor:Refresh diagnostics" "a11y:Diagnostics"
 
 step 2 "the pages the Dictation tab opens"
-page Plugins "click:Plugins@list item" "waitfor:Speech Models"
-page "Past Dictations" "click:Past Dictations" "waitfor:Keep a Record"
+page Plugins "click:Plugins@list item" "waitfor:Speech Models" "a11y:Plugins"
+page "Past Dictations" "click:Past Dictations" "waitfor:Keep a Record" "a11y:Past Dictations"
 
 step 3 "the menus"
-page "Main Menu" "click:Main Menu" "waitfor:About"
-page "Add Setup menu" "click:Add Setup" "waitfor:Start from scratch"
+page "Main Menu" mark "click:Main Menu" "waitfor:About" "a11y:Main Menu:new"
+page "Add Setup menu" mark "click:Add Setup" "waitfor:Start from scratch" "a11y:Add Setup menu:new"
 
 step 4 "a setup and its Add Step page"
-page "Setup editor" "click:Add Setup" "popclick:Start from scratch@$BTN" "waitfor:Delete Setup"
+page "Setup editor" "click:Add Setup" "popclick:Start from scratch@$BTN" "waitfor:Delete Setup" "a11y:Setup editor"
 page "Add Step" "click:Add Setup" "popclick:Start from scratch@$BTN" "waitfor:Delete Setup" \
-    "click:Add Step" "waitfor:Install Numbers as digits"
+    "click:Add Step" "waitfor:Install Numbers as digits" "a11y:Add Step"
 
 step 5 "Settings printed no critical or warning"
 assert_on "app.log has no GTK or GLib critical or warning" \
