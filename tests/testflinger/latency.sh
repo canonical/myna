@@ -56,6 +56,13 @@ PYTHONPATH="$TREE/server/src" "$SNAP_DIR/bin/python3" "$HERE/latency_probe.py" \
     --guard "$HERE/out/detector" \
     --manifest "$HERE/out/fleurs-smoke/manifest.json" --clips 24 \
     --out probe-tree-detector.json 2>&1 | tee probe-tree-detector.out || true
+# The same, with the clips spoken in real time: the detector then runs while
+# the user is still talking, not beside the final decode.
+PYTHONPATH="$TREE/server/src" "$SNAP_DIR/bin/python3" "$HERE/latency_probe.py" \
+    --model "/snap/myna-parakeet/components/$rev/model-parakeet-int8" \
+    --guard "$HERE/out/detector" --paced \
+    --manifest "$HERE/out/fleurs-smoke/manifest.json" --clips 10 \
+    --out probe-paced.json 2>&1 | tee probe-paced.out || true
 snap remove --purge myna-parakeet
 
 # 2. The bench through the installed snap, the server profiling.
