@@ -26,6 +26,10 @@ if [ "$ACTION" = run ]; then
     for b in $BINS; do cargo_args+=" -p ${b%%:*} --bin ${b##*:}"; files+=" ${b##*:}"; done
     ssh "$HOST" "bash $SRC/dev/lab/noble-builder.sh $ROOT $NAME '$cargo_args' '$files'"
     ssh "$HOST" "cp $ROOT/run/$NAME/push-noble/* $ROOT/run/flatpak/push/"
+    # HUD=1: myna-hud and the layer-shell library it links, from the noble HUD builder.
+    if [ -n "${HUD:-}" ]; then
+        ssh "$HOST" "bash $SRC/dev/lab/noble-hud-builder.sh $ROOT $NAME && cp $ROOT/run/$NAME/push-noble/myna-hud $ROOT/run/$NAME/push-noble/libgtk4-layer-shell.so.0 $ROOT/run/flatpak/push/"
+    fi
     # PROBE_C=probes/x.c: a C helper, built in the same container.
     if [ -n "${PROBE_C:-}" ]; then
         rsync -a "$TREE/dev/lab/probes/$PROBE_C" "$HOST:$ROOT/tmp/"
@@ -37,7 +41,7 @@ if [ "$ACTION" = run ]; then
     rsync -a "${extra[@]}" "$HOST:$ROOT/run/flatpak/push/"
 fi
 rc=0
-ssh "$HOST" "cd $SRC && LAB_PROBE_TIMEOUT=${LAB_PROBE_TIMEOUT:-900} FP_BASE=${FP_BASE:-} bash dev/lab/flatpak-vm.sh $ACTION $DESKTOP $RELEASE $PROBE" || rc=$?
+ssh "$HOST" "cd $SRC && LAB_PROBE_TIMEOUT=${LAB_PROBE_TIMEOUT:-900} FP_BASE=${FP_BASE:-} FP_GNOME=${FP_GNOME:-} bash dev/lab/flatpak-vm.sh $ACTION $DESKTOP $RELEASE $PROBE" || rc=$?
 if [ "$ACTION" = run ]; then
     out=${MYNA_LAB_OUT:-$HOME/.cache/agent-tmp/myna/lab}/flatpak/$DESKTOP-$RELEASE
     mkdir -p "$out"

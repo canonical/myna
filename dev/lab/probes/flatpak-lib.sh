@@ -3,6 +3,11 @@
 # VM that has flatpak and the runtime). Sourced from ~/lab as the desktop user.
 mkdir -p out
 RUNTIME=${FLATPAK_RUNTIME:-25.08}
+RUNTIME_ID=org.freedesktop.Platform
+SDK_ID=org.freedesktop.Sdk
+# FP_GNOME=49: the GNOME runtime (GTK 4 and libadwaita, which the HUD links),
+# layered on the same freedesktop 25.08.
+if [ -n "${FP_GNOME:-}" ]; then RUNTIME_ID=org.gnome.Platform SDK_ID=org.gnome.Sdk RUNTIME=$FP_GNOME; fi
 log() { echo "[$(date +%T)] $*" | tee -a out/steps.log; }
 
 # The session's input-method and display environment, as the e2e suites read it.
@@ -25,12 +30,18 @@ build_app() {
     # Python runtime, the speech environment and its model.
     if [ -n "${FP_BASE:-}" ] && [ -d "$HOME/fp-base/app/files" ]; then cp -a "$HOME/fp-base/app" app; fi
     mkdir -p app/files/bin
-    cp "$@" app/files/bin/
+    local f
+    for f in "$@"; do
+        case $f in
+            *.so*) mkdir -p app/files/lib && cp "$f" app/files/lib/ ;;
+            *) cp "$f" app/files/bin/ ;;
+        esac
+    done
     cat > app/metadata <<M
 [Application]
 name=$appid
-runtime=org.freedesktop.Platform/x86_64/$RUNTIME
-sdk=org.freedesktop.Sdk/x86_64/$RUNTIME
+runtime=$RUNTIME_ID/x86_64/$RUNTIME
+sdk=$SDK_ID/x86_64/$RUNTIME
 command=$command
 M
     # dbus/*.service: service files the export carries (build-finish rewrites

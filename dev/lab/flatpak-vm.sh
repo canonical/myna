@@ -72,6 +72,14 @@ M
     on_vm "$VM" 'du -sh ~/fp-base ~/.var/app/com.canonical.Myna'
     lxc stop "$VM" && lxc delete --force "$PREP-base" 2>/dev/null
     lxc rename "$VM" "$PREP-base" && lxc snapshot "$PREP-base" base && echo "base snapshot taken on $PREP-base" ;;
+gnome-runtime)
+    # The GNOME runtime (GTK 4, libadwaita: what the HUD links) into the base
+    # image; its snapshot is taken again.
+    VM=$PREP-base-tmp
+    boot "$VM" "$PREP-base/base" || exit 1
+    on_vm "$VM" "flatpak --user install -y --noninteractive flathub org.gnome.Platform//${FP_GNOME:-49}" || exit 1
+    lxc stop "$VM" && lxc delete --force "$PREP-base" 2>/dev/null
+    lxc rename "$VM" "$PREP-base" && lxc snapshot "$PREP-base" base && echo "gnome runtime in $PREP-base/base" ;;
 run)
     copy=$PREP-run-$$
     trap 'lxc delete --force "$copy" >/dev/null 2>&1' EXIT
@@ -81,7 +89,7 @@ run)
     for f in "$RUN"/push/*; do
         [ -f "$f" ] && lxc file push -q --uid 1000 --gid 1000 "$f" "$copy/home/ubuntu/lab/"
     done
-    on_vm "$copy" "cd ~/lab && chmod +x * 2>/dev/null; LAB_DESKTOP=$E2E_DESKTOP FLATPAK_RUNTIME=$RUNTIME FP_BASE=${FP_BASE:-} timeout ${LAB_PROBE_TIMEOUT:-900} bash ./$PROBE"
+    on_vm "$copy" "cd ~/lab && chmod +x * 2>/dev/null; LAB_DESKTOP=$E2E_DESKTOP FLATPAK_RUNTIME=$RUNTIME FP_BASE=${FP_BASE:-} FP_GNOME=${FP_GNOME:-} timeout ${LAB_PROBE_TIMEOUT:-900} bash ./$PROBE"
     rc=$?
     rm -rf "$OUT"; mkdir -p "$OUT"
     lxc file pull -q -r "$copy/home/ubuntu/lab/out/." "$OUT/"
