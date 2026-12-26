@@ -66,6 +66,8 @@ BAR_POINTS = 0.2
 BABBLE_DB = 5.0
 BABBLE_VOICES = 6
 STREAM_SPEEDUP = 8
+BOOTSTRAPS = 10_000
+ALPHA = 0.05
 
 
 def normalise(text: str) -> list[str]:
@@ -175,12 +177,18 @@ async def run(args: argparse.Namespace) -> None:
     texts: dict[str, dict[str, str]] = {}
     if args.bucket:
         parakeet.CUDA_BUCKET_FRAMES = args.bucket
+    only = set(args.only.split(",")) if args.only else set()
+    refs: dict[str, str] = {}
+    for _lang, clips, _voices in sets.values():
+        refs.update({cid: ref for cid, ref, _ in clips})
     for mode in args.modes.split(","):
         adapter = ParakeetAdapter(args.model, device="cuda", streaming=mode == "streaming")
         first = next(iter(sets.values()))[1][0][2]
         await decode(adapter, pcm_bytes(first), False, "en")
         for name, (lang, clips, voices) in sets.items():
             for cond in ("clean", "babble"):
+                if only and f"{name}:{cond}" not in only:
+                    continue
                 err = words = 0
                 for k, (cid, ref, samples) in enumerate(clips):
                     heard = samples if cond == "clean" else babbled(samples, voices, k)
@@ -198,7 +206,7 @@ async def run(args: argparse.Namespace) -> None:
                     f"({err}/{words})\n"
                 )
                 sys.stdout.flush()
-    args.out.write_text(json.dumps({"results": result, "texts": texts}))
+    args.out.write_text(json.dumps({"results": result, "texts": texts, "refs": refs}))
 
 
 def results_of(path: Path) -> dict[str, dict[str, dict[str, dict[str, int]]]]:
@@ -242,6 +250,95 @@ def compare(args: argparse.Namespace) -> int:
     return 1 if failed else 0
 
 
+def corpus_refs() -> dict[str, str]:
+    """Every reference there is: for runs saved before they carried their own."""
+    refs: dict[str, str] = {}
+    for locale in LOCALES:
+        for line in (FLEURS / locale / "test.tsv").read_text().splitlines():
+            cols = line.split("\t")
+            refs[cols[1]] = cols[2]
+    manifest = Path.home() / "Projects/myna/corpus/english/manifest.json"
+    refs.update({c["id"]: c["text"] for c in json.loads(manifest.read_text())["clips"]})
+    return refs
+
+
+def per_clip_errors(run_json: dict, key: str) -> dict[str, tuple[int, int]]:
+    """Errors and reference words per clip of one set (``locale/cond/mode``)."""
+    out = {}
+    refs = run_json.get("refs") or corpus_refs()
+    for cid, hyp in run_json["texts"][key].items():
+        ref = normalise(refs[cid])
+        out[cid] = (edits(ref, normalise(hyp)), len(ref))
+    return out
+
+
+def bootstrap(args: argparse.Namespace) -> int:
+    """Paired bootstrap per set, over clips, of candidate minus base WER: a set
+    is worse when the one-sided p, Holm-corrected across all sets, is below
+    ALPHA (its CI at that level lies entirely above 0)."""
+    base = json.loads(args.base.read_text())
+    cand = json.loads(args.candidate.read_text())
+    rng = np.random.default_rng(0)
+    rows = []
+    for key in sorted(set(base["texts"]) & set(cand["texts"])):
+        b, c = per_clip_errors(base, key), per_clip_errors(cand, key)
+        ids = sorted(set(b) & set(c))
+        delta = np.array([c[i][0] - b[i][0] for i in ids], dtype=float)
+        words = np.array([b[i][1] for i in ids], dtype=float)
+        pick = rng.integers(0, len(ids), size=(BOOTSTRAPS, len(ids)))
+        boot = delta[pick].sum(axis=1) / words[pick].sum(axis=1) * 100
+        p = (1 + int((boot <= 0).sum())) / (BOOTSTRAPS + 1)
+        lo, hi = np.percentile(boot, [2.5, 97.5])
+        rows.append(
+            (
+                key,
+                len(ids),
+                100 * sum(b[i][0] for i in ids) / words.sum(),
+                100 * sum(c[i][0] for i in ids) / words.sum(),
+                float(lo),
+                float(hi),
+                p,
+            )
+        )
+    order = sorted(range(len(rows)), key=lambda i: rows[i][6])
+    holm = [1.0] * len(rows)
+    running = 0.0
+    for rank, i in enumerate(order):
+        running = max(running, min(1.0, rows[i][6] * (len(rows) - rank)))
+        holm[i] = running
+    sys.stdout.write(
+        f"{'set':26} {'n':>3} {'base':>6} {'cand':>6} {'ci95 of delta':>16} {'p':>7} {'holm':>6}\n"
+    )
+    worse = 0
+    for i, (key, n, bw, cw, lo, hi, p) in enumerate(rows):
+        flag = "WORSE" if holm[i] < ALPHA else ""
+        worse += bool(flag)
+        sys.stdout.write(
+            f"{key:26} {n:3d} {bw:6.2f} {cw:6.2f} {lo:+7.2f}..{hi:+6.2f} "
+            f"{p:7.4f} {holm[i]:6.3f} {flag}\n"
+        )
+    keys = [r[0] for r in rows]
+    errors = sum(e for k in keys for e, _ in per_clip_errors(cand, k).values())
+    base_errors = sum(e for k in keys for e, _ in per_clip_errors(base, k).values())
+    sys.stdout.write(
+        f"{len(rows)} sets, {worse} significantly worse (Holm, alpha {ALPHA}); "
+        f"errors {base_errors} -> {errors}\n"
+    )
+    return 1 if worse else 0
+
+
+def merge(args: argparse.Namespace) -> int:
+    """One run out of several: a set in a later input replaces the same set in an
+    earlier one (the 50-clip streaming rerun over the 20-clip pass)."""
+    merged: dict = {"texts": {}, "refs": {}}
+    for path in args.inputs:
+        run_json = json.loads(path.read_text())
+        merged["texts"].update(run_json["texts"])
+        merged["refs"].update(run_json.get("refs") or corpus_refs())
+    args.out.write_text(json.dumps(merged))
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -250,11 +347,18 @@ def main() -> int:
     r.add_argument("--out", type=Path, required=True)
     r.add_argument("--clips", type=int, default=50)
     r.add_argument("--modes", default="batch,streaming")
+    r.add_argument("--only", help="comma separated LOCALE:COND sets (nl_nl:babble), default all")
     r.add_argument(
         "--bucket",
         type=int,
         help="CUDA_BUCKET_FRAMES: a differently padded fp32 run is the noise floor",
     )
+    m = sub.add_parser("merge")
+    m.add_argument("out", type=Path)
+    m.add_argument("inputs", type=Path, nargs="+")
+    b = sub.add_parser("bootstrap")
+    b.add_argument("base", type=Path)
+    b.add_argument("candidate", type=Path)
     c = sub.add_parser("compare")
     c.add_argument("base", type=Path)
     c.add_argument("candidate", type=Path)
@@ -262,6 +366,10 @@ def main() -> int:
     if args.cmd == "run":
         asyncio.run(run(args))
         return 0
+    if args.cmd == "merge":
+        return merge(args)
+    if args.cmd == "bootstrap":
+        return bootstrap(args)
     return compare(args)
 
 
