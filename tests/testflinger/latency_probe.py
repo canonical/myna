@@ -213,14 +213,13 @@ async def main() -> None:
         ("instant detector", ParakeetAdapter(args.model, language_detector=lambda w: ("en", 0.99))),
         ("guard off (again)", ParakeetAdapter(args.model)),
     ]
-    for threads in (1, 2, 8):
-        detector = whisper_detector(args.guard, threads)
-        runs.append(
-            (
-                f"guard on, {threads} threads",
-                ParakeetAdapter(args.model, language_detector=detector),
-            )
-        )
+    detectors = [
+        ("detector, no arena", whisper_detector(args.guard, 4, arena=False)),
+        ("detector in its own process", process_detector(args.guard, 4)),
+        ("detector, 4 threads again", whisper_detector(args.guard, 4)),
+    ]
+    runs += [(n, ParakeetAdapter(args.model, language_detector=d)) for n, d in detectors]
+    runs.append(("guard off (third)", ParakeetAdapter(args.model)))
     for name, adapter in runs:
         result[name] = await variant(name, adapter, clips)
     if args.out:
