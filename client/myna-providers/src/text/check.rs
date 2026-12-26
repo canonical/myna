@@ -255,6 +255,19 @@ mod tests {
         let said = "It ships in the GStreamer plugins bad package. Sorry, scratch that. \
                     It is in the plugins good package.";
         assert_eq!(edit(said, "It is in the plugins good package."), Ok(()));
+        let parakeet = "The fix ships in the Gstreamer plugins bad sorry scratch that, \
+                        it ships in the Gstreamer plugins good package.";
+        assert_eq!(
+            edit(parakeet, "It ships in the Gstreamer plugins good package."),
+            Ok(())
+        );
+        assert_eq!(
+            edit(
+                "Meet me on Monday. Scratch that. Tuesday.",
+                "Meet me on Tuesday."
+            ),
+            Ok(())
+        );
         assert_eq!(edit("Hello there. Scratch that.", ""), Ok(()));
         assert_eq!(edit("Hello there. Scratch that.", "  "), Ok(()));
         assert_eq!(
