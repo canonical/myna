@@ -1,0 +1,3 @@
+# libloading's own test fixtures, in the vendored crate that cargo checksums.
+myna source: source-contains-prebuilt-windows-binary [vendor/libloading-*/tests/nagisa32.dll]
+myna source: source-contains-prebuilt-windows-binary [vendor/libloading-*/tests/nagisa64.dll]
