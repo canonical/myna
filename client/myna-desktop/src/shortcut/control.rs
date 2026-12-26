@@ -54,6 +54,11 @@ pub const REPEAT_QUIET: Duration = Duration::from_millis(800);
 /// this, as repeats do and a second press does not. Consecutive repeats were
 /// measured up to 93 ms apart.
 pub const REPEAT_FOLLOW: Duration = Duration::from_millis(200);
+/// Inside a repeat stream, a poke this soon after the one before is its next
+/// repeat: a stalled machine delays the last repeat of a hold well past
+/// [`REPEAT_FOLLOW`], and read as a press it stops the dictation the hold
+/// started. Nobody presses again this soon after letting go.
+pub const REPEAT_STREAM_FOLLOW: Duration = Duration::from_millis(400);
 /// No key repeat delay is shorter: a poke this soon after the one before is a
 /// second press, never the first repeat.
 const REPEAT_DELAY_MIN: Duration = Duration::from_millis(400);
@@ -278,8 +283,10 @@ impl Trigger for ControlTrigger {
                 return Some(self.toggle());
             }
             // Repeats come close together; a person's next press does not, even
-            // right after letting go of a held key.
-            if self.streaming && arrival.gap.is_some_and(|gap| gap < REPEAT_FOLLOW) {
+            // right after letting go of a held key. A loaded machine delays
+            // the last repeat (a stalled guest: 549 ms), which no person's
+            // press that soon after the hold's own repeats can be told from.
+            if self.streaming && arrival.gap.is_some_and(|gap| gap < REPEAT_STREAM_FOLLOW) {
                 continue;
             }
             self.streaming = false;
@@ -523,10 +530,41 @@ mod tests {
         );
     }
 
-    // Repeats come under REPEAT_FOLLOW apart; a poke that long after the last
-    // is a person's press.
+    // Shape 2 of the held-key race: the last repeat of a 2 s hold came 250 ms
+    // after the one before it (a stalled guest), and read as a press it
+    // stopped the dictation the hold had started.
     #[tokio::test(start_paused = true)]
-    async fn a_press_a_follow_after_the_last_repeat_toggles() {
+    async fn a_last_repeat_a_stall_late_is_not_a_press() {
+        let mut trigger = ControlTrigger::new();
+        let poke = trigger.poke();
+        let (edges, mut seen) = mpsc::unbounded_channel();
+        tokio::spawn(async move {
+            while let Some(edge) = trigger.next_edge().await {
+                let _sent = edges.send(edge);
+            }
+        });
+
+        poke.poke();
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        for _ in 0..20 {
+            poke.poke();
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        poke.poke();
+        tokio::time::sleep(REPEAT_QUIET * 2).await;
+        assert_eq!(seen.try_recv(), Ok(TriggerEdge::Press));
+        assert_eq!(
+            seen.try_recv(),
+            Err(mpsc::error::TryRecvError::Empty),
+            "the late last repeat toggled"
+        );
+    }
+
+    // A repeat stream's next repeat comes within REPEAT_STREAM_FOLLOW: a poke
+    // that long after the last is a person's press.
+    #[tokio::test(start_paused = true)]
+    async fn a_press_a_stream_follow_after_the_last_repeat_toggles() {
         let mut trigger = ControlTrigger::new();
         let poke = trigger.poke();
 
@@ -540,7 +578,7 @@ mod tests {
         }
         assert_eq!(trigger.next_edge().await, Some(TriggerEdge::Press));
         assert!(!has_edge(&mut trigger).await, "a repeat toggled");
-        tokio::time::sleep_until(last + REPEAT_FOLLOW).await;
+        tokio::time::sleep_until(last + REPEAT_STREAM_FOLLOW).await;
         poke.poke();
         let edge = tokio::time::timeout(REPEAT_QUIET, trigger.next_edge()).await;
         assert_eq!(
