@@ -1,0 +1,15 @@
+# The latency suite's sweep (latency.sh): Parakeet's English batch and
+# streaming rows on the machine's own engine, repeated, with the region
+# profiler on in the server. Not gated.
+manifest: out/fleurs-smoke/manifest.json
+out: out/latency.jsonl
+sweep_budget_seconds: 1500
+repeats: 3
+warmup_clips: 2
+pace: [realtime]
+targets:
+  - snap: myna-parakeet
+    channel: latest/edge/main
+    components: [model-parakeet-int8]
+    models: [parakeet-tdt-0.6b-v3]
+    languages: [en]
