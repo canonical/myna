@@ -298,6 +298,15 @@ CI runs it alone in a dispatched E2E run that `snaps.yml` starts after
 releasing a candidate to a branch. A sideloaded snap cannot test this: it
 keeps no store components and skips the old revision's refresh-mode.
 
+The `upgrade-state` suite (opt-in, `# myna: store`, `# requires: E2E_MYNA_SNAP
+E2E_MYNA_DEB`) proves the data half of an upgrade with sideloads only: a
+user's settings, vocabulary, chosen model, active custom setup and a real
+history line written by the store's daemon, then the tree's snap and deb put
+in with no one to answer, and every key, the history prefix, the connections,
+a dictation and Settings' main window checked afterwards. It is the
+pre-release check of `.kb/releasing.md`; `upgrade` above stays the proof of
+the store's own refresh.
+
 The `onboarding-cancel` suite (snapshot `bare`) proves Cancel in onboarding's
 model install against a real snapd, read with `tools/cancel-state.sh` from
 snapd's socket and the disk and never from Settings. The model's blob is
