@@ -561,6 +561,34 @@ mod tests {
         );
     }
 
+    // The stop of a held-key start is a press like any other: REPEAT_STREAM_FOLLOW
+    // only folds pokes inside a stream, so a stop a person makes after the
+    // hold is read at once (past REPEAT_QUIET) or after the same wait as
+    // before (REPEAT_FOLLOW_LATE, between REPEAT_STREAM_FOLLOW and it).
+    #[tokio::test(start_paused = true)]
+    async fn the_stop_after_a_held_start_is_read_as_fast_as_before() {
+        for (after, wait) in [
+            (Duration::from_millis(900), Duration::ZERO),
+            (Duration::from_millis(500), REPEAT_FOLLOW_LATE),
+        ] {
+            let mut trigger = ControlTrigger::new();
+            let poke = trigger.poke();
+            poke.poke();
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            for _ in 0..30 {
+                poke.poke();
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            assert_eq!(trigger.next_edge().await, Some(TriggerEdge::Press));
+            assert!(!has_edge(&mut trigger).await, "a repeat toggled");
+            tokio::time::sleep(after.saturating_sub(Duration::from_millis(50))).await;
+            poke.poke();
+            let pressed = Instant::now();
+            assert_eq!(trigger.next_edge().await, Some(TriggerEdge::Release));
+            assert_eq!(pressed.elapsed(), wait, "stop {after:?} after the hold");
+        }
+    }
+
     // A repeat stream's next repeat comes within REPEAT_STREAM_FOLLOW: a poke
     // that long after the last is a person's press.
     #[tokio::test(start_paused = true)]
