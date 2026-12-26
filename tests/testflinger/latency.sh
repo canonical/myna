@@ -61,11 +61,16 @@ if ! { apt-get install -y -q python3-venv && python3 -m venv "$HERE/out/uv-venv"
         "$HERE/out/detector" > detector-export.out 2>&1; }; then
     echo "latency: tree detector export failed, see detector-export.out"
 fi
+mkdir -p probe-zones
+MYNA_PROFILE_DIR="$PWD/probe-zones" MYNA_PROFILE_NAME=probe \
 PYTHONPATH="$TREE/server/src" "$SNAP_DIR/bin/python3" "$HERE/latency_probe.py" \
     --model "/snap/myna-parakeet/components/$rev/model-parakeet-int8" \
     --guard "$HERE/out/detector" \
     --manifest "$HERE/out/fleurs-smoke/manifest.json" --clips 24 \
     --out probe-tree-detector.json 2>&1 | tee probe-tree-detector.out || true
+cat probe-zones/*.jsonl > probe-zones.jsonl 2>/dev/null || true
+python3 -I "$HERE/guard_overlap.py" probe-zones > guard-overlap-probe.out 2>&1 || true
+cat guard-overlap-probe.out
 snap remove --purge myna-parakeet
 
 # 2. The bench through the installed snap, the server profiling.
