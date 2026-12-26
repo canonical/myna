@@ -127,7 +127,8 @@ if [ "$fail" != 0 ]; then
     say "diagnostics: dictation state: $(prop State 2>&1) / $(prop LastError 2>&1)"
     find "$HOME/snap/myna" -name 'history*' 2>&1
     say "diagnostics: the shell"
-    journalctl --user -u lab-shell --no-pager -o cat 2>&1 | tail -30
+    journalctl --user -u lab-shell --no-pager -o cat 2>&1 | grep -i -E "myna|extension" | tail -20
+    gnome-extensions info myna-shell@canonical.com 2>&1 | head -8
     say "diagnostics: the session"
     pactl list short sources 2>&1
     pgrep -a ibus 2>&1
