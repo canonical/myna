@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: dictation
+# shard: 1
 # myna: store
 # opt-in
 # requires: E2E_MYNA_SNAP E2E_MYNA_DEB
