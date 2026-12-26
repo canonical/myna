@@ -40,7 +40,7 @@ prep)
         && sudo install -D -m644 /tmp/mic.conf /etc/pipewire/pipewire.conf.d/50-myna-e2e-mic.conf \
         && systemctl --user restart pipewire pipewire-pulse wireplumber \
         && flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo \
-        && flatpak --user install -y --noninteractive flathub org.freedesktop.Platform//$RUNTIME" || exit 1
+        && flatpak --user install -y --noninteractive flathub org.gnome.Platform//${FP_GNOME:-50}" || exit 1
     lxc stop "$PREP-tmp" && lxc delete --force "$PREP" 2>/dev/null
     lxc rename "$PREP-tmp" "$PREP" && lxc snapshot "$PREP" ready && echo "prepared $PREP/ready" ;;
 base)
@@ -86,34 +86,61 @@ build)
     # (working copy, as pushed) built twice for a reproducibility check. The
     # VM stays (FP_KEEP) for running what it built; drop deletes it.
     VM=$PREP-build
+    b='$HOME/myna/flatpak/build'
+    HASH="(cd $b/com.canonical.Myna/files && sha256sum bin/* lib/libgtk4-layer-shell.so.0; cd $b && find engine-parakeet/files model-parakeet-int8/files engine-whisper/files model-tiny-ct2/files -type f | sort | xargs sha256sum)"
     if lxc config show "$VM" >/dev/null 2>&1; then
         lxc start "$VM" 2>/dev/null; wait_ready "$VM" || exit 1
     else
-        FP_CPUS=${FP_CPUS:-16} FP_MEMORY=${FP_MEMORY:-24GiB} boot "$VM" "$PREP-base/base" || exit 1
+        FP_CPUS=${FP_CPUS:-16} FP_MEMORY=${FP_MEMORY:-24GiB} boot "$VM" "$PREP/ready" || exit 1
+        # The SDKs and two builds take more than the image's disk.
+        lxc config device override "$VM" root size=60GiB >/dev/null 2>&1 || lxc config device set "$VM" root size=60GiB
+        on_vm "$VM" 'd=$(findmnt -no SOURCE /); sudo growpart "/dev/$(lsblk -no PKNAME "$d")" 1 >/dev/null; sudo resize2fs "$d" >/dev/null; df -h / | tail -n 1'
     fi
     tar -C "$HERE/../.." --exclude=./client/target --exclude=./flatpak/build --exclude=./.git -cf "$RUN/tree.tar" .
     lxc file push -q "$RUN/tree.tar" "$RUN/uv" "$VM/home/ubuntu/"
     lxc exec "$VM" -- install -m755 /home/ubuntu/uv /usr/local/bin/uv
+    # A run that died inside the network cut leaves the VM without a route.
+    on_vm "$VM" 'ip route show default | grep -q . || sudo ip route add $(head -n 1 ~/route.txt)'
     on_vm "$VM" 'df -h / | tail -n 1; sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q flatpak-builder python3-packaging git \
         && flatpak --user install -y --noninteractive flathub org.gnome.Sdk//50 org.freedesktop.Sdk.Extension.rust-stable//25.08 org.freedesktop.Sdk.Extension.llvm21//25.08 \
         && rm -rf ~/myna && mkdir ~/myna && tar -C ~/myna -xf ~/tree.tar && rm ~/tree.tar && cd ~/myna && git init -q && git add -A' || exit 1
+    # A first run records the commits the SDKs came as (flatpak/pins, to be committed).
+    on_vm "$VM" 'cd ~/myna && if grep -q PENDING flatpak/pins; then dev/flatpak-build.sh --pin; fi; grep -v "^#" flatpak/pins'
     # Build 1: everything, as `make flatpak`. Build 2: from nothing again (no cache),
     # fetch first, then the network cut for the build proper.
     on_vm "$VM" "cd ~/myna && MYNA_VERSION=${MYNA_VERSION:-} /usr/bin/time -f 'build 1: %e s' dev/flatpak-build.sh 2>&1 | tail -n 40" || echo "build 1 failed"
-    on_vm "$VM" "cd ~/myna/flatpak/build/app/files && sha256sum bin/* lib/libgtk4-layer-shell.so.0 | tee ~/hashes-1.txt; flatpak-builder --version"
+    on_vm "$VM" "$HASH > ~/hashes-1.txt; wc -l < ~/hashes-1.txt; flatpak-builder --version"
     on_vm "$VM" "cd ~/myna && export MYNA_VERSION=${MYNA_VERSION:-} FLATPAK_BUILDER_ARGS=--disable-cache && FLATPAK_PHASE=fetch dev/flatpak-build.sh 2>&1 | tail -n 3
         ip route show default > ~/route.txt; sudo ip route flush default
         echo network after the cut: \$(curl -sS -m 5 -o /dev/null -w '%{http_code}' https://flathub.org 2>&1 | tail -n 1)
         FLATPAK_PHASE=build /usr/bin/time -f 'build 2, offline: %e s' dev/flatpak-build.sh 2>&1 | tail -n 40
         sudo ip route add \$(head -n 1 ~/route.txt)
-        cd ~/myna/flatpak/build/app/files && sha256sum bin/* lib/libgtk4-layer-shell.so.0 | tee ~/hashes-2.txt"
+        $HASH > ~/hashes-2.txt"
     on_vm "$VM" 'diff ~/hashes-1.txt ~/hashes-2.txt && echo "REPRODUCIBLE: both builds give the same binaries"'
-    echo "build VM $VM left running (drop deletes it)" ;;
+    # What the build made, installed as a user would from a remote, and kept as `built`.
+    on_vm "$VM" 'flatpak --user remote-add --if-not-exists --no-gpg-verify myna-local file://$HOME/myna/flatpak/build/repo \
+        && flatpak --user install -y --noninteractive myna-local com.canonical.Myna com.canonical.Myna.Engine.parakeet com.canonical.Myna.Model.parakeet-int8 com.canonical.Myna.Engine.whisper com.canonical.Myna.Model.tiny-ct2 2>&1 | tail -n 5; flatpak --user list --columns=application,size,origin' || exit 1
+    lxc stop "$VM" && { lxc delete "$VM/built" 2>/dev/null; lxc snapshot "$VM" built; } && lxc start "$VM"
+    # The repo, for the other desktops' images (`install`).
+    wait_ready "$VM" && on_vm "$VM" 'tar -C ~/myna/flatpak/build -cf ~/repo.tar repo' && lxc file pull -q "$VM/home/ubuntu/repo.tar" "$RUN/repo.tar"
+    echo "build VM $VM left running, snapshot built (drop deletes it)" ;;
+install)
+    # The repo `build` made (repo.tar), installed into a copy of this desktop's
+    # prepared image the way a user would from a remote: $PREP-built/built.
+    VM=$PREP-built-tmp
+    boot "$VM" "$PREP/ready" || exit 1
+    lxc file push -q "$RUN/repo.tar" "$VM/home/ubuntu/"
+    on_vm "$VM" 'rm -rf ~/repo && tar -C ~ -xf ~/repo.tar && rm ~/repo.tar \
+        && flatpak --user remote-add --if-not-exists --no-gpg-verify myna-local file://$HOME/repo \
+        && flatpak --user install -y --noninteractive myna-local com.canonical.Myna com.canonical.Myna.Engine.parakeet com.canonical.Myna.Model.parakeet-int8 com.canonical.Myna.Engine.whisper com.canonical.Myna.Model.tiny-ct2 2>&1 | tail -n 3' || exit 1
+    lxc stop "$VM" && lxc delete --force "$PREP-built" 2>/dev/null
+    lxc rename "$VM" "$PREP-built" && lxc snapshot "$PREP-built" built && echo "installed in $PREP-built/built" ;;
 run)
     copy=$PREP-run-$$
     trap 'lxc delete --force "$copy" >/dev/null 2>&1' EXIT
     # FP_BASE=1: the copy of the image that also holds the speech environment and model.
     # FP_SRC=VM/SNAPSHOT: an image of your own (the build VM's `built`, with the app installed).
+    [ -n "${FP_PREBUILT:-}" ] && FP_SRC=${FP_SRC:-$PREP-built/built}
     if [ -n "${FP_SRC:-}" ]; then boot "$copy" "$FP_SRC" || exit 1
     elif [ -n "${FP_BASE:-}" ]; then boot "$copy" "$PREP-base/base" || exit 1
     else boot "$copy" "$PREP/ready" || exit 1; fi
@@ -127,5 +154,5 @@ run)
     lxc file pull -q -r "$copy/home/ubuntu/lab/out/." "$OUT/"
     echo "probe exit $rc"
     exit $rc ;;
-drop) lxc delete --force "$PREP" "$PREP-base" ;;
+drop) lxc delete --force "$PREP" "$PREP-base" "$PREP-build" "$PREP-built" ;;
 esac

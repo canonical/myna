@@ -5,7 +5,7 @@
 #   MYNA_LAB_HOST=chug dev/lab/flatpak.sh prep   DESKTOP RELEASE
 #   MYNA_LAB_HOST=chug dev/lab/flatpak.sh run    DESKTOP RELEASE PROBE [FILE...]
 #   MYNA_LAB_HOST=chug dev/lab/flatpak.sh drop   DESKTOP RELEASE
-# BINS (default "myna-desktop:myna-flatpak-probe myna-desktop:myna-flatpak-mic"):
+# BINS=none builds nothing. BINS (default "myna-desktop:myna-flatpak-probe myna-desktop:myna-flatpak-mic"):
 # PACKAGE:BINARY to build and push. FILEs are pushed beside the probe;
 # flatpak-lib.sh always is.
 set -euo pipefail
@@ -23,9 +23,12 @@ ssh "$HOST" "mkdir -p $SRC $ROOT/tmp $ROOT/run/flatpak/push"
 if [ "$ACTION" = run ]; then
     ssh "$HOST" "rm -rf $ROOT/run/flatpak/push && mkdir -p $ROOT/run/flatpak/push"
     cargo_args='' files=''
-    for b in $BINS; do cargo_args+=" -p ${b%%:*} --bin ${b##*:}"; files+=" ${b##*:}"; done
-    ssh "$HOST" "bash $SRC/dev/lab/noble-builder.sh $ROOT $NAME '$cargo_args' '$files'"
-    ssh "$HOST" "cp $ROOT/run/$NAME/push-noble/* $ROOT/run/flatpak/push/"
+    # BINS=none: the probe runs what the Flatpak holds, nothing is built for it.
+    if [ "$BINS" != none ]; then
+        for b in $BINS; do cargo_args+=" -p ${b%%:*} --bin ${b##*:}"; files+=" ${b##*:}"; done
+        ssh "$HOST" "bash $SRC/dev/lab/noble-builder.sh $ROOT $NAME '$cargo_args' '$files'"
+        ssh "$HOST" "cp $ROOT/run/$NAME/push-noble/* $ROOT/run/flatpak/push/"
+    fi
     # HUD=1: myna-hud and the layer-shell library it links, from the noble HUD builder.
     if [ -n "${HUD:-}" ]; then
         ssh "$HOST" "bash $SRC/dev/lab/noble-hud-builder.sh $ROOT $NAME && cp $ROOT/run/$NAME/push-noble/myna-hud $ROOT/run/$NAME/push-noble/libgtk4-layer-shell.so.0 $ROOT/run/flatpak/push/"
@@ -41,7 +44,7 @@ if [ "$ACTION" = run ]; then
     rsync -a "${extra[@]}" "$HOST:$ROOT/run/flatpak/push/"
 fi
 rc=0
-ssh "$HOST" "cd $SRC && LAB_PROBE_TIMEOUT=${LAB_PROBE_TIMEOUT:-900} FP_BASE=${FP_BASE:-} FP_GNOME=${FP_GNOME:-} FP_PREBUILT=${FP_PREBUILT:-} FP_SRC=${FP_SRC:-} bash dev/lab/flatpak-vm.sh $ACTION $DESKTOP $RELEASE $PROBE" || rc=$?
+ssh "$HOST" "cd $SRC && LAB_PROBE_TIMEOUT=${LAB_PROBE_TIMEOUT:-900} FP_BASE=${FP_BASE:-} FP_GNOME=${FP_GNOME:-} FP_PREBUILT=${FP_PREBUILT:-} FP_SRC=${FP_SRC:-} flock -s ~/perf-gate.lock bash dev/lab/flatpak-vm.sh $ACTION $DESKTOP $RELEASE $PROBE" || rc=$?
 if [ "$ACTION" = run ]; then
     out=${MYNA_LAB_OUT:-$HOME/.cache/agent-tmp/myna/lab}/flatpak/$DESKTOP-$RELEASE
     mkdir -p "$out"

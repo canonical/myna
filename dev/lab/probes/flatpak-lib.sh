@@ -128,4 +128,4 @@ mic_down() { kill "$PLAYER" 2>/dev/null; pkill -x pw-cat; }
 
 # What the app runs with, and the flags every launch of it carries.
 # shellcheck disable=SC2034 # used by the probes that source this
-SPAWN=(--spawn-providers /app/share/myna/providers.d)
+SPAWN=(--spawn-providers /app/engines)

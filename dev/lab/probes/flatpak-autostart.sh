@@ -28,7 +28,7 @@ mkdir -p dbus
 cat > "dbus/$DAEMON.service" <<S
 [D-BUS Service]
 Name=$DAEMON
-Exec=/app/bin/myna-desktop --spawn-providers /app/share/myna/providers.d
+Exec=/app/bin/myna-desktop --spawn-providers /app/engines
 S
 FP_BASE=1 FINISH_ARGS="${GRANTS[*]}" build_app "$APPID" myna-desktop myna-desktop
 # The finish-args the real app ships with, so a bare `flatpak run` and activation need no flags.
@@ -42,7 +42,7 @@ gdbus monitor --session --dest org.freedesktop.portal.Desktop > /var/tmp/bg-moni
 sleep 1
 gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop \
     --method org.freedesktop.portal.Background.RequestBackground "" \
-    "{\"reason\": <\"Dictation shortcut and daemon\">, \"autostart\": <true>, \"background\": <true>, \"commandline\": <[\"myna-desktop\", \"--spawn-providers\", \"/app/share/myna/providers.d\"]>, \"handle_token\": <\"t1\">}"
+    "{\"reason\": <\"Dictation shortcut and daemon\">, \"autostart\": <true>, \"background\": <true>, \"commandline\": <[\"myna-desktop\", \"--spawn-providers\", \"/app/engines\"]>, \"handle_token\": <\"t1\">}"
 sleep 4; cat /var/tmp/bg-monitor.log; kill %1' > out/background-request.txt 2>&1
 log "background request: $(tr '\n' ' ' < out/background-request.txt | cut -c1-400)"
 ls -la ~/.config/autostart/ > out/autostart-ls.txt 2>&1
