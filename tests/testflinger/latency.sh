@@ -45,7 +45,7 @@ PYTHONPATH="$TREE/server/src" "$SNAP_DIR/bin/python3" "$HERE/latency_probe.py" \
     --manifest "$HERE/out/fleurs-smoke/manifest.json" --clips 24 \
     --out probe.json 2>&1 | tee probe.out || true
 # The tree's detector, which the published snap does not carry yet.
-python3 -m venv "$HERE/out/uv-venv" && "$HERE/out/uv-venv/bin/pip" install -q uv &&
+apt-get install -y -q python3-venv && python3 -m venv "$HERE/out/uv-venv" && "$HERE/out/uv-venv/bin/pip" install -q uv &&
     "$HERE/out/uv-venv/bin/uv" run --script "$TREE/dev/language-detector/export_whisper_lid_onnx.py" \
         "$HERE/out/detector" > detector-export.out 2>&1 || true
 PYTHONPATH="$TREE/server/src" "$SNAP_DIR/bin/python3" "$HERE/latency_probe.py" \
