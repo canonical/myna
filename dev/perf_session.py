@@ -375,6 +375,7 @@ def main(argv: list[str] | None = None) -> int:
                 "cpu_s": s_cpu,
                 "instructions": sc["instructions"],
                 "context_switches": sc.get("context-switches", 0.0),
+                "voluntary_switches": sc["voluntary_switches"],
                 "wall_s": wall,
                 "client_cpu_s": d_cpu,
                 "client_instructions": dc["instructions"],

@@ -22,6 +22,7 @@ BASE = {
         "cpu_s_per_audio_s": 0.5,
         "instructions_per_audio_s": 1.0e9,
         "context_switches_per_audio_s": 400.0,
+        "voluntary_switches_per_audio_s": 100.0,
         "memory_peak_mb": 2000.0,
     }
 }
@@ -47,6 +48,14 @@ def test_the_guard_regression_is_red_and_names_what_moved():
     assert "+265%" in out[0]
 
 
+def test_preemption_noise_is_not_red_but_a_doubling_of_blocking_waits_is():
+    noisy = {"batch": {**BASE["batch"], "context_switches_per_audio_s": 900.0}}
+    assert perf_gate.compare(noisy, BASE) == []
+    doubled = {"batch": {**BASE["batch"], "voluntary_switches_per_audio_s": 200.0}}
+    (breach,) = perf_gate.compare(doubled, BASE)
+    assert breach.startswith("batch voluntary_switches_per_audio_s")
+
+
 def test_a_latency_too_small_to_measure_is_not_judged():
     base = {"batch": {"latency_median": 0.004}}
     assert perf_gate.compare({"batch": {"latency_median": 0.01}}, base) == []
@@ -69,16 +78,17 @@ def test_percentile():
 def test_the_repeats_collapse_into_per_audio_second_medians():
     reps = [
         {"latencies": [0.2, 0.3], "audio_s": 10.0, "cpu_s": 5.0, "instructions": 1e10,
-         "context_switches": 100.0, "wall_s": 20.0},
+         "context_switches": 100.0, "voluntary_switches": 40.0, "wall_s": 20.0},
         {"latencies": [0.2, 0.9], "audio_s": 10.0, "cpu_s": 7.0, "instructions": 3e10,
-         "context_switches": 300.0, "wall_s": 20.0},
+         "context_switches": 300.0, "voluntary_switches": 50.0, "wall_s": 20.0},
         {"latencies": [0.25, 0.3], "audio_s": 20.0, "cpu_s": 10.0, "instructions": 2e10,
-         "context_switches": 200.0, "wall_s": 20.0},
+         "context_switches": 200.0, "voluntary_switches": 90.0, "wall_s": 20.0},
     ]  # fmt: skip
     got = perf_gate.summarise(reps, 1234.0)
     assert got["cpu_s_per_audio_s"] == 0.5
     assert got["instructions_per_audio_s"] == 1e9
     assert got["context_switches_per_audio_s"] == 10.0
+    assert got["voluntary_switches_per_audio_s"] == 4.5
     assert got["latency_median"] == pytest.approx(0.275)
     assert got["memory_peak_mb"] == 1234.0
     assert (got["clips"], got["repeats"]) == (2, 3)
