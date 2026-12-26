@@ -447,6 +447,11 @@ lint = "PT009"
 why = "Runs under stdlib python3 -I -m unittest without pytest."
 
 [[python.approved]]
+path = "dev/checks/test_clock_timers.py"
+lint = "PT009"
+why = "Runs under stdlib python3 -I -m unittest without pytest."
+
+[[python.approved]]
 path = "dev/checks/heavy.py"
 lint = "S108"
 why = "Shared host-wide flock path in /var/tmp is opened with O_NOFOLLOW and verified as a regular file."
