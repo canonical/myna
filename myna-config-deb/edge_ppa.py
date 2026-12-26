@@ -45,6 +45,27 @@ def superseded(publications, keep):
     return [p for p in publications if p[0] is not None and p[0] not in kept]
 
 
+def series_of(pub):
+    return pub.distro_series_link.rsplit("/", 1)[-1]
+
+
+def prunable(found, keep):
+    """What prune may delete: the publications `superseded` names that are
+    themselves Superseded, minus the newest of each series. Never a Published
+    or Pending one, however old: when the newest uploads are rejected, the
+    last working build is what edge users install."""
+    newest = {}
+    for n, _, pub in found:
+        s = series_of(pub)
+        if n is not None and n > newest.get(s, -1):
+            newest[s] = n
+    return [
+        (n, v, pub)
+        for n, v, pub in superseded(found, keep)
+        if pub.status == "Superseded" and n != newest.get(series_of(pub))
+    ]
+
+
 def missing(wanted, published):
     """The (series, version) pairs of `wanted` that `published` lacks."""
     return [w for w in wanted if w not in published]
@@ -92,10 +113,10 @@ def held(archive):
 def prune(args):
     archive = ppa(login_owner())
     found = held(archive)
-    doomed = superseded(found, args.keep)
+    doomed = prunable(found, args.keep)
     print(f"edge_ppa: {len(found)} held publications, deleting {len(doomed)}, keeping {args.keep} commits")
     for _, version, pub in doomed:
-        print(f"  {pub.distro_series_link.rsplit('/', 1)[-1]} {version}")
+        print(f"  {series_of(pub)} {version}")
         if not args.dry_run:
             pub.requestDeletion(removal_comment="superseded by a newer main commit")
 

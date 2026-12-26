@@ -53,6 +53,41 @@ class EdgeTest(unittest.TestCase):
         doomed = edge.superseded(found, keep=1)
         self.assertEqual(sorted(n for n, _, _ in doomed), [10, 11])
 
+    def test_the_last_working_build_survives_rejected_uploads(self):
+        class Pub:
+            def __init__(self, n, status, series="noble"):
+                self.source_package_version = f"0.3.3+git{n}.abc-0ubuntu1~24.04~edge1"
+                self.status = status
+                self.distro_series_link = f"https://api.launchpad.net/devel/ubuntu/{series}"
+
+        class Archive:
+            pubs = [
+                Pub(5, "Published"),
+                Pub(6, "Superseded"),
+                Pub(7, "Pending"),
+                Pub(8, "Pending"),
+                Pub(9, "Pending"),
+                Pub(3, "Superseded"),
+            ]
+
+            def getPublishedSources(self, source_name, status):
+                return [p for p in self.pubs if p.status == status]
+
+        doomed = edge.prunable(edge.held(Archive()), keep=3)
+        self.assertNotIn(5, [n for n, _, _ in doomed])
+        self.assertEqual(sorted(n for n, _, _ in doomed), [3, 6])
+
+    def test_the_newest_of_a_series_is_kept_even_when_superseded(self):
+        class Pub:
+            def __init__(self, n, series):
+                self.source_package_version = f"0.3.3+git{n}.abc-0ubuntu1~edge1"
+                self.status = "Superseded"
+                self.distro_series_link = f"https://api.launchpad.net/devel/ubuntu/{series}"
+
+        found = [(n, f"v{n}", Pub(n, s)) for n, s in [(1, "noble"), (2, "noble"), (9, "resolute")]]
+        doomed = edge.prunable(found, keep=1)
+        self.assertEqual(sorted(n for n, _, _ in doomed), [1])
+
     def test_missing_uploads(self):
         wanted = [("noble", "v1"), ("resolute", "v1")]
         self.assertEqual(edge.missing(wanted, {("noble", "v1")}), [("resolute", "v1")])
