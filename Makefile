@@ -151,6 +151,10 @@ lint-client-deps: ## Unused Cargo dependencies (machete) + ban/licence policy (d
 lint-boundary: ## No snap knowledge (SNAP_*, /snap/, modelctl, snap run) in code outside the snap adapters
 	python3 dev/checks/boundary.py
 
+.PHONY: lint-clock
+lint-clock: ## No timer taken straight from tokio::time in client code: myna_clock holds waits to real time
+	python3 dev/checks/clock_timers.py
+
 .PHONY: api
 api: ## Regenerate api/: the D-Bus interface, provider.env and IE115 descriptions
 	python3 -I dev/gen_api.py --write

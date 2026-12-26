@@ -32,6 +32,7 @@ CHECKS = {
     "lint-workflows": (".github/workflows/",),
     "lint-client-deps": ("client/",),
     "lint-boundary": ("client/", "server/", "extensions/", "dev/checks/"),
+    "lint-clock": ("client/", "dev/checks/"),
     "i18n-check": ("client/", "dev/i18n.sh"),
     "lint-api": ("api/", "client/myna-desktop/", "server/src/myna/", "dev/gen_api.py"),
     "lint-kb-links": (
