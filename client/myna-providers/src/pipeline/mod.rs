@@ -371,13 +371,13 @@ impl Pipeline {
         // before they have answered waits a moment rather than skip its steps.
         if self.catalog.borrow().models.is_empty() && !(self.sources)().is_empty() {
             let mut found = self.catalog.subscribe();
-            drop(tokio::time::timeout(CATALOG_WAIT, found.changed()).await);
+            drop(myna_clock::timeout(CATALOG_WAIT, found.changed()).await);
         }
         self.warm_what_changed(graph, language.as_deref());
         // Text that is kept waits for the models of the language just heard,
         // which a step would otherwise give up on while they load.
         if let Some(warming) = self.warming.take_if(|_| record) {
-            drop(tokio::time::timeout(WARM_WITHIN, warming).await);
+            drop(myna_clock::timeout(WARM_WITHIN, warming).await);
         }
         // A draft does not wait for a model that is still loading and is not
         // failing for it: it shows as heard until the load is done.

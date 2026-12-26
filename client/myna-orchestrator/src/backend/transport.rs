@@ -97,7 +97,7 @@ async fn pump<D: Dialect>(
     let mut writing: Option<Write> = None;
     let mut outbound_open = true;
     let mut failed: Option<Failed> = None;
-    let mut hurry_poll = tokio::time::interval(HURRY_POLL);
+    let mut hurry_poll = myna_clock::interval(HURRY_POLL);
     let watching = dialect.watches_hurry();
     loop {
         tokio::select! {
@@ -137,7 +137,7 @@ async fn pump<D: Dialect>(
             }
             // A stop must reach the peer when the end of the audio went out
             // before it, not wait for a commit that is already behind it.
-            _ = hurry_poll.tick(), if watching && idle.is_some() => {
+            () = hurry_poll.tick(), if watching && idle.is_some() => {
                 if let Some(message) = dialect.hurry() {
                     #[expect(
                         clippy::expect_used,
@@ -261,7 +261,7 @@ mod tests {
         sink.reserve().await.expect("open").send(Outbound::Finish);
         assert_eq!(peer.next().await.unwrap().unwrap(), Message::text("finish"));
         hurry.store(true, Ordering::SeqCst);
-        let heard = tokio::time::timeout(Duration::from_secs(1), peer.next())
+        let heard = myna_clock::timeout(Duration::from_secs(1), peer.next())
             .await
             .expect("the stop is sent within a second");
         assert_eq!(heard.unwrap().unwrap(), Message::text("clear"));
@@ -289,7 +289,7 @@ mod tests {
         // The peer is alive and silent throughout: only the write error can
         // end this, and a session that never ends is the bug, so it is bounded
         // (on a paused clock, WRITE_GRACE comes first or nothing does).
-        let ended = tokio::time::timeout(WRITE_GRACE * 30, events.next())
+        let ended = myna_clock::timeout(WRITE_GRACE * 30, events.next())
             .await
             .expect("the failed write ends the session");
         match ended {

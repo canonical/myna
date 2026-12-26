@@ -271,7 +271,7 @@ impl Injector for MockInjector {
     async fn acquire(&mut self) -> Result<Box<dyn Target>, InjectError> {
         self.log.lock().unwrap().acquires += 1;
         if !self.acquire_delay.is_zero() {
-            tokio::time::sleep(self.acquire_delay).await;
+            myna_clock::sleep(self.acquire_delay).await;
         }
         let lease = &self.field.lease;
         let id = lease.borrow().id + 1;

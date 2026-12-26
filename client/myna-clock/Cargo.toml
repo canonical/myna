@@ -1,0 +1,17 @@
+[package]
+name = "myna-clock"
+description = "Waits and intervals that a leap of the runtime's timer clock cannot move"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+myna-core = { path = "../myna-core" }
+tokio.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

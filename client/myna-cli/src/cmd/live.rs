@@ -56,7 +56,7 @@ pub(crate) fn stop_signal(
     Box::pin(async move {
         let timer = async {
             match limit {
-                Some(limit) => tokio::time::sleep(limit).await,
+                Some(limit) => myna_clock::sleep(limit).await,
                 None => std::future::pending().await,
             }
         };

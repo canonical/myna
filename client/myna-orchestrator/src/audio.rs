@@ -136,7 +136,7 @@ impl AudioSource for WavFileSource {
             let chunk = PcmChunk::new(c.data.slice(c.pos..end), c.format);
             c.pos = end;
             if c.realtime {
-                tokio::time::sleep(chunk.duration()).await;
+                myna_clock::sleep(chunk.duration()).await;
             }
             Some((Ok(chunk), c))
         }))

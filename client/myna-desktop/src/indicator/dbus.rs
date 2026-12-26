@@ -150,7 +150,7 @@ impl DbusIndicator {
         let bus = Arc::clone(&self.bus);
         let last = Arc::clone(&self.last);
         let handle = tokio::spawn(async move {
-            tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
+            myna_clock::sleep(std::time::Duration::from_millis(ms)).await;
             // Only auto-dismiss if still the same transient state; otherwise
             // a new state has overwritten `last` and this task should have
             // been aborted. Check `last` before publishing.
@@ -507,7 +507,7 @@ mod tests {
             "critical error publishes `error` immediately"
         );
 
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        myna_clock::sleep(Duration::from_millis(100)).await;
         assert_eq!(
             bus.property("State"),
             Some(PropertyValue::Str(wire_state::IDLE.into())),
@@ -535,7 +535,7 @@ mod tests {
             Some(PropertyValue::Str("notice".into()))
         );
 
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        myna_clock::sleep(Duration::from_millis(100)).await;
         assert_eq!(
             bus.property("State"),
             Some(PropertyValue::Str(wire_state::IDLE.into())),
@@ -560,7 +560,7 @@ mod tests {
             Some(PropertyValue::Str(wire_state::TRANSCRIBING.into()))
         );
 
-        tokio::time::sleep(Duration::from_millis(400)).await;
+        myna_clock::sleep(Duration::from_millis(400)).await;
         assert_eq!(
             bus.property("State"),
             Some(PropertyValue::Str(wire_state::TRANSCRIBING.into())),
@@ -592,7 +592,7 @@ mod tests {
         indicator
             .set_state(IndicatorState::critical("Model not running"))
             .await;
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        myna_clock::sleep(Duration::from_millis(100)).await;
         indicator.set_state(IndicatorState::Recording).await;
         indicator.set_state(IndicatorState::Hidden).await;
 
@@ -629,7 +629,7 @@ mod tests {
                 "Using the CPU: GPU unavailable",
             ))
             .await;
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        myna_clock::sleep(Duration::from_millis(100)).await;
         assert_eq!(
             bus.property("BackendWarning"),
             Some(PropertyValue::Str("Using the CPU: GPU unavailable".into()))

@@ -401,7 +401,7 @@ pub(super) async fn finish_controller(
         () = bus_lost => ControllerExit::BusLost,
         () = async {
             restart.notified().await;
-            tokio::time::sleep(RESTART_GRACE).await;
+            myna_clock::sleep(RESTART_GRACE).await;
         } => ControllerExit::ModelConnected,
         () = shutdown => ControllerExit::Terminated,
     };

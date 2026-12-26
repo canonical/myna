@@ -12,6 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 myna-core = { path = "../myna-core" }
+myna-clock = { path = "../myna-clock" }
 myna-audio = { path = "../myna-audio" }
 myna-orchestrator = { path = "../myna-orchestrator" }
 myna-settings = { path = "../myna-settings" }

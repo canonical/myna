@@ -74,14 +74,14 @@ impl FieldState {
                 let state = Arc::clone(self);
                 runtime.spawn(async move {
                     let since = tokio::time::Instant::now();
-                    tokio::time::sleep(ACTIVATION_WINDOW).await;
+                    myna_clock::sleep(ACTIVATION_WINDOW).await;
                     state.expire(blip, false);
                     while let Some(deadline) = state.blip_deadline(blip, since) {
                         if tokio::time::Instant::now() >= deadline {
                             state.expire(blip, true);
                             break;
                         }
-                        tokio::time::sleep_until(deadline).await;
+                        myna_clock::sleep_until(deadline).await;
                     }
                 });
             }
@@ -176,7 +176,7 @@ impl FieldState {
             // A held key's grab ends by itself, with no focus call to say so.
             let changed = match until {
                 Some(until) if now == Some(Standing::Unsure) => {
-                    tokio::time::timeout_at(until, rx.changed()).await
+                    myna_clock::timeout_at(until, rx.changed()).await
                 }
                 _ => Ok(rx.changed().await),
             };
@@ -254,7 +254,7 @@ impl FieldState {
                 break;
             }
             drop(
-                tokio::time::timeout_at(
+                myna_clock::timeout_at(
                     deadline,
                     rx.wait_for(|l| l.pending_deadline(id, started) != Some(deadline)),
                 )

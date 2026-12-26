@@ -171,7 +171,7 @@ async fn read(graph: Graph, speaker: Arc<dyn Speaker>, shared: Arc<Shared>) {
                 give_up(&shared);
                 return;
             }
-            tokio::time::sleep(POLL).await;
+            myna_clock::sleep(POLL).await;
         }
         let next = shared
             .waiting
@@ -284,7 +284,7 @@ mod tests {
                 self.busy.store(1, Ordering::SeqCst);
                 let busy = Arc::clone(&self.busy);
                 tokio::spawn(async move {
-                    tokio::time::sleep(takes).await;
+                    myna_clock::sleep(takes).await;
                     busy.store(0, Ordering::SeqCst);
                 });
             }
@@ -312,7 +312,7 @@ mod tests {
             if voice.said.lock().unwrap().len() >= count {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(5)).await;
+            myna_clock::sleep(Duration::from_millis(5)).await;
         }
         voice
             .said
@@ -361,7 +361,7 @@ mod tests {
         *voice.takes.lock().unwrap() = Some(Duration::from_secs(4));
         let mut reader = reader_for(&voice);
         reader.feed("One.\nTwo.\nThree.\nFour.\nFive.\nSix.\n", None);
-        tokio::time::sleep(Duration::from_secs(40)).await;
+        myna_clock::sleep(Duration::from_secs(40)).await;
         assert_eq!(voice.said.lock().unwrap().len(), 6, "none skipped");
         let speeds = voice.speeds.lock().unwrap().clone();
         assert_eq!(speeds[0], 1.0, "the first waited for nothing");
@@ -369,9 +369,9 @@ mod tests {
         assert!(speeds[2] > 1.0 && speeds[2] < FASTEST, "{speeds:?}");
         assert_eq!(speeds[5], FASTEST, "{speeds:?}");
         assert_eq!(reader.problem(), None, "it never gave up");
-        tokio::time::sleep(Duration::from_secs(60)).await;
+        myna_clock::sleep(Duration::from_secs(60)).await;
         reader.feed("Seven.\n", None);
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        myna_clock::sleep(Duration::from_secs(1)).await;
         assert_eq!(voice.said.lock().unwrap().len(), 7);
         assert_eq!(*voice.speeds.lock().unwrap().last().unwrap(), 1.0);
     }
@@ -380,10 +380,10 @@ mod tests {
     async fn dropping_the_reader_stops_it_and_lets_go_of_the_voice() {
         let voice = Arc::new(Voice::default());
         let reader = reader_for(&voice);
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        myna_clock::sleep(Duration::from_millis(20)).await;
         assert_eq!(Arc::strong_count(&voice), 2, "the reader holds the voice");
         drop(reader);
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        myna_clock::sleep(Duration::from_millis(20)).await;
         assert_eq!(Arc::strong_count(&voice), 1, "its task ended with it");
     }
 
@@ -399,11 +399,11 @@ mod tests {
             if reader.problem().is_some() {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(5)).await;
+            myna_clock::sleep(Duration::from_millis(5)).await;
         }
         assert_eq!(*updates.borrow(), 1);
         reader.feed("Otra.\n", Some("es"));
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        myna_clock::sleep(Duration::from_millis(50)).await;
         assert_eq!(*updates.borrow(), 1, "the same problem is no change");
         *voice.refuse.lock().unwrap() = None;
         reader.feed("Tercera.\n", Some("es"));
@@ -411,7 +411,7 @@ mod tests {
             if reader.problem().is_none() {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(5)).await;
+            myna_clock::sleep(Duration::from_millis(5)).await;
         }
         assert_eq!(*updates.borrow(), 2);
     }
@@ -429,7 +429,7 @@ mod tests {
         let voice = Arc::new(Voice::default());
         let mut reader = reader_for(&voice);
         reader.feed("no stop here", None);
-        tokio::time::sleep(Duration::from_millis(80)).await;
+        myna_clock::sleep(Duration::from_millis(80)).await;
         assert!(voice.said.lock().unwrap().is_empty());
         reader.feed("\n", None);
         assert_eq!(said(&voice, 1).await, ["no stop here"]);
@@ -442,9 +442,9 @@ mod tests {
         for n in 1..=7 {
             voice.busy.store(1, Ordering::SeqCst);
             reader.feed(&format!("Sentence {n}.\n"), None);
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            myna_clock::sleep(Duration::from_secs(2)).await;
             voice.busy.store(0, Ordering::SeqCst);
-            tokio::time::sleep(Duration::from_millis(100)).await;
+            myna_clock::sleep(Duration::from_millis(100)).await;
         }
         let want: Vec<String> = (1..=7).map(|n| format!("Sentence {n}.")).collect();
         assert_eq!(said(&voice, 7).await, want);
@@ -459,11 +459,11 @@ mod tests {
         assert_eq!(said(&voice, 1).await, ["One."]);
         voice.busy.store(1, Ordering::SeqCst);
         reader.feed("Two.\nThree.\n", None);
-        tokio::time::sleep(LAG + Duration::from_secs(1)).await;
+        myna_clock::sleep(LAG + Duration::from_secs(1)).await;
         assert!(reader.problem().unwrap().contains("cannot keep up"));
         voice.busy.store(0, Ordering::SeqCst);
         reader.feed("Four.\n", None);
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        myna_clock::sleep(Duration::from_secs(1)).await;
         assert_eq!(said(&voice, 1).await, ["One."], "nothing after it gives up");
     }
 
@@ -477,13 +477,13 @@ mod tests {
             if reader.problem().is_some() {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(5)).await;
+            myna_clock::sleep(Duration::from_millis(5)).await;
         }
         assert!(reader.problem().unwrap().contains("no voice reads"));
         *voice.refuse.lock().unwrap() = None;
         reader.feed("Otra.\n", Some("es"));
         said(&voice, 1).await;
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        myna_clock::sleep(Duration::from_millis(20)).await;
         assert_eq!(reader.problem(), None);
     }
 }

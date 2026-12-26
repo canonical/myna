@@ -52,7 +52,7 @@ pub(super) struct PortalTask {
 impl PortalTask {
     pub(super) async fn stop(self) {
         self.binding.shutdown();
-        match tokio::time::timeout(PORTAL_STOP_TIMEOUT, self.handle).await {
+        match myna_clock::timeout(PORTAL_STOP_TIMEOUT, self.handle).await {
             Ok(Ok(())) => {}
             Ok(Err(error)) => myna_core::dbg_log!("trigger", "portal task ended badly: {error}"),
             Err(_) => {

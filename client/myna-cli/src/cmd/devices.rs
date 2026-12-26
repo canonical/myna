@@ -38,6 +38,6 @@ pub(crate) async fn run(args: &mut Args) -> Outcome {
         .map_err(|e| Failure::failed("no_audio", format!("cannot enumerate input devices: {e}")))?;
     let mut watch = devices.watch();
     // The registry delivers the initial set a beat after connecting.
-    drop(tokio::time::timeout(Duration::from_millis(500), watch.changed()).await);
+    drop(myna_clock::timeout(Duration::from_millis(500), watch.changed()).await);
     Ok(report(&devices.list()))
 }

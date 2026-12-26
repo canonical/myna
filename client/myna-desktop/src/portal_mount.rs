@@ -10,7 +10,6 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use tokio::sync::watch;
-use tokio::time::MissedTickBehavior;
 
 /// How often the mount is looked at: two stats.
 const INTERVAL: Duration = Duration::from_secs(2);
@@ -26,8 +25,7 @@ pub fn path() -> Option<PathBuf> {
 pub fn watch(path: PathBuf) -> watch::Receiver<bool> {
     let (dead, seen) = watch::channel(false);
     tokio::spawn(async move {
-        let mut tick = tokio::time::interval(INTERVAL);
-        tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        let mut tick = myna_clock::interval(INTERVAL);
         let mut mount = Mount::default();
         let mut round = 0_u64;
         while !dead.is_closed() {
@@ -123,6 +121,6 @@ mod tests {
     async fn a_folder_that_stays_is_never_dead() {
         let mut dead = watch(std::env::temp_dir());
         let wait = dead.wait_for(|dead| *dead);
-        assert!(tokio::time::timeout(INTERVAL * 5, wait).await.is_err());
+        assert!(myna_clock::timeout(INTERVAL * 5, wait).await.is_err());
     }
 }

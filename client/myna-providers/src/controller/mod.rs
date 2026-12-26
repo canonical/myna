@@ -496,7 +496,7 @@ impl DesktopController {
                     trigger.resync().await;
                     drive.trigger_open = false;
                 }
-                () = async { tokio::time::sleep_until(drive.release_at.unwrap_or_else(tokio::time::Instant::now)).await },
+                () = async { myna_clock::sleep_until(drive.release_at.unwrap_or_else(tokio::time::Instant::now)).await },
                     if drive.release_at.is_some() && done.is_none() =>
                 {
                     drive.release_at = None;

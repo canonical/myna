@@ -1,4 +1,4 @@
-//! Waits that a leap of the runtime's timer clock cannot cut short.
+//! Waits and intervals that a leap of the runtime's timer clock cannot cut short.
 //!
 //! tokio keeps the largest clock reading it ever took, so one reading ahead
 //! of the rest, as a paused and resumed VM gave in the suspend-resume e2e,
@@ -79,6 +79,132 @@ async fn timeout_after<F: Future>(
         biased;
         out = &mut future => Ok(out),
         () = os_sleep(left) => Err(Elapsed),
+    }
+}
+
+/// `tokio::time::sleep_until`, held to the same contract as [`sleep`].
+pub async fn sleep_until(deadline: Instant) {
+    sleep(deadline.saturating_duration_since(Instant::now())).await;
+}
+
+/// `tokio::time::timeout_at`, held to the same contract as [`timeout`].
+///
+/// # Errors
+///
+/// [`Elapsed`] when `future` did not finish by `deadline`.
+pub async fn timeout_at<F: Future>(deadline: Instant, future: F) -> Result<F::Output, Elapsed> {
+    timeout(deadline.saturating_duration_since(Instant::now()), future).await
+}
+
+/// A [`sleep`] that can be started over, or never started: for a timer a
+/// `select!` loop polls by reference.
+pub struct Timer(Option<Pin<Box<dyn Future<Output = ()> + Send>>>);
+
+impl std::fmt::Debug for Timer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Timer")
+            .field("armed", &self.0.is_some())
+            .finish()
+    }
+}
+
+impl Timer {
+    /// A timer that never fires until [`Timer::reset`].
+    #[must_use]
+    pub fn never() -> Self {
+        Self(None)
+    }
+
+    /// A timer that fires after `duration`.
+    #[must_use]
+    pub fn after(duration: Duration) -> Self {
+        Self(Some(Box::pin(sleep(duration))))
+    }
+
+    /// Start over, to fire after `duration`.
+    pub fn reset(&mut self, duration: Duration) {
+        *self = Self::after(duration);
+    }
+}
+
+impl Future for Timer {
+    type Output = ();
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
+        let Some(timer) = self.0.as_mut() else {
+            return Poll::Pending;
+        };
+        let poll = timer.as_mut().poll(cx);
+        if poll.is_ready() {
+            self.0 = None;
+        }
+        poll
+    }
+}
+
+/// `tokio::time::interval` with skipped ticks: the first tick is at once and
+/// each later one is a `period` after the last tick was taken.
+pub struct Interval {
+    period: Duration,
+    tokio: tokio::time::Interval,
+    first: bool,
+    armed: Option<(Instant, Backstop)>,
+}
+
+impl std::fmt::Debug for Interval {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Interval")
+            .field("period", &self.period)
+            .finish_non_exhaustive()
+    }
+}
+
+/// An [`Interval`] that ticks every `period`.
+///
+/// # Panics
+///
+/// When `period` is zero.
+#[must_use]
+pub fn interval(period: Duration) -> Interval {
+    let mut tokio = tokio::time::interval(period);
+    tokio.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    Interval {
+        period,
+        tokio,
+        first: true,
+        armed: None,
+    }
+}
+
+impl Interval {
+    /// Wait for the next tick. Dropping the future loses no tick.
+    pub async fn tick(&mut self) {
+        let Self {
+            period,
+            tokio,
+            first,
+            armed,
+        } = self;
+        if std::mem::take(first) {
+            tokio.tick().await;
+            return;
+        }
+        let (since, backstop) = armed.get_or_insert_with(|| {
+            tokio.reset();
+            (Instant::now(), backstop(*period))
+        });
+        loop {
+            tokio::select! {
+                biased;
+                _ = tokio.tick() => {
+                    if (*since + *period).saturating_duration_since(Instant::now()) <= SLACK {
+                        break;
+                    }
+                }
+                () = &mut *backstop => break,
+            }
+        }
+        *armed = None;
     }
 }
 
@@ -331,6 +457,78 @@ mod tests {
         assert!(known(id));
         drop(held);
         assert!(!known(id));
+    }
+
+    /// Real time passes while the runtime's own clock stands still, as it
+    /// does for a runtime whose timer clock was pushed ahead.
+    fn hold_the_runtime_clock(duration: Duration) -> tokio::task::JoinHandle<()> {
+        tokio::task::spawn_blocking(move || std::thread::sleep(duration))
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_interval_keeps_ticking_while_the_runtimes_timers_stand_still() {
+        let held = hold_the_runtime_clock(WAIT * 3);
+        let mut every = interval(Duration::from_millis(50));
+        every.tick().await;
+        let began = Real::now();
+        for _ in 0..4 {
+            every.tick().await;
+        }
+        assert!(
+            began.elapsed() >= Duration::from_millis(200),
+            "{:?}",
+            began.elapsed()
+        );
+        assert!(began.elapsed() < WAIT * 2, "{:?}", began.elapsed());
+        drop(held);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_tick_dropped_midway_keeps_its_place() {
+        let held = hold_the_runtime_clock(WAIT * 3);
+        let mut every = interval(Duration::from_millis(100));
+        every.tick().await;
+        let began = Real::now();
+        let mut cx = Context::from_waker(Waker::noop());
+        assert!(Box::pin(every.tick()).as_mut().poll(&mut cx).is_pending());
+        std::thread::sleep(Duration::from_millis(60));
+        every.tick().await;
+        let took = began.elapsed();
+        assert!(took >= Duration::from_millis(100), "{took:?}");
+        assert!(took < Duration::from_millis(180), "{took:?}");
+        drop(held);
+    }
+
+    #[tokio::test]
+    async fn an_interval_ticks_at_once_then_after_its_period() {
+        let began = Real::now();
+        let mut every = interval(Duration::from_millis(80));
+        every.tick().await;
+        assert!(
+            began.elapsed() < Duration::from_millis(40),
+            "{:?}",
+            began.elapsed()
+        );
+        every.tick().await;
+        assert!(
+            began.elapsed() >= Duration::from_millis(80),
+            "{:?}",
+            began.elapsed()
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_timer_started_over_fires_after_its_new_time() {
+        let held = hold_the_runtime_clock(WAIT * 3);
+        let mut timer = Timer::never();
+        let mut cx = Context::from_waker(Waker::noop());
+        assert!(Pin::new(&mut timer).poll(&mut cx).is_pending());
+        timer.reset(WAIT / 3);
+        let began = Real::now();
+        (&mut timer).await;
+        assert!(began.elapsed() >= WAIT / 3, "{:?}", began.elapsed());
+        assert!(Pin::new(&mut timer).poll(&mut cx).is_pending());
+        drop(held);
     }
 
     #[tokio::test]

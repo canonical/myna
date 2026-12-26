@@ -201,7 +201,7 @@ pub(crate) async fn run(args: &mut Args) -> Outcome {
         args.json,
     )
     .await?;
-    if let Ok(Ok(Err(e))) = tokio::time::timeout(Duration::from_secs(5), session).await {
+    if let Ok(Ok(Err(e))) = myna_clock::timeout(Duration::from_secs(5), session).await {
         return Err(Failure::failed(
             "captions_failed",
             format!("{}: {e}", e.headline()),

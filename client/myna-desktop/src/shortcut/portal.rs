@@ -566,7 +566,7 @@ pub async fn serve_with_marker(
                     publish_activation(bus.as_ref(), "control").await;
                     portal_active = false;
                 }
-                let sleep = tokio::time::sleep(delay);
+                let sleep = myna_clock::sleep(delay);
                 tokio::select! {
                     biased;
                     () = shutdown_signalled(phase.clone()) => return,
@@ -1021,7 +1021,7 @@ async fn close_session_path(connection: &Connection, session: &OwnedObjectPath) 
         "Close",
         &(),
     );
-    match tokio::time::timeout(CLOSE_TIMEOUT, close).await {
+    match myna_clock::timeout(CLOSE_TIMEOUT, close).await {
         Ok(Ok(_)) => {}
         Ok(Err(error)) => {
             myna_core::dbg_log!("trigger", "closing portal session failed: {error}");
@@ -1031,7 +1031,7 @@ async fn close_session_path(connection: &Connection, session: &OwnedObjectPath) 
 }
 
 async fn close_request(request: &RequestProxy<'_>) {
-    match tokio::time::timeout(CLOSE_TIMEOUT, request.close()).await {
+    match myna_clock::timeout(CLOSE_TIMEOUT, request.close()).await {
         Ok(Ok(())) => {}
         Ok(Err(error)) => myna_core::dbg_log!("trigger", "closing portal request failed: {error}"),
         Err(_) => myna_core::dbg_log!("trigger", "closing portal request timed out"),
@@ -1039,7 +1039,7 @@ async fn close_request(request: &RequestProxy<'_>) {
 }
 
 async fn close_session(session: &PortalSessionProxy<'_>) {
-    match tokio::time::timeout(CLOSE_TIMEOUT, session.close()).await {
+    match myna_clock::timeout(CLOSE_TIMEOUT, session.close()).await {
         Ok(Ok(())) => {}
         Ok(Err(error)) => myna_core::dbg_log!("trigger", "closing portal session failed: {error}"),
         Err(_) => myna_core::dbg_log!("trigger", "closing portal session timed out"),
