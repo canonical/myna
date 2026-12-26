@@ -23,6 +23,11 @@ use super::stream::{Leg, LegCtx, LegOpener, close_leg};
 use super::supervisor::{Ending, Supervisor, final_ending, no_source_message, target_matches};
 use crate::backend::{CaptureSpec, Producer, TargetKind};
 
+/// The core's own object id, and the errno `PipeWire` reports on it when the
+/// daemon closes the connection: the audio service went away mid-capture.
+const CORE_ID: u32 = 0;
+const EPIPE: i32 = 32;
+
 /// How often the loop thread drains the realtime ring and checks the
 /// `StopHandle` and the phase deadline: at most this much latency on each
 /// chunk, and well inside the ~250 ms stop/abort promptness contract (FR-012).
@@ -55,7 +60,18 @@ pub(super) fn capture_session(
         let main_loop = main_loop.clone();
         let ending = Rc::clone(&ending);
         move |why: Ending| {
-            ending.borrow_mut().get_or_insert(why);
+            let mut slot = ending.borrow_mut();
+            match (&*slot, &why) {
+                (
+                    Some(Ending::Fault(CaptureError::DeviceUnavailable(_))),
+                    Ending::Fault(CaptureError::ServiceRestarted(_)),
+                )
+                | (None, _) => {
+                    *slot = Some(why);
+                }
+                _ => {}
+            }
+            drop(slot);
             main_loop.quit();
         }
     };
@@ -80,6 +96,20 @@ pub(super) fn capture_session(
     if let Err(err) = verify_graph_source(&main_loop, &core, spec, &ending) {
         return err;
     }
+
+    let _restart_watch = core
+        .add_listener_local()
+        .error({
+            let end = end.clone();
+            move |id, _seq, res, msg| {
+                if id == CORE_ID && res == -EPIPE {
+                    end(Ending::Fault(CaptureError::ServiceRestarted(format!(
+                        "PipeWire closed the connection: {msg}"
+                    ))));
+                }
+            }
+        })
+        .register();
 
     let opener = LegOpener {
         core: core.clone(),
