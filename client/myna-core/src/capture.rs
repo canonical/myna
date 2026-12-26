@@ -35,6 +35,10 @@ pub enum CaptureError {
     /// The audio service never answered: nothing to capture from at all.
     #[error("audio service not responding: {0}")]
     ServiceUnresponsive(String),
+    /// The audio service went away under a running capture and will come
+    /// back: it was restarted, not the device lost.
+    #[error("audio service restarted: {0}")]
+    ServiceRestarted(String),
     /// The audio graph has no usable capture source.
     #[error("audio device unavailable: {0}")]
     NoSource(String),

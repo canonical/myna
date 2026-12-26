@@ -33,10 +33,12 @@ impl Failure {
     /// A capture fault an utterance was salvaged from: the audio after it is
     /// gone, which is the news, whatever the device did.
     pub fn audio_lost(fault: &CaptureError) -> Self {
-        Self::new(
-            tr("Some audio lost"),
-            format!("some audio was lost: {fault}"),
-        )
+        let headline = if matches!(fault, CaptureError::ServiceRestarted(_)) {
+            capture_headline(fault)
+        } else {
+            tr("Some audio lost")
+        };
+        Self::new(headline, format!("some audio was lost: {fault}"))
     }
 }
 
@@ -45,6 +47,9 @@ pub fn capture_headline(fault: &CaptureError) -> String {
     match fault {
         CaptureError::DeviceUnavailable(_) => tr("Microphone unavailable"),
         CaptureError::ServiceUnresponsive(_) => tr("Audio system not responding"),
+        CaptureError::ServiceRestarted(_) => {
+            tr("The audio service restarted, so dictation stopped. Try again.")
+        }
         CaptureError::NoSource(_) => tr("No microphone found"),
         CaptureError::MicrophoneGone(_) => tr(
             "The microphone chosen for this setup is not connected. Plug it in, or pick another in the setup.",
@@ -151,6 +156,10 @@ mod tests {
                 CaptureError::ServiceUnresponsive("x".into()),
                 "Audio system not responding",
             ),
+            (
+                CaptureError::ServiceRestarted("x".into()),
+                "The audio service restarted, so dictation stopped. Try again.",
+            ),
             (CaptureError::NoSource("x".into()), "No microphone found"),
             (CaptureError::NoFlow("x".into()), "Microphone silent"),
             (
@@ -180,6 +189,15 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_salvage_cut_by_a_service_restart_says_so() {
+        let failure = Failure::audio_lost(&CaptureError::ServiceRestarted("x".into()));
+        assert_eq!(
+            failure.headline,
+            "The audio service restarted, so dictation stopped. Try again."
+        );
+    }
+
     /// Headlines are for people, not terminals: no commands, no code
     /// formatting, no internal vocabulary, no em dash.
     #[test]
@@ -206,6 +224,7 @@ mod tests {
             CaptureError::DeviceUnavailable("x".into()),
             CaptureError::UnsupportedFormat(AudioFormat::default()),
             CaptureError::ServiceUnresponsive("x".into()),
+            CaptureError::ServiceRestarted("x".into()),
             CaptureError::NoSource("x".into()),
             CaptureError::MicrophoneGone("x".into()),
             CaptureError::NoFlow("x".into()),
