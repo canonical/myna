@@ -753,6 +753,45 @@ async fn send_every_method_what_it_does_not_expect(conn: &zbus::Connection) {
     }
 }
 
+/// A megabyte for a name is refused in a few hundred bytes, and a method,
+/// path or interface the object does not have is an error reply.
+async fn unknown_and_oversized_calls_are_refused(conn: &zbus::Connection) {
+    use myna_desktop::dbus::{INTERFACE, OBJECT_PATH};
+
+    let long = "a".repeat(1 << 20);
+    let refusal = conn
+        .call_method(
+            Some(BUS_NAME),
+            OBJECT_PATH,
+            Some(INTERFACE),
+            "PreviewSounds",
+            &(long.as_str(),),
+        )
+        .await;
+    let Err(zbus::Error::MethodError(_, Some(said), _)) = refusal else {
+        panic!("an unknown set is refused: {refusal:?}");
+    };
+    assert!(said.len() < 400, "the refusal echoed {} bytes", said.len());
+
+    for name in ["Nope", "toggle", "Toggle\u{e9}", &"X".repeat(255)] {
+        assert!(call_answers(conn, name, &()).await, "unknown method {name}");
+    }
+    let stranger = conn
+        .call_method(Some(BUS_NAME), "/not/here", Some(INTERFACE), "Toggle", &())
+        .await;
+    assert!(stranger.is_err(), "an unknown path is refused");
+    let other = conn
+        .call_method(
+            Some(BUS_NAME),
+            OBJECT_PATH,
+            Some("org.example.Nope"),
+            "Toggle",
+            &(),
+        )
+        .await;
+    assert!(other.is_err(), "an unknown interface is refused");
+}
+
 /// A client of the Dictation interface cannot panic, hang or wedge the daemon
 /// with what it sends: wrong types, huge strings, unknown names, a burst of
 /// toggles, a second client that vanishes mid-session. After every round the
@@ -784,41 +823,7 @@ async fn a_hostile_client_leaves_the_object_answering() {
 
     send_every_method_what_it_does_not_expect(&conn).await;
 
-    let long = "a".repeat(1 << 20);
-    let refusal = conn
-        .call_method(
-            Some(BUS_NAME),
-            OBJECT_PATH,
-            Some(INTERFACE),
-            "PreviewSounds",
-            &(long.as_str(),),
-        )
-        .await;
-    let Err(zbus::Error::MethodError(_, Some(said), _)) = refusal else {
-        panic!("an unknown set is refused: {refusal:?}");
-    };
-    assert!(said.len() < 400, "the refusal echoed {} bytes", said.len());
-
-    for name in ["Nope", "toggle", "Toggle\u{e9}", &"X".repeat(255)] {
-        assert!(
-            call_answers(&conn, name, &()).await,
-            "unknown method {name}"
-        );
-    }
-    let stranger = conn
-        .call_method(Some(BUS_NAME), "/not/here", Some(INTERFACE), "Toggle", &())
-        .await;
-    assert!(stranger.is_err(), "an unknown path is refused");
-    let other = conn
-        .call_method(
-            Some(BUS_NAME),
-            OBJECT_PATH,
-            Some("org.example.Nope"),
-            "Toggle",
-            &(),
-        )
-        .await;
-    assert!(other.is_err(), "an unknown interface is refused");
+    unknown_and_oversized_calls_are_refused(&conn).await;
 
     let props = zbus::fdo::PropertiesProxy::new(&conn, BUS_NAME, OBJECT_PATH)
         .await

@@ -399,7 +399,7 @@ impl DictationObject {
             .state
             .clone();
         let result = preview_sounds(&state, set, self.preview.as_ref());
-        myna_core::info_log!("dbus", "PreviewSounds {:?} -> {result:?}", shown(set));
+        myna_core::info_log!("dbus", "PreviewSounds {} -> {result:?}", shown(set));
         result
     }
 
