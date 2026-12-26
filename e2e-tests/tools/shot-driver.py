@@ -25,6 +25,12 @@ Runs inside the e2e VM under xvfb-run (DISPLAY set). Steps are argv words:
                        does not take input
   unnamed              fail, listing them, when a showing interactive widget (button,
                        switch, slider, combo box, entry, ...) has no accessible name
+  a11y:<page>          audit the page showing, naming <page> in the report; the
+                       run fails after its last step, listing every finding, when a showing interactive widget has
+                       no name or one that is an icon name, is not focusable, is
+                       never reached by Tab, or shows no focus indicator when it
+                       has the keyboard focus (the screen differs around it
+                       from the next stop's)
   checked:<name>       wait (<=60 s) until the widget with that name is checked
                        (use "name@radio button": a list item shares the name)
   waittext:<name>=<s>  wait (<=60 s) until the widget ("name@text") has text
@@ -78,6 +84,7 @@ from gi.repository import Atspi  # noqa: E402
 OUT_DIR = os.environ.get("OUT_DIR", os.path.expanduser("~/myna-shot/out"))
 APP_NAMES = ("myna-config", "Myna Settings", "com.canonical.Myna.Config")
 PID = int(os.environ["APP_PID"])
+FINDINGS = []  # what the a11y steps found; the run fails after its last step
 
 
 def app():
@@ -311,6 +318,141 @@ def unnamed():
         except Exception:
             continue
     return bad
+
+
+# Widgets that take the keyboard by Tab. A radio button, tab or list row is
+# reached by the arrow keys within its group and is not asked for here.
+TAB_STOPS = (
+    "push button",
+    "button",
+    "toggle button",
+    "check box",
+    "switch",
+    "slider",
+    "spin button",
+    "combo box",
+    "entry",
+    "password text",
+    "link",
+)
+ICON_NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)+(\.svg|\.png)?$")
+
+
+def describe(node):
+    try:
+        r = node.get_extents(Atspi.CoordType.SCREEN)
+        return f"[{role_of(node)}] {name_of(node)!r} at {r.x},{r.y} {r.width}x{r.height}"
+    except Exception:
+        return f"[{role_of(node)}] {name_of(node)!r}"
+
+
+def has_state(node, state):
+    try:
+        return node.get_state_set().contains(state)
+    except Exception:
+        return False
+
+
+def focus_holder(root):
+    """The deepest showing widget that has the keyboard focus."""
+    held = None
+    for n, _ in walk(root):
+        if has_state(n, Atspi.StateType.FOCUSED):
+            held = n
+    return held
+
+
+def region_pixels(node):
+    """The raw pixels around the widget, or None where it is off screen, too
+    small to see or has no extents."""
+    try:
+        r = node.get_extents(Atspi.CoordType.SCREEN)
+    except Exception:
+        return None
+    if r.width < 4 or r.height < 4 or r.x < 0 or r.y < 0:
+        return None
+    x, y, w, h = max(r.x - 6, 0), max(r.y - 6, 0), r.width + 12, r.height + 12
+    out = subprocess.run(
+        ["import", "-window", "root", "-crop", f"{w}x{h}+{x}+{y}", "+repage", "-depth", "8", "rgb:-"],
+        capture_output=True,
+    )
+    return (r.x, r.y, r.width, r.height), out.stdout
+
+
+def audit_page(page, limit=150):
+    """Walk the page by Tab the way a keyboard user does and list what a
+    screen reader or a keyboard user cannot use."""
+    root = app()
+    nodes = [n for n, _ in walk(root)]
+    targets = [
+        n
+        for n in nodes
+        if role_of(n) in TAB_STOPS
+        and has_state(n, Atspi.StateType.SENSITIVE)
+        and not (role_of(n) in ("entry", "password text") and not has_state(n, Atspi.StateType.EDITABLE))
+    ]
+    findings = []
+    for n in targets:
+        name = name_of(n)
+        if not name:
+            findings.append(f"no name: {describe(n)}")
+        elif ICON_NAME.match(name):
+            findings.append(f"name is an icon name: {describe(n)}")
+        if not has_state(n, Atspi.StateType.FOCUSABLE):
+            findings.append(f"not focusable: {describe(n)}")
+    stops = []
+    shots = []
+    for _ in range(limit):
+        subprocess.run(["xdotool", "key", "Tab"], check=True)
+        time.sleep(0.25)
+        now = focus_holder(app())
+        if now is None:
+            continue
+        if any(now is s for s in stops):
+            break
+        stops.append(now)
+        shots.append(region_pixels(now))
+        if len(stops) > 1 and shots[-2] is not None:
+            was, pixels = shots[-2]
+            after = region_pixels(stops[-2])
+            if after is not None and after[0] == was and after[1] == pixels:
+                findings.append(f"no focus indicator: {describe(stops[-2])}")
+    else:
+        findings.append(f"Tab never came back to its first stop in {limit} presses")
+
+    def reached(n):
+        for s in stops:
+            node = s
+            for _ in range(12):
+                if node is None:
+                    break
+                if node is n:
+                    return True
+                try:
+                    node = node.get_parent()
+                except Exception:
+                    break
+            node = n
+            for _ in range(12):
+                if node is None:
+                    break
+                if node is s:
+                    return True
+                try:
+                    node = node.get_parent()
+                except Exception:
+                    break
+        return False
+
+    for n in targets:
+        if has_state(n, Atspi.StateType.FOCUSABLE) and not reached(n):
+            findings.append(f"Tab never reaches: {describe(n)}")
+    print(
+        f"shot-driver: a11y {page!r}: {len(targets)} controls, {len(stops)} Tab stops, "
+        f"{len(findings)} findings",
+        flush=True,
+    )
+    return [f"{page}: {f}" for f in findings]
 
 
 def window_content():
@@ -630,6 +772,8 @@ def main(steps):
             if isinstance(stop.code, str):
                 keep_tree(step, stop.code)
             raise
+    if FINDINGS:
+        sys.exit(f"shot-driver: {len(FINDINGS)} accessibility findings")
 
 
 def run_step(step):
@@ -732,6 +876,10 @@ def run_step(step):
         bad = unnamed()
         if bad:
             sys.exit("shot-driver: interactive widgets without a name: " + "; ".join(bad))
+    elif verb == "a11y":
+        for line in audit_page(arg):
+            print(f"shot-driver: FINDING {line}", flush=True)
+            FINDINGS.append(line)
     elif verb == "checked":
         wait_until(f"{arg!r} checked", lambda arg=arg: is_checked(arg))
     elif verb == "states":
