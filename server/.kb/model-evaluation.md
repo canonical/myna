@@ -99,7 +99,7 @@ Streaming/latency rules and rejected ideas:
 
 `myna.testbed.nemotron` (`--adapter nemotron`) runs cache-aware `nvidia/nemotron-speech-streaming-en-0.6b` torch-free for low-latency live captions (~0.3-0.7 s commit latency, never rewrites committed words).
 
-- **Export** - `dev/nemotron/export_nemotron_onnx.py MODEL.nemo OUT 6` (right context 6 = 0.56 s chunks; 13 = 1.12 s had same WER, +0.4 s latency; `pad_and_drop_preencoded` with batch-first dynamic caches recorded in `config.json`). Mel uses `dev/nemotron/raw_mel.py` (cuts `nemo128.onnx` before per-feature normalization, since Nemotron is `normalize: NA`). fp32 matches NeMo within 7e-6 and is token-identical over 5-6 min clips.
+- **Export** - `dev/nemotron/export_nemotron_onnx.py en` (`--right-context` defaults to 6 = 0.56 s chunks; 13 = 1.12 s had same WER, +0.4 s latency; `pad_and_drop_preencoded` with batch-first dynamic caches recorded in `config.json`). Mel uses `dev/nemotron/raw_mel.py` (cuts `nemo128.onnx` before per-feature normalization, since Nemotron is `normalize: NA`). fp32 matches NeMo within 7e-6 and is token-identical over 5-6 min clips.
 - **Quantisation** - Quantize encoder `MatMul` ops only (decoder_joint keeps all ops): int8 Conv kernels run slower than fp32, so MatMul-only is both faster (0.205 vs 0.24 CPU cores on 2 threads, 839 MB) and matches fp32 WER (3.8% nogaps / 11.9% alestro). Export/quantisation peaks at ~7 GB RAM.
 - **Nemotron 3.5 multilingual (parked)** - Exports through the same script plus separate `prompt-model.onnx` (left context 56; adapter strips trailing language tags). Parked because WER is ~2x worse than Parakeet on shared languages (de 10.6 vs 5.2, es 5.3 vs 3.1, fr 11.4 vs 5.7 on 40-clip FLEURS), though it covers ar/ja/zh/hi/ko at ~0.20 CPU core.
 
@@ -142,7 +142,7 @@ Streaming/latency rules and rejected ideas:
 
 First scoring, before the stutter rule stopped collapsing repeats set off by a comma. Read it as history:
 
-`dev/tagger/` rebuilds `myna-disfluency-en` (sources, generator, training, export, scoring through a built `myna-text`). Two retrains on chug, scored at tau 0.9 on `self-repair-en.md` (on branch `auto/text-quality`) and the vendored tidy and FLEURS sets, all held out of training word for word:
+`dev/tagger/` rebuilds `myna-disfluency-en` (sources, generator, training, export, scoring through a built `myna-text`). Two retrains on chug, scored at tau 0.9 on `self-repair-en.md` and the vendored tidy and FLEURS sets, all held out of training word for word:
 
 | system | repair P | P excl. rule | repair R | repairs exact | literal damaged | excl. rule | tidy exact | tidy negatives damaged | clean changed |
 |---|---|---|---|---|---|---|---|---|---|
