@@ -43,19 +43,49 @@ prep)
         && flatpak --user install -y --noninteractive flathub org.freedesktop.Platform//$RUNTIME" || exit 1
     lxc stop "$PREP-tmp" && lxc delete --force "$PREP" 2>/dev/null
     lxc rename "$PREP-tmp" "$PREP" && lxc snapshot "$PREP" ready && echo "prepared $PREP/ready" ;;
+base)
+    # The speech side of a real build, once per image: a managed Python 3.13 and
+    # the Parakeet environment built into /app (flatpak build, network on, the
+    # same path it runs from), and the int8 model in the app's data directory.
+    # Needs ~/myna-lab/run/flatpak/uv (a static uv) and the model in
+    # ~/.cache/myna/models on this host.
+    VM=$PREP-base-tmp
+    boot "$VM" "$PREP/ready" || exit 1
+    tar -C "$HERE/../.." -cf "$RUN/server.tar" server/pyproject.toml server/uv.lock server/src server/native 2>/dev/null \
+        || tar -C "$HERE/../.." -cf "$RUN/server.tar" server/pyproject.toml server/uv.lock server/src
+    lxc file push -q "$RUN/server.tar" "$RUN/uv" "$VM/home/ubuntu/"
+    on_vm "$VM" 'rm -rf ~/fp-base && mkdir -p ~/fp-base/app/files/bin ~/fp-base/app/files/src && tar -C ~/fp-base/app/files/src -xf ~/server.tar \
+        && install -m755 ~/uv ~/fp-base/app/files/bin/uv && rm ~/server.tar ~/uv
+        cat > ~/fp-base/app/metadata <<M
+[Application]
+name=com.canonical.Myna
+runtime=org.freedesktop.Platform/x86_64/'"$RUNTIME"'
+sdk=org.freedesktop.Platform/x86_64/'"$RUNTIME"'
+command=true
+M
+        flatpak build --share=network --env=UV_PYTHON_INSTALL_DIR=/app/python --env=UV_PYTHON_PREFERENCE=only-managed \
+            --env=UV_CACHE_DIR=/var/tmp/uv-cache --env=UV_PROJECT_ENVIRONMENT=/app/lib/myna/parakeet ~/fp-base/app \
+            sh -c "uv python install 3.13 && uv sync --project /app/src/server --frozen --no-dev --no-editable --extra parakeet --python 3.13 \
+                && find /app/lib/myna/parakeet/bin -type f ! -name \"python*\" -delete; rm -rf /app/src; ls /app/lib/myna/parakeet/bin" 2>&1 | tail -n 20' || exit 1
+    on_vm "$VM" 'mkdir -p ~/.var/app/com.canonical.Myna/data/myna/models'
+    lxc file push -q -r "$HOME/.cache/myna/models/parakeet-tdt-0.6b-v3-int8" "$VM/home/ubuntu/.var/app/com.canonical.Myna/data/myna/models/"
+    on_vm "$VM" 'du -sh ~/fp-base ~/.var/app/com.canonical.Myna'
+    lxc stop "$VM" && lxc delete --force "$PREP-base" 2>/dev/null
+    lxc rename "$VM" "$PREP-base" && lxc snapshot "$PREP-base" base && echo "base snapshot taken on $PREP-base" ;;
 run)
     copy=$PREP-run-$$
     trap 'lxc delete --force "$copy" >/dev/null 2>&1' EXIT
-    boot "$copy" "$PREP/ready" || exit 1
+    # FP_BASE=1: the copy of the image that also holds the speech environment and model.
+    if [ -n "${FP_BASE:-}" ]; then boot "$copy" "$PREP-base/base" || exit 1; else boot "$copy" "$PREP/ready" || exit 1; fi
     on_vm "$copy" 'rm -rf ~/lab && mkdir -p ~/lab/out'
     for f in "$RUN"/push/*; do
         [ -f "$f" ] && lxc file push -q --uid 1000 --gid 1000 "$f" "$copy/home/ubuntu/lab/"
     done
-    on_vm "$copy" "cd ~/lab && chmod +x * 2>/dev/null; LAB_DESKTOP=$E2E_DESKTOP FLATPAK_RUNTIME=$RUNTIME timeout ${LAB_PROBE_TIMEOUT:-900} bash ./$PROBE"
+    on_vm "$copy" "cd ~/lab && chmod +x * 2>/dev/null; LAB_DESKTOP=$E2E_DESKTOP FLATPAK_RUNTIME=$RUNTIME FP_BASE=${FP_BASE:-} timeout ${LAB_PROBE_TIMEOUT:-900} bash ./$PROBE"
     rc=$?
     rm -rf "$OUT"; mkdir -p "$OUT"
     lxc file pull -q -r "$copy/home/ubuntu/lab/out/." "$OUT/"
     echo "probe exit $rc"
     exit $rc ;;
-drop) lxc delete --force "$PREP" ;;
+drop) lxc delete --force "$PREP" "$PREP-base" ;;
 esac

@@ -37,7 +37,7 @@ if [ "$ACTION" = run ]; then
     rsync -a "${extra[@]}" "$HOST:$ROOT/run/flatpak/push/"
 fi
 rc=0
-ssh "$HOST" "cd $SRC && LAB_PROBE_TIMEOUT=${LAB_PROBE_TIMEOUT:-900} bash dev/lab/flatpak-vm.sh $ACTION $DESKTOP $RELEASE $PROBE" || rc=$?
+ssh "$HOST" "cd $SRC && LAB_PROBE_TIMEOUT=${LAB_PROBE_TIMEOUT:-900} FP_BASE=${FP_BASE:-} bash dev/lab/flatpak-vm.sh $ACTION $DESKTOP $RELEASE $PROBE" || rc=$?
 if [ "$ACTION" = run ]; then
     out=${MYNA_LAB_OUT:-$HOME/.cache/agent-tmp/myna/lab}/flatpak/$DESKTOP-$RELEASE
     mkdir -p "$out"
