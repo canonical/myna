@@ -68,8 +68,11 @@ fn kind_of(said: Option<&str>, snapd: bool) -> RuntimeKind {
     }
 }
 
+/// Everything that is not the snap is operated as files and the daemon's own
+/// bus: a Flatpak's providers are extensions the user installs with
+/// `flatpak`, so Settings reads them as it reads any directory of providers.
 fn is_native() -> bool {
-    selected() == RuntimeKind::Native
+    selected() != RuntimeKind::Snap
 }
 
 /// The runtime that operates this machine's Myna.
