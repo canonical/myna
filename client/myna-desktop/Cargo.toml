@@ -15,6 +15,10 @@ name = "myna-desktop"
 path = "src/bin/myna-desktop.rs"
 
 [[bin]]
+name = "myna-flatpak-mic"
+path = "src/bin/myna-flatpak-mic.rs"
+
+[[bin]]
 name = "myna-flatpak-probe"
 path = "src/bin/myna-flatpak-probe.rs"
 

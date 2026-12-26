@@ -3,13 +3,12 @@
 # host? Builds a one-binary Flatpak around myna-flatpak-probe (the platform
 # layer's IBus injector), then runs it with finish-args from nothing upward,
 # against the e2e field app, and records which grants make the text land.
-# Push: myna-flatpak-probe field-app.py portal-shot.sh uinput-keys.py.
-# Needs the VM to reach flathub for the runtime (a fetch, not a publication).
+# Push: flatpak-lib.sh myna-flatpak-probe field-app.py portal-shot.sh uinput-keys.py.
+# Run by flatpak-vm.sh in a VM prepared with flatpak and the runtime.
 cd ~/lab || exit 1
-mkdir -p out
+source ./flatpak-lib.sh
 APPID=com.canonical.MynaProbe
 STATE=$PWD/out/field.json
-log() { echo "[$(date +%T)] $*" | tee -a out/steps.log; }
 
 snapshot() { ./portal-shot.sh "$PWD/out/$1.png" >/dev/null 2>&1 || import -window root "out/$1.png" 2>/dev/null; }
 typed() { jq -r .plain "$STATE" 2>/dev/null; }
@@ -21,13 +20,7 @@ clear_field() {
     sleep 1
 }
 
-# The session's input-method environment, as the e2e suites read it.
-while IFS= read -r line; do
-    case $line in
-        WAYLAND_DISPLAY=*|DISPLAY=*|XAUTHORITY=*|XDG_CURRENT_DESKTOP=*|XDG_SESSION_TYPE=*|GTK_IM_MODULE=*|QT_IM_MODULE=*|XMODIFIERS=*|XDG_DATA_DIRS=*)
-            export "${line?}" ;;
-    esac
-done < <(systemctl --user show-environment)
+session_env
 # A fresh GNOME session shows the Activities overview, which takes every key.
 if [ "$LAB_DESKTOP" = gnome ]; then
     mkfifo keys.fifo
@@ -56,28 +49,8 @@ log "native rc=$? field='$(typed)'"
 snapshot 1-native-typed
 
 # B. the Flatpak
-if ! command -v flatpak >/dev/null; then
-    sudo apt-get install -y -q flatpak > out/apt-flatpak.log 2>&1 || { log "apt flatpak failed"; exit 1; }
-fi
-log "flatpak $(flatpak --version)"
-flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo >> out/flatpak-setup.log 2>&1
-timeout 600 flatpak --user install -y --noninteractive flathub org.freedesktop.Platform//24.08 >> out/flatpak-setup.log 2>&1 \
-    || { log "runtime install failed, see out/flatpak-setup.log"; exit 1; }
-log "runtime installed"
-rm -rf app repo
-mkdir -p app/files/bin
-cp myna-flatpak-probe app/files/bin/
-cat > app/metadata <<M
-[Application]
-name=$APPID
-runtime=org.freedesktop.Platform/x86_64/24.08
-sdk=org.freedesktop.Sdk/x86_64/24.08
-command=myna-flatpak-probe
-M
-flatpak build-finish app >> out/flatpak-setup.log 2>&1
-flatpak build-export repo app >> out/flatpak-setup.log 2>&1
-flatpak --user remote-add --if-not-exists --no-gpg-verify local "file://$PWD/repo" >> out/flatpak-setup.log 2>&1
-flatpak --user install -y --noninteractive local $APPID >> out/flatpak-setup.log 2>&1 || { log "app install failed"; exit 1; }
+build_app "$APPID" myna-flatpak-probe myna-flatpak-probe || { log "app build failed, see out/flatpak-setup.log"; exit 1; }
+log "flatpak $(flatpak --version), runtime $RUNTIME"
 
 # try NAME FINISH-ARG...: one run, what the sandbox saw and what landed.
 try() {
