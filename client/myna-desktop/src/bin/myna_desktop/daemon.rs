@@ -268,6 +268,16 @@ fn wire_pipelines(
     }
 }
 
+/// The text injection backends, and the person's `IBus` engine handed back at
+/// once if the daemon before this one died with ours global.
+fn text_injector() -> FrameworkInjector<Fcitx5Injector, LazyInjector> {
+    tokio::spawn(myna_desktop::inject::ibus::recover_after_crash());
+    FrameworkInjector::new(
+        Fcitx5Injector::listen(fcitx5::default_socket_path()),
+        LazyInjector::new(IbusConnect),
+    )
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "top-level daemon wiring entrypoint"
@@ -321,10 +331,7 @@ pub(super) async fn run_controller(
         &restart,
     );
 
-    let injector = FrameworkInjector::new(
-        Fcitx5Injector::listen(fcitx5::default_socket_path()),
-        LazyInjector::new(IbusConnect),
-    );
+    let injector = text_injector();
     // Every poke reaches the text input backend at once, a held key's repeats
     // too: they keep its grab's blip open while the controller is busy.
     trigger.hear(injector.activation());

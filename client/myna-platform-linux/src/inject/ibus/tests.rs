@@ -1720,6 +1720,20 @@ fn a_successor_gets_the_engine_a_dead_daemon_displaced() {
     assert!(!path.exists(), "the record outlived its hand-back");
 }
 
+/// A restarted daemon knows at startup, without consuming the record, that it
+/// owes the person's engine, so it can hand it back before any press.
+#[test]
+fn a_restart_knows_the_engine_it_owes_without_taking_it() {
+    let path = record_file("owes");
+    let successor = EngineState::with_record(Some(path.clone()));
+    assert!(!successor.owes_a_hand_back());
+    EngineState::with_owner(Some(path.clone()), DEAD_PID).displace(Some(USER_ENGINE.into()));
+    let restarted = EngineState::with_record(Some(path.clone()));
+    assert!(restarted.owes_a_hand_back());
+    assert!(restarted.owes_a_hand_back());
+    assert!(path.exists(), "asking consumed the record");
+}
+
 /// A second connection while a live daemon owns the engine hands nothing back
 /// and leaves that daemon's record alone.
 #[test]

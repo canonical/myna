@@ -87,6 +87,14 @@ impl EngineState {
         }
     }
 
+    /// Whether a dead predecessor left an engine to hand back.
+    pub(super) fn owes_a_hand_back(&self) -> bool {
+        self.displaced
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_some()
+    }
+
     /// The engine a dead predecessor displaced and never handed back, taken
     /// once: for a daemon that finds `myna-stt` global as it starts.
     pub(super) fn left_behind(&self) -> Option<String> {
