@@ -35,7 +35,11 @@ page Plugins "click:Plugins@list item" "waitfor:Speech Models" "a11y:Plugins"
 page "Past Dictations" "click:Past Dictations" "waitfor:Keep a Record" "a11y:Past Dictations"
 
 step 3 "the menus"
-page "Main Menu" mark "click:Main Menu" wait:1 dump "a11y:Main Menu:new"
+# The menu's items have no AT-SPI name in any GTK 4.24 app (a bare Gtk.Application
+# with a Gio.Menu answers the same), so `unnamed` is not asked of this popover:
+# the upstream finding is in the plan's harden-a11y-settings task.
+shot --polkit allow waitfor:Diagnostics "waitfor:Add Setup" mark "click:Main Menu" wait:1 "a11y:Main Menu:new" \
+    || { echo "the Main Menu has accessibility findings" >&2; FAILED=1; }
 page "Add Setup menu" mark "click:Add Setup" "waitfor:Start from scratch" "a11y:Add Setup menu:new"
 
 step 4 "a setup and its Add Step page"
