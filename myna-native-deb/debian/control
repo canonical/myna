@@ -31,6 +31,7 @@ Depends: ${misc:Depends},
          myna-piper (>= ${source:Version}),
          myna-server (>= ${source:Version}),
          myna-text (>= ${source:Version}),
+Recommends: myna-server-onnx (>= ${source:Version}),
 Description: offline speech-to-text dictation, the full native stack
  Myna types what you say into the focused application, with the speech
  model running on your machine. This metapackage installs the whole stack
@@ -129,6 +130,23 @@ Description: Myna speech-to-text server
  with the packages above; a model family needs its runtime as well
  (python3-onnxruntime for the ONNX ones) and the model, fetched with
  myna-models.
+
+Package: myna-server-onnx
+Architecture: all
+Depends: ${misc:Depends},
+         myna-server (= ${source:Version}),
+         python3-onnxruntime,
+Description: ONNX speech families for Myna (Parakeet, Nemotron, IndicConformer)
+ The speech families whose runtime is ONNX Runtime alone, which the archive
+ carries, so they run on the system's python3: myna-server@parakeet,
+ myna-server@nemotron and myna-server@indicconformer. Fetch a model with
+ myna-models, for instance "myna-models install model-parakeet-int8", and
+ pick it in Myna Settings or with "myna config".
+ .
+ Whisper (needs ctranslate2 and faster-whisper), FunASR (funasr-onnx,
+ kaldi-native-fbank) and the AMD NPU family are not in the archive; their
+ servers run from per-family virtual environments that
+ install/install.sh venvs builds.
 
 Package: myna-models
 Architecture: all
