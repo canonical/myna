@@ -442,7 +442,7 @@ a person gets from the store.
 The `choices-steps-text`, `choices-steps-translate` and `choices-steps-outputs` suites
 (`# requires: E2E_MYNA_DEB E2E_TEXT_SNAP E2E_TEXT_COMP`, snapshot `rig`, each
 setting itself up from `suites/lib/choices-steps.sh`; one suite took 9 min) picks what no other suite does, on the real models and
-the tree's myna-text, with espeak-ng clips played into the virtual microphone:
+the tree's myna-text, with recorded clips (Charles' voice) played into the virtual microphone:
 no steps (the control), then Tidy up speech, Numbers as digits, Email and web
 addresses, Emoji and Spoken punctuation in one setup, Translate to Spanish
 and German, three outputs at once (type, clipboard, a granted file), and a file
@@ -514,9 +514,9 @@ job passes both with the fake-backend artifact.
 
 The `past-dictations` suite (`# requires: E2E_TEXT_SNAP`, snapshot `rig`,
 so Parakeet is the connected model) is the one that dictates real speech:
-`tools/speech-clip.py` synthesizes it with espeak-ng (installed in the VM
-when missing; slow, low voice, silence between sentences so Parakeet cuts at
-the pauses) and `pw-cat` plays each clip once into the virtual microphone
+`tools/join-clips.py` joins Charles' recordings (`tools/voice-*.wav`, 16 kHz
+mono S16LE, silence between sentences so Parakeet cuts at the pauses) and
+`pw-cat` plays each clip once into the virtual microphone
 after the press. The setup is Clean and tidy on the tree's myna-text. It
 covers Keep a Record off and on, the entry (`model`, the mode 600 recording
 in the mode 700 `history-audio/`), the Past Dictations page through
@@ -524,7 +524,7 @@ in the mode 700 `history-audio/`), the Past Dictations page through
 against the steps that changed nothing), Clear, switching the record off,
 and the text typed: a spoken quote pair, and a long reading whose seams are
 checked by `tools/typed-check.py` against the pieces the daemon logged as
-committed (its debug tier). Clips are synthesized, never a person's voice.
+committed (its debug tier).
 
 The `backends` suite (`# requires: E2E_FUNASR_SNAP`, snapshot `rig`) dictates
 real speech (`tools/en-sentence.wav`, a person's) on every model a
@@ -609,25 +609,28 @@ walk. Key echo ("tab") shows in the log; assert on what follows it.
   Verified: noble on Xfce; resolute on GNOME and Plasma. Xfce on resolute
   and GNOME or Plasma on noble have not been run.
 
-## Synthesized clips
+## Recorded and synthesized clips
 
-`backends` plays Charles' recording (`tools/en-sentence.wav`); every other
-suite that dictates speech uses espeak-ng (`tools/speech-clip.py`: `en-us+m3`,
-125 wpm, 25 pitch), which the models heard right 6 to 20 times in 20 where his
-voice was right 20 of 20. What each plays, and whether the voice ever made
-one fail (git history and the plan's tasks; no run log names another):
+Charles' voice is the clip wherever a suite dictates English: `tools/en-sentence.wav`
+for `backends` and the one-sentence cases, and the 23 `tools/voice-*.wav`
+recordings (his session of 2026-12-26, cleared for the public repository;
+converted to 16 kHz mono S16LE with leading and trailing silence trimmed)
+for the other suites. `tools/join-clips.py OUT GAP TAIL CLIP...` joins them
+in the VM like `speech-clip.py` did. The models heard espeak-ng right 6 to 20
+times in 20 and his voice 20 of 20.
 
-| Suite | Sentences | Failed for the voice |
-|---|---|---|
-| `past-dictations` | `the quick brown fox jumps over twenty three lazy dogs`; `deliver a quote personalized close quote class`; a stutter (`so so yeah, that looks good. i have like two two ...`); an 8-sentence reading (the morning train ...) | "quick round fox" for the first, 2026-12-15 (now matched on any of five words) |
-| `choices-steps-*` | 12 one-line sentences, one per step: an email, an emoji, "new line", numbers, a date, a decimal, a phone number, three fillers | none recorded |
-| `choices` | `The purple elephant ordered seventeen umbrellas.` (the clipboard-only file setup) | none recorded |
-| `transcribe-speakers` | two voices taking turns, made with two espeak-ng voices | none recorded; the voices are the test, not replaceable by one |
+| Suite | Recordings |
+|---|---|
+| `past-dictations` | `voice-past-dictations-quote`, `-stutter`, `-reading-1..8` (joined with 0.9 s gaps) |
+| `choices-steps-*` | `voice-choices-steps-01..12`, one sentence per step, joined with 1.5 s gaps |
+| `choices` | `voice-choices-01` (the clipboard-only file setup) |
 
-The first two rows are worth recording when Charles has time: they assert on
-exact words (digits, an address, the emoji). Recording needs him
-(`~/myna-e2e-voice/record.sh`); only the one clip is cleared for the public
-repository, so ask again before adding more.
+Still synthesized with espeak-ng (`tools/speech-clip.py`: `en-us+m3`, 125 wpm,
+25 pitch): `transcribe-speakers`, two voices taking turns (the voices are the
+test, not replaceable by one), the Spanish clip of `choices-steps-text`
+(no recording exists) and the Core Desktop `real-model.sh`. Recording needs
+him (`~/myna-e2e-voice/record-session.sh`); ask again before adding more to
+the public repository.
 
 ## Single setup editor handoff
 
