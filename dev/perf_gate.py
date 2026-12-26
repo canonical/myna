@@ -249,7 +249,16 @@ class Server:
     memory.peak are the server's alone. It publishes a share, so ``self.dir``
     is a provider directory the client binaries discover it in."""
 
-    def __init__(self, tree: Path, python: str, model: Path, guard: Path, streaming: bool) -> None:
+    def __init__(
+        self,
+        tree: Path,
+        python: str,
+        model: Path,
+        guard: Path,
+        streaming: bool,
+        adapter: str = "parakeet",
+        extra: tuple[str, ...] = (),
+    ) -> None:
         self.dir = Path(tempfile.mkdtemp(prefix="perf-gate-", dir=os.environ.get("TMPDIR")))
         self.share = self.dir / "share"
         self.share.mkdir()
@@ -257,7 +266,7 @@ class Server:
         src = tree / "server/src"
         args = [
             "--adapter",
-            "parakeet",
+            adapter,
             "--model",
             str(model),
             "--preload",
@@ -266,13 +275,15 @@ class Server:
             "--streaming" if streaming else "--no-streaming",
             "--share-provider",
             "--provider-id",
-            "myna-parakeet",
+            f"myna-{adapter}",
         ]
         if (
-            str(guard) != "none"
+            adapter == "parakeet"
+            and str(guard) != "none"
             and "--language-guard-model" in (src / "myna/server/cli.py").read_text()
         ):
             args += ["--language-guard-model", str(guard)]
+        args += extra
         cmd = [
             "systemd-run",
             "--user",

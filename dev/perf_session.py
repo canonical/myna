@@ -25,10 +25,12 @@ import socket as socketlib
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import wave
 from pathlib import Path
 
+import soak_sample
 from perf_gate import Perf, cgroup_dir, cpu_seconds, memory_peak_mb
 
 BUS_NAME = "com.canonical.Myna.Dictation"
@@ -130,6 +132,81 @@ def profile_marks(session: int, stop_mono: int, stopped: float, last: float, fir
             f.write(json.dumps(row) + "\n")
 
 
+def soak(args, daemon, *, control_toggle, field, log) -> int:
+    """One dictation per period for ``--soak-seconds``, rotating the clips, while a
+    thread records every process of the tree (the private services, the field, the
+    daemon and the server) each ``--sample-every``. A session that fails is logged
+    and the soak goes on: a daemon that stopped answering is itself a finding."""
+    out = args.out
+    out.mkdir(parents=True, exist_ok=True)
+    clips = args.soak_clip or [args.clip]
+    roots = [os.getpid(), daemon.pid, args.server_pid]
+    top = soak_sample.ancestor_running("gated-tests.sh")
+    if top:
+        roots.append(top)
+    stop = threading.Event()
+
+    def sampler() -> None:
+        with (out / "samples.jsonl").open("a", buffering=1) as fp:
+            while not stop.is_set():
+                now = time.time()
+                for row in soak_sample.sample_all(roots, os.environ.get("XDG_RUNTIME_DIR")):
+                    fp.write(json.dumps({"t": now, **row}) + "\n")
+                journal = run(["journalctl", "--user", "--disk-usage"]).stdout
+                fp.write(json.dumps({"t": now, "journal": journal.strip()}) + "\n")
+                stop.wait(args.sample_every)
+
+    thread = threading.Thread(target=sampler, daemon=True)
+    thread.start()
+    begun = time.time()
+    failures = 0
+    i = 0
+    try:
+        with (out / "sessions.jsonl").open("a", buffering=1) as fp:
+            while time.time() - begun < args.soak_seconds:
+                clip = clips[i % len(clips)]
+                row: dict = {"t": time.time(), "i": i, "clip": clip.name}
+                try:
+                    field.send_signal(signal.SIGUSR1)
+                    time.sleep(0.5)
+                    started = time.time()
+                    control_toggle()
+                    time.sleep(0.5)
+                    run(["pw-play", "--target", "myna-virtual-speaker", str(clip)])
+                    time.sleep(0.3)
+                    stopped = control_toggle()
+                    while True:
+                        events = [e for e in field_events(log) if e[0] > started]
+                        # Text first (a slow backend answers late), then two quiet seconds.
+                        if events and time.time() > stopped and time.time() - events[-1][0] > 2:
+                            break
+                        if time.time() > stopped + 16:
+                            break
+                        time.sleep(0.2)
+                    row["latency"] = max(events[-1][0] - stopped, 0.0) if events else None
+                    row["chars"] = len(events[-1][1]) if events else 0
+                    failures = 0 if events and events[-1][1].strip() else failures + 1
+                except Exception as e:  # a failed session is data: logged, and the soak goes on
+                    row["error"] = str(e)
+                    failures += 1
+                fp.write(json.dumps(row) + "\n")
+                if daemon.poll() is not None:
+                    fp.write(json.dumps({"t": time.time(), "error": "the daemon exited"}) + "\n")
+                    return 1
+                if failures >= 30:
+                    fp.write(json.dumps({"t": time.time(), "error": "30 failures in a row"}) + "\n")
+                    return 1
+                i += 1
+                # An overrunning session skips to the next tick rather than bunching.
+                while begun + i * args.period <= time.time():
+                    i += 1
+                time.sleep(max(begun + i * args.period - time.time(), 0.0))
+        return 0
+    finally:
+        stop.set()
+        thread.join(5)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--daemon", type=Path, required=True)
@@ -138,6 +215,17 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--clip", type=Path, required=True)
     ap.add_argument("--repeats", type=int, default=4)
     ap.add_argument("--real-runtime", required=True)
+    ap.add_argument(
+        "--soak-seconds",
+        type=float,
+        default=0.0,
+        help="instead of --repeats: one dictation per --period for this long, sampling every"
+        " process in the tree each --sample-every (dev/soak.py)",
+    )
+    ap.add_argument("--period", type=float, default=20.0)
+    ap.add_argument("--sample-every", type=float, default=60.0)
+    ap.add_argument("--soak-clip", type=Path, action="append", default=[])
+    ap.add_argument("--out", type=Path, help="soak: where samples.jsonl and sessions.jsonl go")
     ap.add_argument("--keep", help="a directory for the daemon log and each session's timeline")
     args = ap.parse_args(argv)
 
@@ -278,6 +366,8 @@ def main(argv: list[str] | None = None) -> int:
                 "text": events[-1][1],
             }
 
+        if args.soak_seconds:
+            return soak(args, daemon, control_toggle=toggle, field=field, log=log)
         session(-1)
         reps = [session(i) for i in range(args.repeats)]
         print(json.dumps({"reps": reps}))
