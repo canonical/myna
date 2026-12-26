@@ -39,6 +39,11 @@ M
         mkdir -p app/files/share/dbus-1/services
         cp dbus/*.service app/files/share/dbus-1/services/
     fi
+    # *.provider: providers the daemon starts (--spawn-providers).
+    if ls ./*.provider >/dev/null 2>&1; then
+        mkdir -p app/files/share/myna/providers.d
+        cp ./*.provider app/files/share/myna/providers.d/
+    fi
     # shellcheck disable=SC2086 # FINISH_ARGS is a word list
     flatpak build-finish ${FINISH_ARGS:-} app >> out/flatpak-setup.log 2>&1 \
         && flatpak build-export repo app >> out/flatpak-setup.log 2>&1 \
@@ -107,3 +112,7 @@ mic_up() {
     log "clip player (subshell pid $PLAYER)"
 }
 mic_down() { kill "$PLAYER" 2>/dev/null; pkill -x pw-cat; }
+
+# What the app runs with, and the flags every launch of it carries.
+# shellcheck disable=SC2034 # used by the probes that source this
+SPAWN=(--spawn-providers /app/share/myna/providers.d)

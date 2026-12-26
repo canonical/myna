@@ -6,7 +6,7 @@
 # earlier probes found, the virtual microphone plays a speech clip, and a
 # toggle through the daemon's D-Bus name (owned from the sandbox: it is under
 # the app id) records, transcribes and commits into the focused field.
-# Push: flatpak-lib.sh myna-desktop flatpak-session.sh field-app.py
+# Push: flatpak-lib.sh myna-desktop myna-parakeet.provider field-app.py
 #       portal-shot.sh uinput-keys.py en-sentence.wav. Needs FP_BASE=1.
 cd ~/lab || exit 1
 source ./flatpak-lib.sh
@@ -22,11 +22,10 @@ toggle() { gdbus call --session --dest $DAEMON --object-path /com/canonical/Myna
 waiting() { local n=$1; shift; for _ in $(seq "$n"); do "$@" && return 0; sleep 1; done; return 1; }
 state_is() { [ "$(prop State)" = "$1" ]; }
 
-cp flatpak-session.sh myna-flatpak-session
-FP_BASE=1 build_app "$APPID" myna-flatpak-session myna-desktop myna-flatpak-session || { log "app build failed"; exit 1; }
+FP_BASE=1 build_app "$APPID" myna-desktop myna-desktop || { log "app build failed"; exit 1; }
 log "flatpak $(flatpak --version), runtime $RUNTIME, app $(du -sh ~/.local/share/flatpak/app/$APPID | cut -f1)"
 
-flatpak run --filesystem=xdg-config/ibus:ro --filesystem=xdg-cache/ibus --filesystem=xdg-run/pipewire-0 --filesystem=xdg-run/myna:create "$APPID" \
+flatpak run --filesystem=xdg-config/ibus:ro --filesystem=xdg-cache/ibus --filesystem=xdg-run/pipewire-0 --filesystem=xdg-run/myna:create "$APPID" "${SPAWN[@]}" \
     > out/app.log 2>&1 &
 APP=$!
 log "flatpak run (pid $APP); host pids of its processes: $(pgrep -f 'bwrap' | wc -l) bwrap"

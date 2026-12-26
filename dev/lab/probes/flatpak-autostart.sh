@@ -4,7 +4,7 @@
 # session's own autostart machinery (what login runs) starts the app from the
 # file the portal wrote. (b) D-Bus activation: a call to the daemon's bus name
 # starts the sandbox through the exported service file.
-# Push: flatpak-lib.sh myna-desktop flatpak-session.sh en-sentence.wav. Needs FP_BASE=1.
+# Push: flatpak-lib.sh myna-desktop myna-parakeet.provider en-sentence.wav. Needs FP_BASE=1.
 cd ~/lab || exit 1
 source ./flatpak-lib.sh
 APPID=com.canonical.Myna
@@ -13,7 +13,6 @@ GRANTS=(--filesystem=xdg-config/ibus:ro --filesystem=xdg-cache/ibus --filesystem
 session_env
 mic_up
 chmod +x ./myna-desktop
-cp flatpak-session.sh myna-flatpak-session
 prop() { gdbus call --session --dest $DAEMON --object-path /com/canonical/Myna/Dictation \
     --method org.freedesktop.DBus.Properties.Get $DAEMON "$1" 2>/dev/null | sed -E "s/^\(<'?([^'>]*)'?>,\)$/\1/"; }
 waiting() { local n=$1; shift; for _ in $(seq "$n"); do "$@" && return 0; sleep 1; done; return 1; }
@@ -29,9 +28,9 @@ mkdir -p dbus
 cat > "dbus/$DAEMON.service" <<S
 [D-BUS Service]
 Name=$DAEMON
-Exec=/app/bin/myna-flatpak-session
+Exec=/app/bin/myna-desktop --spawn-providers /app/share/myna/providers.d
 S
-FP_BASE=1 FINISH_ARGS="${GRANTS[*]}" build_app "$APPID" myna-flatpak-session myna-desktop myna-flatpak-session
+FP_BASE=1 FINISH_ARGS="${GRANTS[*]}" build_app "$APPID" myna-desktop myna-desktop
 # The finish-args the real app ships with, so a bare `flatpak run` and activation need no flags.
 log "installed: $(flatpak --user list --app --columns=application,runtime | tr '\t' ' ')"
 
@@ -43,7 +42,7 @@ gdbus monitor --session --dest org.freedesktop.portal.Desktop > /var/tmp/bg-moni
 sleep 1
 gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop \
     --method org.freedesktop.portal.Background.RequestBackground "" \
-    "{\"reason\": <\"Dictation shortcut and daemon\">, \"autostart\": <true>, \"background\": <true>, \"commandline\": <[\"myna-flatpak-session\"]>, \"handle_token\": <\"t1\">}"
+    "{\"reason\": <\"Dictation shortcut and daemon\">, \"autostart\": <true>, \"background\": <true>, \"commandline\": <[\"myna-desktop\", \"--spawn-providers\", \"/app/share/myna/providers.d\"]>, \"handle_token\": <\"t1\">}"
 sleep 4; cat /var/tmp/bg-monitor.log; kill %1' > out/background-request.txt 2>&1
 log "background request: $(tr '\n' ' ' < out/background-request.txt | cut -c1-400)"
 ls -la ~/.config/autostart/ > out/autostart-ls.txt 2>&1
