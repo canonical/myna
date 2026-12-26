@@ -405,8 +405,11 @@ boot_copy() {
 # The builds under test put into VM $1, over its snapshot: the tree's myna,
 # the run's backend channel, the sideloaded backends. $2 non-empty for a
 # suite headed `# myna: store`, which keeps the store's myna and backends.
+# $3 non-empty for a suite headed `# backends: store`, which keeps the
+# backends the VM has (the store's) and sideloads none: snapd cannot fetch
+# a component, gpu-nvidia, for a revision it does not know.
 setup_copy() {
-    local vm=$1 store=$2 b snapvar compvar
+    local vm=$1 store=$2 bstore=${3:-} b snapvar compvar
     # Not over a machine without myna (`bare`): onboarding installs the store's.
     if [ -n "${E2E_MYNA_SNAP:-}" ] && [ -z "$store" ] \
         && lxc exec "$vm" -- snap list myna >/dev/null 2>&1; then
@@ -420,6 +423,7 @@ setup_copy() {
     fi
     for b in parakeet whisper funasr nemotron indicconformer; do
         snapvar=E2E_${b^^}_SNAP compvar=E2E_${b^^}_COMP
+        [ -z "$bstore" ] || continue
         [ -z "${!snapvar:-}" ] || sideload_backend "$vm" "myna-$b" "${!snapvar}" "${!compvar:-}"
     done
 }
@@ -458,17 +462,18 @@ prepare() {
 
 # One run of $SUITE from $SNAP into $ARTIFACTS; sets src and denied.
 attempt() {
-    local store=''
+    local store='' bstore=''
     if grep -qx '# myna: store' "$FILE"; then store=1; fi
+    if grep -qx '# backends: store' "$FILE"; then bstore=1; fi
     RUN=$VM-run$RUN_SUFFIX
-    if [ -z "$store" ] && [ -n "${PREPARED[$SNAP]:-}" ]; then
+    if [ -z "$store" ] && [ -z "$bstore" ] && [ -n "${PREPARED[$SNAP]:-}" ]; then
         echo "== $SUITE: from ${PREPARED[$SNAP]} ($SNAP, set up)"
         boot_copy "${PREPARED[$SNAP]}" "$RUN"
     else
         echo "== $SUITE: from $VM/$SNAP"
         boot_copy "$VM/$SNAP" "$RUN"
         [ "$SNAP" != bare ] || snapd_cache_seed "$RUN"
-        setup_copy "$RUN" "$store"
+        setup_copy "$RUN" "$store" "$bstore"
     fi
     preread "$RUN"
     note_backends "$RUN"
@@ -624,7 +629,7 @@ if [ -n "${E2E_MYNA_SNAP:-}${E2E_BACKEND_CHANNEL:-}${E2E_PARAKEET_SNAP:-}${E2E_W
     for SUITE in "${SUITES[@]}"; do
         FILE=$HERE/suites/$SUITE.sh
         SNAP=$(sed -n 's/^# snapshot: //p' "$FILE")
-        if [ "$SNAP" = bare ] || grep -qx '# myna: store' "$FILE" || ! runs_here "$FILE"; then continue; fi
+        if [ "$SNAP" = bare ] || grep -qx '# myna: store' "$FILE" || grep -qx '# backends: store' "$FILE" || ! runs_here "$FILE"; then continue; fi
         FROM[$SNAP]=$((${FROM[$SNAP]:-0} + 1))
     done
 fi
@@ -673,7 +678,7 @@ for SUITE in "${SUITES[@]}"; do
     ARTIFACTS=$RUN_DIR/artifacts/$TAG-$SUITE
     rm -rf "$ARTIFACTS" "${SHOTS_DIR:?}/$SUITE"; mkdir -p "$ARTIFACTS"
 
-    if [ "${FROM[$SNAP]:-0}" -ge 2 ] && [ -z "${PREPARED[$SNAP]:-}" ] && ! grep -qx '# myna: store' "$FILE"; then
+    if [ "${FROM[$SNAP]:-0}" -ge 2 ] && [ -z "${PREPARED[$SNAP]:-}" ] && ! grep -qx '# myna: store' "$FILE" && ! grep -qx '# backends: store' "$FILE"; then
         prepare
     fi
     started=$EPOCHSECONDS denied=0
