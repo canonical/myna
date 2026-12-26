@@ -96,8 +96,8 @@ assert_on "no unit failed" '[ -z "$(systemctl --user --failed --no-legend)" ] ||
 
 echo "-- 6. the HUD: the Shell extension myna-config ships, on a fresh login"
 UUID=myna-shell@canonical.com
-assert_on "the extension is in the shared extensions directory" "test -s /usr/share/gnome-shell/extensions/$UUID/metadata.json"
-assert_on "no snap path in the extension's metadata" "! grep -q snap /usr/share/gnome-shell/extensions/$UUID/metadata.json"
+assert_on "the extension is in the shared extensions directory" "test -s /usr/share/gnome/gnome-shell/extensions/$UUID/metadata.json"
+assert_on "no snap path in the extension's metadata" "! grep -q snap /usr/share/gnome/gnome-shell/extensions/$UUID/metadata.json"
 dict 'mic_stop' >/dev/null 2>&1
 gnome_relogin "['$UUID']"
 assert_on "the Shell reports the extension active (state 1)" "[ \"\$($EXTENSION_INFO | grep -o \"'state': <[0-9.]*>\" | grep -o '[0-9]' | head -1)\" = 1 ]"
