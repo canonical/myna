@@ -308,14 +308,20 @@ a dictation and Settings' main window checked afterwards. It is the
 pre-release check of `.kb/releasing.md`; `upgrade` above stays the proof of
 the store's own refresh.
 
-The `upgrade-from-release` suite (same opt-ins) is `upgrade-state` for a
+The `upgrade-from-release` suite (same opt-ins, plus `E2E_PARAKEET_SNAP` and
+`E2E_PARAKEET_COMP`) is `upgrade-state` for a
 stable user: the image's myna and its connected backend are put back to the
 store revisions v0.3.3 published (the `RELEASED` table in the suite, read
 from the tag's `snaps.yml` run) and held, the keys that release knew
 (`sounds`, `language`, `silence-timeout`, `vocabulary`) are written and one
 dictation is typed by that daemon, then the tree's snap and deb go over it
 and the keys, connections, a dictation and Settings' main window are
-checked. Move the table to the next release's revisions when it is cut.
+checked. It also swaps the fake backend for the released Parakeet with its
+`model-parakeet-int8` component from the store, dictates real words with it,
+then sideloads the tree's Parakeet and component over it (the backends
+artifact, as `sideload_backend` does) and dictates again, so the component
+and the model mount are upgraded too. Move the table to the next release's
+revisions when it is cut.
 
 The `onboarding-cancel` suite (snapshot `bare`) proves Cancel in onboarding's
 model install against a real snapd, read with `tools/cancel-state.sh` from
