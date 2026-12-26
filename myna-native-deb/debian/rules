@@ -25,6 +25,10 @@ PROGRAMS = myna:command-line\ for\ Myna\ dictation \
 %:
 	dh $@
 
+# Vendored crates carry their own config.guess and checksums of it.
+override_dh_update_autotools_config:
+override_dh_autoreconf:
+
 override_dh_auto_configure:
 	mkdir -p $(CARGO_HOME)
 	printf '[source.crates-io]\nreplace-with = "vendored-sources"\n\n[source.vendored-sources]\ndirectory = "%s"\n' \
@@ -63,9 +67,6 @@ override_dh_auto_install:
 override_dh_auto_clean:
 	rm -rf debian/man client/target
 
-# The units are socket-activated; the daemon's is enabled for every user.
-override_dh_installsystemduser:
-	dh_installsystemduser -pmyna-daemon --no-enable --no-start myna-desktop.service
 
 # dh_clean deletes *.orig, and cargo checks each vendored crate's
 # Cargo.toml.orig against the checksum in .cargo-checksum.json.
