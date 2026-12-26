@@ -45,9 +45,9 @@ pub use state::{
 };
 
 use routing::{
-    DriveState, Held, RouteFlags, Utterance, enter_finalizing, finish_release, handle_auto_stop,
-    handle_focus_event, handle_sleep, handle_trigger_edge, report_failure, retirement, route_event,
-    wait_cancel,
+    DriveState, Held, RouteFlags, Tail, Utterance, enter_finalizing, finish_release,
+    handle_auto_stop, handle_focus_event, handle_sleep, handle_trigger_edge, release_tail,
+    report_failure, retirement, route_event, wait_cancel,
 };
 use state::{
     Detached, Ending, Headline, advance, closed_tap, dictates_into, ensure_finalizing,
@@ -77,6 +77,7 @@ pub struct DesktopController {
     auto_stop: Live<AutoStop>,
     skew: Skew,
     stop_tail: Duration,
+    stop_quiet: Duration,
     /// Backend warnings already shown once this daemon run (deduped by
     /// `code`, falling back to `headline`).
     warned: BTreeSet<String>,
@@ -114,6 +115,7 @@ pub struct DesktopControllerBuilder<T = (), I = (), N = (), S = ()> {
     auto_stop: Live<AutoStop>,
     skew: Skew,
     stop_tail: Duration,
+    stop_quiet: Duration,
     processor: Option<Box<dyn Processor>>,
     draft: Option<Box<dyn DraftView>>,
     retire: Vec<watch::Receiver<bool>>,
@@ -130,6 +132,7 @@ impl Default for DesktopControllerBuilder {
             auto_stop: Live::default(),
             skew: sleep::system_skew(),
             stop_tail: Duration::ZERO,
+            stop_quiet: Duration::ZERO,
             processor: None,
             draft: None,
             retire: Vec::new(),
@@ -159,6 +162,7 @@ impl<T, I, N, S> DesktopControllerBuilder<T, I, N, S> {
             auto_stop: self.auto_stop,
             skew: self.skew,
             stop_tail: self.stop_tail,
+            stop_quiet: self.stop_quiet,
             processor: self.processor,
             draft: self.draft,
             retire: self.retire,
@@ -179,6 +183,7 @@ impl<T, I, N, S> DesktopControllerBuilder<T, I, N, S> {
             auto_stop: self.auto_stop,
             skew: self.skew,
             stop_tail: self.stop_tail,
+            stop_quiet: self.stop_quiet,
             processor: self.processor,
             draft: self.draft,
             retire: self.retire,
@@ -199,6 +204,7 @@ impl<T, I, N, S> DesktopControllerBuilder<T, I, N, S> {
             auto_stop: self.auto_stop,
             skew: self.skew,
             stop_tail: self.stop_tail,
+            stop_quiet: self.stop_quiet,
             processor: self.processor,
             draft: self.draft,
             retire: self.retire,
@@ -219,6 +225,7 @@ impl<T, I, N, S> DesktopControllerBuilder<T, I, N, S> {
             auto_stop: self.auto_stop,
             skew: self.skew,
             stop_tail: self.stop_tail,
+            stop_quiet: self.stop_quiet,
             processor: self.processor,
             draft: self.draft,
             retire: self.retire,
@@ -261,6 +268,17 @@ impl<T, I, N, S> DesktopControllerBuilder<T, I, N, S> {
     #[must_use]
     pub fn stop_tail(mut self, tail: Duration) -> Self {
         self.stop_tail = tail;
+        self
+    }
+
+    /// With a tail, how long the input must already have been quiet at the
+    /// stop press for capture to stop at once, and how long it must be
+    /// quiet before the tail is cut short: the tail is a cap, not a wait.
+    /// Zero (the default) keeps the whole tail, and so does an utterance
+    /// with no level tap.
+    #[must_use]
+    pub fn stop_quiet(mut self, quiet: Duration) -> Self {
+        self.stop_quiet = quiet;
         self
     }
 
@@ -307,6 +325,7 @@ impl
             auto_stop: self.auto_stop,
             skew: self.skew,
             stop_tail: self.stop_tail,
+            stop_quiet: self.stop_quiet,
             warned: BTreeSet::new(),
             processor: self.processor.unwrap_or_else(|| Box::new(Unprocessed)),
             draft: self.draft.unwrap_or_else(|| Box::new(NoDraftView)),
@@ -451,7 +470,10 @@ impl DesktopController {
         supports_preedit: bool,
     ) -> DrivenUtterance {
         let tapped = stats_open;
-        let stop_tail = self.stop_tail;
+        let tail = Tail {
+            cap: self.stop_tail,
+            quiet: self.stop_quiet,
+        };
         let cancel = self.processor.cancel();
         let indicator = &mut self.indicator;
         let trigger = &mut self.trigger;
@@ -503,13 +525,16 @@ impl DesktopController {
                     finish_release(&stop, state, indicator.as_mut()).await;
                 }
                 edge = trigger.next_edge(), if drive.trigger_open && done.is_none() => {
-                    handle_trigger_edge(edge, target, &stop, state, indicator.as_mut(), &mut drive, stop_tail).await;
+                    handle_trigger_edge(edge, target, &stop, state, indicator.as_mut(), &mut drive, release_tail(tail, stats_open.then(|| *stats.borrow()).as_ref())).await;
                 }
                 changed = stats.changed(), if stats_open && done.is_none() => {
                     if changed.is_err() {
                         stats_open = false;
                     } else if auto_stop_due(&stats.borrow(), auto_stop.get()) {
                         handle_auto_stop(&stop, state, indicator.as_mut(), trigger.as_mut(), &mut drive.trigger_open, &mut stats_open).await;
+                    } else if drive.release_at.is_some() && tail.quiet_enough(&stats.borrow()) {
+                        drive.release_at = None;
+                        finish_release(&stop, state, indicator.as_mut()).await;
                     }
                 }
                 () = asleep.slept(), if drive.trigger_open && done.is_none() => {

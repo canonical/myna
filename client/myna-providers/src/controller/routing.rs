@@ -492,6 +492,37 @@ pub(super) async fn finish_release(
     enter_finalizing(state, indicator).await;
 }
 
+/// How capture goes on after a release: up to `cap`, and with a `quiet`, no
+/// longer than it takes the input to have been quiet that long.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Tail {
+    pub(super) cap: std::time::Duration,
+    pub(super) quiet: std::time::Duration,
+}
+
+impl Tail {
+    /// Whether the input has been quiet long enough that the tail has
+    /// nothing left to catch. Never, without a `quiet`.
+    pub(super) fn quiet_enough(self, stats: &myna_audio::AudioStats) -> bool {
+        let since_sound = stats
+            .captured
+            .saturating_sub(stats.last_sound.unwrap_or(std::time::Duration::ZERO));
+        !self.quiet.is_zero() && since_sound >= self.quiet
+    }
+}
+
+/// The tail a release gets: none when the input was already quiet, else the cap.
+pub(super) fn release_tail(
+    tail: Tail,
+    heard: Option<&myna_audio::AudioStats>,
+) -> std::time::Duration {
+    if heard.is_some_and(|stats| tail.quiet_enough(stats)) {
+        std::time::Duration::ZERO
+    } else {
+        tail.cap
+    }
+}
+
 pub(super) async fn handle_trigger_edge(
     edge: Option<TriggerEdge>,
     target: &mut dyn Target,
