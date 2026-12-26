@@ -16,9 +16,9 @@ systemctl stop snapd.socket snapd.service 2>/dev/null || true
 "${apt[@]}" update
 # The suite's own tool, not Myna's: a backtrace when Settings logs a critical.
 "${apt[@]}" install --no-install-recommends -y gdb
-# What Settings' package asks for snapd (it recommends it in the build under
-# test); nothing here may bring snapd back.
-"${apt[@]}" install -y /root/debs/*.deb
+# myna-config recommends snapd, which a snapless machine does not take: install
+# the packages without Recommends, and the recommended pieces the desktop needs.
+"${apt[@]}" install --no-install-recommends -y /root/debs/*.deb ibus im-config gstreamer1.0-plugins-good
 rm -f /etc/apt/apt.conf.d/99e2e-proxy
 
 ! command -v snap >/dev/null || { echo "snap is on the machine" >&2; exit 1; }
