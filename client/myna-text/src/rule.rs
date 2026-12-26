@@ -375,6 +375,16 @@ mod tests {
         );
         assert_eq!(en("Hello there. Scratch that."), "");
         assert_eq!(
+            en("Meet me on Monday. Scratch that. Tuesday."),
+            "Meet me on Tuesday."
+        );
+        assert_eq!(
+            en(
+                "The fix ships in the Gstreamer plugins bad sorry scratch that, it ships in the Gstreamer plugins good package."
+            ),
+            "It ships in the Gstreamer plugins good package."
+        );
+        assert_eq!(
             en("Scratch that itch is hard."),
             "Scratch that itch is hard."
         );
