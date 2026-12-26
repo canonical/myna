@@ -37,7 +37,7 @@ on:
         description: Cancel this Testflinger job id (an orphan holding a machine); pair with suites "none"
         default: ""
       suites:
-        description: Run only these suites, space separated (accuracy continuity npu latency); empty runs all but latency, the diagnostic
+        description: Run only these suites, space separated (accuracy continuity npu gpu latency); empty runs all but latency, the diagnostic
         default: ""
 
 jobs:
@@ -72,6 +72,7 @@ jobs:
           - {suite: accuracy, platform: amd, queue: 202104-28937}
           - {suite: accuracy, platform: nvidia, queue: 202202-29946}
           - {suite: accuracy, platform: arm64, queue: "202204-30166,202204-30167"}
+          - {suite: gpu, platform: nvidia, queue: 202202-29946}
           - {suite: latency, platform: intel, queue: 202102-28727}
           - {suite: latency, platform: amd, queue: 202104-28937}
           - {suite: latency, platform: nvidia, queue: 202202-29946}
