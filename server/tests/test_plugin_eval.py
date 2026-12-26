@@ -23,9 +23,10 @@ import plugin_eval_record
 EVAL = REPO_ROOT / "text-snap/evals/punctuation/spoken-punctuation-en-GB.md"
 
 
-def test_the_punctuation_set_is_fifty_cases_that_name_known_options():
+def test_the_punctuation_set_numbers_its_cases_in_order_and_names_known_options():
     setup, cases = plugin_eval.parse(EVAL.read_text())
-    assert [c.id for c in cases] == [f"{i:02d}" for i in range(1, 51)]
+    assert len(cases) >= 50
+    assert [c.id for c in cases] == [f"{i:02d}" for i in range(1, len(cases) + 1)]
     for case in cases:
         plugin_eval.options_for(setup, case.options)
     assert plugin_eval.options_for(setup, "+sentence")["groups"].endswith("sentence")
