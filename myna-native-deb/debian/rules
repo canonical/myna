@@ -1,0 +1,68 @@
+#!/usr/bin/make -f
+
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+include /usr/share/dpkg/pkg-info.mk
+
+export CARGO_HOME = $(CURDIR)/debian/cargo-home
+export RUSTFLAGS = --remap-path-prefix=$(CURDIR)=/usr/src/$(DEB_SOURCE)-$(DEB_VERSION_UPSTREAM)
+export CARGO_INCREMENTAL = 0
+ifeq ($(filter noautodbgsym,$(DEB_BUILD_OPTIONS)),)
+export CARGO_PROFILE_RELEASE_DEBUG = 2
+endif
+
+CARGO = cargo --offline --locked
+CRATES = -p myna-cli -p myna-desktop -p myna-hud -p myna-captions -p myna-text -p myna-piper -p myna-diarization
+# The programs, with what each does, for the manual pages.
+PROGRAMS = myna:command-line\ for\ Myna\ dictation \
+           myna-desktop:the\ Myna\ dictation\ daemon \
+           myna-hud:the\ Myna\ dictation\ status\ indicator \
+           myna-captions:the\ Myna\ live\ captions\ window \
+           myna-text:the\ Myna\ text-processing\ provider \
+           myna-piper:the\ Myna\ text-to-speech\ provider \
+           myna-diarization:the\ Myna\ speaker-labelling\ provider \
+           myna-models:fetch\ Myna\ models
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+	mkdir -p $(CARGO_HOME)
+	printf '[source.crates-io]\nreplace-with = "vendored-sources"\n\n[source.vendored-sources]\ndirectory = "%s"\n' \
+	    "$(CURDIR)/vendor" > $(CARGO_HOME)/config.toml
+
+override_dh_auto_build:
+	cd client && $(CARGO) build --release $(CRATES)
+	mkdir -p debian/man
+	for p in $(PROGRAMS); do \
+	    name=$${p%%:*}; what=$$(echo "$${p#*:}" | tr -d '\\'); \
+	    sed -e "s/@NAME@/$$name/g" -e "s/@UPPER@/$$(echo $$name | tr a-z A-Z)/g" \
+	        -e "s/@WHAT@/$$what/g" -e "s/@DATE@/$(shell date -u -d @$(SOURCE_DATE_EPOCH) +%Y-%m-%d)/" \
+	        debian/man.1.in > debian/man/$$name.1; \
+	done
+
+override_dh_auto_test:
+	cd client && $(CARGO) test --release $(CRATES)
+
+# One install path for every packaging that is not a snap (install/install.sh);
+# the parts that belong to myna-config (Settings, the schema, the desktop
+# entry, the Shell extension, the HUD host) are not installed here.
+override_dh_auto_install:
+	BINARIES="myna myna-desktop myna-hud myna-captions myna-text myna-piper myna-diarization" \
+	PREFIX=/usr SYSCONFDIR=/etc DESTDIR=$(CURDIR)/debian/tmp \
+	BIN_DIR=$(CURDIR)/client/target/release MYNA_VERSION=$(DEB_VERSION_UPSTREAM) \
+	FAMILIES= CHECK_RUNTIME=0 \
+	    sh -c 'install/install.sh install binaries units text models'
+	# dpkg owns the files; the manifest is for `make uninstall`.
+	rm -r debian/tmp/usr/share/myna/install-manifest
+	# The speech server is not packaged yet: its units name a venv.
+	rm -f debian/tmp/usr/lib/systemd/user/myna-server@*
+	# libonnxruntime comes from its own package.
+	install -d debian/tmp/usr/lib/myna
+	ln -s /usr/lib/$(DEB_HOST_MULTIARCH)/libonnxruntime.so.1.23 debian/tmp/usr/lib/myna/libonnxruntime.so
+
+override_dh_auto_clean:
+	rm -rf debian/man client/target
+
+# The units are socket-activated; the daemon's is enabled for every user.
+override_dh_installsystemduser:
+	dh_installsystemduser -pmyna-daemon --no-enable --no-start myna-desktop.service

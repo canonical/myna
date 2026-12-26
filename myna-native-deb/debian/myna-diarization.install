@@ -1,0 +1,2 @@
+usr/bin/myna-diarization
+usr/lib/systemd/user/myna-diarization.*

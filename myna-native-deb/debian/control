@@ -1,0 +1,120 @@
+Source: myna
+Section: sound
+Priority: optional
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+XSBC-Original-Maintainer: Charles <charles05@canonical.com>
+Build-Depends: debhelper-compat (= 13),
+               cargo (>= 1.85),
+               libadwaita-1-dev (>= 1.6),
+               libclang-dev,
+               libglib2.0-dev,
+               libgtk-4-dev (>= 4.14),
+               libgtk4-layer-shell-dev,
+               libpipewire-0.3-dev,
+               pkgconf,
+               rustc (>= 1.85),
+Standards-Version: 4.7.4
+Rules-Requires-Root: no
+Homepage: https://github.com/canonical/myna
+
+Package: myna
+Architecture: all
+Depends: ${misc:Depends},
+         myna-cli (>= ${source:Version}),
+         myna-common (>= ${source:Version}),
+         myna-config,
+         myna-daemon (>= ${source:Version}),
+         myna-diarization (>= ${source:Version}),
+         myna-models (>= ${source:Version}),
+         myna-piper (>= ${source:Version}),
+         myna-text (>= ${source:Version}),
+Description: offline speech-to-text dictation, the full native stack
+ Myna types what you say into the focused application, with the speech
+ model running on your machine. This metapackage installs the whole stack
+ without snapd: the dictation daemon with its status indicator and live
+ captions, the command line, the text, voice and speaker providers, the
+ model fetcher and Myna Settings.
+
+Package: myna-common
+Architecture: all
+Depends: ${misc:Depends},
+Description: files the Myna providers share
+ The helper the socket units of every Myna provider run to publish and
+ withdraw the provider's descriptor under $XDG_RUNTIME_DIR/myna/providers.
+
+Package: myna-daemon
+Architecture: amd64 arm64
+Depends: ${misc:Depends},
+         ${shlibs:Depends},
+         myna-config,
+Recommends: ibus,
+Suggests: myna-text,
+Description: Myna dictation daemon, status indicator and live captions
+ The daemon captures the microphone through PipeWire, sends the audio to a
+ speech provider over a Unix socket and types the committed text into the
+ focused application through IBus, fcitx5 or the desktop's own input
+ method. It runs as a systemd user unit.
+ .
+ The package also holds the dictation status indicator (myna-hud) and the
+ live captions window (myna-captions). The GSettings schema, the desktop
+ integration and Myna Settings come from the myna-config package.
+
+Package: myna-cli
+Architecture: amd64 arm64
+Depends: ${misc:Depends},
+         ${shlibs:Depends},
+         gstreamer1.0-plugins-base,
+         gstreamer1.0-plugins-base-apps,
+         gstreamer1.0-plugins-good,
+         gstreamer1.0-tools,
+Description: command line for Myna dictation
+ The myna command runs Myna's core in-process: it transcribes audio files,
+ processes text through the step pipeline, dictates and captions from the
+ microphone and speaks text, with a versioned --json output for scripts.
+ It talks to a running daemon only for status and toggle.
+
+Package: myna-text
+Architecture: amd64 arm64
+Depends: ${misc:Depends},
+         ${shlibs:Depends},
+         myna-common (= ${source:Version}),
+Recommends: libonnxruntime1.23,
+Description: Myna text-processing provider
+ myna-text is the socket-activated provider that cleans up, formats and
+ translates the text the speech model wrote: fillers and stutters,
+ numbers, email and web addresses, emoji and spoken punctuation. Models
+ for the cleanup tagger and translation are fetched with myna-models.
+ .
+ Without libonnxruntime the rule-based steps work and the model-based
+ ones report themselves unavailable.
+
+Package: myna-piper
+Architecture: amd64 arm64
+Depends: ${misc:Depends},
+         ${shlibs:Depends},
+         myna-common (= ${source:Version}),
+         espeak-ng,
+Recommends: libonnxruntime1.23,
+Description: Myna text-to-speech provider
+ myna-piper is the socket-activated provider that speaks text aloud with
+ Piper voices, phonemized by espeak-ng. Voices are fetched with
+ myna-models.
+
+Package: myna-diarization
+Architecture: amd64 arm64
+Depends: ${misc:Depends},
+         ${shlibs:Depends},
+         myna-common (= ${source:Version}),
+Recommends: libonnxruntime1.23,
+Description: Myna speaker-labelling provider
+ myna-diarization is the socket-activated provider that labels who spoke
+ in a recording. Its model is fetched with myna-models.
+
+Package: myna-models
+Architecture: all
+Depends: ${misc:Depends},
+         python3,
+Description: fetcher for Myna's speech and text models
+ myna-models installs a model into ~/.local/share/myna/models, or into a
+ prefix for a packaging. Every download is checked against a pinned sha256
+ and nothing else in Myna touches the network.
