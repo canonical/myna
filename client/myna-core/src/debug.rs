@@ -48,12 +48,20 @@ pub fn info(stage: &str, msg: impl AsRef<str>) {
     emit(stage, msg.as_ref());
 }
 
+static BANNER: std::sync::Once = std::sync::Once::new();
+
 /// Emit one timestamped debug line for `stage`, prefixed so pipeline stages are
 /// easy to grep (`[myna +1.234s] capture: …`). No-op unless [`enabled`].
 pub fn log(stage: &str, msg: impl AsRef<str>) {
     if !enabled() {
         return;
     }
+    BANNER.call_once(|| {
+        emit(
+            "debug",
+            "MYNA_DEBUG is on: this log contains dictated text; do not share it",
+        );
+    });
     emit(stage, msg.as_ref());
 }
 
