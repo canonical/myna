@@ -114,27 +114,52 @@ assert_on "the virtual microphone is the default source" "$LIB; mic_make_default
 dict 'mic_start myna-shot/speech.wav'
 assert_dict "the field is focused and the window active" 'field_focus plain'
 assert_dict "the field starts empty" 'field_clear'
+# The first dictation after an upgrade is a person's: it may not stall. Both
+# waits are bounded at 10 s and their real lengths are printed.
+now() { date +%s.%N; }
+within() { # DESCRIPTION SECONDS START END: PASS when END - START <= SECONDS
+    local took
+    took=$(python3 -I -c "print(f'{$4 - $3:.1f}')")
+    if python3 -I -c "import sys; sys.exit(0 if $4 - $3 <= $2 else 1)"; then
+        echo "PASS: $1 (${took} s, bound $2 s)"
+    else
+        echo "FAIL: $1 (${took} s, bound $2 s)"; FAILED=1
+    fi
+}
+t0=$(now)
 dict dictation_toggle
-assert_dict "recording" 'wait_until 20 dictation_state_is recording'
+dict 'wait_until 90 dictation_state_is recording' >/dev/null 2>&1
+t1=$(now)
+within "the new daemon is recording after the press" 10 "$t0" "$t1"
+sleep 3
 dict dictation_toggle
-assert_dict "idle after the stop" 'wait_until 90 dictation_state_is idle'
+t2=$(now)
+dict 'heard() { field_get plain | grep -qiE "quick brown fox.*lazy dog"; }; wait_until 90 heard' >/dev/null 2>&1
+t3=$(now)
 # The custom setup's Numbers step and the vocabulary may touch the words; the
 # clip's own are what must arrive.
 assert_dict "the new daemon typed the clip's words through the custom setup" \
-    'heard() { field_get plain | grep -qiE "quick brown fox.*lazy dog"; }; wait_until 90 heard'
+    'field_get plain | grep -qiE "quick brown fox.*lazy dog"'
+within "the words are in the field after the stop" 10 "$t2" "$t3"
+assert_dict "idle after the stop" 'wait_until 20 dictation_state_is idle'
 assert_soon "the new daemon appended to the same history" \
     "[ \$(wc -l < $HISTORY) -gt \$(wc -l < myna-shot/out/history-before) ]"
 dict 'mic_stop' >/dev/null 2>&1
 on 'cp /usr/bin/myna-config myna-shot/myna-config' >/dev/null 2>&1
 S=shots/upgrade-state
-# A press while the window's first discovery runs is dropped, and the list
-# fills after the window shows: wait for the setup's name, as the user would.
+# The custom setup must be in the window the moment it is up, as a user who
+# opens Settings right after an upgrade expects: the wait is bounded (5 s past
+# the window) and its length is printed, never absorbed.
 SHOT='MYNA_CATCH_CRITICAL=1 myna-shot/shot.sh --display '$SHOT_DISPLAY
-if on "$SHOT waitfor:'Add Setup' waitfor:'Upgrade survivor' shot:$S/01-settings.png" >/dev/null 2>&1; then
-    echo "PASS: Settings opens on its main window and lists the custom setup"
+LISTED=$(on "$SHOT waitfor:'Add Setup' within:20:'Upgrade survivor' shot:$S/01-settings.png 2>&1")
+echo "$LISTED" | grep -a "within:" || echo "settings output: $(tail -5 <<<"$LISTED")"
+secs=$(sed -n 's/.*showed after \([0-9.]*\) s.*/\1/p' <<<"$LISTED" | head -1)
+if [ -n "$secs" ] && python3 -I -c "import sys; sys.exit(0 if $secs <= 5 else 1)"; then
+    echo "PASS: Settings lists the custom setup ${secs} s after its window"
 else
-    echo "FAIL: Settings does not list the custom setup"; FAILED=1
+    echo "FAIL: Settings lists the custom setup ${secs:-never} s after its window (bound 5 s)"; FAILED=1
     on "$SHOT waitfor:'Add Setup' dump 2>&1 | head -60" | sed 's/^/    /'
+    on "grep -c dict-upgrade $STORE; tail -n 5 myna-shot/out/app.log" 2>&1 | sed 's/^/    /'
 fi
 if on "$SHOT waitfor:'Add Setup' dump 2>&1" | grep -qiE "welcome|get started|set up myna|install a model"; then
     echo "FAIL: Settings opened an onboarding or install prompt"; FAILED=1
