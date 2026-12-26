@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# snapshot: dictation
+# shard: 25
+# Microphones that come and go while the daemon dictates, on virtual PipeWire
+# sources (lib: plug, unplug, default_source_set). Each case starts a
+# dictation on a plugged-in source, changes the graph, and holds Myna to two
+# promises: the dictation either carries on hearing audio or ends with a
+# message (LastError, which the pill shows), never sits recording on silence,
+# and the dictation after it records and types the whole transcript.
+#
+#   1. the microphone dictated on is unplugged (the default falls back)
+#   2. the default source is changed to another microphone
+#   3. a Bluetooth-style profile switch: the source is replaced by another of
+#      a different name, mono and 16 kHz, as A2DP to HFP does
+# The suspend and resume case is suspend-resume.sh's.
+# shellcheck disable=SC2016 # the commands expand in the VM
+set -uo pipefail
+# shellcheck source=e2e-tests/suites/lib.sh
+source "$(dirname "$0")/lib.sh"
+
+REPO=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+FIRST="The quick brown fox"
+FULL="The quick brown fox jumps over the lazy dog."
+LIB='. myna-shot/dictation-lib.sh'
+
+dict() { on "$LIB; $1"; }
+assert_dict() { # description command
+    if dict "$2" >/dev/null 2>&1; then echo "PASS: $1"; else echo "FAIL: $1"; FAILED=1; fi
+}
+evidence() {
+    dict "cd myna-shot/out
+        cp field.json \"field-$1.json\" 2>/dev/null
+        journalctl --user -u snap.myna.myna.service --no-pager -o short-precise > daemon-$1.log 2>&1
+        pw-dump > pw-$1.json 2>&1
+        true" >/dev/null 2>&1
+    return 0
+}
+
+# start_on SOURCE: a dictation that hears SOURCE.
+start_on() {
+    assert_dict "the field is cleared" 'field_clear'
+    assert_dict "the plain field is focused afresh" 'field_focus other && field_focus plain'
+    assert_dict "$1 is the default source" "default_source_set $1; default_source_is $1"
+    assert_dict "recording" 'dictation_start 15'
+    assert_dict "the audio of $1 reaches the daemon" 'wait_until 10 dictation_hears_audio'
+}
+
+# after LABEL SECONDS: what the dictation did once the graph changed, and the
+# dictation after it.
+after() {
+    local label=$1 outcome
+    outcome=$(on "$LIB; chaos_outcome $label $2" 2>/dev/null | tail -n1)
+    echo "outcome of $label: $outcome"
+    case $outcome in
+        carried-on) echo "PASS: $label: the dictation carries on hearing audio" ;;
+        ended:*)
+            if dict chaos_message >/dev/null 2>&1; then echo "PASS: $label: it ended with a message"; else echo "FAIL: $label: it ended ($outcome) with no message"; FAILED=1; fi ;;
+        *) echo "FAIL: $label: $outcome"; FAILED=1 ;;
+    esac
+    dict 'dictation_state_is recording && dictation_toggle; true' >/dev/null 2>&1
+    assert_dict "$label: idle" 'dictation_idle 20'
+    evidence "$label"
+    # The next dictation, on the e2e microphone, which is always there.
+    assert_dict "$label: the e2e microphone is the default" 'default_source_set myna-e2e-mic; default_source_is myna-e2e-mic'
+    assert_dict "$label: the field is cleared" 'field_clear'
+    assert_dict "$label: the next dictation records" 'dictation_start 20'
+    assert_dict "$label: the next dictation hears audio" 'wait_until 10 dictation_hears_audio'
+    assert_dict "$label: the next dictation types its first words" "wait_until 15 field_is plain '$FIRST'"
+    assert_dict "$label: and stops" 'dictation_stop; wait_until 15 dictation_state_is idle'
+    assert_dict "$label: the whole transcript is in the field" "wait_until 15 field_is plain '$FULL'"
+}
+
+on 'mkdir -p myna-shot/out'
+lxc file push --uid 1000 --gid 1000 "$REPO/tests/spread/adapter-smoke/fixture.wav" "$VM/home/ubuntu/myna-shot/speech.wav"
+assert_on "precondition: the backend is the fake" \
+    'snap connections myna | grep -q "myna:backend.*myna-fake-backend:provider"'
+assert_on "the virtual microphone is made the default source" "$LIB; mic_make_default"
+dict 'mic_start myna-shot/speech.wav'
+assert_dict "the field app is up" 'field_start'
+assert_dict "the field is focused and the window active" 'field_focus plain'
+assert_dict "the daemon logs at the debug tier" 'daemon_debug on'
+
+echo "-- 1. the microphone dictated on is unplugged"
+dict 'plug usbmic' >/dev/null 2>&1
+start_on usbmic
+dict 'unplug usbmic' >/dev/null 2>&1
+after unplug 12
+
+echo "-- 2. the default source is changed mid-dictation"
+dict 'plug usbmic; plug headset' >/dev/null 2>&1
+start_on usbmic
+dict 'default_source_set headset' >/dev/null 2>&1
+after default-change 12
+dict 'unplug usbmic; unplug headset' >/dev/null 2>&1
+
+echo "-- 3. a Bluetooth profile switch replaces the source"
+dict 'plug bt-a2dp' >/dev/null 2>&1
+start_on bt-a2dp
+dict 'unplug bt-a2dp; plug bt-hfp MONO 16000; default_source_set bt-hfp' >/dev/null 2>&1
+after bt-switch 12
+dict 'unplug bt-hfp' >/dev/null 2>&1
+
+dict 'mic_stop; daemon_debug off' >/dev/null 2>&1
+suite_status
