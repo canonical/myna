@@ -39,11 +39,10 @@ cleanup() {
     # cancel the job so it does not queue on for the next team to wait behind.
     [ -z "$SLEEPER" ] || kill "$SLEEPER" 2>/dev/null || true
     [ -z "$POLLER" ] || kill "$POLLER" 2>/dev/null || true
+    # One try: a cancelled run has seconds before the runner is killed.
     if [ -n "$JOB" ] && [ -z "$FINISHED" ]; then
-        echo "cancelling job $JOB"
-        testflinger-cli cancel "$JOB" || true
+        CANCEL_TRIES=1 cancel_job
     fi
-    rm -f "$HERE/out/$SUITE/job-id"
     rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -122,11 +121,24 @@ wait_for_start() {
     done
 }
 
+# Cancel the job and see that it took: a job cancelled while it was starting
+# once stayed `test` on the only NVIDIA machine for over two hours. Asks again
+# up to CANCEL_TRIES times, CANCEL_SECS apart, and says so when it still runs.
 cancel_job() {
-    echo "cancelling job $JOB"
-    testflinger-cli cancel "$JOB" || true
+    local job=$JOB state=unknown n
+    echo "cancelling job $job"
     rm -f "$HERE/out/$SUITE/job-id"
     JOB=
+    for n in $(seq "${CANCEL_TRIES:-6}"); do
+        testflinger-cli cancel "$job" || true
+        state=$(testflinger-cli status "$job" 2>/dev/null) || state=unknown
+        case $state in cancelled|complete|cancelled-*) return 0 ;; esac
+        [ "$n" = "${CANCEL_TRIES:-6}" ] || pause "${CANCEL_SECS:-20}"
+    done
+    if [ "${CANCEL_TRIES:-6}" -gt 1 ]; then
+        echo "::warning::job $job is still $state after ${CANCEL_TRIES:-6} cancels"
+        NOTES+=("job $job is still $state after being cancelled: it may hold the machine")
+    fi
 }
 
 # poll prints the job's output until it ends, but can hang for hours after:
@@ -151,6 +163,11 @@ poll_job() {
     wait "$POLLER" 2>/dev/null || true
     POLLER=
 }
+
+# The suite's own limit on the machine, under the job's global_timeout: a job
+# the lab cannot cancel still ends there and frees the machine.
+TEST_SECS=9000
+[ "$SUITE" != gpu ] || TEST_SECS=4800
 
 COMMIT=$(git -C "$HERE" rev-parse HEAD)
 PROVISION="distro: $DISTRO"
@@ -184,7 +201,7 @@ for QUEUE in "${QUEUE_LIST[@]}"; do
             continue
         fi
     fi
-    sed -e "s/__QUEUE__/$QUEUE/" -e "s|__PROVISION__|$PROVISION|" -e "s/__SUITE__/$SUITE/g" \
+    sed -e "s/__TEST_SECS__/$TEST_SECS/" -e "s/__QUEUE__/$QUEUE/" -e "s|__PROVISION__|$PROVISION|" -e "s/__SUITE__/$SUITE/g" \
         -e "s/__COMMIT__/$COMMIT/" -e "s/__KEYWORDS__/${MYNA_NPU_KEYWORDS:-}/" "$HERE/job.yaml" > "$WORK/job.yaml"
     JOB=$(testflinger-cli submit --quiet "$WORK/job.yaml")
     echo "job $JOB: $SUITE on $QUEUE ($DISTRO)"

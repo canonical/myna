@@ -33,11 +33,33 @@ on:
       platforms:
         description: Run only these platforms, space separated (intel amd nvidia arm64 resolute krackan strix-halo); empty runs all
         default: ""
+      cancel_job:
+        description: Cancel this Testflinger job id (an orphan holding a machine); pair with suites "none"
+        default: ""
       suites:
         description: Run only these suites, space separated (accuracy continuity npu latency); empty runs all but latency, the diagnostic
         default: ""
 
 jobs:
+  # An orphaned job (one a cancelled run left on the lab's only machine for
+  # its own timeout) is cancelled by id; dispatch with `suites: none` to run
+  # nothing else.
+  cancel:
+    if: inputs.cancel_job != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TESTFLINGER_CLIENT_ID: ${{ secrets.TESTFLINGER_CLIENT_ID }}
+      TESTFLINGER_SECRET_KEY: ${{ secrets.TESTFLINGER_SECRET_KEY }}
+      JOB: ${{ inputs.cancel_job }}
+    steps:
+      - run: sudo snap install testflinger-cli
+      - run: |
+          echo "job $JOB is $(testflinger-cli status "$JOB")"
+          testflinger-cli cancel "$JOB" || true
+          sleep 20
+          echo "job $JOB is now $(testflinger-cli status "$JOB")"
+
   lab:
     if: vars.TESTFLINGER_QUEUE != ''
     name: lab (${{ matrix.suite }}, ${{ matrix.platform }})

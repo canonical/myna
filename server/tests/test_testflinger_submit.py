@@ -79,6 +79,8 @@ FAST = {
     "BUSY_WAIT_SECS": "60",
     "TOTAL_LIMIT_SECS": "60",
     "WAIT_LIMIT_SECS": "60",
+    "CANCEL_TRIES": "1",
+    "CANCEL_SECS": "0.1",
 }
 RUN_LIMIT = float(os.environ.get("SUBMIT_TEST_LIMIT", "90"))
 # Less than any of the limits above, so none of them was waited out.
@@ -356,3 +358,28 @@ def test_sigterm_cancels_our_job_and_only_ours(lab: Lab) -> None:
     assert proc.returncode == 143, out
     cancels = [c for c in lab.calls() if c.startswith("cancel")]
     assert cancels == ["cancel:job-p"]
+
+
+def test_a_cancel_that_did_not_take_is_asked_again_until_the_job_is_cancelled(lab: Lab) -> None:
+    lab.script[f"queue-status:{PAPAT}"] = [
+        queue(PAPAT, "test", running=True),
+        queue(PAPAT, "reserve"),
+    ]
+    lab.job(PAPAT, "job-p", "waiting", "test", "test", "cancelled")
+    rc, out, _ = lab.run(PAPAT, CANCEL_TRIES="5")
+    assert rc == 1, out
+    cancels = [c for c in lab.calls() if c.startswith("cancel")]
+    assert cancels == ["cancel:job-p"] * 3, out
+    assert "still" not in out
+
+
+def test_a_job_that_stays_running_after_every_cancel_is_reported(lab: Lab) -> None:
+    lab.script[f"queue-status:{PAPAT}"] = [
+        queue(PAPAT, "test", running=True),
+        queue(PAPAT, "reserve"),
+    ]
+    lab.job(PAPAT, "job-p", "waiting", "test")
+    rc, out, _ = lab.run(PAPAT, CANCEL_TRIES="3")
+    assert rc == 1, out
+    assert [c for c in lab.calls() if c.startswith("cancel")] == ["cancel:job-p"] * 3
+    assert "job job-p is still test after 3 cancels" in out
