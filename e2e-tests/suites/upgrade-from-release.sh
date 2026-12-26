@@ -4,7 +4,7 @@
 # myna: store
 # backends: store
 # opt-in
-# requires: E2E_MYNA_SNAP E2E_MYNA_DEB
+# requires: E2E_MYNA_SNAP E2E_MYNA_DEB E2E_PARAKEET_SNAP E2E_PARAKEET_COMP
 # A user's state through an upgrade from the last release, v0.3.3, to the
 # tree. upgrade-state starts from the image's store revisions (current edge),
 # which carry every setting, graph and history format added since; a stable
@@ -13,10 +13,12 @@
 # snaps.yml run 44358128255 on the tag), the keys that release knew are
 # written, one dictation is made, and the tree's snap and deb go over them.
 #
-#   1. myna and the connected backend are v0.3.3's; sounds, language,
+#   1. myna and Parakeet are v0.3.3's (Parakeet with its model component,
+#      from the store, as the connected backend); sounds, language,
 #      silence-timeout and the vocabulary are written as that release's
-#      Settings does; one dictation is typed by that daemon
-#   2. the snap and the deb go in with no stdin, and no prompt appears
+#      Settings does; real words are typed by that daemon
+#   2. the tree's snap and deb, and the tree's Parakeet with its component
+#      (the backends artifact), go in with no stdin, and no prompt appears
 #   3. every key reads back the same, from the keyfile and from the new
 #      daemon; the connections are as before; no setup, history or processing
 #      key appeared that the person did not ask for
@@ -29,7 +31,6 @@ source "$(dirname "$0")/lib.sh"
 
 REPO=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 LIB='. myna-shot/dictation-lib.sh'
-FULL="The quick brown fox jumps over the lazy dog."
 STORE='$HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
 EDIT="python3 -I myna-shot/graphs-edit.py $STORE"
 # What v0.3.3 published on amd64 (the store revision of each snap).
@@ -67,6 +68,24 @@ for snap in myna $BACKEND; do
     on "sudo snap refresh --hold $snap" >/dev/null 2>&1 || true
 done
 assert_on "myna is v0.3.3's" "snap list myna | awk 'NR == 2 {print \$2}' | grep -q '^0\.3\.3'"
+
+echo "-- 1b. v0.3.3's Parakeet and its model, from the store, as the backend"
+REL_COMP=model-parakeet-int8
+PREV=$(revision_of myna-parakeet)
+on 'sudo snap disconnect myna:backend' >/dev/null 2>&1 || true
+on 'sudo snap remove --purge myna-parakeet' >/dev/null 2>&1 || true
+if on "sudo snap install myna-parakeet+$REL_COMP --revision=$PREV" >/dev/null 2>&1 \
+    || { on "sudo snap install myna-parakeet --revision=$PREV && sudo snap install myna-parakeet+$REL_COMP" >/dev/null 2>&1; }; then
+    echo "PASS: myna-parakeet $PREV and its $REL_COMP component install from the store"
+else
+    echo "FAIL: myna-parakeet $PREV and its $REL_COMP component install from the store"; FAILED=1
+    on 'snap changes | tail -3; snap tasks --last=install | head -20' || true
+fi
+on 'sudo snap refresh --hold myna-parakeet' >/dev/null 2>&1 || true
+assert_on "the model component is installed" "snap components myna-parakeet | awk '\$1 == \"myna-parakeet+$REL_COMP\" && \$2 == \"installed\"' | grep -q ."
+on 'sudo snap connect myna:backend myna-parakeet:provider' >/dev/null 2>&1 || true
+assert_on "Parakeet is myna's backend" 'snap connections myna | grep -q "myna:backend.*myna-parakeet:provider"'
+assert_soon "Parakeet's server runs" 'systemctl is-active snap.myna-parakeet.server.service'
 CONNECTIONS_BEFORE=$(on 'snap connections myna | sort')
 on 'systemctl --user start snap.myna.myna.service' >/dev/null 2>&1
 assert_on "v0.3.3's daemon is idle" "$LIB; wait_until 60 dictation_state_is idle"
@@ -83,9 +102,12 @@ assert_dict "the field app is up" 'field_start'
 assert_dict "the field is focused and the window active" 'field_focus plain'
 dict dictation_toggle
 assert_dict "recording" 'wait_until 20 dictation_state_is recording'
+sleep 4
 dict dictation_toggle
-assert_dict "idle after the stop" 'wait_until 30 dictation_state_is idle'
-assert_dict "v0.3.3's daemon typed the whole transcript" "wait_until 30 field_is plain '$FULL'"
+assert_dict "idle after the stop" 'wait_until 120 dictation_state_is idle'
+dict 'heard() { field_get plain | grep -qiE "quick brown fox.*lazy dog"; }; wait_until 120 heard' >/dev/null 2>&1
+assert_dict "v0.3.3's daemon with Parakeet typed the clip's words" 'field_get plain | grep -qiE "quick brown fox.*lazy dog"'
+dict "field_get plain > myna-shot/out/typed-before" || true
 on "cp $STORE myna-shot/out/keyfile-before" || true
 assert_on "the keyfile holds what was written" "grep -q \"^vocabulary=\\['Kubernetes', 'Canonical', 'Myna'\\]\" $STORE && grep -q '^silence-timeout=uint32 45' $STORE"
 
@@ -101,11 +123,42 @@ else
     echo "FAIL: the tree's snap did not install over v0.3.3's"; FAILED=1
     on 'snap changes | tail -3; snap tasks --last=install | head -20' || true
 fi
+# The tree's Parakeet over the released one: the build and the component the
+# backends artifact carries, as run-suite.sh's sideload_backend puts them in.
+SHARE=$(mktemp -d)
+ln -f "$E2E_PARAKEET_SNAP" "$SHARE/myna-parakeet.snap" 2>/dev/null || cp "$E2E_PARAKEET_SNAP" "$SHARE/myna-parakeet.snap"
+COMPFILE=''
+for x in $E2E_PARAKEET_COMP; do
+    [ "$(unsquashfs -cat "$x" meta/component.yaml | sed -n 's/^component: *//p')" = "myna-parakeet+$REL_COMP" ] || continue
+    ln -f "$x" "$SHARE/myna-parakeet+$REL_COMP.comp" 2>/dev/null || cp "$x" "$SHARE/myna-parakeet+$REL_COMP.comp"
+    COMPFILE=/mnt/sideload/myna-parakeet+$REL_COMP.comp
+done
+if [ -z "$COMPFILE" ]; then
+    echo "FAIL: no myna-parakeet+$REL_COMP component among E2E_PARAKEET_COMP"; FAILED=1
+fi
+lxc config device add "$VM" sideload disk source="$SHARE" path=/mnt/sideload readonly=true
+if lxc exec "$VM" -- timeout 900 snap install --dangerous /mnt/sideload/myna-parakeet.snap $COMPFILE </dev/null >/dev/null 2>&1; then
+    echo "PASS: the tree's Parakeet and its component refresh the released ones with no prompt"
+else
+    echo "FAIL: the tree's Parakeet did not install over the released one"; FAILED=1
+    on 'snap changes | tail -3; snap tasks --last=install | head -20' || true
+fi
+lxc config device remove "$VM" sideload
+rm -r "${SHARE:?}"
+for grant in hardware-observe system-observe; do
+    lxc exec "$VM" -- snap connections myna-parakeet </dev/null \
+        | awk -v g="$grant" '$1 == g && $3 == "-" { print $2 }' \
+        | while read -r plug; do lxc exec "$VM" -- snap connect "$plug" </dev/null; done
+done
+assert_on "the model component is installed beside the tree's Parakeet" "snap components myna-parakeet | awk '\$1 == \"myna-parakeet+$REL_COMP\" && \$2 == \"installed\"' | grep -q ."
+assert_on "myna-parakeet is now the tree's sideload" "snap list myna-parakeet | awk 'NR == 2 && \$3 ~ /^x/' | grep -q ."
 assert_apt "the tree's myna-config deb installs with its dependencies" /root/myna-config.deb
 on 'systemctl --user start snap.myna.myna.service' >/dev/null 2>&1
 on 'kill "$(cat myna-shot/out/prompt-watch.pid)" 2>/dev/null; true' >/dev/null 2>&1
 assert_on "no prompt, polkit agent or software centre appeared" '[ ! -s myna-shot/out/prompts.log ]'
 assert_on "myna is now the tree's sideload (not the store's)" "snap list myna | awk 'NR == 2 && \$3 ~ /^x/' | grep -q ."
+assert_on "the tree's daemon still has Parakeet as its backend" 'snap connections myna | grep -q "myna:backend.*myna-parakeet:provider"'
+assert_soon "the tree's Parakeet's server runs" 'systemctl is-active snap.myna-parakeet.server.service'
 AFTER=$(on 'snap connections myna | sort')
 echo "connections before the upgrade:"; echo "$CONNECTIONS_BEFORE" | while IFS= read -r l; do echo "    $l"; done
 echo "connections after the upgrade:"; echo "$AFTER" | while IFS= read -r l; do echo "    $l"; done
@@ -151,10 +204,10 @@ within "the new daemon is recording after the press" 10 "$t0" "$t1"
 sleep 3
 dict dictation_toggle
 t2=$(now)
-dict 'heard() { field_get plain | grep -qiE "quick brown fox.*lazy dog"; }; wait_until 90 heard' >/dev/null 2>&1
+dict 'heard() { field_get plain | grep -qiE "quick brown fox.*lazy dog"; }; wait_until 120 heard' >/dev/null 2>&1
 t3=$(now)
-assert_dict "the new daemon typed the clip's words" 'field_get plain | grep -qiE "quick brown fox.*lazy dog"'
-within "the words are in the field after the stop" 10 "$t2" "$t3"
+assert_dict "the tree's daemon with the tree's Parakeet typed the clip's words" 'field_get plain | grep -qiE "quick brown fox.*lazy dog"'
+within "the words are in the field after the stop (the model loads cold)" 90 "$t2" "$t3"
 assert_dict "idle after the stop" 'wait_until 20 dictation_state_is idle'
 dict 'mic_stop' >/dev/null 2>&1
 assert_apt "gdb is there for Settings' critical trap" gdb
