@@ -36,10 +36,21 @@ secs() { python3 -c "print(f'{$2 - $1:.1f}')"; }
 echo "-- 0. the rig, before onboarding: microphone, keyboard, text field"
 assert_on "precondition: no Myna on the machine" '! snap list myna >/dev/null 2>&1'
 install_hud_host_entry
+# The bare snapshot has no virtual microphone (provision.sh makes it in a later
+# stage): the same PipeWire config, then a restart of the user's audio.
+CONF=$(mktemp)
+sed -n '/^context.objects/,/^]$/p;/^context.modules/,/^]$/p' "$(dirname "$0")/../vm/provision.sh" > "$CONF"
+[ -s "$CONF" ] || { echo "FAIL: provision.sh has no microphone config"; FAILED=1; }
+lxc file push --uid 0 --gid 0 "$CONF" "$VM/etc/pipewire/pipewire.conf.d/50-myna-e2e-mic.conf" --create-dirs
+rm -f "$CONF"
+# shellcheck disable=SC2016 # expands in the VM
+assert_on "audio restarts with the virtual microphone" \
+    'systemctl --user restart pipewire pipewire-pulse wireplumber && sleep 3 && pw-dump | grep -q myna-e2e-mic'
 assert_dict "the virtual microphone is made the default source" 'mic_make_default'
 assert_dict "the virtual keyboard is up" 'keys_start'
 assert_dict "the field app is up" 'field_start'
 assert_dict "the clip is playable" 'test -s myna-shot/en-sentence.wav'
+SNAPS_BEFORE=$(on 'sudo du -sb /var/lib/snapd/snaps | cut -f1' | tr -d '\r')
 on 'sudo journalctl --rotate >/dev/null 2>&1; true' >/dev/null 2>&1
 
 echo "-- 1. first Settings launch, install, Done"
@@ -61,8 +72,8 @@ T_install_done=$(stampat install-done "$OUT")
 T_settings=$(stampat settings "$OUT")
 
 echo "-- 2. what the install fetched and the prompts it raised"
-# shellcheck disable=SC2016 # expands in the VM
-BYTES=$(on 'cd /var/lib/snapd/snaps && ls -l myna*.snap 2>/dev/null | awk "{s+=\$5} END {print s+0}"' | tr -d '\r')
+SNAPS_AFTER=$(on 'sudo du -sb /var/lib/snapd/snaps | cut -f1' | tr -d '\r')
+BYTES=$((SNAPS_AFTER - SNAPS_BEFORE))
 # shellcheck disable=SC2016 # expands in the VM
 SNAPS=$(on 'cd /var/lib/snapd/snaps && ls -l myna*.snap 2>/dev/null | awk "{print \$5, \$9}"' | tr -d '\r')
 echo "$SNAPS"
@@ -101,7 +112,7 @@ echo "-- 4. the table"
     echo "| press to recording | $(secs "$T_IDLE" "$T_REC") |"
     echo "| recording to words in the field (the clip included) | $(secs "$T_REC" "$T_TYPED") |"
     echo "| model ready to the first words typed (budget 60) | $(secs "$T_install_done" "$T_TYPED") |"
-    echo "| bytes of Myna snaps on disk | $BYTES |"
+    echo "| bytes the install added to /var/lib/snapd/snaps | $BYTES |"
     echo "| prompts beyond snapd's (budget 0) | $OWN |"
 } | sed 's/^/JOURNEY /'
 LATE=$(python3 -c "print(1 if $T_TYPED - $T_install_done > 60 else 0)")
