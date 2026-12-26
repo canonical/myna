@@ -41,10 +41,12 @@ install_hud_host_entry
 CONF=$(mktemp)
 sed -n '/^context.objects/,/^]$/p;/^context.modules/,/^]$/p' "$(dirname "$0")/../vm/provision.sh" > "$CONF"
 [ -s "$CONF" ] || { echo "FAIL: provision.sh has no microphone config"; FAILED=1; }
-lxc file push --uid 0 --gid 0 "$CONF" "$VM/etc/pipewire/pipewire.conf.d/50-myna-e2e-mic.conf" --create-dirs
+lxc file push --uid 0 --gid 0 "$CONF" "$VM/etc/pipewire/pipewire.conf.d/50-myna-e2e-mic.conf" --create-dirs --mode 0644
 rm -f "$CONF"
 # shellcheck disable=SC2016 # expands in the VM
-if out=$(on 'systemctl --user restart pipewire.socket pipewire pipewire-pulse wireplumber
+if out=$(on 'sudo chmod 755 /etc/pipewire /etc/pipewire/pipewire.conf.d
+     sudo chmod 644 /etc/pipewire/pipewire.conf.d/50-myna-e2e-mic.conf
+     systemctl --user restart pipewire.socket pipewire pipewire-pulse wireplumber
      for _ in $(seq 40); do pw-dump | grep -q myna-e2e-mic && exit 0; sleep 1; done
      ls -l /etc/pipewire/pipewire.conf.d; cat /etc/pipewire/pipewire.conf.d/50-myna-e2e-mic.conf | head -5
      systemctl --user status pipewire wireplumber --no-pager | head -20
