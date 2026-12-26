@@ -6,6 +6,7 @@ XSBC-Original-Maintainer: Charles <charles05@canonical.com>
 Build-Depends: debhelper-compat (= 13),
                cargo (>= 1.85),
                dh-python,
+               python3:any,
                libadwaita-1-dev (>= 1.6),
                libclang-dev,
                libglib2.0-dev,

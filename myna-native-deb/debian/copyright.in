@@ -15,12 +15,32 @@ License: AGPL-3.0+
 
 Files: text-snap/models/model-disfluency-en/*
 Copyright: 2026 Canonical Ltd.
-Comment: The disfluency tagger is fine-tuned from microsoft/MiniLM-L12-H384-uncased
- (MIT, Copyright (c) Microsoft Corporation) on text derived from SODA (Kim et
- al.) and Synthetic-Persona-Chat (Jandaghi et al., Google), both CC-BY-4.0, with
- changes made: sentence extraction and synthetic disfluency injection. See the
- NOTICE file of the model directory.
+Comment: NOTICE of the model directory, reproduced:
+ model-disfluency-en: myna-disfluency-en, a disfluency tagger fine-tuned by
+ Canonical Ltd, Apache-2.0 (LICENSE in this component).
+ .
+ Base model: microsoft/MiniLM-L12-H384-uncased (MIT License, Copyright (c)
+ Microsoft Corporation), https://huggingface.co/microsoft/MiniLM-L12-H384-uncased
+ revision 44acabbec0ef496f6dbc93adadea57f376b7c0ec.
+ .
+ Training text derives from (CC-BY-4.0; changes made: sentence extraction and
+ synthetic disfluency injection):
+ .
+ - SODA, Kim et al., https://huggingface.co/datasets/allenai/soda
+   (revision fdc848ab0183208ea7808206c91c724414d0a071)
+ - Synthetic-Persona-Chat, Jandaghi et al., Google,
+   https://huggingface.co/datasets/google/Synthetic-Persona-Chat
+   (revision a520ad7f999ca7e6dfdc25fed9f5070bf6f87b42)
+ .
+ CC-BY-4.0: https://creativecommons.org/licenses/by/4.0/
+ .
+ The model files, shipped as built, have these sha256:
+ .
+   tagger.onnx     3af63cff8d1c26dab9d49b876c6ad9673cec806d254333d21e2c7e2d27dafdd3
+   tokenizer.json  851ca67100d372ca3ae031a6abd168f53489eebfd7d89523f35c5c9b4d372c3c
 License: Apache-2.0
+ On Debian systems the full text of the Apache License 2.0 is in
+ /usr/share/common-licenses/Apache-2.0.
 
 License: AGPL-3.0+
  This program is free software: you can redistribute it and/or modify it
