@@ -34,6 +34,17 @@ A release is a signed annotated `vX.Y.Z` tag whose message is the release notes.
 6. `.github/workflows/release-publish.yml` polls twice hourly and publishes the draft once `dev/release-ready.sh X.Y.Z` passes (all snaps at `X.Y.Z` in edge on each architecture `snaps.yml` builds them for, read by `dev/snap-arches.sh`, and PPA serving only `X.Y.Z`). Finish notes in the tag, not the draft.
 7. Close each fixed issue with a comment linking the release.
 
+## Pre-release check: user state survives an upgrade
+
+Before step 3, prove that a person's data survives the upgrade to the commit about to be tagged. It needs no publishing: the store half is what the E2E images already hold (the last release's snaps on edge), the new half is the commit's own myna snap and myna-config deb, put in over it by hand.
+
+1. Take the commit's `myna-snap` and `myna-deb (resolute)` artifacts from its Ready run, or build them (`make snap-myna`, `make build-deb`).
+2. Run the `upgrade-state` suite (opt-in, so it is named): `gh workflow run ready-targeted.yml --ref BRANCH -f suites="upgrade-state" -f targets="gnome:resolute xubuntu:noble kde:resolute"`, or locally `E2E_MYNA_SNAP=... E2E_MYNA_DEB=... e2e-tests/run-suite.sh ... upgrade-state` (e2e-tests/AGENTS.md).
+3. It writes a user's state with the store's myna (the released settings keys, a vocabulary, a chosen speech model, an active custom setup, one real dictation for the history), sideloads the snap and installs the deb with nothing to answer, then reads every key back from the keyfile and from the new daemon, checks the old history is a prefix of the file, the connections are unchanged, a dictation through the custom setup lands, and Settings opens on its main window with the setup listed, no onboarding and no prompt.
+4. A red here blocks the tag. A key the new build renames or retypes needs a reader for the old spelling (`.kb/packaging-agnostic-core.md`, Compat), never a migration step that prompts.
+
+This does not replace `upgrade.sh`, the store's own refresh of a released candidate (step above, `edge/rc1`): a sideload keeps no store components and gets no store-granted connections.
+
 ## The edge PPA
 
 `ppa:charles05/myna-edge` tracks `main` via `deb.yml`'s `edge` job (`myna-config-deb/upload-edge.sh`), publishing the same `dev/version.sh` version as edge snaps across `noble`, `resolute`, `stonking`, and `tenacious` (amd64, amd64v3, arm64). When deb-packed inputs change, the sbuild matrix gates the upload. Skipped with a notice if `EDGE_PPA_GPG_KEY` is unset. Keep the series lists in the build matrix and `edge` job in sync when the devel series changes.
