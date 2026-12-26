@@ -418,15 +418,15 @@ def audit_page(page, only_new=False, limit=150):
         and has_state(n, Atspi.StateType.SENSITIVE)
         and not (role_of(n) in ("entry", "password text") and not has_state(n, Atspi.StateType.EDITABLE))
     ]
-    findings = []
+    findings = []  # (widget, what)
     for n in targets:
         name = name_of(n)
         if not name:
-            findings.append(f"no name: {describe(n)}")
+            findings.append((n, "no name"))
         elif ICON_NAME.match(name):
-            findings.append(f"name is an icon name: {describe(n)}")
+            findings.append((n, "name is an icon name"))
         if not has_state(n, Atspi.StateType.FOCUSABLE) and not descends_focusable(n):
-            findings.append(f"not focusable: {describe(n)}")
+            findings.append((n, "not focusable"))
     stops = []
     shots = []
     for _ in range(limit):
@@ -443,9 +443,9 @@ def audit_page(page, only_new=False, limit=150):
             was, pixels = shots[-2]
             after = region_pixels(stops[-2])
             if after is not None and after[0] == was and after[1] == pixels:
-                findings.append(f"no focus indicator: {describe(stops[-2])}")
+                findings.append((stops[-2], "no focus indicator"))
     else:
-        findings.append(f"Tab never came back to its first stop in {limit} presses")
+        findings.append((None, f"Tab never came back to its first stop in {limit} presses"))
 
     def reached(n):
         for s in stops:
@@ -473,14 +473,16 @@ def audit_page(page, only_new=False, limit=150):
 
     for n in targets:
         if (has_state(n, Atspi.StateType.FOCUSABLE) or descends_focusable(n)) and not reached(n):
-            findings.append(f"Tab never reaches: {describe(n)}")
+            findings.append((n, "Tab never reaches"))
+    # A widget the app replaced since the walk began is gone, not at fault.
+    findings = [(n, what) for n, what in findings if n is None or role_of(n) is not None]
     print("shot-driver: Tab stops: " + "; ".join(describe(s) for s in stops), flush=True)
     print(
         f"shot-driver: a11y {page!r}: {len(targets)} controls, {len(stops)} Tab stops, "
         f"{len(findings)} findings",
         flush=True,
     )
-    return [f"{page}: {f}" for f in findings]
+    return [f"{page}: {what}: {describe(n)}" if n is not None else f"{page}: {what}" for n, what in findings]
 
 
 def window_content():
