@@ -1,6 +1,13 @@
-# Diarization Provider Contract (`myna-diarization-v1`)
+# Preface
 
-A diarization provider is a strictly confined audio annotator snap that
+The `myna-diarization-v1` wire contract between the client and a diarization provider: discovery, transport, session lifecycle and the privacy invariant. Read before changing `client/myna-diarization`, the provider client or `diarization-snap/`.
+
+Read the top-level `.kb/agents.md` file before continuing below.
+
+
+# Architecture
+
+A diarization provider is an audio annotator (a strictly confined snap, or a systemd user unit natively) that
 receives the same 16 kHz mono S16LE PCM audio as the speech model over a
 Unix domain socket and returns timestamped speaker turns. Text steps never
 see audio; the diarization provider never sees text.
@@ -9,7 +16,8 @@ see audio; the diarization provider never sees text.
 
 The provider shares its socket directory over the `inference-provider`
 content interface (`myna:backend` <-> `myna-diarization:provider`) and
-writes `provider.env` beside the socket:
+writes `provider.env` beside the socket (natively, `myna-diarization.socket`
+publishes it under `$XDG_RUNTIME_DIR/myna/providers/myna-diarization/`):
 
 ```sh
 PROVIDER_ID=myna-diarization

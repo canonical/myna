@@ -7,7 +7,7 @@ Read the top-level `.kb/agents.md` file before continuing below.
 
 # Overview
 
-An eval is one Markdown file beside the plugin, `text-snap/evals/<plugin>/<set>.md`: a `setup` block (task, model id, language, step options, synthetic generator table) and 50 fenced `case` blocks (`id`, `tags`, `options`, `prompt`, `golden`). The runner plays recorded audio through each speech model, sends the transcript to `myna-text` over its Unix socket with the case's options, and scores the output against `golden`.
+An eval is one Markdown file beside the plugin, `text-snap/evals/<plugin>/<set>.md`: a `setup` block (task, model id, language, step options, synthetic generator table) and fenced `case` blocks (`id`, `tags`, `options`, `prompt`, `golden`). The runner plays recorded audio through each speech model, sends the transcript to `myna-text` over its Unix socket with the case's options, and scores the output against `golden`.
 
 Cases tagged `itn` (where `golden` depends on speech-model number/time/date formatting) are scored separately: the runner reports non-`itn` cases (the step's own metric), `itn` cases, and all cases (exact matches, summed character edit distance, CER), alongside the raw speech-model baseline. A trailing full stop after a word that `golden` omits is not penalized.
 

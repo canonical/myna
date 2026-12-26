@@ -16,6 +16,7 @@ Myna is intentionally polyglot: Rust for native desktop and audio integration, P
 
 `client/` is one Cargo workspace:
 
+- `myna-clock` - Waits and intervals that a leap of tokio's timer clock cannot move; client code takes every timer from it (`make lint-clock`).
 - `myna-core` - Shared audio, session, event, language, packaging-identity and wire types; no GLib, no packaging.
 - `myna-graphs` - Processing graphs, topology and step solver.
 - `myna-settings` - The GSettings keyfile store, history and session locale.
@@ -35,6 +36,8 @@ Myna is intentionally polyglot: Rust for native desktop and audio integration, P
 - `myna-piper` - `myna-voice-v1` voice-model provider daemon (packaged in `piper-snap/`).
 - `myna-diarization` - `myna-diarization-v1` provider daemon (packaged in `diarization-snap/`); wire types come from `myna-core`.
 
+`client/fcitx5-addon/` is the C++ fcitx5 addon the daemon types through, outside the workspace and built by the `myna-config` deb.
+
 External boundaries are traits with test doubles so transport, capture, activation, injection, and indication remain replaceable without changing the orchestrator.
 
 ## Python server
@@ -50,7 +53,7 @@ Model-specific dependencies stay behind optional extras and must not leak into `
 
 ## Core and packagings
 
-Placement rule: code that knows how Myna is packaged goes in a packaging, never in the core. A snap is `*-snap/` (hooks, `snapcraft.yaml`, wrapper scripts) plus, inside a crate, an `adapters/snap/` module (Python: `snap_adapter.py`, JS: `snapAdapter.js`) that the core reaches through a neutral port: `PackageRuntime`, `Packaging`, `ProviderTrust`, the provider directories and `provider.env`. Native installs use `install/` and `make install` (`.kb/install.md`), and Debian packaging of Settings is `myna-config-deb/`. `dev/checks/boundary.py` enforces the boundary; its allowlist (`dev/checks/boundary-allowlist.txt`) names a task per entry and shrinks.
+Placement rule: code that knows how Myna is packaged goes in a packaging, never in the core. A snap is `*-snap/` (hooks, `snapcraft.yaml`, wrapper scripts) plus, inside a crate, an `adapters/snap/` module (Python: `snap_adapter.py`, JS: `snapAdapter.js`) that the core reaches through a neutral port: `PackageRuntime`, `Packaging`, `ProviderTrust`, the provider directories and `provider.env`. Native installs use `install/` and `make install` (`.kb/install.md`), and Debian packaging of Settings is `myna-config-deb/`. `dev/checks/boundary.py` enforces the boundary; its allowlist (`dev/checks/boundary-allowlist.txt`) names a reason per entry (a task or a compat category) and shrinks.
 
 ## Packaging
 
