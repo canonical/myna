@@ -140,12 +140,14 @@ prepare() {
             --env MYNA_VERSION="$(MYNA_VERSION_STRICT=${MYNA_VERSION_STRICT:-} "$REPO/dev/version.sh")" \
             -- /root/guest-install.sh 2>&1 | tee "$RUN_DIR/artifacts/prepare-$TAG.log" | tail -n 12
     fi
-    # The fetcher reads its blobs from the user's cache.
-    on_vm "$PREP" 'mkdir -p .cache/myna/models/blobs'
-    tar -C "$MODELS_CACHE" -c . | lxc exec "$PREP" -- tar -x -C /home/ubuntu/.cache/myna/models/blobs --no-same-owner
-    lxc exec "$PREP" -- chown -R ubuntu:ubuntu /home/ubuntu/.cache
-    # shellcheck disable=SC2086 # the ids are words
-    on_vm "$PREP" "myna-models install $MODELS"
+    if [ -n "${MODELS// /}" ]; then
+        # The fetcher reads its blobs from the user's cache.
+        on_vm "$PREP" 'mkdir -p .cache/myna/models/blobs'
+        tar -C "$MODELS_CACHE" -c . | lxc exec "$PREP" -- tar -x -C /home/ubuntu/.cache/myna/models/blobs --no-same-owner
+        lxc exec "$PREP" -- chown -R ubuntu:ubuntu /home/ubuntu/.cache
+        # shellcheck disable=SC2086 # the ids are words
+        on_vm "$PREP" "myna-models install $MODELS"
+    fi
     # Reboot into a session that never knew snapd: stale snap user units and
     # sockets of the image's session are gone with it.
     stop_vm "$PREP"
@@ -223,7 +225,7 @@ if [ ${#todo[@]} != 0 ]; then
     if [ -n "$KEEP" ] && snapshots "$PREP" 2>/dev/null | grep -qx prepared; then
         echo "== prepare: reusing $PREP"
     else
-        "$HERE/fetch-models.sh" "$MODELS_CACHE"
+        [ -z "${MODELS// /}" ] || "$HERE/fetch-models.sh" "$MODELS_CACHE"
         prepare
     fi
     for s in "${todo[@]}"; do
