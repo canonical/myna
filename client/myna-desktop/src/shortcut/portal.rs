@@ -1150,7 +1150,7 @@ async fn listen(
 
 /// The request path the portal derives from the caller's unique name and the
 /// `handle_token`; subscribing before the call avoids the response race.
-fn request_path(connection: &Connection, token: &str) -> String {
+pub(crate) fn request_path(connection: &Connection, token: &str) -> String {
     let sender = connection
         .unique_name()
         .map(|name| name.as_str().to_owned())
@@ -1164,7 +1164,7 @@ fn request_path_for(sender: &str, token: &str) -> String {
 }
 
 /// A per-process token valid as one object-path element.
-fn token(what: &str) -> String {
+pub(crate) fn token(what: &str) -> String {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let next = NEXT.fetch_add(1, Ordering::Relaxed);
     format!("myna_{}_{next}_{what}", std::process::id())
@@ -1229,7 +1229,7 @@ trait GlobalShortcuts {
     interface = "org.freedesktop.portal.Request",
     default_service = "org.freedesktop.portal.Desktop"
 )]
-trait Request {
+pub(crate) trait Request {
     fn close(&self) -> zbus::Result<()>;
 
     #[zbus(signal)]

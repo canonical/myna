@@ -26,6 +26,7 @@
 
 pub mod activity;
 pub mod adapters;
+pub mod autostart;
 pub mod captions;
 pub mod captions_audio;
 pub mod captions_file;
