@@ -62,7 +62,7 @@ impl StepSettings {
     }
 
     pub(super) fn rejected(&self, widget: &impl IsA<gtk::Widget>, why: &Invalid) {
-        widget.add_css_class("error");
+        crate::ui::mark_invalid(widget, true);
         let text = model::invalid_text(why);
         widget.set_tooltip_text(Some(&text));
         if let Some(ui) = self.ui() {
@@ -182,7 +182,7 @@ impl StepSettings {
             crate::processing_ui::describe(entry.upcast_ref(), &row.help);
         }
         if let Some(error) = &row.error {
-            entry.add_css_class("error");
+            crate::ui::mark_invalid(&entry, true);
             entry.set_tooltip_text(Some(error));
         }
         entry.connect_apply({
