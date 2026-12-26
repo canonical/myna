@@ -407,6 +407,16 @@ lint = "S607"
 why = "systemd-run, Xvfb, xdotool, pw-play and busctl are looked up on PATH of the machine the gate measures."
 
 [[python.approved]]
+path = "dev/soak.py"
+lint = "S603"
+why = "The argument vector runs the gate's own session driver without a shell; no remote command input."
+
+[[python.approved]]
+path = "dev/test_soak.py"
+lint = "PT009"
+why = "Runs under stdlib python3 -I -m unittest without pytest."
+
+[[python.approved]]
 path = "dev/test_gen_api.py"
 lint = "PT009"
 why = "Runs under stdlib python3 -I -m unittest without pytest."

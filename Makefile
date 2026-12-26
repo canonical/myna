@@ -568,6 +568,16 @@ perf-gate: ## Performance gate on chug: backend and built-client journeys agains
 		python -m myna.benchmarker download-corpus --preset fleurs-test:en_us --out corpus/perf-src
 	uv run --project server --isolated --no-dev --extra parakeet --extra benchmarker python dev/perf_gate.py $(PERF_GATE_ARGS)
 
+# A dictation soak on chug (dev/soak.py): a recorded clip every 20 s through the
+# built daemon and one backend, every process sampled each minute, the drift
+# judged at the end. Wrap it in the gate's lock so nothing else measures beside it:
+#   flock -s ~/perf-gate.lock make soak SOAK_ARGS='--engine parakeet --hours 4 --out results/soak/parakeet'
+# Run `make perf-gate` once first: it derives the clips from the FLEURS corpus.
+SOAK_ARGS ?=
+.PHONY: soak
+soak: ## Hours of dictation through the daemon and one backend, sampling growth, on chug (SOAK_ARGS)
+	uv run --project server --isolated --no-dev --extra parakeet --extra whisper --extra benchmarker python dev/soak.py $(SOAK_ARGS)
+
 # One perf-gate journey with the region profiler on (.kb/profiling.md): the
 # daemon is built with its `profile` feature into a target dir of its own, so
 # the gate's release binaries stay as shipped. Zone files and the per-stage
