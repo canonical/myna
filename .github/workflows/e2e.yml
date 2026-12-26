@@ -547,7 +547,8 @@ jobs:
           for r in $RESULTS; do
               case $r in success|skipped) ;; *) ok=0 ;; esac
           done
-          printf 'ok=%s\nbranch=%s\n' "$ok" "$BRANCH" > late-ready/marker
+          # Shards source the marker: BRANCH is a space-separated list.
+          printf "ok=%s\nbranch='%s'\n" "$ok" "$BRANCH" > late-ready/marker
           cat late-ready/marker
       - uses: actions/upload-artifact@v7
         with:
