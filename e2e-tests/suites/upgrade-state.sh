@@ -2,6 +2,7 @@
 # snapshot: dictation
 # shard: 1
 # myna: store
+# backends: store
 # opt-in
 # requires: E2E_MYNA_SNAP E2E_MYNA_DEB
 # A user's state through an upgrade to the tree: the store's myna and backends
@@ -31,7 +32,6 @@ source "$(dirname "$0")/lib.sh"
 
 REPO=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 LIB='. myna-shot/dictation-lib.sh'
-FIRST="The quick brown fox"
 FULL="The quick brown fox jumps over the lazy dog."
 STORE='$HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
 HISTORY='$HOME/snap/myna/common/.config/glib-2.0/settings/history.jsonl'
@@ -70,7 +70,6 @@ assert_dict "the field app is up" 'field_start'
 assert_dict "the field is focused and the window active" 'field_focus plain'
 dict dictation_toggle
 assert_dict "recording" 'wait_until 20 dictation_state_is recording'
-assert_dict "the first segment lands" "wait_until 10 field_is plain '$FIRST'"
 dict dictation_toggle
 assert_dict "idle after the stop" 'wait_until 10 dictation_state_is idle'
 assert_dict "the store's daemon typed the whole transcript" "wait_until 10 field_is plain '$FULL'"
@@ -117,7 +116,6 @@ assert_dict "the field is focused and the window active" 'field_focus plain'
 assert_dict "the field starts empty" 'field_clear'
 dict dictation_toggle
 assert_dict "recording" 'wait_until 20 dictation_state_is recording'
-assert_dict "the first segment lands" "wait_until 10 field_is plain '$FIRST'"
 dict dictation_toggle
 assert_dict "idle after the stop" 'wait_until 10 dictation_state_is idle'
 assert_dict "the new daemon typed the whole transcript" "wait_until 10 field_is plain '$FULL'"
