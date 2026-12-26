@@ -27,8 +27,7 @@ def test_log_mel_has_as_many_frames_as_the_encoder_takes():
 
 def test_the_detector_feeds_the_encoder_as_many_frames_as_it_declares(tmp_path, monkeypatch):
     import json
-
-    import onnxruntime as ort
+    import sys
 
     from myna.testbed.language_guard import whisper_detector
 
@@ -47,7 +46,12 @@ def test_the_detector_feeds_the_encoder_as_many_frames_as_it_declares(tmp_path, 
                 return [np.zeros((1, 500, 512), dtype=np.float32)]
             return [np.array([[0.0, 3.0]], dtype=np.float32)]
 
-    monkeypatch.setattr(ort, "InferenceSession", Session)
+    class Options:
+        def add_session_config_entry(self, *_):
+            pass
+
+    fake = types.SimpleNamespace(InferenceSession=Session, SessionOptions=Options)
+    monkeypatch.setitem(sys.modules, "onnxruntime", fake)
     np.save(tmp_path / "mel-filters.npy", np.ones((80, 201), dtype=np.float32))
     (tmp_path / "languages.json").write_text(json.dumps(["en", "ko"]), encoding="utf-8")
     language, _ = whisper_detector(str(tmp_path))(np.zeros(48_000, dtype=np.float32))
