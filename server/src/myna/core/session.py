@@ -79,9 +79,9 @@ def normalize_keywords(entries: tuple[str, ...]) -> tuple[str, ...]:
     trimmed = tuple(e.strip() for e in entries if e and e.strip())
     if len(trimmed) > KEYWORDS_MAX_ENTRIES:
         raise ValueError(f"{len(trimmed)} keywords, at most {KEYWORDS_MAX_ENTRIES} allowed")
-    for entry in trimmed:
+    for index, entry in enumerate(trimmed, 1):
         if len(entry) > KEYWORDS_MAX_ENTRY_CHARS:
-            raise ValueError(f"keyword {entry!r} exceeds {KEYWORDS_MAX_ENTRY_CHARS} characters")
+            raise ValueError(f"keyword {index} exceeds {KEYWORDS_MAX_ENTRY_CHARS} characters")
     return trimmed
 
 

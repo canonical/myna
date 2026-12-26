@@ -121,5 +121,6 @@ def test_normalize_keywords_enforces_entry_length():
 
     ok = "a" * KEYWORDS_MAX_ENTRY_CHARS
     assert normalize_keywords((ok,)) == (ok,)
-    with pytest.raises(ValueError, match=r"exceeds .* characters"):
+    with pytest.raises(ValueError, match=r"exceeds .* characters") as raised:
         normalize_keywords((ok + "a",))
+    assert ok not in str(raised.value)
