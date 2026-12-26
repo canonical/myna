@@ -31,6 +31,13 @@ rows, which leaves the 52k-row vocabulary out: about 45 MB as int8 against
 145 MB for the whole model. Writes encoder.int8.onnx, decoder.int8.onnx,
 languages.json (the language codes, in the decoder's output order) and
 mel-filters.npy (the 80 x 201 filterbank the feature extractor uses).
+
+The encoder takes 10 s of mel frames, not the 30 s Whisper was trained on:
+the window the guard listens to is 3 s, and the other 27 s of padding were
+nine tenths of the detector's time. On FLEURS, first windows and rule as in
+``language_guard.verdict`` (875 clips of Parakeet's languages, clean and in
+5 dB babble, 96 of other languages), false flags went from 1 to 0 and
+catches went from 71 and 56 to 71 and 57. See ``.kb/language-guard.md``.
 """
 
 from __future__ import annotations
@@ -51,7 +58,8 @@ REPO = "openai/whisper-base"
 REVISION = "e37978b90ca9030d5170a5c07aadb050351a65bb"
 # What a staged directory says it was made from: the checkpoint, and this
 # script's output format (bump it when the files change shape).
-STAMP = f"{REPO}@{REVISION}+onnx1"
+STAMP = f"{REPO}@{REVISION}+onnx2"
+FRAMES = 1000  # mel frames of 10 ms the encoder takes (10 s)
 
 
 class Encoder(torch.nn.Module):
@@ -60,7 +68,14 @@ class Encoder(torch.nn.Module):
         self.encoder = model.model.encoder
 
     def forward(self, mel: torch.Tensor) -> torch.Tensor:
-        return self.encoder(mel).last_hidden_state
+        # The stock forward insists on 3000 frames; this is its body on fewer.
+        enc = self.encoder
+        x = torch.nn.functional.gelu(enc.conv1(mel))
+        x = torch.nn.functional.gelu(enc.conv2(x)).permute(0, 2, 1)
+        x = x + enc.embed_positions.weight[: x.shape[1]]
+        for layer in enc.layers:
+            x = layer(x, attention_mask=None, layer_head_mask=None)[0]
+        return enc.layer_norm(x)
 
 
 class Step(torch.nn.Module):
@@ -100,8 +115,8 @@ def main(out: Path) -> None:
     if start != 50258:
         raise SystemExit(f"unexpected start token {start}")
 
-    mel = torch.zeros((1, 80, 3000))
-    encoded = torch.zeros((1, 1500, model.config.d_model))
+    mel = torch.zeros((1, 80, FRAMES))
+    encoded = torch.zeros((1, FRAMES // 2, model.config.d_model))
     with torch.no_grad():
         for name, module, example, inp in (
             ("encoder", Encoder(model), mel, "mel"),
