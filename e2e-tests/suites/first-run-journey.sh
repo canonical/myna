@@ -44,8 +44,15 @@ sed -n '/^context.objects/,/^]$/p;/^context.modules/,/^]$/p' "$(dirname "$0")/..
 lxc file push --uid 0 --gid 0 "$CONF" "$VM/etc/pipewire/pipewire.conf.d/50-myna-e2e-mic.conf" --create-dirs
 rm -f "$CONF"
 # shellcheck disable=SC2016 # expands in the VM
-assert_on "audio restarts with the virtual microphone" \
-    'systemctl --user restart pipewire pipewire-pulse wireplumber && sleep 3 && pw-dump | grep -q myna-e2e-mic'
+if out=$(on 'systemctl --user restart pipewire.socket pipewire pipewire-pulse wireplumber
+     for _ in $(seq 40); do pw-dump | grep -q myna-e2e-mic && exit 0; sleep 1; done
+     ls -l /etc/pipewire/pipewire.conf.d; cat /etc/pipewire/pipewire.conf.d/50-myna-e2e-mic.conf | head -5
+     systemctl --user status pipewire wireplumber --no-pager | head -20
+     journalctl --user -u pipewire -n 20 --no-pager; exit 1' 2>&1); then
+    echo "PASS: audio restarts with the virtual microphone"
+else
+    echo "$out"; echo "FAIL: audio restarts with the virtual microphone"; FAILED=1
+fi
 assert_dict "the virtual microphone is made the default source" 'mic_make_default'
 assert_dict "the virtual keyboard is up" 'keys_start'
 assert_dict "the field app is up" 'field_start'
