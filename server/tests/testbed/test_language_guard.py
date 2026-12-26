@@ -142,6 +142,48 @@ async def test_the_windows_count_from_the_first_speech_not_from_the_start():
 
 
 @pytest.mark.asyncio
+async def test_audio_that_arrives_ahead_of_the_clock_goes_to_the_wide_detector():
+    used = []
+
+    def calm(window):
+        used.append("calm")
+        return "en", 0.99
+
+    def wide(window):
+        used.append("wide")
+        return "en", 0.99
+
+    guard = LanguageGuard(calm, burst_detect=wide)
+    async for _ in guard.watch(audio_of(tone(8))):
+        pass
+    await guard.settled()
+    assert used == ["wide"]
+
+
+@pytest.mark.asyncio
+async def test_audio_spoken_in_real_time_goes_to_the_calm_detector(monkeypatch):
+    used = []
+    now = [0.0]
+    monkeypatch.setattr("myna.testbed.language_guard.time.monotonic", lambda: now[0])
+
+    def calm(window):
+        used.append("calm")
+        return "en", 0.99
+
+    def wide(window):
+        used.append("wide")
+        return "en", 0.99
+
+    guard = LanguageGuard(calm, burst_detect=wide)
+    pcm = tone(8)
+    for i in range(0, len(pcm), 3200):
+        now[0] += 0.1
+        guard.feed(pcm[i : i + 3200])
+    await guard.settled()
+    assert used == ["calm"]
+
+
+@pytest.mark.asyncio
 async def test_a_first_window_in_a_supported_language_needs_no_second():
     seen = []
 
@@ -255,8 +297,8 @@ async def test_captions_commit_the_marker_once_after_the_verdict():
 async def test_the_detector_loaded_from_a_directory_goes_with_the_idle_unload(monkeypatch):
     loads = []
 
-    def load(model_dir):
-        loads.append(model_dir)
+    def load(model_dir, threads=1):
+        loads.append((model_dir, threads))
         return lambda window: ("ko", 0.95)
 
     monkeypatch.setattr("myna.testbed.parakeet.whisper_detector", load)
@@ -266,7 +308,7 @@ async def test_the_detector_loaded_from_a_directory_goes_with_the_idle_unload(mo
     await adapter.unload()
     adapter._model = _FakeParakeetModel("invented")
     await run(adapter, tone(8.0), commit="end")
-    assert loads == ["/detector", "/detector"]
+    assert loads == [("/detector", 1), ("/detector", 4)] * 2
 
 
 @pytest.mark.asyncio

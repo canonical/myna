@@ -29,6 +29,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 
@@ -44,6 +45,8 @@ RATE = 16_000
 WINDOW_S = 3.0
 MIN_PROBABILITY = 0.8
 MIN_AGREEMENT = 0.7
+# Audio this far ahead of the clock at the first window is a buffered push.
+BURST_AHEAD_S = 1.0
 # Speech starts where three seconds have half their frames within 20 dB of the
 # loud ones heard so far: a cue or a click is not it, and a quiet voice is
 # (recordings run from 0.001 to 0.1 RMS).
@@ -172,7 +175,7 @@ def log_mel(
     return scaled[None]
 
 
-def whisper_detector(model_dir: str, threads: int = 4) -> Detect:
+def whisper_detector(model_dir: str, threads: int = 1) -> Detect:
     """Whisper base's language detector from the directory
     ``dev/language-detector/export_whisper_lid_onnx.py`` writes."""
     import onnxruntime as ort
@@ -206,13 +209,21 @@ class LanguageGuard:
         self,
         detect: Detect,
         *,
+        burst_detect: Detect | None = None,
         silent: bool = False,
         on_flag: Callable[[str], Awaitable[None]] | None = None,
     ) -> None:
         """``silent``: the session shows no text for the flagged speech (a
         dictation, where text lands in someone's field); ``on_flag`` hears the
-        language once, as soon as it is known."""
+        language once, as soon as it is known. ``detect`` is slow and light on
+        the CPU, for speech that arrives as it is spoken, where a thread per
+        core would only wake the decode's; ``burst_detect`` is quick and
+        wide, for audio that arrives ahead of the clock (a long press
+        buffered) and a decode that waits."""
         self._detect = detect
+        self._burst_detect = burst_detect
+        self._first_fed: float | None = None
+        self._fed = 0
         self.silent = silent
         self._on_flag = on_flag
         self._buffer = np.zeros(0, dtype=np.int16)
@@ -228,6 +239,9 @@ class LanguageGuard:
     def feed(self, pcm: bytes) -> None:
         if self._started:
             return
+        if self._first_fed is None:
+            self._first_fed = time.monotonic()
+        self._fed += len(pcm) // 2
         self._buffer = np.concatenate(
             [self._buffer, np.frombuffer(pcm[: len(pcm) // 2 * 2], dtype="<i2")]
         )
@@ -241,7 +255,15 @@ class LanguageGuard:
             audio = self._buffer[self._speech_from :]
             self._buffer = np.zeros(0, dtype=np.int16)
             step = int(WINDOW_S * RATE)
-            self._task = asyncio.ensure_future(self._decide([audio[:step], audio[step : 2 * step]]))
+            ahead = self._fed / RATE - (time.monotonic() - (self._first_fed or 0.0))
+            detect = (
+                self._burst_detect
+                if self._burst_detect is not None and ahead > BURST_AHEAD_S
+                else self._detect
+            )
+            self._task = asyncio.ensure_future(
+                self._decide([audio[:step], audio[step : 2 * step]], detect)
+            )
 
     def _find_onset(self) -> None:
         usable = len(self._buffer) // _FRAME * _FRAME
@@ -256,16 +278,16 @@ class LanguageGuard:
             first = int(held[0]) + int(np.argmax(loud[held[0] :]))
             self._speech_from = first * _FRAME
 
-    async def _decide(self, windows: list[NDArray[np.int16]]) -> None:
+    async def _decide(self, windows: list[NDArray[np.int16]], detect: Detect) -> None:
         def run() -> str | None:
             with zone("guard.detect"):
-                heard = [self._detect(windows[0].astype(np.float32) / 32768.0)]
+                heard = [detect(windows[0].astype(np.float32) / 32768.0)]
             # Two windows must name the same language outside Parakeet's: a
             # first one inside it settles the verdict, and the second costs
             # as much again.
             if heard[0][0] not in PARAKEET_LANGUAGES:
                 with zone("guard.detect"):
-                    heard.append(self._detect(windows[1].astype(np.float32) / 32768.0))
+                    heard.append(detect(windows[1].astype(np.float32) / 32768.0))
                 flagged = verdict(heard[0], heard[1])
             else:
                 flagged = None
