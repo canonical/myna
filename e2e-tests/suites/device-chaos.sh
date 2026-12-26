@@ -55,6 +55,7 @@ after() {
     local label=$1 outcome
     outcome=$(on "$LIB; chaos_outcome $label $2" 2>/dev/null | tail -n1)
     echo "outcome of $label: $outcome"
+    dict "tail -n 3 myna-shot/out/chaos-$label.log; journalctl --user -u snap.myna.myna.service --no-pager -o cat | grep -E 'capture|audio|ctrl:' | tail -n 6 | cut -c1-200" 2>&1 | sed "s/^/  [$label] /"
     case $outcome in
         carried-on) echo "PASS: $label: the dictation carries on hearing audio" ;;
         ended:* | silent)
