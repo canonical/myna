@@ -40,8 +40,9 @@ its Welcome page, which has no text field.
 It never reads as a pass. A suite whose `# requires:` variable is unset is
 SKIPPED and fails the run; a run in which no suite ran fails too. The two
 declared exceptions are listed in the job summary as not run: `# opt-in`
-(`soak`, `upgrade`; unless named) and `# desktops: gnome` (the suites that
-log GNOME in again for its shell extension; a suite that only needs it for a
+(`charlie-evals`, `soak`, `upgrade`; unless named) and `# desktops: D...` (a
+desktop outside the list; `gnome` for the suites that log GNOME in again for
+its shell extension; a suite that only needs it for a
 step guards `gnome_relogin` with `[ "$DESKTOP" = gnome ]` and runs everywhere,
 as `file-output` does). Name every input a suite cannot run without in its
 `# requires:` header, and never skip a case inside a suite because an input
@@ -80,15 +81,15 @@ suite as not run.
 
 CI splits each desktop's suites over `E2E_SHARDS` (32) jobs, each importing the
 provisioned image by itself, so a run takes about the longest shard (modelled
-12.6 min; measured 14.9 to 16.6 min over the six sets of run 51499471847,
-2026-12-24) rather than the sum; GNOME's suites alone are 95 min. A suite names
+13.1 min; measured 14.9 to 16.6 min over the six sets of run 51499471847,
+2026-12-24) rather than the sum; GNOME's suites alone are 209 min (`shard-times.tsv`). A suite names
 its shard in a `# shard: N` header (1 to `E2E_SHARDS` in `run-suite.sh`) and
 `run-suite.sh --shard N` runs those; a suite without one fails every shard, so
 none falls between jobs. `tools/balance-shards.py --write` assigns the headers
 from `shard-times.tsv` (seconds per suite and desktop, the `[timing] e2e suite
 X` lines of a green Ready run); run it when suites are added or their times
 move, and update the table from a fresh run. A shard job costs 283 s beyond its
-suites (image pull 145 s, provision, lxd setup 35 s: the model's `SETUP_S`).
+suites (image pull 145 s, provision, lxd setup 35 s; the model's `SETUP_S` is 270).
 `tools/test_shards.py` fails a shard modelled over 15 min. The myna-config binary is built once by the
 `config-binary` job and handed to the shards, which launch no workshop.
 Artifacts, inconclusive records and screenshots carry the shard in their
@@ -244,7 +245,7 @@ stops it as `<vm>-prep<suffix>-<snapshot>/prepared`, and every suite from
 that snapshot boots a copy-on-write copy of that (`[timing] e2e prepare
 <snapshot>` in the log; its boot's journal is checked for AppArmor
 denials like a suite's, in `artifacts/<tag>-prepare-<snapshot>/`). A lone
-suite from a snapshot, `bare` and a `# myna: store` suite set up in their
+suite from a snapshot, `bare`, a `# myna: store` and a `# backends: store` suite set up in their
 own copy as before. What stays in the suites: the deb (`apt-get install`
 of the tree's deb with its dependencies is an assertion of each suite that
 needs it, and on GNOME the login after it is the premise of `choices`,
@@ -512,7 +513,7 @@ and then the groups switch and the Add Phrase row are used in Settings
 itself; the history's `steps` show what each step received and returned.
 CI runs it on every desktop job: the `text-snap` job packs the tree's snap
 (with an empty component, which snapcraft needs) and fetches the tagger the
-store publishes (`model-disfluency-en` revision 6, pinned by hash); the e2e
+store publishes (`model-disfluency-en` revision 86, pinned by hash); the e2e
 job passes both with the fake-backend artifact.
 
 The `past-dictations` suite (`# requires: E2E_TEXT_SNAP`, snapshot `rig`,
@@ -529,7 +530,7 @@ and the text typed: a spoken quote pair, and a long reading whose seams are
 checked by `tools/typed-check.py` against the pieces the daemon logged as
 committed (its debug tier).
 
-The `backends` suite (`# requires: E2E_FUNASR_SNAP`, snapshot `rig`) dictates
+The `backends` suite (`# requires: E2E_FUNASR_SNAP E2E_NEMOTRON_SNAP E2E_MYNA_DEB`, snapshot `rig`) dictates
 real speech (`tools/en-sentence.wav`, a person's) on every model a
 person can pick: it sideloads the tree's FunASR and Nemotron
 (`E2E_FUNASR_SNAP/COMP`, `E2E_NEMOTRON_SNAP/COMP`), connects them beside the
@@ -595,7 +596,7 @@ On GNOME, `run-suite.sh` runs `tools/cores.sh arm` in the suite's VM (systemd-co
 
 ## Orca
 
-`a11y-orca` and `a11y-orca-setups` run the distro's Orca with `--debug-file`
+The `a11y-orca*` suites run the distro's Orca with `--debug-file`
 and assert on its `SPEECH OUTPUT` lines while Settings is driven by Tab and
 Return. Every `shot` call starts a new Settings, so one call holds the whole
 walk. Key echo ("tab") shows in the log; assert on what follows it.
@@ -634,24 +635,6 @@ test, not replaceable by one), the Spanish clip of `choices-steps-text`
 (no recording exists) and the Core Desktop `real-model.sh`. Recording needs
 him (`~/myna-e2e-voice/record-session.sh`); ask again before adding more to
 the public repository.
-
-## Single setup editor handoff
-
-The setup-editor navigation migration modifies these 16 suites. The
-coordinator's chug VM run must exercise all of them, retaining each suite's
-snapshot, desktop restrictions and required inputs:
-
-- `processing`, `choices`, `setups`, `triggers`
-- `backend-switch`, `backend-switch-connected`, `backends`, `install-switch`
-- `localized`, `model-settings`, `step-settings`
-- `screens-dictation`, `screens-plugins`, `screens-captions`
-- `transcribe-speakers`, `file-output`
-
-No machine-state assertions were removed. In particular, shared versus
-per-setup model selection, dismissed/allowed authorization, installation
-in progress, output grants, step settings, speaker-label focus/caret and
-screen accessibility remain covered. Static checks are not a desktop E2E
-pass; the coordinator still needs the VM run on the new selectors.
 
 ## Core Desktop inputs
 
@@ -787,15 +770,15 @@ baseline.
 
 # Important
 
-- The GNOME VM keeps the name `myna-e2e-<release>`; other desktops are
-  `myna-e2e-<desktop>-<release>`, so they coexist. A new desktop adds a
+- Every desktop's VM is `myna-e2e-<desktop>-<release>`, so they coexist. A new desktop adds a
   `user-data.<desktop>`, a `session_up` arm and, unless its suites draw on
   their own Xvfb, an `on_vm` arm in `lib.sh`; shared packages go in `user-data.common`.
-- Every pull-request job blocks: GNOME on noble, resolute and stonking,
-  Xubuntu on noble and Kubuntu on resolute, gathered into `e2e-result`, the
-  one check to require (a repo setting). It passes when they all pass, or
-  when the pull request touches none of the paths the `changes` job lists.
-  Kubuntu on stonking runs nightly only; other Xubuntu releases are not in
+- The full matrix (GNOME on noble, resolute and stonking, Xubuntu on noble,
+  Kubuntu on resolute and stonking) runs nightly, by hand and once per merge
+  candidate (`ready.yml`), gathered into `e2e-result`. It passes when they all
+  pass, or when the change touches none of the paths the `changes` job lists.
+  A pull request's own pushes run GNOME on resolute alone, reported as
+  `e2e-fast-result`; a draft's run none. Other Xubuntu releases are not in
   the matrix yet. Keep GNOME's job names stable.
 - Pool: VMs belong in a copy-on-write pool, never `dir` (every suite copy and
   snapshot is a full 20 GiB copy there: seven snapshots of three VMs filled
