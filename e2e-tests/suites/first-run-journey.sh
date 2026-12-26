@@ -57,6 +57,10 @@ else
 fi
 assert_dict "the virtual microphone is made the default source" 'mic_make_default'
 assert_dict "the virtual keyboard is up" 'keys_start'
+# The field app is GTK4 (python3-gi): the rig stage of provisioning installs its
+# typelib, which a bare Xubuntu noble lacks.
+assert_on "the field app's GTK4 typelib is installed" \
+    "dpkg -s gir1.2-gtk-4.0 >/dev/null 2>&1 || { $(apt_refresh_install gir1.2-gtk-4.0); }"
 assert_dict "the field app is up" 'field_start'
 assert_dict "the clip is playable" 'test -s myna-shot/en-sentence.wav'
 SNAPS_BEFORE=$(on 'sudo du -sb /var/lib/snapd/snaps | cut -f1' | tr -d '\r')
