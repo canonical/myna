@@ -116,6 +116,107 @@ async fn the_stop_press_ends_capture_a_tail_later_and_the_cue_follows() {
     );
 }
 
+/// How long after the stop press the session is told to stop, with the
+/// capture tap saying a sound was last heard at `voice(elapsed)` of the
+/// capture clock, which starts at one second and ticks every 10 ms like
+/// capture does. The cap is 400 ms and the quiet 100 ms.
+async fn stopped_after(voice: impl Fn(Duration) -> Duration + Send + Sync + 'static) -> Duration {
+    use myna_audio::AudioStats;
+    let seen = Arc::new(Mutex::new(None));
+    let seen2 = Arc::clone(&seen);
+    let voice = Arc::new(voice);
+    let session = move |tx: mpsc::Sender<OrchestratorEvent>| -> Session {
+        let begun = std::time::Instant::now();
+        let start = Duration::from_secs(1);
+        let voice = Arc::clone(&voice);
+        let (tap, stats) = tokio::sync::watch::channel(AudioStats {
+            captured: start,
+            last_sound: Some(voice(Duration::ZERO)),
+            ..AudioStats::default()
+        });
+        let stop = StopHandle::default();
+        let (stop2, seen) = (stop.clone(), Arc::clone(&seen2));
+        let run: SessionRun = Box::pin(async move {
+            while !stop2.is_stopped() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+                let now = begun.elapsed();
+                tap.send_modify(|s| {
+                    *s = AudioStats {
+                        captured: start + now,
+                        last_sound: Some(voice(now)),
+                        ..AudioStats::default()
+                    }
+                });
+            }
+            *seen.lock().unwrap() = Some(begun.elapsed());
+            drop(tx.send(OrchestratorEvent::Done("hi".into())).await);
+            Ok(SessionOutcome::Completed {
+                transcript: "hi".into(),
+            })
+        });
+        Session {
+            run,
+            stop,
+            stats: Some(stats),
+        }
+    };
+    let mut controller = DesktopController::builder()
+        .trigger(ScriptedTrigger::new([
+            TriggerEdge::Press,
+            TriggerEdge::Release,
+        ]))
+        .injector(MockInjector::new())
+        .indicator(MockIndicator::new())
+        .session(session)
+        .stop_tail(Duration::from_millis(400))
+        .stop_quiet(Duration::from_millis(100))
+        .build();
+    controller.run().await;
+    seen.lock().unwrap().take().expect("the session ended")
+}
+
+/// The input was already quiet at the press: nothing is left for a tail to
+/// catch, so capture stops at once.
+#[tokio::test]
+async fn a_release_into_quiet_stops_capture_at_once() {
+    let elapsed = stopped_after(|_| Duration::from_millis(700)).await;
+    assert!(
+        elapsed < Duration::from_millis(100),
+        "stopped after {elapsed:?}"
+    );
+}
+
+/// The voice is still going at the press and stops 150 ms later: capture
+/// ends when 100 ms of quiet has followed, well short of the cap and not
+/// before the voice has ended.
+#[tokio::test]
+async fn a_release_into_speech_waits_for_it_to_end_and_then_for_quiet() {
+    let elapsed =
+        stopped_after(|now| Duration::from_secs(1) + now.min(Duration::from_millis(150))).await;
+    assert!(
+        elapsed >= Duration::from_millis(250),
+        "stopped after {elapsed:?}"
+    );
+    assert!(
+        elapsed < Duration::from_millis(380),
+        "stopped after {elapsed:?}"
+    );
+}
+
+/// The voice never stops: the cap ends capture.
+#[tokio::test]
+async fn a_release_into_endless_speech_stops_at_the_cap() {
+    let elapsed = stopped_after(|now| Duration::from_secs(1) + now).await;
+    assert!(
+        elapsed >= Duration::from_millis(400),
+        "stopped after {elapsed:?}"
+    );
+    assert!(
+        elapsed < Duration::from_millis(560),
+        "stopped after {elapsed:?}"
+    );
+}
+
 /// Regression (manual test report, 2026-07-31; found while fixing the
 /// focus-loss bugs — confirmed present even in the pre-2026-07-31 code, so
 /// independent of those fixes): a `Transcribing` liveness ping that lands in

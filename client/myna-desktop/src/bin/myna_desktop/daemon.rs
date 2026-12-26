@@ -3,17 +3,22 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-/// How long capture goes on after the stop press: the last word is often
+/// The most capture goes on after the stop press: the last word is often
 /// still being said as the key comes up.
 const STOP_TAIL: Duration = Duration::from_millis(250);
 
-/// `STOP_TAIL`, or the milliseconds `MYNA_STOP_TAIL_MS` names: the lab runs
-/// a control without the tail.
-fn stop_tail() -> Duration {
-    std::env::var("MYNA_STOP_TAIL_MS")
+/// The tail ends once the input has been quiet this long, and does not start
+/// at all when it already had been at the press.
+const STOP_QUIET: Duration = Duration::from_millis(100);
+
+/// The environment's milliseconds for `name`, or `default`: the lab runs a
+/// control without the tail (`MYNA_STOP_TAIL_MS=0`) and with the whole of it
+/// (`MYNA_STOP_QUIET_MS=0`).
+fn env_ms(name: &str, default: Duration) -> Duration {
+    std::env::var(name)
         .ok()
         .and_then(|ms| ms.parse().ok())
-        .map_or(STOP_TAIL, Duration::from_millis)
+        .map_or(default, Duration::from_millis)
 }
 
 use futures_util::future::{BoxFuture, FutureExt};
@@ -340,7 +345,8 @@ pub(super) async fn run_controller(
             }),
         ))
         .preedit(live.preedit.clone())
-        .stop_tail(stop_tail())
+        .stop_tail(env_ms("MYNA_STOP_TAIL_MS", STOP_TAIL))
+        .stop_quiet(env_ms("MYNA_STOP_QUIET_MS", STOP_QUIET))
         .auto_stop(live.auto_stop.clone())
         .processor(wired.pipeline);
     let builder = match &pump_bus {
