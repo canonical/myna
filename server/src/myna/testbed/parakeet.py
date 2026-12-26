@@ -146,8 +146,12 @@ INT8_ENCODER_FILE = "encoder-model.int8.onnx"
 
 # Float export for the GPU engine, made from NVIDIA's .nemo checkpoint by
 # dev/parakeet/export_parakeet_onnx.py: NeMo's exporter output as is. A dir
-# carries one precision, so the decoder_joint file present decides which.
+# carries one precision, so the decoder_joint file present decides which. The
+# exception is the fp16 encoder (dev/parakeet/convert_encoder_fp16.py): the
+# fp32 joint stays, and on CUDA an ``encoder-model.fp16.onnx`` beside it is the
+# encoder served.
 FP32_ENCODER_FILE = "encoder-model.onnx"
+FP16_ENCODER_FILE = "encoder-model.fp16.onnx"
 FP32_JOINT_FILE = "decoder_joint-model.onnx"
 INT8_JOINT_FILE = "decoder_joint-model.int8.onnx"
 
@@ -156,13 +160,14 @@ Device = Literal["cpu", "cuda"]
 
 @dataclass(frozen=True)
 class ModelFiles:
-    precision: Literal["int8", "fp32"]
+    precision: Literal["int8", "fp32", "fp16"]
     encoder: str
     decoder_joint: str
 
 
-def model_files(model_dir: str) -> ModelFiles:
-    """The encoder and decoder_joint a model dir carries, by precision."""
+def model_files(model_dir: str, device: Device = "cpu") -> ModelFiles:
+    """The encoder and decoder_joint a model dir carries, by precision. On
+    CUDA an fp16 encoder beside the fp32 joint is preferred to the fp32 one."""
     present = [
         joint
         for joint in (INT8_JOINT_FILE, FP32_JOINT_FILE)
@@ -175,6 +180,8 @@ def model_files(model_dir: str) -> ModelFiles:
     joint = os.path.join(model_dir, present[0])
     if present[0] == INT8_JOINT_FILE:
         files = ModelFiles("int8", os.path.join(model_dir, INT8_ENCODER_FILE), joint)
+    elif device == "cuda" and os.path.exists(os.path.join(model_dir, FP16_ENCODER_FILE)):
+        files = ModelFiles("fp16", os.path.join(model_dir, FP16_ENCODER_FILE), joint)
     else:
         files = ModelFiles("fp32", os.path.join(model_dir, FP32_ENCODER_FILE), joint)
     if not os.path.exists(files.encoder):
@@ -600,7 +607,7 @@ class _ParakeetOnnx:
     def __init__(
         self, model_dir: str, *, device: Device = "cpu", encoder_threads: int | None = None
     ) -> None:
-        files = model_files(model_dir)
+        files = model_files(model_dir, device)
         if device == "cuda" and files.precision == "int8":
             # The int8 graphs are CPU kernels (dynamic quantisation): CUDA
             # would run a few nodes and copy around the rest.
@@ -639,6 +646,15 @@ class _ParakeetOnnx:
         )
         encoder_opts = opts(encoder_threads or _encoder_threads())
         _log.info("parakeet encoder: %s on %s", files.precision, device)
+        # An fp16 encoder is a GPU graph; the CPU serves the fp32 one beside it.
+        fp32_encoder = os.path.join(model_dir, FP32_ENCODER_FILE)
+        self._cpu_encoder = (
+            files.encoder
+            if files.precision != "fp16"
+            else fp32_encoder
+            if os.path.exists(fp32_encoder)
+            else None
+        )
         try:
             self._encoder = ort.InferenceSession(files.encoder, encoder_opts, providers=providers)
         except Exception:
@@ -648,7 +664,9 @@ class _ParakeetOnnx:
             if device != "cuda":
                 raise
             _log.exception("parakeet: the CUDA provider failed to start")
-            self._encoder = ort.InferenceSession(files.encoder, encoder_opts, providers=cpu)
+            self._encoder = ort.InferenceSession(
+                self._cpu_encoder_file(), encoder_opts, providers=cpu
+            )
         # ORT drops to the CPU with only a log line when the CUDA provider
         # cannot load: no libcuda.so.1 in the snap, a driver older than CUDA 13,
         # a kernel module that did not build. The session it built is a
@@ -658,6 +676,10 @@ class _ParakeetOnnx:
         if self.gpu_unavailable:
             _log.warning("parakeet: the CUDA provider did not load; serving on the CPU")
             device, providers = "cpu", cpu
+            if files.precision == "fp16":
+                self._encoder = ort.InferenceSession(
+                    self._cpu_encoder_file(), encoder_opts, providers=cpu
+                )
         self.device: Device = device
         self._files, self._encoder_opts, self._joint_opts = files, encoder_opts, opts(1)
         self._device_lock = threading.Lock()
@@ -681,6 +703,13 @@ class _ParakeetOnnx:
         # about to become resident, so it's the earliest place a too-small
         # limit is known. See myna.server.lifecycle.MemoryPressureMonitor.
         self.pressure_monitor = MemoryPressureMonitor()
+
+    def _cpu_encoder_file(self) -> str:
+        if self._cpu_encoder is None:
+            raise RuntimeError(
+                f"the fp16 encoder needs the GPU and {FP32_ENCODER_FILE} is not in the model dir"
+            )
+        return self._cpu_encoder
 
     def _joint_buffers(self) -> _JointBuffers:
         """Fresh IOBinding + pre-allocated buffers for one `_decode_sequence`
@@ -1062,7 +1091,7 @@ class _ParakeetOnnx:
                 return
             cpu = ["CPUExecutionProvider"]
             self._encoder = ort.InferenceSession(
-                self._files.encoder, self._encoder_opts, providers=cpu
+                self._cpu_encoder_file(), self._encoder_opts, providers=cpu
             )
             self._decoder_joint = ort.InferenceSession(
                 self._files.decoder_joint, self._joint_opts, providers=cpu
