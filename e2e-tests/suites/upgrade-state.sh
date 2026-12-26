@@ -145,6 +145,7 @@ assert_dict "idle after the stop" 'wait_until 20 dictation_state_is idle'
 assert_soon "the new daemon appended to the same history" \
     "[ \$(wc -l < $HISTORY) -gt \$(wc -l < myna-shot/out/history-before) ]"
 dict 'mic_stop' >/dev/null 2>&1
+assert_apt "gdb is there for Settings' critical trap" gdb
 on 'cp /usr/bin/myna-config myna-shot/myna-config' >/dev/null 2>&1
 S=shots/upgrade-state
 # The custom setup must be in the window the moment it is up, as a user who
