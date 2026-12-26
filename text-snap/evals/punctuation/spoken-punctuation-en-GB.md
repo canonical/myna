@@ -449,3 +449,11 @@ prompt: Could you let me know when the parcel arrives
 golden: Could you let me know when the parcel arrives?
 ```
 
+
+```case
+id: 51
+tags: comma, semicolon, colon, proper-noun
+options: +sentence
+prompt: We met Sarah comma then London semicolon then Paris colon all good
+golden: We met Sarah, then London; then Paris: all good
+```
