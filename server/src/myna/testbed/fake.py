@@ -108,6 +108,7 @@ class FakeAdapter:
         transcript: str | None = None,
         error: str | None = None,
         record_pcm: str | Path | None = None,
+        hold_final: float = 0.0,
     ) -> None:
         if script is None:
             if error:
@@ -121,6 +122,7 @@ class FakeAdapter:
         self._streaming = streaming
         self._keywords = keywords
         self._record = Path(record_pcm) if record_pcm else None
+        self._hold_final = hold_final
         self._sessions = 0
 
     @property
@@ -180,6 +182,7 @@ class FakeAdapter:
             if not terminal_emitted:
                 if self._done_after_audio_ends:
                     await audio_done.wait()
+                await asyncio.sleep(self._hold_final)
                 await emit(TranscriptionDone(text=" ".join(finals)))
         finally:
             await drain

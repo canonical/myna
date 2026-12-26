@@ -136,6 +136,22 @@ async def test_the_fake_adapter_can_keep_the_audio_it_was_sent(tmp_path):
     )
 
 
+async def test_the_fake_adapter_can_hold_its_final_after_the_audio_ends(tmp_path):
+    """A test that takes the backend from a dictation that is finalizing needs
+    the closing event to come later than the end of audio."""
+    clip = load_manifest(make_manifest(tmp_path))[0]
+    times = {}
+    for hold in (0.0, 0.4):
+        adapter = FakeAdapter(hold_final=hold)
+        record = await Harness().run(
+            client=LoopbackClient(adapter),
+            candidate=adapter.candidate,
+            source=clip.open_source(),
+        )
+        times[hold] = record.events[-1].t - record.audio_end_t
+    assert times[0.4] - times[0.0] == pytest.approx(0.4, abs=0.15)
+
+
 async def test_harness_records_when_each_chunk_was_sent(tmp_path):
     """The feed schedule is what lets a later reader audit pacing."""
     clip = load_manifest(make_manifest(tmp_path))[0]
