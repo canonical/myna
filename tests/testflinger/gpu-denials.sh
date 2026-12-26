@@ -126,7 +126,19 @@ if [ "$engine" = parakeet ]; then
     ! grep -q "serving on the CPU\|did not load" "$W/$engine.server.log" || { say "FAIL the engine fell back to the CPU"; fail=1; }
 fi
 if [ "${GATE_TYPED:-1}" = 0 ]; then
-    say "note: typing not required here (a headless session has no focused field)"
+    # A headless session has no focused field to type into: the engine's
+    # transcript of the same phrase, through the daemon's own client, stands
+    # in. A GPU engine that loads and then outputs nothing fails here.
+    sudo -n cp "$W/phrase.wav" /var/snap/myna/current/gate-phrase.wav
+    { printf '\n'; sleep 40; } | (cd / && timeout 120 sudo -n myna.testbed \
+        --clip /var/snap/myna/current/gate-phrase.wav --language en --mode batch) >"$W/$engine.transcript" 2>&1
+    text=$(grep '^✓ ' "$W/$engine.transcript" | tail -n1 | tr '[:upper:]' '[:lower:]')
+    say "transcript: $text"
+    heard=0
+    for w in quick brown fox jumps lazy dog; do
+        case $text in *"$w"*) heard=$((heard + 1)) ;; esac
+    done
+    [ "$heard" -ge 3 ] || { say "FAIL the engine's transcript has $heard of the 6 phrase words"; fail=1; }
 elif ! { [ "$after" -gt "$before" ] && tail -n1 "$HOME/snap/myna/common/.config/glib-2.0/settings/history.jsonl" | grep -q '"outcome":"typed"'; }; then
     say "FAIL no dictation was typed"; fail=1
 fi
