@@ -331,6 +331,10 @@ build-deb-source: ## Stage the myna-config Debian source (orig tarball + tree) i
 build-deb: ## Build the myna-config deb into target/deb/<series> in a clean chroot (sbuild; extra flags via SBUILD_ARGS)
 	stage=$$(./myna-config-deb/build-source.sh) && cd "$$stage" && $(HEAVY) $(TIMED) sbuild --build-dir="$$(dirname "$$stage")" $(SBUILD_ARGS)
 
+.PHONY: build-deb-native
+build-deb-native: ## Build the native myna packages (myna-native-deb/) into target/deb-native/<series> in a clean chroot (sbuild; extra flags via SBUILD_ARGS)
+	stage=$$(./myna-native-deb/build-source.sh | tail -1) && cd "$$stage" && $(HEAVY) $(TIMED) sbuild --build-dir="$$(dirname "$$stage")" $(SBUILD_ARGS)
+
 # The host venv, for editors and the in-tree bench scripts. The workshop has
 # its own (shadowing this one with a mount), so nothing under `test` or
 # `coverage` needs this; and a snapcraft build container that mounts the tree

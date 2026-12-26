@@ -44,7 +44,7 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
         run: |
-          pattern='^(myna-config-deb/|client/(myna-config|myna-control|myna-core|myna-graphs|myna-settings|myna-platform|myna-platform-linux|myna-freedesktop|myna-audio|fcitx5-addon|data|build-support)/|client/Cargo\.(toml|lock)$|extensions/myna-shell/|dev/(version|stage-extension|check-shell-version)\.sh$|\.github/actions/sbuild-chroot/|\.github/workflows/deb\.yml$)'
+          pattern='^(myna-config-deb/|myna-native-deb/|install/|client/(myna-text|myna-piper|myna-diarization|myna-cli|myna-desktop|myna-hud|myna-captions|myna-orchestrator|myna-providers)/|server/src/|client/(myna-config|myna-control|myna-core|myna-graphs|myna-settings|myna-platform|myna-platform-linux|myna-freedesktop|myna-audio|fcitx5-addon|data|build-support)/|client/Cargo\.(toml|lock)$|extensions/myna-shell/|dev/(version|stage-extension|check-shell-version)\.sh$|\.github/actions/sbuild-chroot/|\.github/workflows/deb\.yml$)'
           if [ "$GITHUB_REF" = refs/heads/main ] && [ "$GITHUB_EVENT_NAME" = push ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null &&
             ! git diff --name-only "$BEFORE" "$GITHUB_SHA" | grep -qE "$pattern"; then
             echo "deb=false" >> "$GITHUB_OUTPUT"
@@ -115,6 +115,63 @@ jobs:
           name: myna-config-${{ matrix.series }}-${{ matrix.arch }}
           retention-days: 14
           path: target/deb/${{ matrix.series }}/*.deb
+          if-no-files-found: error
+
+  # The native packages (myna-native-deb/, .kb/packaging-native-deb.md): the
+  # snapless stack as debs, built offline from vendored crates. Lintian gates.
+  # resolute is the gate. noble cannot build it (libadwaita 1.5 < 1.6, no
+  # libgtk4-layer-shell, cargo 1.75 < 1.85), so it is not in the matrix; the
+  # newer series report without failing the run until one has been seen green.
+  native:
+    needs: changes
+    if: needs.changes.outputs.deb == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {series: resolute, arch: amd64, gate: true}
+          - {series: resolute, arch: arm64, gate: true}
+          - {series: stonking, arch: amd64, gate: false}
+          - {series: tenacious, arch: amd64, gate: false}
+    name: native (${{ matrix.series }}, ${{ matrix.arch }})
+    continue-on-error: ${{ !matrix.gate }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: ./.github/actions/sbuild-chroot
+        with:
+          series: ${{ matrix.series }}
+          arch: ${{ matrix.arch }}
+
+      # sbuild exits 0 whatever lintian says: its verdict is read from the log.
+      - name: Build and lintian
+        env:
+          DEB_BUILD_OPTIONS: nocheck
+        run: |
+          series=${{ matrix.series }}
+          SERIES=$series make build-deb-native \
+            SBUILD_ARGS="--chroot-mode=unshare --no-clean-source --profiles=nocheck --run-lintian --lintian-opt=--suppress-tags=newer-standards-version,unknown-debian-watch-file-standard"
+          log=$(ls target/deb-native/"$series"/myna_*_${{ matrix.arch }}.build)
+          grep -E '^([EW]: |Lintian: )' "$log" || true
+          grep -Eqx 'Lintian: (pass|successful)' "$log"
+
+      - if: failure()
+        run: cp -L target/deb-native/${{ matrix.series }}/myna_*_${{ matrix.arch }}.build sbuild.log
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sbuild-native-log-${{ matrix.series }}-${{ matrix.arch }}
+          retention-days: 14
+          path: sbuild.log
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: myna-native-${{ matrix.series }}-${{ matrix.arch }}
+          retention-days: 14
+          path: target/deb-native/${{ matrix.series }}/*.deb
           if-no-files-found: error
 
   # The workspace's tests (`cargo test --release --workspace`), in the same
