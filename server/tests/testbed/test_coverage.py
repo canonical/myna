@@ -118,6 +118,29 @@ def test_room_tone_is_not_speech_and_speech_is():
     assert has_speech(_speech(20.0))
 
 
+def _at_dbfs(audio: np.ndarray, level: float) -> np.ndarray:
+    """``audio`` scaled to an overall RMS of ``level`` dBFS."""
+    return audio * np.float32(10 ** (level / 20) / np.sqrt(np.mean(audio * audio)))
+
+
+@pytest.mark.parametrize("level", [-20, -40, -48, -56, -62, -66])
+def test_speech_from_a_quiet_microphone_is_speech(level):
+    """Whisper's streaming path skips a window with no speech, and it answered
+    empty text, silently, to every dictation below about -50 dBFS."""
+    assert has_speech(_at_dbfs(_speech(10.0), level))
+
+
+@pytest.mark.parametrize("level", [-30, -48, -60, -70, -80, -90])
+def test_room_tone_at_any_level_is_not_speech(level):
+    assert not has_speech(_at_dbfs(_tone(10.0, 0.01), level))
+
+
+def test_digital_silence_and_sixteen_bit_rounding_noise_are_not_speech():
+    assert not has_speech(_quiet(10.0))
+    rounding = np.random.default_rng(5).uniform(-0.5, 0.5, 10 * RATE) / 32768
+    assert not has_speech(rounding.astype(np.float32))
+
+
 def _offset(audio: np.ndarray, dc: float = -0.219) -> np.ndarray:
     """Issue #64's microphone: a -13 dBFS offset drifting at 15 Hz."""
     t = np.arange(len(audio), dtype=np.float32) / RATE
