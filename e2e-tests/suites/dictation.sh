@@ -130,7 +130,7 @@ assert_dict "the whole transcript is in the field" "wait_until 10 field_is plain
 evidence 4
 
 echo "-- 5. the key held 2 s starts a dictation (TEMPORARY LOOP, never land)"
-ROUNDS=${E2E_SECTION5_ROUNDS:-60}
+ROUNDS=${E2E_SECTION5_ROUNDS:-70}
 for round in $(seq 1 "$ROUNDS"); do
 echo "-- 5 round $round"
 assert_dict "r$round: the field is cleared" 'field_clear'
