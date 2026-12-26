@@ -155,6 +155,10 @@ lint-boundary: ## No snap knowledge (SNAP_*, /snap/, modelctl, snap run) in code
 lint-clock: ## No timer taken straight from tokio::time in client code: myna_clock holds waits to real time
 	python3 dev/checks/clock_timers.py
 
+.PHONY: lint-deb-crates
+lint-deb-crates: ## The Settings deb's source package stages every crate its members depend on by path
+	python3 dev/checks/deb_crates.py
+
 .PHONY: api
 api: ## Regenerate api/: the D-Bus interface, provider.env and IE115 descriptions
 	python3 -I dev/gen_api.py --write
