@@ -27,6 +27,7 @@ FILES = {
     "Unicode-3.0": ["LICENSE-UNICODE", "LICENSE"],
     "Zlib": ["LICENSE-ZLIB", "LICENSE-ZLIB.md", "LICENSE"],
     "BSD-3-Clause": ["LICENSE-BSD", "LICENSE"],
+    "BSD-2-Clause": ["LICENSE-BSD", "LICENSE"],
     "ISC": ["LICENSE-ISC", "LICENSE"],
     "0BSD": ["LICENSE-0BSD", "LICENSE"],
     "BSL-1.0": ["LICENSE-BOOST", "LICENSE"],
