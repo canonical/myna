@@ -49,6 +49,7 @@ snap remove --purge myna-parakeet
 # 2. The bench through the installed snap, the server profiling.
 lab_bench
 profile_on
+export MYNA_PROFILE_DIR="$PROFILE" MYNA_PROFILE_NAME=server
 $BENCH run --config "$HERE/latency.yaml" 2>&1 | tee latency.out || true
 snap stop myna-parakeet.server || true
 collect cpu
@@ -59,6 +60,7 @@ cat latency-summary.out
 if command -v nvidia-smi >/dev/null && nvidia-smi >/dev/null 2>&1; then
     snap remove --purge myna-parakeet || true
     profile_on 'Environment=MYNA_ORT_PROFILE=1'
+    export MYNA_ORT_PROFILE=1
     $BENCH run --config "$HERE/gpu.yaml" 2>&1 | tee gpu-bench.out || true
     snap stop myna-parakeet.server || true
     nvidia-smi --query-gpu=name,driver_version,clocks.max.sm --format=csv > gpu-nvidia-smi.out 2>&1 || true
