@@ -123,6 +123,18 @@ mod tests {
         });
     }
 
+    #[test]
+    fn a_refused_entry_is_marked_invalid_and_cleared_again() {
+        crate::ui::on_gtk_thread(|| {
+            adw::init().unwrap();
+            let entry = gtk::Entry::new();
+            mark_invalid(&entry, true);
+            assert!(entry.has_css_class("error"));
+            mark_invalid(&entry, false);
+            assert!(!entry.has_css_class("error"));
+        });
+    }
+
     /// `said` in a toast over a `width` pixel window: what is cut off.
     fn cut_off(shot: &str, width: i32, details: bool) -> Vec<String> {
         use crate::processing_ui::tests::{pump, save_shot, settle_layout, shots_dir};
