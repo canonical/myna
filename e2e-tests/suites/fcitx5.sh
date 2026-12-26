@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # snapshot: dictation
 # desktops: gnome kde
-# shard: 5
+# shard: 27
 # requires: E2E_MYNA_SNAP E2E_MYNA_DEB
 # Dictation through fcitx5, as a Chinese user has it: fcitx5 with pinyin is the
 # session's input method before Myna's package is there. The confined daemon,

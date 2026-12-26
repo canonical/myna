@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: installed
-# shard: 4
+# shard: 31
 # the Transcribe page run of a11y-orca-tabs, on its own so the three run in different
 # shards: see that suite.
 set -uo pipefail

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: translation
-# shard: 27
+# shard: 15
 # Read aloud on the installed snaps, on the real models: the ready-made
 # Interpreter types English and speaks Spanish in a myna-piper voice;
 # deleted and added again it still does, and when the voice snap is what

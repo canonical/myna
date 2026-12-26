@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # snapshot: bare
 # desktops: kde
-# shard: 19
+# shard: 28
 # What a person sees in onboarding while the network under the model install
 # misbehaves, and that Install works afterwards. The network is shaped from
 # the host, on the VM's tap device (LXD's rate limit for a slow link, an
