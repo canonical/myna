@@ -28,6 +28,13 @@ user() { sudo -u "$U" env XDG_RUNTIME_DIR="$RT" DBUS_SESSION_BUS_ADDRESS="unix:p
 loginctl enable-linger "$U"
 systemctl start "user@$uid.service"
 for _ in $(seq 30); do [ -S "$RT/bus" ] && break; sleep 1; done
+# The dictation indicator on GNOME is this tree's Shell extension, which hosts
+# the HUD; the image has no packaged one. Enabled before the Shell starts.
+EXT=/usr/local/share/gnome-shell/extensions/myna-shell@canonical.com
+mkdir -p "$EXT"
+cp -r "$HERE"/../../extensions/myna-shell/. "$EXT"/
+rm -rf "$EXT/test"
+user gsettings set org.gnome.shell enabled-extensions "['myna-shell@canonical.com']"
 user systemd-run --user --unit=lab-shell gnome-shell --headless --wayland --no-x11 --virtual-monitor 1600x1000
 for _ in $(seq 60); do [ -S "$RT/wayland-0" ] && break; sleep 1; done
 [ -S "$RT/wayland-0" ] || { user journalctl --user -u lab-shell --no-pager || true; echo "no Wayland compositor" >&2; exit 1; }
