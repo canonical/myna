@@ -222,6 +222,12 @@ hears)
     # The daemon's capture level while it records: non-zero only if the
     # virtual microphone's audio arrives (as dictation_hears_audio).
     dbus=(com.canonical.Myna.Dictation /com/canonical/Myna/Dictation com.canonical.Myna.Dictation)
+    # The dictation before this check may still be finalizing: a press then
+    # is dropped, and the check would toggle a session on at its end.
+    for _ in $(seq 40); do
+        [ "$(busctl --user get-property "${dbus[@]}" State)" = 's "idle"' ] && break
+        sleep 0.5
+    done
     snap run myna.toggle
     peak=0
     for _ in $(seq 20); do
