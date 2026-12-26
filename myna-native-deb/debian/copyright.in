@@ -13,17 +13,14 @@ Files: debian/*
 Copyright: 2026 Canonical Ltd.
 License: AGPL-3.0+
 
-Files: myna-config/data/com.canonical.Myna.Config.metainfo.xml
-Copyright: 2025-2026 Canonical Ltd.
-License: CC0-1.0
-
-Files: myna-config/data/enter-shortcut.svg
- myna-config/data/enter-shortcut-dark.svg
-Copyright: 2016 Georges Basile Stavracas Neto
- 2023 kramo
-Comment: From gnome-control-center's panels/keyboard/enter-keyboard-shortcut.svg,
- recoloured.
-License: GPL-2.0+
+Files: text-snap/models/model-disfluency-en/*
+Copyright: 2026 Canonical Ltd.
+Comment: The disfluency tagger is fine-tuned from microsoft/MiniLM-L12-H384-uncased
+ (MIT, Copyright (c) Microsoft Corporation) on text derived from SODA (Kim et
+ al.) and Synthetic-Persona-Chat (Jandaghi et al., Google), both CC-BY-4.0, with
+ changes made: sentence extraction and synthetic disfluency injection. See the
+ NOTICE file of the model directory.
+License: Apache-2.0
 
 License: AGPL-3.0+
  This program is free software: you can redistribute it and/or modify it

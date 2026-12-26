@@ -7,11 +7,14 @@
 # one; what differs is what the run puts into a copy of it.
 #
 # Usage: native/run.sh --release noble|resolute|stonking [--desktop gnome|xubuntu|kde]
-#                      --bin DIR [--models CACHE] [--uv PATH] [SUITE ...]
+#                      --bin DIR|--debs DIR [--models CACHE] [--uv PATH] [SUITE ...]
 #   --bin DIR      the release binaries `make install` installs (myna,
 #                  myna-desktop, myna-hud, myna-captions, myna-config,
 #                  myna-text, myna-piper, myna-diarization, myna-hud-host),
 #                  built on the oldest glibc, as the snap lanes' are
+#   --debs DIR     instead of --bin: the native packages (myna_*.deb of
+#                  myna-native-deb/, and myna-config's), installed with apt in
+#                  place of `make install`; their suites are named debs-*
 #   --models DIR   the content-addressed blob cache the fetcher fills and
 #                  reads (default .run/native-models); the run fetches into
 #                  it what the lane's models need, then pushes the blobs, so
@@ -31,12 +34,13 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 source "$HERE/../vm/lib.sh"
 REPO=$(git -C "$HERE" rev-parse --show-toplevel)
 
-REL='' BIN='' MODELS_CACHE=$RUN_DIR/native-models UV=$(command -v uv || true) SUITES=() NAMED=''
+REL='' BIN='' DEBS='' MODELS_CACHE=$RUN_DIR/native-models UV=$(command -v uv || true) SUITES=() NAMED=''
 while [ $# -gt 0 ]; do
     case $1 in
         --release) REL=$2; shift 2 ;;
         --desktop) E2E_DESKTOP=$2; shift 2 ;;
         --bin) BIN=$2; shift 2 ;;
+        --debs) DEBS=$2; shift 2 ;;
         --models) MODELS_CACHE=$2; shift 2 ;;
         --uv) UV=$2; shift 2 ;;
         -h|--help) sed -n '2,/^set -euo/p' "$0" | sed '$d;s/^# \{0,1\}//'; exit 0 ;;
@@ -45,8 +49,12 @@ while [ $# -gt 0 ]; do
 done
 check_release "$REL"
 check_desktop
-[ -d "$BIN" ] || { echo "--bin DIR: the built binaries" >&2; exit 2; }
-[ -x "$UV" ] || { echo "no uv: --uv PATH" >&2; exit 2; }
+if [ -n "$DEBS" ]; then
+    compgen -G "$DEBS/*.deb" >/dev/null || { echo "--debs DIR: no .deb in it" >&2; exit 2; }
+else
+    [ -d "$BIN" ] || { echo "--bin DIR (or --debs DIR): the built binaries" >&2; exit 2; }
+    [ -x "$UV" ] || { echo "no uv: --uv PATH" >&2; exit 2; }
+fi
 VM=${E2E_NATIVE_VM:-$(vm_name "$REL")}
 TAG=native-$E2E_DESKTOP-$REL
 RUN_SUFFIX=${E2E_RUN_SUFFIX:--$$}
@@ -62,7 +70,11 @@ export E2E_NATIVE_FAMILIES=${E2E_NATIVE_FAMILIES:-whisper fake}
 E2E_SUITE_TIMEOUT=${E2E_SUITE_TIMEOUT:-2400}
 [ ${#SUITES[@]} = 0 ] || NAMED=1
 if [ ${#SUITES[@]} = 0 ]; then
-    for f in "$HERE"/suites/*.sh; do SUITES+=("$(basename "$f" .sh)"); done
+    for f in "$HERE"/suites/*.sh; do
+        # The debs-* suites are for --debs, the others for --bin.
+        case $(basename "$f") in debs-*) [ -n "$DEBS" ] || continue ;; *) [ -z "$DEBS" ] || continue ;; esac
+        SUITES+=("$(basename "$f" .sh)")
+    done
 fi
 
 cleanup() {
@@ -108,18 +120,26 @@ boot_copy() {
 # copy of that, so no suite sees another's state.
 prepare() {
     local started=$EPOCHSECONDS proxy
-    echo "== prepare: $VM/rig, snapd purged, make install, models"
+    echo "== prepare: $VM/rig, snapd purged, ${DEBS:+the packages}${DEBS:-make install}, models"
     boot_copy "$VM/rig" "$PREP"
-    lxc exec "$PREP" -- mkdir -p /root/src /root/bin
-    git -C "$REPO" archive HEAD | lxc exec "$PREP" -- tar -x -C /root/src
-    tar -C "$BIN" -c . | lxc exec "$PREP" -- tar -x -C /root/bin
-    lxc file push --mode 0755 "$UV" "$PREP/usr/local/bin/uv"
-    lxc file push --mode 0755 "$HERE/guest-install.sh" "$PREP/root/guest-install.sh"
     proxy=$(apt_proxy)
     mkdir -p "$RUN_DIR/artifacts"
-    lxc exec "$PREP" --env APT_PROXY="$proxy" --env E2E_NATIVE_FAMILIES="$E2E_NATIVE_FAMILIES" \
-        --env MYNA_VERSION="$(MYNA_VERSION_STRICT=${MYNA_VERSION_STRICT:-} "$REPO/dev/version.sh")" \
-        -- /root/guest-install.sh 2>&1 | tee "$RUN_DIR/artifacts/prepare-$TAG.log" | tail -n 12
+    if [ -n "$DEBS" ]; then
+        lxc exec "$PREP" -- mkdir -p /root/debs
+        tar -C "$DEBS" -c --wildcards '*.deb' | lxc exec "$PREP" -- tar -x -C /root/debs
+        lxc file push --mode 0755 "$HERE/guest-install-debs.sh" "$PREP/root/guest-install.sh"
+        lxc exec "$PREP" --env APT_PROXY="$proxy" -- /root/guest-install.sh \
+            2>&1 | tee "$RUN_DIR/artifacts/prepare-$TAG.log" | tail -n 16
+    else
+        lxc exec "$PREP" -- mkdir -p /root/src /root/bin
+        git -C "$REPO" archive HEAD | lxc exec "$PREP" -- tar -x -C /root/src
+        tar -C "$BIN" -c . | lxc exec "$PREP" -- tar -x -C /root/bin
+        lxc file push --mode 0755 "$UV" "$PREP/usr/local/bin/uv"
+        lxc file push --mode 0755 "$HERE/guest-install.sh" "$PREP/root/guest-install.sh"
+        lxc exec "$PREP" --env APT_PROXY="$proxy" --env E2E_NATIVE_FAMILIES="$E2E_NATIVE_FAMILIES" \
+            --env MYNA_VERSION="$(MYNA_VERSION_STRICT=${MYNA_VERSION_STRICT:-} "$REPO/dev/version.sh")" \
+            -- /root/guest-install.sh 2>&1 | tee "$RUN_DIR/artifacts/prepare-$TAG.log" | tail -n 12
+    fi
     # The fetcher reads its blobs from the user's cache.
     on_vm "$PREP" 'mkdir -p .cache/myna/models/blobs'
     tar -C "$MODELS_CACHE" -c . | lxc exec "$PREP" -- tar -x -C /home/ubuntu/.cache/myna/models/blobs --no-same-owner
