@@ -50,9 +50,13 @@ _LOUD_RATIO = 0.25
 # when its loud tenth stands clear of its own quiet tenth. Measured p90/p10:
 # 1.09 for noise at any level, 4.9 for the worst clip of the balanced corpus
 # and 5.6 for the worst region of the deliberately gapless stress clip. The
-# absolute minimum is _AdaptiveVad's own speech threshold (strategies.py).
+# absolute minimum only rules out digital silence and 16-bit rounding noise
+# (about 3e-5): it sits at -70 dBFS, below speech from a very quiet microphone
+# (a -66 dBFS clip has a loud tenth near 1e-3). At 0.004 (-48 dBFS) Whisper's
+# streaming path heard nothing in speech 18 dB lower than that and returned
+# empty text with no error.
 _SPEECH_OVER_FLOOR = 3.0
-_SPEECH_FLOOR = 0.004
+_SPEECH_FLOOR = 0.0003
 
 
 def _frame_rms(samples: NDArray[np.float32]) -> NDArray[np.float32] | None:
