@@ -1717,7 +1717,11 @@ class ParakeetAdapter:
                 asyncio.run_coroutine_threadsafe(emit_on_loop(progress), event_loop)
             if words and not display:
                 window = "".join(w.text for w in words)
-                _log.info("language window %r: %s", window[:120], emit.see(window, _LANGUAGE_SET))
+                _log.info(
+                    "language window of %d characters: %s",
+                    len(window),
+                    emit.see(window, _LANGUAGE_SET),
+                )
             return Hypothesis(words=[Word(w.text, w.start + offset, w.end + offset) for w in words])
 
         segments: list[Segment] = []
