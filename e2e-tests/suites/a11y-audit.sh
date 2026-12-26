@@ -9,7 +9,7 @@
 # every finding of every page and fails the run after the last step.
 # Runs on Xvfb on every desktop: the widgets are the toolkit's, not the
 # compositor's. What it cannot see: state shown by colour alone, which the
-# source audit in .kb/accessibility.md covers.
+# one case there is has the invalid state too (e2e-tests/AGENTS.md).
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
 source "$(dirname "$0")/lib.sh"
