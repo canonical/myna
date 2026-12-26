@@ -2,6 +2,6 @@
 Type=Application
 Name=Myna
 Comment=Offline dictation
-Exec=myna-desktop --spawn-providers /app/share/myna/providers.d
+Exec=myna-desktop --spawn-providers /app/engines
 Icon=com.canonical.Myna
 NoDisplay=true

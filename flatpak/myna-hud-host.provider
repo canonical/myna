@@ -1,0 +1,1 @@
+EXEC=case ":$XDG_CURRENT_DESKTOP:" in *:XFCE:*|*:KDE:*) ;; *) exit 78;; esac; MYNA_HUD_BINARY=/app/bin/myna-hud MYNA_CAPTIONS_BINARY=/app/bin/myna-captions exec /app/bin/myna-hud-host

@@ -1,0 +1,23 @@
+# The Parakeet speech engine (CPU, int8) as an extension of com.canonical.Myna:
+# `flatpak install com.canonical.Myna.Engine.parakeet`. Mounted at
+# /app/engines/parakeet, where the daemon's --spawn-providers finds
+# myna-parakeet.provider. The locked wheels are in site-packages; the server
+# package is the app's. The model is its own extension.
+id: com.canonical.Myna.Engine.parakeet
+runtime: com.canonical.Myna
+runtime-version: master
+sdk: org.gnome.Sdk//50
+sdk-commit: fcf073ab7f1b0ba0543e1bb4272f92c438ac6d4bb8f4c1a71ea79dfc8998cd4b
+build-extension: true
+separate-locales: false
+modules:
+  - name: parakeet
+    buildsystem: simple
+    build-commands:
+      - python3 -m pip install --no-index --no-deps --find-links=wheels --target=${FLATPAK_DEST}/site-packages wheels/*.whl
+      - find ${FLATPAK_DEST}/site-packages -name '*.pyc' -path '*__pycache__*' -delete
+      - install -Dm644 myna-parakeet.provider ${FLATPAK_DEST}/myna-parakeet.provider
+    sources:
+      - python-parakeet-sources.json
+      - type: file
+        path: myna-parakeet.provider

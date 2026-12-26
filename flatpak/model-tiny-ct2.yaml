@@ -1,0 +1,19 @@
+# Whisper tiny (CTranslate2), as an extension of com.canonical.Myna:
+# `flatpak install com.canonical.Myna.Model.tiny-ct2`. Mounted at
+# /app/models/tiny-ct2, which the engine's --model tiny-ct2 resolves. The files
+# and their hashes are the model registry's (model-tiny-ct2-sources.json,
+# written by sources.py).
+id: com.canonical.Myna.Model.tiny-ct2
+runtime: com.canonical.Myna
+runtime-version: master
+sdk: org.gnome.Sdk//50
+sdk-commit: fcf073ab7f1b0ba0543e1bb4272f92c438ac6d4bb8f4c1a71ea79dfc8998cd4b
+build-extension: true
+separate-locales: false
+modules:
+  - name: model
+    buildsystem: simple
+    build-commands:
+      - cp -r model/. ${FLATPAK_DEST}/
+    sources:
+      - model-tiny-ct2-sources.json

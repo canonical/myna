@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Generate the offline sources of the Flatpak manifest from the lock files.
 
-    flatpak/sources.py            rewrite cargo-sources.json and python-sources.json
-    flatpak/sources.py --check    exit 1 if either file is out of date
+    flatpak/sources.py            rewrite the three generated lists
+    flatpak/sources.py --check    exit 1 if one is out of date
 
 `cargo-sources.json` is one archive per crate in client/Cargo.lock (pinned by
 the lock's checksum) plus the config that makes cargo read them as a vendored
-directory. `python-sources.json` is one wheel per package in the Parakeet
+directory. `python-FAMILY-sources.json` is one wheel per package in an engine's
 environment (`uv export` of server/uv.lock for Python 3.13), the file of the
 lock that is compatible with CPython 3.13 on x86-64 glibc, pinned by the lock's
-hash. Regenerating needs `uv`; building needs nothing from the network but
+hash. `model-ARTIFACT-sources.json` is the registry's pin of an engine's model. Regenerating needs `uv`; building needs nothing from the network but
 these URLs.
 """
 
@@ -33,8 +33,9 @@ replace-with = "vendored-sources"
 directory = "cargo/vendor"
 """
 PLATFORMS = ["manylinux_2_28_x86_64", "manylinux_2_17_x86_64", "manylinux2014_x86_64", "linux_x86_64"]
-# The family the app ships; the others are more wheels and a model each.
-FAMILY = "parakeet"
+# The engine families the Flatpak ships as extensions: the server extra whose
+# wheels the engine needs, and the registry artifact its model is.
+ENGINES = {"parakeet": "model-parakeet-int8", "whisper": "model-tiny-ct2"}
 PYTHON = (3, 13)
 
 
@@ -76,11 +77,11 @@ def tags() -> list[Tag]:
     return wanted + list(compatible_tags(PYTHON, platforms=PLATFORMS))
 
 
-def python_sources() -> list[dict]:
+def python_sources(family: str) -> list[dict]:
     export = subprocess.run(
         [
             "uv", "export", "--frozen", "--no-dev", "--no-emit-project", "--no-header", "--no-annotate",
-            "--extra", FAMILY, "--python", f"{PYTHON[0]}.{PYTHON[1]}", "--project", str(ROOT / "server"),
+            "--extra", family, "--python", f"{PYTHON[0]}.{PYTHON[1]}", "--project", str(ROOT / "server"),
             "--format", "requirements-txt",
         ],
         check=True, capture_output=True, text=True,
@@ -112,15 +113,37 @@ def python_sources() -> list[dict]:
     return sources
 
 
+def model_sources(artifact_id: str) -> list[dict]:
+    """The registry's artifact of a model: its archive, or the files at its pinned URL."""
+    registry = json.loads((ROOT / "server/src/myna/models/data/speech.json").read_text())
+    artifact = next(a for a in registry["artifacts"] if a["id"] == artifact_id)
+    if "archive" in artifact:
+        archive = artifact["archive"]
+        return [
+            {
+                "type": "archive",
+                "archive-type": "zip",
+                "url": archive["url"],
+                "sha256": archive["sha256"],
+                "strip-components": 1,
+                "dest": "model",
+            }
+        ]
+    return [
+        {"type": "file", "url": artifact["base_url"] + f["name"], "sha256": f["sha256"], "dest": "model"}
+        for f in artifact["files"]
+    ]
+
+
 def render(sources: list[dict]) -> str:
     return json.dumps(sources, indent=2) + "\n"
 
 
 def main() -> int:
-    files = {
-        HERE / "cargo-sources.json": render(cargo_sources()),
-        HERE / "python-sources.json": render(python_sources()),
-    }
+    files = {HERE / "cargo-sources.json": render(cargo_sources())}
+    for family, artifact in ENGINES.items():
+        files[HERE / f"python-{family}-sources.json"] = render(python_sources(family))
+        files[HERE / f"{artifact}-sources.json"] = render(model_sources(artifact))
     if "--check" in sys.argv:
         stale = [path.name for path, text in files.items() if not path.exists() or path.read_text() != text]
         for name in stale:

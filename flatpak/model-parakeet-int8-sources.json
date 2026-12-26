@@ -1,0 +1,10 @@
+[
+  {
+    "type": "archive",
+    "archive-type": "zip",
+    "url": "https://github.com/Kieirra/murmure-model/releases/download/1.2.0/parakeet-tdt-0.6b-v3-int8.zip",
+    "sha256": "2adb3e2e6feaace71119eed506cb18401ac41b8daef1b6411a9e0ca5f12cacfe",
+    "strip-components": 1,
+    "dest": "model"
+  }
+]

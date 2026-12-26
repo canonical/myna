@@ -1,0 +1,23 @@
+# The Whisper speech engine (CPU) as an extension of com.canonical.Myna:
+# `flatpak install com.canonical.Myna.Engine.whisper`. Mounted at
+# /app/engines/whisper, where the daemon's --spawn-providers finds
+# myna-whisper.provider. The locked wheels are in site-packages; the server
+# package is the app's. The model is its own extension.
+id: com.canonical.Myna.Engine.whisper
+runtime: com.canonical.Myna
+runtime-version: master
+sdk: org.gnome.Sdk//50
+sdk-commit: fcf073ab7f1b0ba0543e1bb4272f92c438ac6d4bb8f4c1a71ea79dfc8998cd4b
+build-extension: true
+separate-locales: false
+modules:
+  - name: whisper
+    buildsystem: simple
+    build-commands:
+      - python3 -m pip install --no-index --no-deps --find-links=wheels --target=${FLATPAK_DEST}/site-packages wheels/*.whl
+      - find ${FLATPAK_DEST}/site-packages -name '*.pyc' -path '*__pycache__*' -delete
+      - install -Dm644 myna-whisper.provider ${FLATPAK_DEST}/myna-whisper.provider
+    sources:
+      - python-whisper-sources.json
+      - type: file
+        path: myna-whisper.provider

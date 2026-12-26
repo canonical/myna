@@ -1,13 +1,16 @@
-# Myna as a Flatpak: the dictation daemon, the HUD, the CLI and the Parakeet
-# speech provider (CPU, int8). Models are not in the app: Parakeet's int8 model
-# goes in $XDG_DATA_HOME/myna/models (an extension is the next step).
+# Myna as a Flatpak: the dictation daemon, the HUD and the CLI. Speech engines
+# and models are extensions (engine-*.yaml, model-*.yaml), installed with
+# `flatpak install` and mounted under /app/engines and /app/models, where the
+# daemon finds their providers. The app itself has no network.
 # Built by dev/flatpak-build.sh (`make flatpak`); everything it fetches is
 # pinned here or in the generated *-sources.json (flatpak/sources.py), and no
 # module has network access. See .kb/packaging-flatpak.md.
 app-id: com.canonical.Myna
 runtime: org.gnome.Platform
 runtime-version: '50'
+runtime-commit: c82961acd1b26075a73bb98ccffcbee2f6d7ce52bbd0888bdf616b0b073e06a0
 sdk: org.gnome.Sdk
+sdk-commit: fcf073ab7f1b0ba0543e1bb4272f92c438ac6d4bb8f4c1a71ea79dfc8998cd4b
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
   - org.freedesktop.Sdk.Extension.llvm21
@@ -24,6 +27,20 @@ finish-args:
   - --filesystem=xdg-cache/ibus
   - --filesystem=xdg-run/pipewire-0
   - --filesystem=xdg-run/myna:create
+# One extension per engine family (com.canonical.Myna.Engine.NAME, mounted at
+# /app/engines/NAME with its NAME.provider) and per model
+# (com.canonical.Myna.Model.ID, mounted at /app/models/ID).
+add-extensions:
+  com.canonical.Myna.Engine:
+    directory: engines
+    subdirectories: true
+    no-autodownload: true
+    autodelete: true
+  com.canonical.Myna.Model:
+    directory: models
+    subdirectories: true
+    no-autodownload: true
+    autodelete: true
 build-options:
   append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/llvm21/bin
   prepend-ld-library-path: /usr/lib/sdk/llvm21/lib
@@ -46,18 +63,22 @@ modules:
   - name: myna-python
     buildsystem: simple
     build-commands:
-      # The speech provider's environment: the runtime's Python and the locked
-      # wheels, then the package itself (pure Python).
-      - python3 -m venv /app/lib/myna/parakeet
-      - /app/lib/myna/parakeet/bin/python -m pip install --no-index --no-deps --find-links=wheels wheels/*.whl
-      - cp -r server/src/myna /app/lib/myna/parakeet/lib/python3.13/site-packages/
-      - find /app/lib/myna/parakeet/bin -type f ! -name 'python*' -delete
-      - find /app/lib/myna/parakeet -name '*.pyc' -path '*__pycache__*' -delete
+      # The server package (pure Python), which every engine runs: its wheels
+      # are the engine extension's.
+      - install -d /app/lib/myna/python
+      - cp -r server/src/myna /app/lib/myna/python/
+      - find /app/lib/myna/python -name '*.pyc' -path '*__pycache__*' -delete
     sources:
-      - python-sources.json
       - type: dir
         path: build/src/server
         dest: server
+
+  - name: blueprint-compiler
+    buildsystem: meson
+    sources:
+      - type: archive
+        url: https://download.gnome.org/sources/blueprint-compiler/0.20/blueprint-compiler-0.20.4.tar.xz
+        sha256: 1f1ecc84bcd698902d422f7de83d39229a209dd3016f6d2c3b0ed0ab123f6891
 
   - name: myna
     buildsystem: simple
@@ -65,12 +86,17 @@ modules:
       env:
         CARGO_NET_OFFLINE: 'true'
     build-commands:
-      - cd client && cargo build --release --offline --locked -p myna-desktop --bin myna-desktop -p myna-hud --bin myna-hud -p myna-cli --bin myna
-      - install -Dm755 -t /app/bin client/target/release/myna-desktop client/target/release/myna-hud client/target/release/myna
+      - cd client && cargo build --release --offline --locked -p myna-desktop --bin myna-desktop -p myna-hud --bin myna-hud -p myna-cli --bin myna -p myna-config --bin myna-config --bin myna-hud-host
+      - install -Dm755 -t /app/bin client/target/release/myna-desktop client/target/release/myna-hud client/target/release/myna client/target/release/myna-config client/target/release/myna-hud-host
       - install -Dm644 -t /app/share/glib-2.0/schemas client/data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml
       - glib-compile-schemas /app/share/glib-2.0/schemas
       - install -Dm644 client/data/icons/hicolor/scalable/apps/com.canonical.Myna.svg /app/share/icons/hicolor/scalable/apps/com.canonical.Myna.svg
-      - install -Dm644 flatpak/myna-parakeet.provider /app/share/myna/providers.d/myna-parakeet.provider
+      - install -Dm644 client/data/icons/hicolor/scalable/apps/com.canonical.Myna.Config.svg /app/share/icons/hicolor/scalable/apps/com.canonical.Myna.Config.svg
+      # Settings' translations, desktop entries and metainfo, as the deb's.
+      - sh client/myna-config/build/install-translations.sh client/myna-config/po stage
+      - cp -r stage/usr/share/. /app/share/
+      - install -d /app/engines /app/models
+      - install -Dm644 flatpak/myna-hud-host.provider /app/engines/myna-hud-host.provider
       - install -Dm644 flatpak/com.canonical.Myna.Dictation.service /app/share/dbus-1/services/com.canonical.Myna.Dictation.service
       - install -Dm644 flatpak/com.canonical.Myna.desktop /app/share/applications/com.canonical.Myna.desktop
     sources:

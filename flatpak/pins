@@ -1,0 +1,9 @@
+# The runtime, SDK and SDK extensions the build runs on, one commit each, as
+# `flatpak --user info --show-commit REF` reports it. dev/flatpak-build.sh
+# installs these exact commits and refuses any other; `dev/flatpak-build.sh
+# --pin` rewrites the commits from what is installed. The manifests repeat
+# the runtime's and the SDK's (runtime-commit, sdk-commit); a test keeps both equal.
+org.gnome.Platform//50 c82961acd1b26075a73bb98ccffcbee2f6d7ce52bbd0888bdf616b0b073e06a0
+org.gnome.Sdk//50 fcf073ab7f1b0ba0543e1bb4272f92c438ac6d4bb8f4c1a71ea79dfc8998cd4b
+org.freedesktop.Sdk.Extension.rust-stable//25.08 99354b5f0a66d64a2096aa988686495963cf0bbdc25690e07240a6ac9f0b53f8
+org.freedesktop.Sdk.Extension.llvm21//25.08 28ae7e36dead6805e413a7959689ddf19c7fb9dfd8c4d59c251a34a35fb3088a

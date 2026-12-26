@@ -1,0 +1,1 @@
+EXEC=m=/app/models/tiny-ct2; [ -d "$m" ] || { echo "install com.canonical.Myna.Model.tiny-ct2" >&2; exit 1; }; MYNA_MODELS=/app/models PYTHONPATH="$MYNA_ENGINE_DIR/site-packages:/app/lib/myna/python" exec python3 -m myna.server --adapter whisper --model tiny-ct2 --socket "$MYNA_PROVIDER_DIR/myna-whisper/speech.sock" --share-provider --provider-id myna-whisper

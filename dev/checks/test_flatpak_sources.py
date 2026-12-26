@@ -44,3 +44,36 @@ class FlatpakSourcesTests(unittest.TestCase):
             self.assertRegex(archive["sha256"], r"^[0-9a-f]{64}$")
             self.assertEqual(json.loads(checksum["contents"])["package"], archive["sha256"])
             self.assertEqual(archive["dest"], checksum["dest"])
+
+    def test_the_checked_in_python_and_model_sources_are_current(self):
+        for family, artifact in self.sources.ENGINES.items():
+            for name, current in (
+                (f"python-{family}-sources.json", self.sources.python_sources(family)),
+                (f"{artifact}-sources.json", self.sources.model_sources(artifact)),
+            ):
+                self.assertEqual((ROOT / "flatpak" / name).read_text(), self.sources.render(current), name)
+
+    def test_every_model_file_is_pinned_by_the_registry_hash(self):
+        for artifact in self.sources.ENGINES.values():
+            for source in json.loads((ROOT / "flatpak" / f"{artifact}-sources.json").read_text()):
+                self.assertRegex(source["sha256"], r"^[0-9a-f]{64}$")
+                self.assertTrue(source["url"].startswith("https://"))
+
+    def test_every_download_in_a_manifest_is_pinned_by_a_hash(self):
+        for manifest in sorted((ROOT / "flatpak").glob("*.yaml")):
+            lines = manifest.read_text().splitlines()
+            for number, line in enumerate(lines):
+                if line.strip().startswith("url:"):
+                    self.assertIn("sha256:", lines[number + 1], f"{manifest.name}:{number + 1}")
+
+    def test_the_manifests_name_the_commits_flatpak_pins_names(self):
+        pins = dict(
+            line.split() for line in (ROOT / "flatpak/pins").read_text().splitlines() if line and line[0] != "#"
+        )
+        for ref in pins:
+            self.assertRegex(pins[ref], r"^[0-9a-f]{64}$", ref)
+        for manifest in sorted((ROOT / "flatpak").glob("*.yaml")):
+            text = manifest.read_text()
+            if manifest.name == "com.canonical.Myna.yaml":
+                self.assertIn(f"runtime-commit: {pins['org.gnome.Platform//50']}\n", text, manifest.name)
+            self.assertIn(f"sdk-commit: {pins['org.gnome.Sdk//50']}\n", text, manifest.name)
