@@ -13,6 +13,8 @@ Runs inside the e2e VM under xvfb-run (DISPLAY set). Steps are argv words:
                        popover (no position to click); a radio must be the
                        one after the focused radio
   waitfor:<name>       wait (<=30 s) until a showing widget has that name
+  within:<s>:<name>    like waitfor, but fails after s seconds and prints how long
+                       it took ("within: <name> showed after N.N s")
   gone:<name>          wait (<=60 s) until no showing widget has that name
   retry:<s>:<done>|<offer>=<failure>
                        wait <= s seconds for a run to end: <done> showing is
@@ -708,6 +710,11 @@ def run_step(step):
         press(arg)
     elif verb == "waitfor":
         wait_for(arg)
+    elif verb == "within":
+        limit, _, name = arg.partition(":")
+        began = time.monotonic()
+        wait_for(name, timeout=float(limit))
+        print(f"within: {name} showed after {time.monotonic() - began:.1f} s", flush=True)
     elif verb == "gone":
         deadline = time.monotonic() + 60
         owner, _, arg = arg.rpartition("/")
