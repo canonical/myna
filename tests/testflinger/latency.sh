@@ -44,6 +44,15 @@ PYTHONPATH="$TREE/server/src" "$SNAP_DIR/bin/python3" "$HERE/latency_probe.py" \
     --guard "$SNAP_DIR/usr/share/myna/language-detector" \
     --manifest "$HERE/out/fleurs-smoke/manifest.json" --clips 24 \
     --out probe.json 2>&1 | tee probe.out || true
+# The tree's detector, which the published snap does not carry yet.
+python3 -m venv "$HERE/out/uv-venv" && "$HERE/out/uv-venv/bin/pip" install -q uv &&
+    "$HERE/out/uv-venv/bin/uv" run --script "$TREE/dev/language-detector/export_whisper_lid_onnx.py" \
+        "$HERE/out/detector" > detector-export.out 2>&1 || true
+PYTHONPATH="$TREE/server/src" "$SNAP_DIR/bin/python3" "$HERE/latency_probe.py" \
+    --model "/snap/myna-parakeet/components/$rev/model-parakeet-int8" \
+    --guard "$HERE/out/detector" \
+    --manifest "$HERE/out/fleurs-smoke/manifest.json" --clips 24 \
+    --out probe-tree-detector.json 2>&1 | tee probe-tree-detector.out || true
 snap remove --purge myna-parakeet
 
 # 2. The bench through the installed snap, the server profiling.
