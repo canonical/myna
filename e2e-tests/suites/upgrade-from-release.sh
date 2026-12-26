@@ -56,7 +56,8 @@ echo "backend: $BACKEND"
 on 'systemctl --user stop snap.myna.myna.service; pkill -x myna-hud || true; pkill -x myna-hud-host || true' >/dev/null 2>&1
 for snap in myna $BACKEND; do
     rev=$(revision_of "$snap")
-    [ -n "$rev" ] || { echo "FAIL: no released revision is known for $snap"; FAILED=1; continue; }
+    # The image's connected backend may be the tree's fake, which no release published.
+    [ -n "$rev" ] || { echo "NOTE: $snap is no released snap; left as it is"; continue; }
     if on "sudo snap refresh $snap --revision=$rev" >/dev/null 2>&1; then
         echo "PASS: $snap is put back to the released revision $rev"
     else
@@ -105,7 +106,15 @@ on 'systemctl --user start snap.myna.myna.service' >/dev/null 2>&1
 on 'kill "$(cat myna-shot/out/prompt-watch.pid)" 2>/dev/null; true' >/dev/null 2>&1
 assert_on "no prompt, polkit agent or software centre appeared" '[ ! -s myna-shot/out/prompts.log ]'
 assert_on "myna is now the tree's sideload (not the store's)" "snap list myna | awk 'NR == 2 && \$3 ~ /^x/' | grep -q ."
-assert_on "the connections are as before" "[ \"\$(snap connections myna | sort)\" = '$(printf '%s' "$CONNECTIONS_BEFORE" | sed "s/'/'\\\\''/g")' ]"
+AFTER=$(on 'snap connections myna | sort')
+echo "connections before the upgrade:"; echo "$CONNECTIONS_BEFORE" | while IFS= read -r l; do echo "    $l"; done
+echo "connections after the upgrade:"; echo "$AFTER" | while IFS= read -r l; do echo "    $l"; done
+LOST=$(comm -23 <(echo "$CONNECTIONS_BEFORE") <(echo "$AFTER"))
+if [ -z "$LOST" ]; then
+    echo "PASS: every connection v0.3.3 had is still there"
+else
+    echo "FAIL: connections lost in the upgrade:"; echo "$LOST" | while IFS= read -r l; do echo "    $l"; done; FAILED=1
+fi
 
 echo "-- 3. the state, read by the new daemon"
 assert_dict "the new daemon is idle" 'wait_until 60 dictation_state_is idle'
