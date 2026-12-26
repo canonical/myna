@@ -8,7 +8,7 @@ msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-10-11 11:54+0100\n"
-"PO-Revision-Date: 2026-11-18 13:19+0000\n"
+"PO-Revision-Date: 2026-12-23 18:52+0000\n"
 "Last-Translator: Priit Jõerüüt <jrthwlate@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Estonian <https://hosted.weblate.org/projects/ubuntu-desktop-"
 "translations/myna-config/et/>\n"
@@ -17,7 +17,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
-"X-Generator: Weblate 2026.12.dev0\n"
+"X-Generator: Weblate 2027.1.0.dev0\n"
 
 #: data/diagnostics-page.blp:5 data/diagnostics-page.blp:8 src/app.rs:1485
 msgid "About and Diagnostics"
@@ -25,7 +25,7 @@ msgstr "Rakenduse teave ja diagnostika"
 
 #: data/diagnostics-page.blp:15 data/onboarding-welcome.blp:25
 msgid "Set up Dictation"
-msgstr ""
+msgstr "Seadista etteütlus"
 
 #: data/diagnostics-page.blp:20 data/myna-page.blp:33 src/shortcut_ui.rs:287
 msgid "Set up"
@@ -116,7 +116,7 @@ msgstr "Mudel"
 
 #: data/main-window.blp:71
 msgid "_Set Up Dictation…"
-msgstr ""
+msgstr "_Seadista etteütlus…"
 
 #: data/main-window.blp:75
 msgid "_Report an Issue…"
@@ -124,7 +124,7 @@ msgstr "_Teata veast…"
 
 #: data/main-window.blp:76
 msgid "_About Myna Settings"
-msgstr ""
+msgstr "Te_ave Myna seadistuste kohta"
 
 #: data/myna-page.blp:5 data/myna-page.blp:8 data/status-page.blp:5
 msgid "Myna"
@@ -161,6 +161,8 @@ msgid ""
 "Dictation requires some additional components, including the optimal speech-"
 "to-text model for your computer. Installation might take a few minutes."
 msgstr ""
+"Etteütluse kasutamiseks on vaja mõningaid lisakomponente, sealhulgas sinu "
+"arvutile sobivat kõnetuvastuse mudelit. Paigaldamine võib võtta paar minutit."
 
 #: data/onboarding-components.blp:44 src/app.rs:491 src/app.rs:3959
 #: src/app.rs:4024 src/app.rs:4434
@@ -174,7 +176,7 @@ msgstr "Paigaldamisel…"
 
 #: data/onboarding-shortcut.blp:18 src/app.rs:4715 src/onboarding_ui.rs:1342
 msgid "How to dictate"
-msgstr ""
+msgstr "Kuidas etteütlus toimib"
 
 #: data/onboarding-shortcut.blp:51 src/shortcut_ui.rs:285
 msgid "Set up shortcut"
@@ -195,10 +197,13 @@ msgid ""
 "Use Ctrl, Alt or Super with another key, or a function key. Press Escape to "
 "cancel."
 msgstr ""
+"Võid kasutada Ctrl, Alt või Super klahve mõne muu klahviga, aga võid "
+"kasutada ka funktsiooniklahvi. Tühistamiseks vajuta „Escape“."
 
 #: data/onboarding-welcome.blp:34
 msgid "Dictation runs locally, with no data leaving your computer."
 msgstr ""
+"Etteütlus töötab vaid sinu arvutis ja mitte mingid andmed ei välju sellest."
 
 #: data/onboarding-window.blp:24 src/app.rs:414 src/onboarding_ui.rs:776
 msgid "Next"
@@ -211,6 +216,8 @@ msgstr "Toiming ei õnnestunud"
 #: data/operation-error-dialog.blp:6
 msgid "Full details are shown below. You can copy them to share with support."
 msgstr ""
+"Täismahus üksikasjad on kuvatud alljärgnevas. Saad neid kopeerida jagamiseks "
+"IT-tugiteenusega."
 
 #: data/operation-error-dialog.blp:12
 msgid "Close"
@@ -230,7 +237,7 @@ msgstr "Laadin Myna seadistusi"
 
 #: data/status-page.blp:9 src/app.rs:1476 src/app.rs:5240
 msgid "Reading the installed settings schema…"
-msgstr ""
+msgstr "Loen paigaldatud seadistuste skeemat…"
 
 #: src/app.rs:130
 msgid "translator-credits"
@@ -258,7 +265,7 @@ msgstr "Enamus keeli, kuid ebaühtlase täpsusega"
 
 #: src/app.rs:3331 src/myna_settings.rs:105
 msgid "As you speak"
-msgstr "Nii nagu räägid"
+msgstr "Niipea, kui räägid"
 
 #: src/app.rs:3332 src/myna_settings.rs:106
 msgid "When you stop"
@@ -289,7 +296,7 @@ msgstr "„{setting}“ seadistuse muutmine ei õnnestunud"
 
 #: src/app.rs:3629 src/presentation.rs:178
 msgid "Unload when idle (seconds)"
-msgstr ""
+msgstr "Mälust eemaldamise aeg jõudeoleku puhul (sekundites)"
 
 #. TRANSLATORS: {size} is a download size, such as "4.2 GB".
 #: src/app.rs:3921 src/onboarding_ui.rs:855
@@ -319,11 +326,11 @@ msgstr "Teade:"
 
 #: src/app.rs:4156 src/onboarding_ui.rs:990
 msgid "Enabling user daemons support"
-msgstr ""
+msgstr "Lülitan sisse kasutajapoolsete taustateenuste toe"
 
 #: src/app.rs:4179 src/onboarding_ui.rs:991
 msgid "Installing Dictation app"
-msgstr ""
+msgstr "Paigaldan etteütluse rakendust"
 
 #. TRANSLATORS: {step} is what is installing, such as "Installing speech-to-text model", and {percent} how much of its download has arrived.
 #: src/app.rs:4189 src/app.rs:4252 src/app.rs:4352 src/onboarding_ui.rs:999
@@ -352,16 +359,17 @@ msgstr "D-Busi päring:"
 
 #: src/app.rs:4730 src/shortcut_ui.rs:669
 msgid "You can trigger Dictation anytime by using the keyboard shortcut:"
-msgstr ""
+msgstr "Järgneva kiirklahviga võid alati käivitada etteütluse:"
 
 #: src/app.rs:5102 src/onboarding_ui.rs:676 src/onboarding_ui.rs:683
 #: src/onboarding_ui.rs:925
 msgid "Could not set up Dictation"
-msgstr ""
+msgstr "Etteütluse seadistamine ei õnnestunud"
 
 #: src/app.rs:5140 src/onboarding_ui.rs:876
 msgid "Dictation is not set up yet. Select Next to try again."
 msgstr ""
+"Etteütlus pole veel seadistatud.Uuesti proovimiseks klõpsa nuppu „Järgmine“."
 
 #: src/app.rs:5244
 msgid "No Myna Settings"
@@ -369,7 +377,7 @@ msgstr "Myna seadistusi pole"
 
 #: src/app.rs:5245
 msgid "The installed schema does not declare any settings."
-msgstr ""
+msgstr "Paigaldatud skeema ei anna enda seadistuste kohta mitte midagi teada."
 
 #: src/app.rs:5265
 msgid "Myna Settings Unavailable"
@@ -401,7 +409,7 @@ msgstr "See mudel pole vahetamiseks saadaval."
 
 #: src/active_backend.rs:387
 msgid "The model changed while it was being switched on. Try again."
-msgstr ""
+msgstr "See mudel muutus sisselülitamise ajal. Proovi uuesti."
 
 #: src/backend_ui.rs:121 src/model_family.rs:283
 msgid "Recommended"
@@ -431,7 +439,7 @@ msgstr "See mudel pole enam paigaldatud."
 
 #: src/backend_ui.rs:723
 msgid "Changing to {model} could not be confirmed"
-msgstr ""
+msgstr "„{model}“ mudeli kasutuselevõtmise kinnitamine ei õnnestunud"
 
 #: src/backend_ui.rs:786
 msgid ""
@@ -442,6 +450,8 @@ msgstr ""
 #: src/backend_ui.rs:791 src/diagnostics.rs:658
 msgid "No model is connected. Choose one to use for dictation."
 msgstr ""
+"Ühtegi mudelit pole ühendatud. Vali üks, mida tahaksid etteütluse jaoks "
+"kasutada."
 
 #: src/backend_ui.rs:794
 msgid "Several models are connected. Choose one to use for dictation."
@@ -470,12 +480,12 @@ msgstr "Oota, et praegune muudatus saab lõpetatud."
 
 #: src/backend_ui.rs:1542
 msgid "Applying and restarting the model…"
-msgstr ""
+msgstr "Rakendan muudatused ja käivitan mudeli uuesti…"
 
 #. TRANSLATORS: {setting} is a setting's name on the Model tab, such as "Unload when idle (seconds)".
 #: src/backend_ui.rs:1691
 msgid "Changing “{setting}” could not be confirmed"
-msgstr ""
+msgstr "„{setting}“ seadistuse muutmise kinnitamine ei õnnestunud"
 
 #: src/backend_ui.rs:1727
 msgid "Could not read the installed models."
@@ -515,7 +525,7 @@ msgstr "Diagnostika on kopeeritud lõikelauale"
 
 #: src/backend_ui.rs:2124 src/diagnostics.rs:419
 msgid "Dictation is not installed"
-msgstr ""
+msgstr "Etteütluse rakendus pole paigaldatud"
 
 #: src/backend_ui.rs:2125 src/diagnostics.rs:420
 msgid "No model installed"
@@ -687,11 +697,11 @@ msgstr ""
 
 #: src/backend_ui.rs:2788 src/backend_ui.rs:3112 src/backend_ui.rs:3390
 msgid "Refreshing…"
-msgstr ""
+msgstr "Laadin uuesti…"
 
 #: src/backend_ui.rs:2816
 msgid "Runtime"
-msgstr ""
+msgstr "Käitusteek"
 
 #: src/backend_ui.rs:2817
 msgid "Advanced"
@@ -821,11 +831,11 @@ msgstr ""
 
 #: src/backend_ui.rs:3217
 msgid "No snapd operations completed.\n"
-msgstr ""
+msgstr "Ühtegi snapd toimingut pole lõpetatud.\n"
 
 #: src/backend_ui.rs:3221
 msgid "Completed snapd operations:\n"
-msgstr ""
+msgstr "snapd toimingud on lõpetatud:\n"
 
 #: src/backend_ui.rs:3250
 msgid "no model connected"
@@ -845,27 +855,27 @@ msgstr "Parim hiina, jaapani ja korea keele jaoks"
 
 #: src/backend_apply.rs:81
 msgid "selector value must be text"
-msgstr ""
+msgstr "selektori väärtus peab olema tekst"
 
 #: src/backend_apply.rs:95
 msgid "the model's settings command could not be found"
-msgstr ""
+msgstr "mudeli seadistuste käsk polnud leitav"
 
 #: src/backend_apply.rs:380
 msgid "the model's restart command could not be built"
-msgstr ""
+msgstr "mudeli uuesti käivitamise käsu loomine/kompileerimine ei õnnestunud"
 
 #: src/backend_apply.rs:479
 msgid "value must be a finite number"
-msgstr ""
+msgstr "väärtus peab olema lõplik number"
 
 #: src/backend_apply.rs:504
 msgid "The model's restart could not be confirmed."
-msgstr ""
+msgstr "Mudeli käivitamise kinnitamine ei õnnestunud."
 
 #: src/backend_apply.rs:529
 msgid "The model did not restart."
-msgstr ""
+msgstr "Mudel ei käivitunud."
 
 #: src/backend_apply.rs:551
 msgctxt "service state"
@@ -916,7 +926,7 @@ msgstr ""
 
 #: src/onboarding_ui.rs:1012
 msgid "Installing the Dictation app failed"
-msgstr ""
+msgstr "Etteütluse rakenduse paigaldamine ei õnnestunud"
 
 #: src/onboarding_ui.rs:1014
 msgid "Setting up the input method failed"
@@ -945,7 +955,7 @@ msgstr "Seadistan kõnetuvastuse mudelit"
 
 #: src/onboarding_ui.rs:1302
 msgid "Starting dictation"
-msgstr ""
+msgstr "Alustan etteütlust"
 
 #: src/shortcut_ui.rs:284
 msgid "Change shortcut"
@@ -957,7 +967,7 @@ msgstr "Muuda"
 
 #: src/shortcut_ui.rs:291
 msgid "Press a keyboard shortcut for dictation."
-msgstr ""
+msgstr "Etteütluse käivitamiseks klõpsa klahvistiku kiirklahvi."
 
 #. TRANSLATORS: {shortcut} is a key combination, such as "Super + J".
 #: src/shortcut_ui.rs:294
@@ -991,7 +1001,7 @@ msgstr "Kiirklahvi seadistamine ei õnnestunud"
 
 #: src/shortcut_ui.rs:666
 msgid "Set up a keyboard shortcut to trigger Dictation."
-msgstr ""
+msgstr "Seadista klahvistiku kiirklahv etteütluse käivitamiseks."
 
 #: src/shortcut_ui.rs:672
 msgid "Myna is not running yet. The shortcut can be set up once it starts."
@@ -1025,7 +1035,7 @@ msgstr ""
 
 #: src/diagnostics.rs:280
 msgid "The CPU clock is capped by system policy"
-msgstr ""
+msgstr "Protsessori kiirus on piiratud süsteemi reeglite alusel"
 
 #: src/diagnostics.rs:282
 msgid "limited to"
@@ -1038,6 +1048,8 @@ msgstr ""
 #: src/diagnostics.rs:288
 msgid "Dictation will be slow. A power tool has capped the CPU clock."
 msgstr ""
+"Etteütlus saab olema aeglasepoolne. Süsteemitarvik on piiranud protsessori "
+"kiirust."
 
 #: src/diagnostics.rs:298
 msgid "The power profile is set to low-power"
@@ -1098,7 +1110,7 @@ msgstr ""
 
 #: src/diagnostics.rs:423
 msgid "Ready"
-msgstr ""
+msgstr "Valmis"
 
 #: src/diagnostics.rs:424
 msgid "Installation status unavailable"
@@ -1106,7 +1118,7 @@ msgstr ""
 
 #: src/diagnostics.rs:431
 msgid "Connected"
-msgstr ""
+msgstr "Ühendatud"
 
 #: src/diagnostics.rs:432
 msgid "Multiple connections"
@@ -1118,39 +1130,39 @@ msgstr ""
 
 #: src/diagnostics.rs:447
 msgid "Onboarding"
-msgstr ""
+msgstr "Sissejuhatus"
 
 #: src/diagnostics.rs:454
 msgid "System"
-msgstr ""
+msgstr "Süsteem"
 
 #: src/diagnostics.rs:458
 msgid "OS"
-msgstr ""
+msgstr "Operatsioonisüsteem"
 
 #: src/diagnostics.rs:462
 msgid "kernel"
-msgstr ""
+msgstr "süsteemi kernel"
 
 #: src/diagnostics.rs:470
 msgid "Desktop"
-msgstr ""
+msgstr "Töölauakeskkond"
 
 #: src/diagnostics.rs:481
 msgid "Machine"
-msgstr ""
+msgstr "Masin"
 
 #: src/diagnostics.rs:485 src/diagnostics.rs:500
 msgid "CPU"
-msgstr ""
+msgstr "Protsessor"
 
 #: src/diagnostics.rs:486 src/diagnostics.rs:563 src/diagnostics.rs:648
 msgid "Memory"
-msgstr ""
+msgstr "Mälu"
 
 #: src/diagnostics.rs:490 src/diagnostics.rs:495
 msgid "GPU"
-msgstr ""
+msgstr "Graafikaprotsessor"
 
 #: src/diagnostics.rs:491 src/diagnostics.rs:856
 msgid "none"
@@ -1162,11 +1174,11 @@ msgstr ""
 
 #: src/diagnostics.rs:506
 msgid "Performance"
-msgstr ""
+msgstr "Jõudlus"
 
 #: src/diagnostics.rs:513 src/diagnostics.rs:520 src/diagnostics.rs:546
 msgid "Clock"
-msgstr ""
+msgstr "Kell"
 
 #: src/diagnostics.rs:514
 msgid "(no cpufreq information)"
@@ -1174,11 +1186,11 @@ msgstr ""
 
 #: src/diagnostics.rs:525
 msgid "Profile"
-msgstr ""
+msgstr "Profiil"
 
 #: src/diagnostics.rs:528
 msgid "Power"
-msgstr ""
+msgstr "Toide"
 
 #: src/diagnostics.rs:533
 msgid "Pressure"
@@ -1195,39 +1207,39 @@ msgstr ""
 
 #: src/diagnostics.rs:552
 msgid "Daemon"
-msgstr ""
+msgstr "Taustateenus"
 
 #: src/diagnostics.rs:560 src/diagnostics.rs:581 src/diagnostics.rs:590
 msgid "Version"
-msgstr ""
+msgstr "Versioon"
 
 #: src/diagnostics.rs:570
 msgid "Audio"
-msgstr ""
+msgstr "Heli"
 
 #: src/diagnostics.rs:576
 msgid "Last error"
-msgstr ""
+msgstr "Viimane viga"
 
 #: src/diagnostics.rs:584
 msgid "Process"
-msgstr ""
+msgstr "Protsess"
 
 #: src/diagnostics.rs:585 src/diagnostics.rs:807
 msgid "not running"
-msgstr ""
+msgstr "pole töös"
 
 #: src/diagnostics.rs:591 src/diagnostics.rs:819 src/diagnostics.rs:828
 msgid "not installed"
-msgstr ""
+msgstr "pole paigaldatud"
 
 #: src/diagnostics.rs:597
 msgid "Shell extension"
-msgstr ""
+msgstr "Kesta lisamoodul/laiendus"
 
 #: src/diagnostics.rs:610
 msgid "Models"
-msgstr ""
+msgstr "Mudelid"
 
 #: src/diagnostics.rs:614
 msgid "(none discovered)"
@@ -1235,7 +1247,7 @@ msgstr ""
 
 #: src/diagnostics.rs:629 src/presentation.rs:164
 msgid "Engine"
-msgstr ""
+msgstr "Mootor"
 
 #: src/diagnostics.rs:633
 msgid "none selected"
@@ -1243,7 +1255,7 @@ msgstr ""
 
 #: src/diagnostics.rs:655
 msgid "Problems"
-msgstr ""
+msgstr "Probleemid ja vead"
 
 #: src/diagnostics.rs:661
 msgid ""
@@ -1257,7 +1269,7 @@ msgstr ""
 
 #: src/diagnostics.rs:683
 msgid "Warnings"
-msgstr ""
+msgstr "Hoiatused"
 
 #: src/diagnostics.rs:708
 msgid "not probed"
@@ -1277,7 +1289,7 @@ msgstr ""
 
 #: src/diagnostics.rs:736 src/diagnostics.rs:741
 msgid "battery"
-msgstr ""
+msgstr "aku"
 
 #: src/diagnostics.rs:790
 msgid "chunks dropped this session"
@@ -1285,7 +1297,7 @@ msgstr ""
 
 #: src/diagnostics.rs:796
 msgid "Input method"
-msgstr ""
+msgstr "Sisendmeetod"
 
 #: src/diagnostics.rs:797
 msgid "Indicator host"
@@ -1293,7 +1305,7 @@ msgstr ""
 
 #: src/diagnostics.rs:803
 msgid "active"
-msgstr ""
+msgstr "aktiivne"
 
 #: src/diagnostics.rs:805
 msgid "set up, starts at the next login"
@@ -1325,7 +1337,7 @@ msgstr ""
 
 #: src/diagnostics.rs:818
 msgid "failed"
-msgstr ""
+msgstr "ebaõnnestunud"
 
 #: src/diagnostics.rs:827
 msgid "gnome-shell did not answer"
@@ -1341,11 +1353,11 @@ msgstr ""
 
 #: src/diagnostics.rs:837
 msgid "myna-config package"
-msgstr ""
+msgstr "myna-config pakett"
 
 #: src/diagnostics.rs:838
 msgid "Ubuntu package"
-msgstr ""
+msgstr "Ubuntu pakett"
 
 #: src/diagnostics.rs:839
 msgid "development override"
@@ -1369,7 +1381,7 @@ msgstr ""
 
 #: src/myna_settings.rs:109
 msgid "Default"
-msgstr ""
+msgstr "Vaikimisi"
 
 #: src/myna_settings.rs:110
 msgid "Bird"
@@ -1381,7 +1393,7 @@ msgstr ""
 
 #: src/myna_settings.rs:112
 msgid "Voice"
-msgstr ""
+msgstr "Hääl"
 
 #: src/myna_settings.rs:113
 msgid "Marimba"
@@ -1403,12 +1415,12 @@ msgstr ""
 #: src/model_family.rs:224
 msgctxt "language list"
 msgid ", "
-msgstr ""
+msgstr ", "
 
 #. TRANSLATORS: {languages} is a short list of language names, {count} how many more there are.
 #: src/model_family.rs:234
 msgid "{languages} +{count}"
-msgstr ""
+msgstr "{languages}, lisaks veel {count} keelt"
 
 #: src/model_family.rs:243
 msgid "{count} language"
@@ -1438,7 +1450,7 @@ msgstr ""
 #. TRANSLATORS: Shown under "Install more models" while a model installs. {model} is a model family, such as "Whisper".
 #: src/model_family.rs:309
 msgid "Installing {model}…"
-msgstr ""
+msgstr "„{model}“ mudel on paigaldamisel…"
 
 #: src/presentation.rs:47
 msgid "value is invalid"
@@ -1487,7 +1499,7 @@ msgstr ""
 
 #: src/presentation.rs:171
 msgid "Streaming output"
-msgstr ""
+msgstr "Voogedastusväljund"
 
 #: src/presentation.rs:172
 msgid "Emit partial transcription results while speech is being processed."
@@ -1585,7 +1597,7 @@ msgstr ""
 #. TRANSLATORS: {percent} is how much of the download has arrived, a number from 0 to 100.
 #: src/ui/install_control.rs:131
 msgid "Installing {percent}%"
-msgstr ""
+msgstr "Paigaldan {percent}%"
 
 #: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:41
 msgid "Sounds on start, stop and error"
@@ -1610,7 +1622,7 @@ msgstr ""
 
 #: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:60
 msgid "When to transcribe"
-msgstr ""
+msgstr "Millal peaks üleskirjutamine algama"
 
 #: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:61
 msgid ""
@@ -1673,3 +1685,5 @@ msgstr ""
 #: data/com.canonical.Myna.Config.desktop:12
 msgid "dictation;speech;transcription;voice;model;"
 msgstr ""
+"dictation;speech;transcription;voice;model;etteütlus;kõnetuvastus;üleskirjutamine;kõne "
+"tekstiks;mudel;keelemudel;hääl;"
