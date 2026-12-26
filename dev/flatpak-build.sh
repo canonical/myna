@@ -54,6 +54,7 @@ rm -rf "$build/src" && mkdir -p "$build/src"
 echo "${MYNA_VERSION:-$("$root/dev/version.sh")}" > "$build/src/client/.version"
 
 # FLATPAK_BUILDER_ARGS: extra flags (--disable-cache for a build from nothing).
+# shellcheck disable=SC2206 # FLATPAK_BUILDER_ARGS is a word list
 builder=(flatpak-builder ${FLATPAK_BUILDER_ARGS:-} --user --state-dir="$build/state")
 # FLATPAK_PHASE=fetch|build runs one of the two (the lab cuts the network between them).
 phase=${FLATPAK_PHASE:-all}

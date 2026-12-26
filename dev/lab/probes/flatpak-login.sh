@@ -19,6 +19,7 @@ state() { gdbus call --session --dest $DAEMON --object-path $OBJ --method org.fr
 waiting() { local n=$1; shift; for _ in $(seq "$n"); do "$@" && return 0; sleep 1; done; return 1; }
 
 mkfifo keys.fifo
+# shellcheck disable=SC2024 # the log is the user's own, sudo runs only the command
 sudo setsid python3 uinput-keys.py keys.fifo > out/uinput.log 2>&1 < /dev/null &
 for _ in $(seq 100); do grep -qx ready out/uinput.log 2>/dev/null && break; sleep 0.1; done
 timeout 5 sh -c 'echo escape > keys.fifo'
@@ -47,7 +48,6 @@ sleep 5
 log "login: restarting gdm, whose autologin begins the session"
 sudo systemctl restart gdm
 for _ in $(seq 120); do
-    NEW=$(loginctl list-sessions --no-legend | awk '$3 == "'"$USER"'" {print $1}' | tr '\n' ' ')
     systemctl --user show-environment 2>/dev/null | grep -q '^WAYLAND_DISPLAY=' && break
     sleep 1
 done
