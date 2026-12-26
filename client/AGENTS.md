@@ -25,12 +25,13 @@ The client is a Rust workspace that turns activation events into bounded microph
 - `myna-clock/` - `sleep`, `timeout`, `interval` and `Timer`: every wait client code makes goes through it, because a leap of tokio's timer clock (a paused and thawed VM) fires tokio's own timers early or 30 s late. `make lint-clock` bans `tokio::time` timers elsewhere outside tests; tests keep the paused clock.
 - `myna-orchestrator/` - Session and residency state machines plus boundary traits.
 - `myna-providers/` - Clients of the speech-adjacent providers (`myna-text-v1` catalog and steps, `myna-voice-v1`, `myna-diarization-v1`, engine scan), the headless run of a processing graph on text, output delivery and the held-text rules; no desktop session, bus or toolkit.
-- `myna-cli/` - The `myna` command line: `config`, `status`, `toggle`, `devices`, `models`, `dictate`, `captions`, `speak` and the `testbed` driver; the public `--json` contract is in `myna-cli/.kb/cli-contract.md`.
+- `myna-cli/` - The `myna` command line: `config`, `status`, `toggle`, `devices`, `models`, `dictate`, `captions`, `speak`, `transcribe`, `process` and the `testbed` driver; the public `--json` contract is in `myna-cli/.kb/cli-contract.md`.
 - `myna-desktop/` - Desktop activation, injection, state publication, and the daemon's pipeline (history record, file jobs, activity) around `myna-providers`.
 - `myna-hud/` - Focus-safe dictation status renderer.
 - `myna-captions/` - Live-captions GTK window.
 - `myna-text/` - The `myna-text-v1` provider the text-model snaps run: the models installed beside it, behind a Unix socket.
 - `myna-piper/` - The `myna-voice-v1` provider the `myna-piper` snap runs: Piper voice graphs on ONNX Runtime, phonemized by `espeak-ng`.
+- `myna-diarization/` - The `myna-diarization-v1` provider the diarization snap runs: Nemotron 3 Diarization behind a Unix socket.
 - `myna-config/` - Myna Settings, the unconfined GTK onboarding and configuration application.
 - `myna-control/` - Settings' GTK-free control plane: domain, presenters, the `PackageRuntime` port and the snap adapter behind it.
 - `data/` - Shared schemas and packaged client data.

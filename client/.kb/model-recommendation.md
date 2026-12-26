@@ -11,7 +11,7 @@ Everything the client knows of a speech model comes from one catalog. Each speec
 
 `myna_core::language` recommends the model with the lowest error rate for the language; the one marked `fallback` (Whisper) covers every unmeasured language. `myna_core::locale` resolves session languages into an ordered `ll`/`ll_CC` list behind `LocaleSource`. `endonym` names each language in itself. Settings shows languages by endonym only, never flags.
 
-Download sizes are in no file: `myna-control`'s `adapters/snap/store.rs` asks the store for the channel Settings installs from, and `downloads.rs` adds up the components of the engines this machine can get. While the store does not answer, the size's line says so: it is never left out, since a page that moves when the answer comes moves what is being clicked.
+Download sizes are in no file: `myna-control`'s `adapters/snap/store.rs` asks the store for the channel Settings installs from, and `src/downloads.rs` adds up the components of the engines this machine can get. While the store does not answer, the size's line says so: it is never left out, since a page that moves when the answer comes moves what is being clicked.
 
 Caveats:
 
@@ -30,4 +30,4 @@ Caveats:
 - Parakeet, FunASR, and IndicConformer coverage must equal their measured table languages (test-enforced), most widely spoken first, with capitalized endonyms. `user_language` maps glibc/legacy codes (`nb`, `fil`, `iw`, `in`, `ji`) to card codes.
 - Recommend strictly on transcription quality across all known families, never gated on store availability. Settings queries in three places: `recommend_among` over installed families (General list pill), `recommend` over all families (Install dialog pill + "A better model for ... is available" hint - both pills may show simultaneously as best installed vs best overall), and the setup wizard (`onboarding::model_offer`, which waits for language detection and sets spoken language when installing Whisper or FunASR unless already chosen).
 
-A family is named by a packaging-neutral id (`ModelFamily::id`: `whisper`, `parakeet`, ...), and `ModelFamily::from_id` also reads a provider id carrying the snap's `myna-` prefix. The snap name of a family exists only in Settings' snap code (`myna-config`'s `model_family::FamilySnap`).
+A family is named by a packaging-neutral id (`ModelFamily::id`: `whisper`, `parakeet`, ...), and `ModelFamily::from_id` also reads a provider id carrying the snap's `myna-` prefix. The snap name of a family exists only in the generated catalog (`ModelFamily::provider_id`).

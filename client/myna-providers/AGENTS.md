@@ -20,6 +20,7 @@ The reusable half of what the daemon did inside `myna-desktop`: the same code se
 - `src/text/` - `myna-text-v1`: wire, catalog of what providers serve, planning and `process`.
 - `src/voice.rs` - `myna-voice-v1` client and the `Speaker` that plays on PipeWire.
 - `src/diarization.rs` - `myna-diarization-v1` client, live tee, and `label` (speaker-labelled transcript).
+- `src/noise.rs` - Room-noise rules for lone interjections in unvoiced audio.
 - `src/engines.rs` - What each connected speech model offers.
 - `src/deliver.rs` - Outputs other than typing: file, clipboard, read aloud.
 - `src/hold.rs` - Which held text is settled, and the `DraftView` seam.
