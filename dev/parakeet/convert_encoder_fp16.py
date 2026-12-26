@@ -1,14 +1,35 @@
-#!/usr/bin/env python3
-"""A float16 copy of the Parakeet encoder fixed to one number of frames
-(fix_encoder_shape.py's output), inputs and outputs kept float32.
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12,<3.13"
+# dependencies = [
+#     "onnx==1.22.0",
+#     "onnxconverter-common==1.16.0",
+# ]
+# ///
+"""Make the fp16 encoder the nvidia-gpu engine can serve from the fp32 export.
 
-    [FP16_KEEP_FP32=Softmax,LayerNormalization,...] fp16_encoder.py FIXED_DIR OUT_DIR
+    dev/parakeet/convert_encoder_fp16.py [--model-dir DIR]
+
+Reads ``encoder-model.onnx`` from the fp32 model dir that
+export_parakeet_onnx.py wrote (default: ``parakeet-tdt-0.6b-v3-fp32`` in the
+model cache) and writes ``encoder-model.fp16.onnx`` and its ``.data`` beside
+it, 1.2 GB against 2.4 GB. ``myna.testbed.parakeet.model_files`` prefers that
+file on CUDA; the fp32 joint and the CPU's fp32 encoder are untouched.
+
+Only the conformer layers and the output projection of the subsampling are
+converted. The convolution front, the mask arithmetic and the graph inputs and
+outputs stay fp32, with a Cast where the two sides meet: converting them as
+well leaves a Mul beside a Cast the converter cannot see, and the graph fails
+to load. The earlier attempts at fp16 (``onnxruntime.transformers.float16``,
+NeMo's autocast) lost accuracy and speed; this one is gated on FLEURS in the
+25 languages, clean and in babble (tests/testflinger/fp16_gate.py).
 """
 
 from __future__ import annotations
 
+import argparse
 import os
-import sys
+from pathlib import Path
 
 import onnx
 from onnx import TensorProto, helper
@@ -83,30 +104,38 @@ def _meet(g: onnx.GraphProto, blocked: set[str]) -> None:
     g.node.extend(new)
 
 
-KEEP: set[str] = set(os.environ.get("FP16_KEEP_FP32", "").split(","))  # op types kept in fp32
-
-
-def main(src_dir: str, out_dir: str) -> None:
-    m = onnx.load(os.path.join(src_dir, "encoder-model.onnx"))
-    # The conformer layers go to fp16; the convolution front and the mask
-    # arithmetic stay fp32 (a converted Mul beside a Cast it cannot see fails).
+def convert(model_dir: Path) -> Path:
+    model = onnx.load(str(model_dir / "encoder-model.onnx"))
     front = [
         n.name
-        for n in m.graph.node
-        if ("layers." not in n.name and "pre_encode/out" not in n.name) or n.op_type in KEEP
+        for n in model.graph.node
+        if "layers." not in n.name and "pre_encode/out" not in n.name
     ]
-    m16 = float16.convert_float_to_float16(
-        m, keep_io_types=True, disable_shape_infer=True, node_block_list=front
+    half = float16.convert_float_to_float16(
+        model, keep_io_types=True, disable_shape_infer=True, node_block_list=front
     )
-    _meet(m16.graph, set(front))
-    os.makedirs(out_dir, exist_ok=True)
+    _meet(half.graph, set(front))
+    out = model_dir / "encoder-model.fp16.onnx"
     onnx.save(
-        m16,
-        os.path.join(out_dir, "encoder-model.onnx"),
+        half,
+        str(out),
         save_as_external_data=True,
         all_tensors_to_one_file=True,
-        location="encoder-model.onnx.data",
+        location=out.name + ".data",
     )
+    # onnx creates the data file owner-only; the rest of the dir is 0644.
+    (model_dir / (out.name + ".data")).chmod(0o644)
+    return out
 
 
-main(sys.argv[1], sys.argv[2])
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    cache = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "myna" / "models"
+    parser.add_argument("--model-dir", type=Path, default=cache / "parakeet-tdt-0.6b-v3-fp32")
+    out = convert(parser.parse_args().model_dir)
+    print(f"{out}: {out.stat().st_size / 1e6:.0f} MB graph")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
