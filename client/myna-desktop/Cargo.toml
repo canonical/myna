@@ -14,6 +14,10 @@ path = "src/lib.rs"
 name = "myna-desktop"
 path = "src/bin/myna-desktop.rs"
 
+[[bin]]
+name = "myna-flatpak-probe"
+path = "src/bin/myna-flatpak-probe.rs"
+
 [features]
 default = []
 # The hermetic MockInjector and MockIndicator, for the integration tests only:
