@@ -34,6 +34,7 @@ The client pushes PCM to a backend; backends never access the microphone. Both l
 - `client/` - Rust workspace for the dictation client and desktop integration.
 - `server/` - Python inference server, adapters, testbed, and benchmarker.
 - `*-snap/` - Snap packaging for the client and each inference family.
+- `api/` - Generated public contract descriptions (D-Bus interface, `provider.env`, IE115); regenerate with `make api`.
 - `myna-config-deb/` - Debian packaging for Myna Settings, which ships outside the snap.
 - `extensions/` - GNOME Shell integration.
 - `install/` - The packaging-neutral `make install` layout script, the systemd user units it ships and the live check that proves them.
@@ -52,6 +53,7 @@ The client pushes PCM to a backend; backends never access the microphone. Both l
 - `.kb/build-inputs.md` - How every workshop input is pinned, and the weekly apt snapshot bump.
 - `.kb/versioning.md` - The single version source, how each artifact receives it, and why the manifests say `0.0.0`.
 - `.kb/releasing.md` - Cutting a release: version choice, notes in the tag, what is published from it.
+- `.kb/diarization-contract.md` - The `myna-diarization-v1` provider wire contract.
 - `.kb/plugin-evals.md` - Eval sets for text plugins: format, runner, recording, scoring and known misses.
 - `.kb/install.md` - What `make install` installs, the socket-activated units, and how they are proven.
 - `.kb/dev-core.md` - Running the tree's daemon, Settings and a backend without snaps (`make dev-up`), and the audit of where snaps differ from the raw core.
@@ -59,6 +61,8 @@ The client pushes PCM to a backend; backends never access the microphone. Both l
 - `.kb/packaging-agnostic-core.md` - Settled decisions for the snap-free core: boundary gate, offline models, compat, CLI as proving consumer, install layout.
 - `.kb/profiling.md` - The region profiler: `make profile` on chug, zones in the daemon and backend on one clock, per-stage tables, adding a zone.
 - `.kb/verification.md` - Which check answers which question (lab first), what done means, and the test traps that cost days.
+- `.kb/profiling.md` - The region profiler: per-stage timings of the daemon, the backend and the journey harness.
+- `.kb/diarization-contract.md` - The `myna-diarization-v1` provider contract.
 - `client/AGENTS.md` - Rust client architecture and local knowledge.
 - `client/myna-cli/AGENTS.md` - The `myna` command line, which runs the core in-process, and its public `--json` contract.
 - `server/AGENTS.md` - Python server, inference, packaging, and benchmark knowledge.
