@@ -1,4 +1,4 @@
-//! A spoken retraction: "scratch that" takes back the sentence before it.
+//! A spoken retraction: "scratch that" takes back the clause before it.
 //!
 //! One definition for the step that applies it (`myna-text`) and for the
 //! check that lets an edit drop what it retracts, however long: both read
@@ -33,6 +33,8 @@ const MARKS: &[char] = &[
 const ENDS: &[char] = &[
     '!', '?', '\u{2026}', '\u{0964}', '\u{0965}', '\u{06d4}', '\u{061f}',
 ];
+/// The marks that end a clause inside a sentence.
+const CLAUSE_MARKS: &[char] = &[',', ';', ':', '\u{060c}', '\u{061b}'];
 const CLOSERS: &[char] = &['"', '\'', ')', ']', '\u{201d}', '\u{2019}', '\u{bb}'];
 
 /// One language's words, folded as `bare` reads them.
@@ -124,6 +126,13 @@ fn marked(token: &str) -> bool {
     token.trim_end_matches(CLOSERS).ends_with(MARKS)
 }
 
+/// Whether `token` ends a clause: a sentence, or at a comma, semicolon or
+/// colon.
+fn ends_clause(tables: &[Table], token: &str) -> bool {
+    let token = token.trim_end_matches(CLOSERS);
+    token.ends_with(CLAUSE_MARKS) || ends_sentence(tables, token)
+}
+
 fn ends_sentence(tables: &[Table], token: &str) -> bool {
     let token = token.trim_end_matches(CLOSERS);
     token.ends_with(ENDS)
@@ -139,8 +148,9 @@ fn ends_sentence(tables: &[Table], token: &str) -> bool {
 /// clause (the text begins, or the word before ends in a mark, once the
 /// lead-ins "sorry" or "no wait" are set aside) and ends one (a mark on
 /// its last word, or the end of the text); "scratch that itch" is no cue. It
-/// takes back the words said since the last sentence end, or, when there are
-/// none, the sentence before it, or everything said when none ended.
+/// takes back the words said since the last clause boundary (a comma,
+/// semicolon, colon or sentence end), or, when there are none, the clause
+/// before it, or everything said when none ended.
 pub fn keep(tokens: &[&str]) -> Vec<bool> {
     keep_in(&TABLES, tokens)
 }
@@ -200,6 +210,12 @@ fn retracted_from(
             .find(|&k| word(k).is_some_and(|t| ends_sentence(tables, t)))
             .map_or(0, |k| k + 1)
     };
+    let clause_start = |end: usize| {
+        (0..end)
+            .rev()
+            .find(|&k| word(k).is_some_and(|t| ends_clause(tables, t)))
+            .map_or(0, |k| k + 1)
+    };
     let mut start = kept.len();
     while start > 0
         && word(start - 1).is_some_and(|t| table.is_lead_in(t) && !ends_sentence(tables, t))
@@ -222,9 +238,9 @@ fn retracted_from(
     if start > 0 && !led_in && !word(start - 1).is_some_and(marked) {
         return None;
     }
-    let from = sentence_start(start);
+    let from = clause_start(start);
     let from = if from == start {
-        sentence_start(from.saturating_sub(1))
+        clause_start(from.saturating_sub(1))
     } else {
         from
     };
@@ -232,7 +248,7 @@ fn retracted_from(
 }
 
 /// Whether `sentence` opens with a cue, past its lead-ins, so the cue
-/// takes back the sentence before it rather than words of its own.
+/// takes back the clause before it rather than words of its own.
 pub fn takes_back_previous(sentence: &str) -> bool {
     let tokens: Vec<&str> = sentence.split_whitespace().collect();
     TABLES.iter().any(|table| {
@@ -337,6 +353,24 @@ mod tests {
         assert_eq!(run_in(&table, "Um. Dois. Não. Apaga isso."), "Um.");
         let asked = "Um. Dois. Não apaga isso.";
         assert_eq!(run_in(&table, asked), asked);
+    }
+
+    #[test]
+    fn a_boundary_inside_the_sentence_is_honoured() {
+        for (heard, kept) in [
+            (
+                "We ship Friday, the fix is in bad, scratch that, it is in good.",
+                "We ship Friday, it is in good.",
+            ),
+            (
+                "We ship Friday; the fix is in bad, sorry, scratch that, it is in good.",
+                "We ship Friday; it is in good.",
+            ),
+            ("Note: it is red, strike that. Blue.", "Note: Blue."),
+            ("It is red, scratch that, blue.", "blue."),
+        ] {
+            assert_eq!(run(heard), kept, "{heard}");
+        }
     }
 
     #[test]
