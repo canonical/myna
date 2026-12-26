@@ -246,6 +246,16 @@ def test_an_explicit_root_moves_the_base_of_every_relative_path(tmp_path, snaps)
     assert cfg.out == tmp_path / "results.jsonl"
 
 
+def test_send_keywords_is_read_from_the_config_and_off_by_default(tmp_path, snaps):
+    snaps()
+    plain = write_config(tmp_path / "plain.yaml")
+    cfg = load_config(plain, only=None, out_override=None, budget_override=None)
+    assert cfg.send_keywords is False
+    asked = write_config(tmp_path / "asked.yaml", send_keywords=True)
+    cfg = load_config(asked, only=None, out_override=None, budget_override=None)
+    assert cfg.send_keywords is True
+
+
 def test_only_narrows_the_target_list(tmp_path, snaps):
     snaps()
     snaps(snap="myna-parakeet", components=())

@@ -179,6 +179,7 @@ def cmd_run(args: argparse.Namespace) -> None:
                                 machine=machine["hostname"],
                                 events=events,
                                 schedule=target.schedule,
+                                send_keywords=cfg.send_keywords,
                             )
             except SystemExit as exc:
                 broken.append((target.label, str(exc)))

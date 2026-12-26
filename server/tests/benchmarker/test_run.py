@@ -737,6 +737,15 @@ def test_the_warm_budget_is_per_pass_so_repeats_multiply_it(tmp_path, monkeypatc
     assert kwargs["unusable"] == [("myna-whisper/cpu/tiny/batch", "exceeded 180s budget")]
 
 
+def test_the_warm_sweep_sends_keywords_only_when_asked(tmp_path, monkeypatch):
+    calls = stub_run_clips(monkeypatch, (False, 1), (False, 1))
+    sweep(tmp_path, FakeTarget(), clips_cold=[FakeClip("clip-cold")], send_keywords=True)
+    assert [c.get("send_keywords", False) for c in calls] == [False, True]
+    calls = stub_run_clips(monkeypatch, (False, 1))
+    sweep(tmp_path, FakeTarget())
+    assert calls[0].get("send_keywords", False) is False
+
+
 def test_the_schedule_is_recorded_in_provenance(tmp_path, monkeypatch):
     from myna.benchmarker._schedule import Schedule
 
