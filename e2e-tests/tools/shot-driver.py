@@ -422,6 +422,21 @@ def takes_input(node):
     return True
 
 
+def keep_crop(page, number, box, pixels):
+    """What the widget looked like at its Tab stop, for the person who reads
+    the finding."""
+    _, _, w, h = box
+    slug = re.sub(r"\W+", "-", page).strip("-").lower()
+    path = os.path.join(OUT_DIR, "shots", "a11y-audit", f"focus-{slug}-{number}.png")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    subprocess.run(
+        ["convert", "-size", f"{w + 12}x{h + 12}", "-depth", "8", "rgb:-", path],
+        input=pixels,
+        check=False,
+    )
+    print(f"shot-driver: kept {path}", flush=True)
+
+
 def audit_page(page, only_new=False, limit=150):
     """Walk the page by Tab the way a keyboard user does and list what a
     screen reader or a keyboard user cannot use."""
@@ -463,6 +478,7 @@ def audit_page(page, only_new=False, limit=150):
             after = region_pixels(stops[-2])
             if after is not None and after[0] == was and after[1] == pixels:
                 findings.append((stops[-2], "no focus indicator"))
+                keep_crop(page, len(stops) - 1, was, pixels)
     else:
         findings.append((None, f"Tab never came back to its first stop in {limit} presses"))
 
