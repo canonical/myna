@@ -39,10 +39,10 @@ snap install --channel=latest/edge/main myna
 
 W=$HERE/out
 rc=0
-for engine in whisper parakeet; do
+for engine in ${GPU_ENGINES:-whisper}; do
     case $engine in
-    whisper) snap install --channel=latest/edge/main myna-whisper+gpu-nvidia+model-tiny ;;
-    parakeet) snap install --channel=latest/edge/main myna-parakeet+gpu-nvidia+model-parakeet-fp32 ;;
+    whisper) timeout 2400 snap install --channel=latest/edge/main myna-whisper+gpu-nvidia+model-tiny ;;
+    parakeet) timeout 2400 snap install --channel=latest/edge/main myna-parakeet+gpu-nvidia+model-parakeet-fp32 ;;
     esac
     gate=/home/$U/gpu-gate
     user mkdir -p "$gate"

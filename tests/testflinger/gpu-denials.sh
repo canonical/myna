@@ -113,6 +113,17 @@ fi
 if ! { [ "$after" -gt "$before" ] && tail -n1 "$HOME/snap/myna/common/.config/glib-2.0/settings/history.jsonl" | grep -q '"outcome":"typed"'; }; then
     say "FAIL no dictation was typed"; fail=1
 fi
+if [ "$fail" != 0 ]; then
+    say "diagnostics: the daemon"
+    journalctl --user --since "@$start" --no-pager -o cat 2>&1 | grep -v "^$" | tail -60
+    say "diagnostics: the shell"
+    journalctl --user -u lab-shell --no-pager -o cat 2>&1 | tail -30
+    say "diagnostics: the session"
+    pactl list short sources 2>&1
+    pgrep -a ibus 2>&1
+    busctl --user list --no-pager 2>&1 | grep -i -E "myna|ibus|Shell" | cut -c1-120
+    tail -n 30 "$W/$engine.server.log"
+fi
 say "gate (green expected):"
 python3 -I "$LIB/apparmor_denials.py" "$W/$engine.journal" | tee -a "$W/$engine.log" || fail=1
 say "gate with the NVIDIA entries removed (red expected):"
