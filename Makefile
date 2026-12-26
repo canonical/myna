@@ -300,6 +300,13 @@ MUTATE ?=
 mutate-client: ## cargo-mutants over the Rust workspace, scoped by MUTATE (cargo-mutants args)
 	$(WS) mutants $(MUTATE)
 
+# A long soak of the text steps' property tests: no panic, no output over
+# twice the input, idempotence. Scale it with CASES=<per property>.
+CASES ?= 20000
+.PHONY: fuzz-text
+fuzz-text: ## Long property-test soak over the text steps (CASES=<per property>)
+	$(WS) fuzz-text $(CASES)
+
 .PHONY: mutate-server
 mutate-server: ## mutmut over the Python package, scoped by MUTATE (mutant name globs)
 	$(WS) py-mutants $(MUTATE)

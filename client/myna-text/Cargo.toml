@@ -31,5 +31,9 @@ tokenizers = { version = "0.23", default-features = false, features = ["fancy-re
 # in tests. Never enabled in a shipped build.
 test-steps = []
 
+[dev-dependencies]
+# Property tests over the text steps (`src/properties.rs`).
+proptest = "1"
+
 [lints]
 workspace = true

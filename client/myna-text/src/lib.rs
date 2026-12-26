@@ -7,6 +7,8 @@ mod commands;
 mod format;
 pub mod models;
 pub mod opencc;
+#[cfg(test)]
+mod properties;
 pub mod provider;
 mod removals;
 mod rule;
