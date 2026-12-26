@@ -118,6 +118,7 @@ def _sweep_one(
     events: RecordSink | None = None,
     schedule: Schedule | None = None,
     pace: str = MAX,
+    send_keywords: bool = False,
 ) -> None:
     """Configure one matrix cell, then cold-sample and warm-sweep it.
 
@@ -193,6 +194,7 @@ def _sweep_one(
                 out_fp=out,
                 events_fp=events,
                 schedule=schedule,
+                send_keywords=send_keywords,
             )
         )
         if overran:

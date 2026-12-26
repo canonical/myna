@@ -135,6 +135,7 @@ class SweepConfig:
     targets: list[dict[str, Any]]
     schedule: Schedule = field(default_factory=Schedule)
     paces: tuple[str, ...] = (MAX,)
+    send_keywords: bool = False
 
 
 def load_config(
@@ -184,6 +185,7 @@ def load_config(
         targets=targets,
         schedule=schedule,
         paces=paces,
+        send_keywords=bool(cfg.get("send_keywords", False)),
     )
 
 
