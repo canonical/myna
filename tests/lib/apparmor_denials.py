@@ -150,6 +150,12 @@ ALLOWED: tuple[Allowed, ...] = (
         " opengl interface does not allow it and the HUD renders without it",
     ),
     Allowed(
+        {"operation": "mkdir", "name": r"/dev/nvidia-caps/"},
+        "CUDA initialisation makes /dev/nvidia-caps, the MIG capability"
+        " directory, when it is missing; snapd's opengl interface grants"
+        " /dev/nvidia* and not that directory, and the context is created without it",
+    ),
+    Allowed(
         {"operation": "capable", "capname": "perfmon"},
         "CUDA initialisation checks CAP_PERFMON once (GPU performance counters);"
         " the context is created and serves without it",
