@@ -18,8 +18,9 @@ fn enabled() -> bool {
     on
 }
 
-/// Two seconds of a 44.1 kHz stereo 440 Hz tone, as a WAV in the target dir.
-fn tone() -> PathBuf {
+/// Two seconds of a 44.1 kHz stereo 440 Hz tone, as a WAV in the target dir;
+/// one file per test, since the tests run in parallel.
+fn tone(name: &str) -> PathBuf {
     let (rate, secs) = (44_100_u32, 2_u32);
     let frames = rate * secs;
     let mut data = Vec::new();
@@ -48,7 +49,7 @@ fn tone() -> PathBuf {
     wav.extend_from_slice(b"data");
     wav.extend_from_slice(&u32::try_from(data.len()).expect("size").to_le_bytes());
     wav.extend_from_slice(&data);
-    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("a tone ä.wav");
+    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("a tone ä {name}.wav"));
     std::fs::write(&path, wav).expect("write wav");
     path
 }
@@ -58,7 +59,7 @@ fn a_file_decodes_to_16k_mono_pcm_of_its_length() {
     if !enabled() {
         return;
     }
-    let uri = file_uri(&tone()).expect("uri");
+    let uri = file_uri(&tone("duration")).expect("uri");
     let seconds = probe_duration(&uri).expect("duration");
     assert!((seconds - 2.0).abs() < 0.05, "{seconds}");
     let mut pcm = Vec::new();
@@ -98,7 +99,7 @@ fn dropping_a_decoder_stops_it() {
     if !enabled() {
         return;
     }
-    let uri = file_uri(&tone()).expect("uri");
+    let uri = file_uri(&tone("chunks")).expect("uri");
     let mut decoder = Decoder::open(&uri).expect("decoder");
     let mut first = [0_u8; 64];
     decoder.read_exact(&mut first).expect("first bytes");
