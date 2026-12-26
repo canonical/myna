@@ -57,7 +57,8 @@ prev=$(pactl get-default-source)
 pactl load-module module-null-sink sink_name=$sink >"$W/mod1"
 pactl load-module module-remap-source master=$sink.monitor source_name=gatemic >"$W/mod2"
 pactl set-default-source gatemic
-# shellcheck disable=SC2329 # run by the EXIT trap
+# Older shellcheck flags the body (SC2317), newer the function (SC2329).
+# shellcheck disable=SC2317,SC2329 # run by the EXIT trap
 cleanup() {
     pactl set-default-source "$prev"
     pactl unload-module "$(cat "$W/mod2")"; pactl unload-module "$(cat "$W/mod1")"
