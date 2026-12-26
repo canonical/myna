@@ -119,9 +119,9 @@ jobs:
 
   # The native packages (myna-native-deb/, .kb/packaging-native-deb.md): the
   # snapless stack as debs, built offline from vendored crates. Lintian gates.
-  # resolute is the gate. noble cannot build it (libadwaita 1.5 < 1.6, no
-  # libgtk4-layer-shell, cargo 1.75 < 1.85), so it is not in the matrix; the
-  # newer series report without failing the run until one has been seen green.
+  # resolute, stonking and tenacious gate (amd64; arm64 on resolute). noble
+  # cannot build it (libadwaita 1.5 < 1.6, no libgtk4-layer-shell, cargo 1.75
+  # < 1.85), so it is not in the matrix.
   native:
     needs: changes
     if: needs.changes.outputs.deb == 'true'
@@ -129,12 +129,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {series: resolute, arch: amd64, gate: true}
-          - {series: resolute, arch: arm64, gate: true}
-          - {series: stonking, arch: amd64, gate: false}
-          - {series: tenacious, arch: amd64, gate: false}
+          - {series: resolute, arch: amd64}
+          - {series: resolute, arch: arm64}
+          - {series: stonking, arch: amd64}
+          - {series: tenacious, arch: amd64}
     name: native (${{ matrix.series }}, ${{ matrix.arch }})
-    continue-on-error: ${{ !matrix.gate }}
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v6
