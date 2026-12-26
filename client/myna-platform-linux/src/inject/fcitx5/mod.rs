@@ -3,7 +3,7 @@
 //! fcitx5 has no call that lets another process type, so Myna ships an addon
 //! that fcitx5 loads (`client/fcitx5-addon`, in the myna-config deb). The addon
 //! connects to the socket this backend listens on, in the daemon's own runtime
-//! directory: the snap needs no interface for it, and a connection is what says
+//! directory (under `myna/`): the snap needs no interface for it, and a connection is what says
 //! fcitx5 is the session's input method. The user's input method stays active
 //! throughout; nothing is switched and nothing needs restoring.
 //!
@@ -39,7 +39,9 @@ pub const CAPABILITIES: TextInputCapabilities = TextInputCapabilities {
     secure_field_detection: Support::Supported,
 };
 
-const SOCKET_NAME: &str = "myna-fcitx5.sock";
+/// In a directory of its own, so a sandbox can be granted the socket and
+/// nothing else of the runtime directory.
+const SOCKET_NAME: &str = "myna/fcitx5.sock";
 /// fcitx5 answers from its event loop, between keys. One that takes longer is
 /// hung, and its connection is dropped.
 const ANSWER: Duration = Duration::from_secs(2);

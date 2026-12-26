@@ -37,7 +37,7 @@ namespace {
 using namespace fcitx;
 
 constexpr char DAEMON_NAME[] = "com.canonical.Myna.Dictation";
-constexpr char SOCKET_NAME[] = "myna-fcitx5.sock";
+constexpr char SOCKET_NAME[] = "myna/fcitx5.sock";
 constexpr uint32_t PROTOCOL = 1;
 constexpr size_t MAX_FRAME = 1 << 20;
 // How often a daemon that does not listen yet, or hung up, is tried again
