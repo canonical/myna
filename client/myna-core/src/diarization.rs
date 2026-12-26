@@ -52,16 +52,6 @@ pub struct SpeakerTurn {
     pub speaker: u32,
 }
 
-/// Provider capabilities reply.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct DiarizationCapabilities {
-    pub protocol: String,
-    pub model: String,
-    pub modes: Vec<DiarizationMode>,
-    pub sample_rate_hz: u32,
-    pub max_speakers: u32,
-}
-
 /// Client -> server JSON control frame.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type")]
