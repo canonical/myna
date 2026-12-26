@@ -90,7 +90,11 @@ run_case() {
     field_clear; field_focus other; field_focus plain
     eng0=$(engine)
     pid=$(victim_pid "$victim")
-    [ -n "$pid" ] && [ "$pid" != 0 ] || { echo "$victim/$point: no pid to kill"; FAILS=$((FAILS + 1)); return; }
+    if [ -z "$pid" ] || [ "$pid" = 0 ]; then
+        echo "$victim/$point: no pid to kill"
+        FAILS=$((FAILS + 1))
+        return
+    fi
     dictation_toggle
     case $point in
         press) ;;
