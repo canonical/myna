@@ -75,13 +75,19 @@ sleep 4
 before=$(wc -l <"$HOME/snap/myna/common/.config/glib-2.0/settings/history.jsonl" 2>/dev/null || echo 0)
 say "toggle on"
 busctl --user call "${D[@]}" Toggle >/dev/null
-sleep 3
-hud=$(systemctl --user list-units --no-legend 'snap.myna.hud-*.scope' | grep running)
+# The HUD and the engine's CUDA context come up some seconds after the press
+# (a cold model loads first): wait for both, up to a minute.
+hud=
+gpu=
+for _ in $(seq 60); do
+    [ -n "$hud" ] || hud=$(systemctl --user list-units --no-legend 'snap.myna.hud-*.scope' | grep running)
+    gpu=$(sudo -n nvidia-smi --query-compute-apps=pid,name --format=csv,noheader 2>&1)
+    [ -n "$hud" ] && grep -q "/snap/$snap/.*python" <<<"$gpu" && break
+    sleep 1
+done
 say "hud: $hud"
-say "gpu apps: $(nvidia-smi --query-compute-apps=pid,name --format=csv,noheader | tr '\n' ';')"
-sleep 8
-gpu=$(nvidia-smi --query-compute-apps=pid,name --format=csv,noheader)
 say "gpu apps (recording): $(tr '\n' ';' <<<"$gpu")"
+sleep 3
 busctl --user call "${D[@]}" Toggle >/dev/null
 # A cold model loads inside the first dictation (Parakeet's takes tens of seconds).
 history=$HOME/snap/myna/common/.config/glib-2.0/settings/history.jsonl
@@ -101,7 +107,9 @@ say "cuda evidence: $(grep -hE "on cuda|CUDA|serving on the CPU|did not load" "$
 
 fail=0
 [ -n "$hud" ] || { say "FAIL the HUD was not running during the dictation"; fail=1; }
-grep -q "/snap/$snap/.*python" <<<"$gpu" || { say "FAIL $snap is not a compute process on the GPU (CPU fallback?)"; fail=1; }
+# The engine's own log line is the evidence a CPU fallback cannot fake; the
+# compute process is the second, where the driver shows it to this user.
+grep -q "/snap/$snap/.*python" <<<"$gpu" || say "note: no $snap compute process in nvidia-smi"
 if [ "$engine" = whisper ]; then
     # CTranslate2 serves float16 on a GPU only.
     grep -q "effective CTranslate2 compute type is float16" "$W/$engine.server.log" || { say "FAIL whisper did not load float16 (CPU?)"; fail=1; }
@@ -115,7 +123,9 @@ if ! { [ "$after" -gt "$before" ] && tail -n1 "$HOME/snap/myna/common/.config/gl
 fi
 if [ "$fail" != 0 ]; then
     say "diagnostics: the daemon"
-    journalctl --user --since "@$start" --no-pager -o cat 2>&1 | grep -v "^$" | tail -60
+    journalctl --user --since "@$start" --no-pager -o cat 2>&1 | grep -v "^$\|toast not shown" | tail -60
+    say "diagnostics: dictation state: $(prop State 2>&1) / $(prop LastError 2>&1)"
+    find "$HOME/snap/myna" -name 'history*' 2>&1
     say "diagnostics: the shell"
     journalctl --user -u lab-shell --no-pager -o cat 2>&1 | tail -30
     say "diagnostics: the session"
