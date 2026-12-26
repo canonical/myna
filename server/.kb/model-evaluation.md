@@ -38,6 +38,19 @@ Edge speech triggers it: random windows starting or ending mid-speech collapse ~
 - **CUDA shape cost** - Novel streaming window lengths pay ORT kernel-setup cost (~150x vs ~240x repeated lengths); unmitigated without shape bucketing. GPU packaging/arena/IOBinding rules live in `server/.kb/inference-packaging.md`.
 - **fp16 dropped** - Naive `onnxruntime.transformers.float16` was slower than fp32 on novel shapes (5.6x vs 9.4x streaming due to Cast ops) and regressed 5-min WER (5.9% vs 0.9%); NeMo 3.0 autocast produced invalid mixed LayerNorm graphs; ORT conformer fusion mis-fused relative-position attention. Revisit only with true mixed-precision export (attention/Softmax/LayerNorm in fp32) or TensorRT EP.
 
+## Parakeet drafts: decode the unsettled tail, not the window (2026-12-26)
+
+A draft re-encoded the whole uncommitted window every 0.5 s: 94% of a dictation's decode CPU, 88% of a draft in the encoder, growing with the window. On the CPU engine `myna/testbed/streaming/drafts.py` freezes the words that ended 2 s before the window's end and decodes the next draft from the quietest point near 2 s before the frozen head; every 4th draft decodes the whole window and replaces the head. Display only: commits are untouched, so final WER cannot move (it did not). The GPU engine does not use it.
+
+- **Method** - `run_streaming_loop` with `partial_budget=0` (a fixed 0.5 s schedule) fed flat out, the encoder on one thread so instruction counts do not depend on the machine's load; the 30 s dictation and 20 FLEURS clips (429 drafts), or 120 s of unbroken speech. "Draft error" is the word edit distance between what a draft showed and the committed text, over the words shown: the jump the user sees when a commit replaces a draft.
+- **CPU, shipped (lag 2 s, context 2 s, refresh 4)** - 5.36 -> 4.12 G instructions per audio second (-23%), draft error 6.9% -> 8.2%, words retracted per draft 3.87 -> 2.16. Without the refresh: 3.68 G (-31%), 10.0% (9.4% with the quiet start). With a refresh every 2: 4.54 G (-15%), 7.8%. The 30 s dictation plus 4 clips: 6.20 -> 3.96 G without refresh; 120 s of speech 10.14 -> 4.74 G, retractions 12.1 -> 2.3.
+- **There is no free point** - Draft error against main rises as the decode shortens and no setting kept it within 0.5 points while saving CPU: lag/context 3 s/3 s 8.4% at -19%, 4 s/4 s about +1.0 on the GPU for 3% saved. A word frozen on a short look cannot follow the full-window decode the commit later uses, and the words after it are read with less left context.
+- **GPU (fp32, RTX 3050) is left whole** - 1.31 -> 1.03 G (-21%) but draft error 7.4% -> 11.5%; 3 s/3 s 8.9%, 4 s/4 s 8.4% (-3%). A GPU draft is mostly fixed cost, so there is little to save.
+- **Window collapse** - A decode that starts mid-word is one the model often reads as nothing or garbage, and a stitched draft lost a clause that way ("website about Each year the website gets..."). Starting at the quietest 50 ms within a second before and half a second after the context edge helped a little (10.0% -> 9.4%); the refresh helps more.
+- **Rejected: skipping drafts when the VAD heard nothing new** - Halves the draft count and cuts instructions 41%, but draft error doubles (5.9% -> 12%) and retractions rise 40%, also with 0.5 s and 1.0 s of settled silence required: the decoder keeps refining the last words through a pause, and the display loses that.
+- **Rejected: freezing on agreement of two drafts** - Same CPU as the fixed lag, draft error 9-13%.
+- **Trap** - A draft decoded from a point between words can place the last frozen word again, a frame late; `STITCH_SLACK_S` drops that repeat ("is is the romantic").
+
 ## Whisper mid-speech window loss
 
 Two distinct causes when a window opens mid-speech (rare in dictation: only forced 60 s cuts or mid-word starts):
