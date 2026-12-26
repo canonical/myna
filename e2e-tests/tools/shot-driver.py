@@ -27,8 +27,9 @@ Runs inside the e2e VM under xvfb-run (DISPLAY set). Steps are argv words:
                        switch, slider, combo box, entry, ...) has no accessible name
   mark                 remember the widgets showing, for a11y:<page>:new
   a11y:<page>[:new]    audit the page showing, naming <page> in the report; the
-                       run fails after its last step, listing every finding, when a showing interactive widget has
-                       no name or one that is an icon name, is not focusable, is
+                       run fails after its last step, listing every finding,
+                       when a showing interactive widget has no name or one
+                       that is an icon name, is not focusable, is
                        never reached by Tab, or shows no focus indicator when it
                        has the keyboard focus (the screen differs around it
                        from the next stop's)
@@ -379,7 +380,17 @@ def region_pixels(node):
         return None
     x, y, w, h = max(left + r.x - 6, 0), max(top + r.y - 6, 0), r.width + 12, r.height + 12
     out = subprocess.run(
-        ["import", "-window", "root", "-crop", f"{w}x{h}+{x}+{y}", "+repage", "-depth", "8", "rgb:-"],
+        [
+            "import",
+            "-window",
+            "root",
+            "-crop",
+            f"{w}x{h}+{x}+{y}",
+            "+repage",
+            "-depth",
+            "8",
+            "rgb:-",
+        ],
         capture_output=True,
     )
     if len(out.stdout) != w * h * 3:
@@ -463,7 +474,9 @@ def audit_page(page, only_new=False, limit=150):
         if role_of(n) in TAB_STOPS
         and name_of(n) not in WINDOW_CONTROLS
         and takes_input(n)
-        and not (role_of(n) in ("entry", "password text") and not has_state(n, Atspi.StateType.EDITABLE))
+        and not (
+            role_of(n) in ("entry", "password text") and not has_state(n, Atspi.StateType.EDITABLE)
+        )
     ]
     findings = []  # (widget, what)
     for n in targets:
@@ -533,7 +546,10 @@ def audit_page(page, only_new=False, limit=150):
         f"{len(findings)} findings",
         flush=True,
     )
-    return [f"{page}: {what}: {describe(n)}" if n is not None else f"{page}: {what}" for n, what in findings]
+    return [
+        f"{page}: {what}: {describe(n)}" if n is not None else f"{page}: {what}"
+        for n, what in findings
+    ]
 
 
 def window_content():
