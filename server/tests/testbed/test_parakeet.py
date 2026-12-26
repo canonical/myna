@@ -43,6 +43,7 @@ from myna.testbed.parakeet import (
     _RETRY_BUDGET,
     _RETRY_PADS,
     BATCH_WINDOW_CAP_S,
+    CUDA_BUCKET_FRAMES,
     CUDA_PROVIDER,
     FP32_ENCODER_FILE,
     FP32_JOINT_FILE,
@@ -56,6 +57,7 @@ from myna.testbed.parakeet import (
     _ParakeetOnnx,
     _require_cuda,
     _tokens_to_words,
+    bucketed_features,
     encoder_run_options,
     model_files,
 )
@@ -1260,6 +1262,17 @@ def test_cuda_encoder_runs_shrink_the_arena_and_cpu_runs_do_not():
     options = encoder_run_options(_FakeOrt, "cuda")
     assert options.entries == {"memory.enable_memory_arena_shrinkage": "gpu:0"}
     assert encoder_run_options(_FakeOrt, "cpu") is None
+
+
+def test_cuda_features_are_padded_to_a_whole_bucket_and_never_changed():
+    """cuDNN plans each convolution again for a length it has not seen."""
+    features = np.arange(2 * 7, dtype=np.float32).reshape(1, 2, 7)
+    padded = bucketed_features(features)
+    assert padded.shape == (1, 2, CUDA_BUCKET_FRAMES)
+    assert (padded[..., :7] == features).all()
+    assert not padded[..., 7:].any()
+    whole = np.ones((1, 2, 2 * CUDA_BUCKET_FRAMES), dtype=np.float32)
+    assert bucketed_features(whole) is whole
 
 
 class _Session:

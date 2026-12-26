@@ -195,6 +195,25 @@ def model_files(model_dir: str) -> ModelFiles:
 CUDA_PROVIDER = ("CUDAExecutionProvider", {"cudnn_conv_algo_search": "HEURISTIC"})
 
 
+# cuDNN plans each convolution again for every input length it has not seen,
+# and a window is a new length every time: the same 5 s window took 23.5 ms
+# repeated and 51 ms with a fresh length on an RTX 3050. Padding the features
+# up to a whole second runs 20 distinct shapes for the first 20 s, and
+# 33 ms. The encoder is given the true length, so the padding is masked.
+CUDA_BUCKET_FRAMES = 100
+
+
+def bucketed_features(features: NDArray[np.float32]) -> NDArray[np.float32]:
+    """``features`` ([1, mels, frames]) zero-padded to a whole bucket."""
+    frames = features.shape[-1]
+    padded = -(-frames // CUDA_BUCKET_FRAMES) * CUDA_BUCKET_FRAMES
+    if padded == frames:
+        return features
+    out = np.zeros((*features.shape[:-1], padded), dtype=features.dtype)
+    out[..., :frames] = features
+    return out
+
+
 def encoder_run_options(ort: Any, device: Device) -> Any:
     """Run options for the encoder: on CUDA, hand the arena's free regions back
     after every run.
@@ -1075,6 +1094,7 @@ class _ParakeetOnnx:
                 )
             with _zone("encode"):
                 encoder_out, encoder_lens = self._run_encoder(features, features_lens)
+                encoder_out = encoder_out[:, :, : int(encoder_lens[0])]
             # [1, 1024, T] → [1, T, 1024]. Forced contiguous (T09): a plain
             # np.transpose is a strided view, so every one of the ~71 per-frame
             # slices `_decode_step` takes below would itself be a non-contiguous
@@ -1090,6 +1110,8 @@ class _ParakeetOnnx:
         """The encoder run. A display decode of an utterance whose audio has
         ended is terminated mid-run: its text would be replaced by the final
         one, which waits for the decode thread."""
+        if self.device == "cuda":
+            features = bucketed_features(features)
         feeds = {"audio_signal": features, "length": features_lens}
         outputs = ["outputs", "encoded_lengths"]
         finishing = getattr(_FINISHING, "signal", None)
