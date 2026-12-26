@@ -10,7 +10,10 @@ source ./flatpak-lib.sh
 APPID=com.canonical.MynaProbe
 STATE=$PWD/out/field.json
 
-snapshot() { ./portal-shot.sh "$PWD/out/$1.png" >/dev/null 2>&1 || import -window root "out/$1.png" 2>/dev/null; }
+snapshot() {
+    if [ "$LAB_DESKTOP" = kde ]; then spectacle -b -n -f -o "$PWD/out/$1.png" 2>/dev/null
+    else ./portal-shot.sh "$PWD/out/$1.png" >/dev/null 2>&1 || import -window root "out/$1.png" 2>/dev/null; fi
+}
 typed() { jq -r .plain "$STATE" 2>/dev/null; }
 clear_field() {
     gdbus call --session -d com.canonical.Myna.E2eField -o /com/canonical/Myna/E2eField \
@@ -34,7 +37,15 @@ log "desktop=$LAB_DESKTOP uid=$(id -u) ibus=$(pgrep -x ibus-daemon | tr '\n' ' '
 # The bare Xubuntu image has no GTK4 bindings; the rig snapshot does.
 python3 -c "import gi; gi.require_version('Gtk', '4.0')" 2>/dev/null \
     || sudo apt-get install -y -q gir1.2-gtk-4.0 > out/apt-gtk4.log 2>&1
-GTK_THEME=Adwaita python3 field-app.py "$STATE" > out/field-app.log 2>&1 &
+FIELD_ARGS=()
+if [ "$LAB_DESKTOP" = kde ]; then
+    # Plasma: IBus must be KWin's input method (what Settings runs), and the
+    # field is Qt, the toolkit of Plasma's own apps.
+    python3 -c "import PyQt6" 2>/dev/null || sudo apt-get install -y -q python3-pyqt6 > out/apt-qt.log 2>&1
+    pgrep -u "$(id -u)" -x ibus-daemon >/dev/null || timeout 60 ibus start --type kde-wayland > out/ibus-start.log 2>&1
+    FIELD_ARGS=(--qt)
+fi
+GTK_THEME=Adwaita python3 field-app.py "${FIELD_ARGS[@]}" "$STATE" > out/field-app.log 2>&1 &
 FIELD=$!
 log "field app pid $FIELD"
 for _ in $(seq 40); do [ -s "$STATE" ] && break; sleep 0.5; done

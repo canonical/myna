@@ -34,6 +34,7 @@ try() {
 }
 try none
 try pipewire-socket --filesystem=xdg-run/pipewire-0
+try socket-pipewire --socket=pipewire
 try pulseaudio --socket=pulseaudio
 log "done"
 kill "$PLAYER" 2>/dev/null

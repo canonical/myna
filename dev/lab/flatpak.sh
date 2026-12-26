@@ -26,6 +26,12 @@ if [ "$ACTION" = run ]; then
     for b in $BINS; do cargo_args+=" -p ${b%%:*} --bin ${b##*:}"; files+=" ${b##*:}"; done
     ssh "$HOST" "bash $SRC/dev/lab/noble-builder.sh $ROOT $NAME '$cargo_args' '$files'"
     ssh "$HOST" "cp $ROOT/run/$NAME/push-noble/* $ROOT/run/flatpak/push/"
+    # PROBE_C=probes/x.c: a C helper, built in the same container.
+    if [ -n "${PROBE_C:-}" ]; then
+        rsync -a "$TREE/dev/lab/probes/$PROBE_C" "$HOST:$ROOT/tmp/"
+        ssh "$HOST" "R=\$(realpath $ROOT) && lxc exec lab-build-noble -- sh -c 'dpkg -s libwayland-dev >/dev/null 2>&1 || apt-get install -y -qq libwayland-dev' </dev/null \
+            && lxc exec lab-build-noble --user \$(id -u) -- gcc -O1 -o \$R/run/flatpak/push/${PROBE_C%.c} \$R/tmp/$PROBE_C -lwayland-client </dev/null"
+    fi
     extra=("$TREE/dev/lab/probes/$PROBE" "$TREE/dev/lab/probes/flatpak-lib.sh")
     for f in "$@"; do extra+=("$f"); done
     rsync -a "${extra[@]}" "$HOST:$ROOT/run/flatpak/push/"

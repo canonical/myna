@@ -36,7 +36,7 @@ prep)
     # The rig's virtual microphone, as provision.sh writes it (one source of truth).
     sed -n '/50-myna-e2e-mic.conf <<CONF/,/^CONF/p' "$HERE/../../e2e-tests/vm/provision.sh" | sed '1d;$d' > "$RUN/mic.conf"
     lxc file push -q "$RUN/mic.conf" "$PREP-tmp/tmp/mic.conf"
-    on_vm "$PREP-tmp" "sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q flatpak jq pipewire-bin gir1.2-gtk-4.0 \
+    on_vm "$PREP-tmp" "sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q flatpak jq pipewire-bin gir1.2-gtk-4.0 python3-pyqt6 \
         && sudo install -D -m644 /tmp/mic.conf /etc/pipewire/pipewire.conf.d/50-myna-e2e-mic.conf \
         && systemctl --user restart pipewire pipewire-pulse wireplumber \
         && flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo \
