@@ -29,7 +29,9 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 from collections.abc import AsyncIterator, Awaitable, Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -172,9 +174,13 @@ def log_mel(
     return scaled[None]
 
 
-def whisper_detector(model_dir: str, threads: int = 4) -> Detect:
+def whisper_detector(model_dir: str, threads: int = 4, nice: int = 0) -> Detect:
     """Whisper base's language detector from the directory
-    ``dev/language-detector/export_whisper_lid_onnx.py`` writes."""
+    ``dev/language-detector/export_whisper_lid_onnx.py`` writes.
+
+    ``nice`` above 0 runs it on one thread of that niceness, the sessions
+    built there so that the threads ORT starts inherit it: the decode beside
+    it keeps the cores when they are short."""
     import onnxruntime as ort
 
     root = Path(model_dir)
@@ -182,13 +188,27 @@ def whisper_detector(model_dir: str, threads: int = 4) -> Detect:
     options.intra_op_num_threads = threads
     options.inter_op_num_threads = 1
     options.add_session_config_entry("session.intra_op.allow_spinning", "0")
-    encoder = ort.InferenceSession(str(root / "encoder.int8.onnx"), options)
-    decoder = ort.InferenceSession(str(root / "decoder.int8.onnx"), options)
+    pool = (
+        ThreadPoolExecutor(1, "language-detector", lambda: os.setpriority(os.PRIO_PROCESS, 0, nice))
+        if nice > 0
+        else None
+    )
+
+    def build() -> tuple[ort.InferenceSession, ort.InferenceSession]:
+        return (
+            ort.InferenceSession(str(root / "encoder.int8.onnx"), options),
+            ort.InferenceSession(str(root / "decoder.int8.onnx"), options),
+        )
+
+    encoder, decoder = pool.submit(build).result() if pool else build()
     codes: list[str] = json.loads((root / "languages.json").read_text(encoding="utf-8"))
     filters = np.load(root / "mel-filters.npy")
     frames = int(encoder.get_inputs()[0].shape[-1])
 
     def detect(window: NDArray[np.float32]) -> tuple[str, float]:
+        return pool.submit(infer, window).result() if pool else infer(window)
+
+    def infer(window: NDArray[np.float32]) -> tuple[str, float]:
         encoded = encoder.run(None, {"mel": log_mel(window, filters, frames)})[0]
         logits = decoder.run(None, {"encoded": encoded})[0][0].astype(np.float64)
         probabilities = np.exp(logits - logits.max())

@@ -149,11 +149,11 @@ async def main() -> None:
         ("instant detector", ParakeetAdapter(args.model, language_detector=lambda w: ("en", 0.99))),
         ("guard off (again)", ParakeetAdapter(args.model)),
     ]
-    for threads in (1, 2, 8):
-        detector = whisper_detector(args.guard, threads)
+    for threads, nice in ((4, 10), (2, 0), (2, 10), (1, 19), (4, 0)):
+        detector = whisper_detector(args.guard, threads, nice)
         runs.append(
             (
-                f"guard on, {threads} threads",
+                f"guard on, {threads} threads, nice {nice}",
                 ParakeetAdapter(args.model, language_detector=detector),
             )
         )

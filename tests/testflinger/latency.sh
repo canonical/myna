@@ -60,6 +60,14 @@ lab_bench
 profile_on
 export MYNA_PROFILE_DIR="$PROFILE" MYNA_PROFILE_NAME=server
 $BENCH run --config "$HERE/latency.yaml" 2>&1 | tee latency.out || true
+{
+    systemctl show snap.myna-parakeet.server.service -p Environment -p MainPID -p ExecStart
+    cat "$dropin/profile.conf"; ls -la "$PROFILE"
+    pid=$(systemctl show snap.myna-parakeet.server.service -p MainPID --value)
+    [ "${pid:-0}" != 0 ] && tr '\0' '\n' < "/proc/$pid/environ" | grep MYNA
+    grep -c "MYNA_PROFILE_DIR" /snap/myna-parakeet/current/lib/python3.12/site-packages/myna/core/zones.py
+    journalctl -u snap.myna-parakeet.server.service --no-pager | grep -i "profile\|zones" | tail -n 5
+} > zones-diag.out 2>&1 || true
 snap stop myna-parakeet.server || true
 collect cpu
 $BENCH summarize --in latency.jsonl --no-ci > latency-summary.out 2>&1 || true

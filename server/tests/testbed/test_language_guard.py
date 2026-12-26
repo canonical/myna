@@ -1,6 +1,7 @@
 """The language guard: when a session says a language cannot be followed."""
 
 import asyncio
+import os
 import threading
 import types
 
@@ -275,6 +276,34 @@ async def test_a_commit_decoded_before_the_verdict_arrived_is_not_typed():
     events = await run(adapter, tone(20.0))
     assert texts(events) == []
     assert events[-1].text == ""
+
+
+def test_a_niced_detector_builds_and_runs_on_one_low_priority_thread(tmp_path, monkeypatch):
+    ort = pytest.importorskip("onnxruntime")
+    (tmp_path / "languages.json").write_text('["en"]')
+    np.save(tmp_path / "mel-filters.npy", np.zeros((80, 201), dtype=np.float32))
+    seen = []
+
+    class Session:
+        def get_inputs(self):
+            return [types.SimpleNamespace(shape=[1, 80, 1000])]
+
+        def run(self, _outputs, feeds):
+            seen.append((threading.get_ident(), os.getpriority(os.PRIO_PROCESS, 0)))
+            return [np.zeros((1, 500, 4), dtype=np.float32) if "mel" in feeds else np.zeros((1, 1))]
+
+    def build(_path, _options):
+        seen.append((threading.get_ident(), os.getpriority(os.PRIO_PROCESS, 0)))
+        return Session()
+
+    monkeypatch.setattr(ort, "InferenceSession", build)
+    from myna.testbed.language_guard import whisper_detector
+
+    detect = whisper_detector(str(tmp_path), nice=5)
+    detect(np.zeros(48_000, dtype=np.float32))
+    assert {ident for ident, _ in seen} != {threading.get_ident()}
+    assert len({ident for ident, _ in seen}) == 1
+    assert {nice for _, nice in seen} == {os.getpriority(os.PRIO_PROCESS, 0) + 5}
 
 
 def test_the_detector_does_not_spin_idle_threads_beside_the_decode(tmp_path, monkeypatch):
