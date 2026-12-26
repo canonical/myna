@@ -98,9 +98,11 @@ OPTIONS:
                        start the providers named in <d>/*.provider (EXEC=<shell
                        command>) and start them again when they exit; for a
                        packaging with no service manager (a Flatpak). They
-                       publish into $XDG_RUNTIME_DIR/myna-spawned, which is
-                       then the only provider directory searched, unless
-                       --provider-dir names others.
+                       publish into $XDG_RUNTIME_DIR/myna-spawned (in a Flatpak
+                       $XDG_RUNTIME_DIR/app/$FLATPAK_ID/providers, which the
+                       app's other programs search), which is then the only
+                       provider directory searched, unless --provider-dir
+                       names others. The files may also sit one level down.
     --watch-mounts     snapd content shares: notice a share connected after
                        start, and ask to be replaced when one is detached
     --language <lang>  language hint sent in the session config (e.g. en)
@@ -204,7 +206,10 @@ fn parse_args_from(
         let runtime = std::env::var_os("XDG_RUNTIME_DIR")
             .filter(|dir| !dir.is_empty())
             .ok_or("--spawn-providers needs $XDG_RUNTIME_DIR")?;
-        let published = PathBuf::from(runtime).join("myna-spawned");
+        let published = myna_desktop::providers::published_dir(
+            std::path::Path::new(&runtime),
+            std::env::var("FLATPAK_ID").ok().as_deref(),
+        );
         if provider_dirs.is_empty() {
             provider_dirs.push(published.clone());
         }

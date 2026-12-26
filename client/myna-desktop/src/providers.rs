@@ -7,6 +7,10 @@
 //! the daemon searches. The daemon runs each one and starts it again when it
 //! exits, as the units' `Restart=on-failure` does. Exit status 78 (the
 //! configuration is wrong) is final, as `RestartPreventExitStatus=78` makes it.
+//!
+//! The files sit in `DIR` itself or one level down, where an extension
+//! mounted at `DIR/NAME` puts its own; `$MYNA_ENGINE_DIR` is the directory
+//! of the file the command came from.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -23,20 +27,35 @@ const EXIT_CONFIG: i32 = 78;
 pub struct Provider {
     pub name: String,
     pub exec: String,
+    /// The directory of the `.provider` file.
+    pub dir: PathBuf,
 }
 
-/// The providers named under `dir`, in file name order. A file without an
-/// `EXEC=` line names nothing and is skipped with a log line.
+/// Where a packaging's providers publish: the app's own runtime directory in
+/// a Flatpak, which every instance of the app shares, else a directory of the
+/// daemon's own.
+pub fn published_dir(runtime: &Path, flatpak_id: Option<&str>) -> PathBuf {
+    match flatpak_id.filter(|id| !id.is_empty()) {
+        Some(id) => runtime.join("app").join(id).join("providers"),
+        None => runtime.join("myna-spawned"),
+    }
+}
+
+/// The providers named under `dir` and one level below it, in path order. A
+/// file without an `EXEC=` line names nothing and is skipped with a log line.
 pub fn read(dir: &Path) -> Vec<Provider> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         myna_core::info_log!("providers", "cannot read {}", dir.display());
         return Vec::new();
     };
-    let mut files: Vec<PathBuf> = entries
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|ext| ext == "provider"))
-        .collect();
+    let mut files: Vec<PathBuf> = Vec::new();
+    for path in entries.filter_map(Result::ok).map(|entry| entry.path()) {
+        if path.is_dir() {
+            files.extend(provider_files(&path));
+        } else if is_provider(&path) {
+            files.push(path);
+        }
+    }
     files.sort();
     files
         .into_iter()
@@ -54,8 +73,23 @@ pub fn read(dir: &Path) -> Vec<Provider> {
             Some(Provider {
                 name,
                 exec: exec?.to_owned(),
+                dir: path.parent()?.to_path_buf(),
             })
         })
+        .collect()
+}
+
+fn is_provider(path: &Path) -> bool {
+    path.extension().is_some_and(|ext| ext == "provider")
+}
+
+fn provider_files(dir: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.is_file() && is_provider(path))
         .collect()
 }
 
@@ -79,6 +113,7 @@ async fn keep_running(provider: Provider, publish_in: PathBuf) {
             .arg("-c")
             .arg(&provider.exec)
             .env("MYNA_PROVIDER_DIR", &publish_in)
+            .env("MYNA_ENGINE_DIR", &provider.dir)
             .kill_on_drop(true)
             .status()
             .await;
@@ -112,25 +147,55 @@ mod tests {
     }
 
     #[test]
-    fn reads_the_providers_in_name_order_and_skips_the_rest() {
+    fn reads_the_providers_in_path_order_and_skips_the_rest() {
         let dir = dir_with(&[
             ("b.provider", "# b\nEXEC=serve b --flag\n"),
             ("a.provider", "EXEC=serve a\n"),
             ("empty.provider", "EXEC=\n"),
             ("notes.txt", "EXEC=not me\n"),
         ]);
+        let named = |name: &str, exec: &str| Provider {
+            name: name.into(),
+            exec: exec.into(),
+            dir: dir.path().to_path_buf(),
+        };
         assert_eq!(
             read(dir.path()),
-            [
-                Provider {
-                    name: "a".into(),
-                    exec: "serve a".into()
-                },
-                Provider {
-                    name: "b".into(),
-                    exec: "serve b --flag".into()
-                },
-            ]
+            [named("a", "serve a"), named("b", "serve b --flag")]
+        );
+    }
+
+    #[test]
+    fn an_extension_mounted_one_level_down_is_found_with_its_own_directory() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let engine = dir.path().join("parakeet");
+        std::fs::create_dir(&engine).expect("mkdir");
+        std::fs::write(engine.join("myna-parakeet.provider"), "EXEC=serve\n").expect("write");
+        std::fs::create_dir(dir.path().join("empty")).expect("mkdir");
+        assert_eq!(
+            read(dir.path()),
+            [Provider {
+                name: "myna-parakeet".into(),
+                exec: "serve".into(),
+                dir: engine
+            }]
+        );
+    }
+
+    #[test]
+    fn providers_publish_in_the_apps_runtime_directory_inside_a_flatpak() {
+        let runtime = Path::new("/run/user/1000");
+        assert_eq!(
+            published_dir(runtime, Some("com.canonical.Myna")),
+            Path::new("/run/user/1000/app/com.canonical.Myna/providers")
+        );
+        assert_eq!(
+            published_dir(runtime, None),
+            Path::new("/run/user/1000/myna-spawned")
+        );
+        assert_eq!(
+            published_dir(runtime, Some("")),
+            published_dir(runtime, None)
         );
     }
 
@@ -141,11 +206,18 @@ mod tests {
         keep_running(
             Provider {
                 name: "config".into(),
-                exec: format!("echo \"$MYNA_PROVIDER_DIR\" >> {}; exit 78", ran.display()),
+                exec: format!(
+                    "echo \"$MYNA_PROVIDER_DIR $MYNA_ENGINE_DIR\" >> {}; exit 78",
+                    ran.display()
+                ),
+                dir: PathBuf::from("/engine"),
             },
             PathBuf::from("/published"),
         )
         .await;
-        assert_eq!(std::fs::read_to_string(ran).expect("ran"), "/published\n");
+        assert_eq!(
+            std::fs::read_to_string(ran).expect("ran"),
+            "/published /engine\n"
+        );
     }
 }

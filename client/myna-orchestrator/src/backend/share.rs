@@ -57,10 +57,16 @@ impl ProviderDirs {
             flags,
             std::env::var("MYNA_PROVIDER_DIRS").ok().as_deref(),
             std::env::var("XDG_RUNTIME_DIR").ok().as_deref(),
+            std::env::var("FLATPAK_ID").ok().as_deref(),
         )
     }
 
-    fn discover_from(flags: Vec<PathBuf>, env: Option<&str>, runtime: Option<&str>) -> Self {
+    fn discover_from(
+        flags: Vec<PathBuf>,
+        env: Option<&str>,
+        runtime: Option<&str>,
+        flatpak_id: Option<&str>,
+    ) -> Self {
         if !flags.is_empty() {
             return Self::new(flags);
         }
@@ -73,11 +79,18 @@ impl ProviderDirs {
         if !from_env.is_empty() {
             return Self::new(from_env);
         }
-        let user = runtime
-            .filter(|dir| !dir.is_empty())
-            .map(|dir| Path::new(dir).join(PROVIDERS_LEAF));
+        let runtime = runtime.filter(|dir| !dir.is_empty()).map(Path::new);
+        // In a Flatpak the daemon's providers publish in the app's own runtime
+        // directory, which every instance of the app shares: Settings and the
+        // CLI find what the daemon started.
+        let sandbox = runtime
+            .zip(flatpak_id.filter(|id| !id.is_empty()))
+            .map(|(dir, id)| dir.join("app").join(id).join("providers"));
+        let user = runtime.map(|dir| dir.join(PROVIDERS_LEAF));
         Self::new(
-            user.into_iter()
+            sandbox
+                .into_iter()
+                .chain(user)
                 .chain([PathBuf::from(SYSTEM_DIR)])
                 .collect(),
         )
@@ -1164,7 +1177,7 @@ mod tests {
     #[test]
     fn directories_come_from_flags_then_the_environment_then_the_xdg_defaults() {
         let flag = vec![PathBuf::from("/f")];
-        let discover = ProviderDirs::discover_from;
+        let discover = |flags, env, runtime| ProviderDirs::discover_from(flags, env, runtime, None);
         assert_eq!(
             discover(flag.clone(), Some("/e1:/e2"), Some("/rt")).dirs(),
             flag
@@ -1185,5 +1198,20 @@ mod tests {
             [PathBuf::from("/run/myna/providers")]
         );
         assert!(!discover(Vec::new(), None, None).watch_mounts());
+    }
+
+    #[test]
+    fn a_flatpak_searches_the_apps_own_runtime_directory_first() {
+        let dirs = ProviderDirs::discover_from(Vec::new(), None, Some("/rt"), Some("com.x.App"));
+        assert_eq!(
+            dirs.dirs(),
+            [
+                PathBuf::from("/rt/app/com.x.App/providers"),
+                PathBuf::from("/rt/myna/providers"),
+                PathBuf::from("/run/myna/providers")
+            ]
+        );
+        let outside = ProviderDirs::discover_from(Vec::new(), None, Some("/rt"), None);
+        assert_eq!(outside.dirs().len(), 2);
     }
 }
