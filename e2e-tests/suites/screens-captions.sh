@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: dictation
-# shard: 7
+# shard: 11
 # The Captions tab's look rows, the absence of a Show Captions button and the
 # Diagnostics tab, driven the way a person drives them, against the real
 # daemon and snapd of the snapshot.

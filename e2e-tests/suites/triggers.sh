@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: dictation
-# shard: 4
+# shard: 25
 # A setup's own shortcut and its outputs, end to end: the keys recorded in
 # Settings, the desktop's binding, and a press that runs that setup.
 #

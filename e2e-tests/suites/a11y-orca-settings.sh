@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: installed
-# shard: 32
+# shard: 29
 # What Orca says in Record Shortcut, Diagnostics and the output menu of a
 # setup, by keyboard, with the names, roles and help each one carries.
 # Same rig as a11y-orca.

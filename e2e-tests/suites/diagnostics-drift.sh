@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: installed
-# shard: 24
+# shard: 1
 # requires: E2E_MYNA_SNAP
 # Diagnostics names component drift and its report is safe to paste in a
 # public issue. The trigger: a store Parakeet older than word timings left a

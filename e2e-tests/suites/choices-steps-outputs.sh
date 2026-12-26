@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: rig
-# shard: 14
+# shard: 16
 # requires: E2E_MYNA_DEB E2E_TEXT_SNAP E2E_TEXT_COMP
 # Outputs and file setups no other suite picks: three outputs at once (types,
 # copies to the clipboard, writes the file), and a file setup on Whisper with

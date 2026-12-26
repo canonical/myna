@@ -83,7 +83,7 @@ shot() { on "myna-shot/shot.sh --display $SHOT_DISPLAY $(printf '%q ' "$@")"; }
 
 # apt_install PACKAGE...: the apt-get install line the suites run in a VM. A
 # stalled mirror connection gives up after 30 s and is tried again, where
-# apt's own 120 s with no retry let one choices-steps-translate install run
+# apt's own 120 s with no retry let one choices-steps install run
 # past the step limit with dpkg not yet started.
 apt_install() {
     local proxy
