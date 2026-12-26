@@ -169,9 +169,25 @@ pub(super) fn to_zbus_address(raw: &str) -> Result<Address, InjectError> {
 /// take the first whose daemon is alive and whose socket exists.
 /// `searched` names the primary dir for error messages.
 pub(super) fn pick_address(
+    files: Vec<PathBuf>,
+    want: Option<&str>,
+    searched: &Path,
+) -> Result<String, InjectError> {
+    pick_address_with(
+        files,
+        want,
+        searched,
+        super::adapters::flatpak::host_pids_visible(),
+    )
+}
+
+/// [`pick_address`], told whether the daemon's pid can be looked up: a
+/// sandbox with its own pid namespace cannot, and there the socket decides.
+pub(super) fn pick_address_with(
     mut files: Vec<PathBuf>,
     want: Option<&str>,
     searched: &Path,
+    pids_visible: bool,
 ) -> Result<String, InjectError> {
     // Newest last, so the display match (if any) or the newest wins.
     files.sort_by_key(|p| p.metadata().and_then(|m| m.modified()).ok());
@@ -209,8 +225,10 @@ pub(super) fn pick_address(
             .find_map(|l| l.strip_prefix("IBUS_DAEMON_PID="))
             .and_then(|p| p.trim().parse().ok());
         // The daemon PID is alive (Linux /proc) and the unix socket path exists?
-        // Absent either field, that check has nothing to say and passes.
-        let dead_pid = pid.filter(|p| !PathBuf::from(format!("/proc/{p}")).exists());
+        // Absent either field, that check has nothing to say and passes. A
+        // sandbox that cannot see the pid leaves the socket to decide.
+        let dead_pid =
+            pid.filter(|p| pids_visible && !PathBuf::from(format!("/proc/{p}")).exists());
         let gone_sock = gone_socket(&addr).map(str::to_owned);
         if dead_pid.is_none() && gone_sock.is_none() {
             return Ok(addr);
@@ -276,6 +294,31 @@ mod tests {
         drop(std::fs::remove_dir_all(&dir));
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    /// A daemon pid the sandbox cannot see is no evidence the daemon is gone:
+    /// inside a Flatpak the live socket decides.
+    #[test]
+    fn a_pid_outside_the_pid_namespace_does_not_reject_a_live_socket() {
+        let dir = temp_dir("pidns");
+        let file = fake_address_file(&dir, "abc-unix-wayland-0", "pidns");
+        let sock = dir.join("sock-pidns");
+        std::fs::write(
+            &file,
+            format!(
+                "IBUS_ADDRESS=unix:path={}\nIBUS_DAEMON_PID=4000000\n",
+                sock.display()
+            ),
+        )
+        .unwrap();
+        let args = || (vec![file.clone()], Some("unix-wayland-0"));
+        let (files, want) = args();
+        assert!(pick_address_with(files, want, &dir, true).is_err());
+        let (files, want) = args();
+        assert!(pick_address_with(files, want, &dir, false).is_ok());
+        std::fs::remove_file(&sock).unwrap();
+        let (files, want) = args();
+        assert!(pick_address_with(files, want, &dir, false).is_err());
     }
 
     /// The daemon's address file is found in ANY candidate dir (feature 005 —
