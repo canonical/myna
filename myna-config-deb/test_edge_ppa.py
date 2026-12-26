@@ -36,6 +36,23 @@ class EdgeTest(unittest.TestCase):
     def test_nothing_to_delete_under_the_keep_count(self):
         self.assertEqual(edge.superseded([pub(5), pub(6)], keep=3), [])
 
+    def test_a_superseded_publication_is_held_and_pruned(self):
+        class Pub:
+            def __init__(self, n, status):
+                self.source_package_version = f"0.3.3+git{n}.abc-0ubuntu1~26.04~edge1"
+                self.status = status
+
+        class Archive:
+            pubs = [Pub(10, "Superseded"), Pub(11, "Superseded"), Pub(12, "Published")]
+
+            def getPublishedSources(self, source_name, status):
+                return [p for p in self.pubs if p.status == status]
+
+        found = edge.held(Archive())
+        self.assertEqual(len(found), 3)
+        doomed = edge.superseded(found, keep=1)
+        self.assertEqual(sorted(n for n, _, _ in doomed), [10, 11])
+
     def test_missing_uploads(self):
         wanted = [("noble", "v1"), ("resolute", "v1")]
         self.assertEqual(edge.missing(wanted, {("noble", "v1")}), [("resolute", "v1")])

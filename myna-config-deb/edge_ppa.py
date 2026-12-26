@@ -4,7 +4,7 @@
     edge_ppa.py prune [--keep N] [--dry-run]
     edge_ppa.py wait UPLOADED_FILE [--minutes M]
 
-prune deletes every publication of myna-config except those of the N newest
+prune deletes every publication of myna-config (live or superseded) except those of the N newest
 commits (the git<n> of the version), which frees what Launchpad counts against
 the PPA's 8 GiB. It needs the PPA owner's credentials: LP_CREDENTIALS holds a
 launchpadlib credentials file (an OAuth token with write access to the PPA).
@@ -25,7 +25,9 @@ import time
 PPA_OWNER = "charles05"
 PPA_NAME = "myna-edge"
 SOURCE = "myna-config"
-LIVE = ("Pending", "Published")
+# Superseded counts against the quota until it is deleted: it is where every
+# publication ends up once a newer commit lands.
+HELD = ("Pending", "Published", "Superseded")
 
 
 def commit_number(version):
@@ -77,15 +79,21 @@ def login_owner():
         )
 
 
-def prune(args):
-    lp = login_owner()
-    archive = ppa(lp)
+def held(archive):
+    """Every publication of the source that still counts against the quota,
+    as [(commit number, version, ref)]."""
     found = []
-    for status in LIVE:
+    for status in HELD:
         for pub in archive.getPublishedSources(source_name=SOURCE, status=status):
             found.append((commit_number(pub.source_package_version), pub.source_package_version, pub))
+    return found
+
+
+def prune(args):
+    archive = ppa(login_owner())
+    found = held(archive)
     doomed = superseded(found, args.keep)
-    print(f"edge_ppa: {len(found)} live publications, deleting {len(doomed)}, keeping {args.keep} commits")
+    print(f"edge_ppa: {len(found)} held publications, deleting {len(doomed)}, keeping {args.keep} commits")
     for _, version, pub in doomed:
         print(f"  {pub.distro_series_link.rsplit('/', 1)[-1]} {version}")
         if not args.dry_run:
