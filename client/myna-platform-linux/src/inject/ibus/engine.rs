@@ -1,5 +1,6 @@
 //! `IBus` D-Bus engine/factory objects and the engine's state.
 
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use zbus::zvariant::OwnedValue;
@@ -19,6 +20,33 @@ pub(super) struct EngineState {
     /// that supersedes another finds `myna-stt` global and must not take that
     /// for the user's engine.
     displaced: Mutex<Option<String>>,
+    /// Where `displaced` is also kept, so a daemon that dies with our engine
+    /// global (SIGKILL, an OOM kill) leaves its successor the engine to hand
+    /// back: `IBus` keeps `myna-stt` global with nobody behind it, and the
+    /// person's own layout is never restored.
+    record: Option<PathBuf>,
+    /// The process the record is written for: a record whose process lives
+    /// belongs to a daemon that still owns the engine, not to a dead one.
+    owner: u32,
+}
+
+/// A record: the pid that wrote it and the engine, `PID NAME`.
+fn read_record(path: &std::path::Path) -> Option<(u32, String)> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let (pid, name) = text.trim().split_once(' ')?;
+    let name = name.trim();
+    (!name.is_empty() && name != ENGINE_NAME).then_some(())?;
+    Some((pid.parse().ok()?, name.to_owned()))
+}
+
+fn process_lives(pid: u32) -> bool {
+    std::path::Path::new("/proc").join(pid.to_string()).exists()
+}
+
+/// The file `displaced` is kept in, in the session's runtime directory.
+fn record_path() -> Option<PathBuf> {
+    let dir = std::env::var_os("XDG_RUNTIME_DIR").filter(|d| !d.is_empty())?;
+    Some(PathBuf::from(dir).join("myna-ibus-displaced"))
 }
 
 impl std::ops::Deref for EngineState {
@@ -30,10 +58,84 @@ impl std::ops::Deref for EngineState {
 }
 
 impl EngineState {
+    #[cfg(test)]
     pub(super) fn new() -> Self {
+        Self::with_record(None)
+    }
+
+    /// The state of a daemon: it keeps the displaced engine in the runtime
+    /// directory, and starts with the one a dead predecessor left there.
+    pub(super) fn persistent() -> Self {
+        Self::with_record(record_path())
+    }
+
+    pub(super) fn with_record(record: Option<PathBuf>) -> Self {
+        Self::with_owner(record, std::process::id())
+    }
+
+    pub(super) fn with_owner(record: Option<PathBuf>, owner: u32) -> Self {
+        let left = record
+            .as_ref()
+            .and_then(|path| read_record(path))
+            .filter(|(pid, _)| *pid != owner && !process_lives(*pid))
+            .map(|(_, name)| name);
         Self {
             field: Arc::new(FieldState::new()),
-            displaced: Mutex::new(None),
+            displaced: Mutex::new(left),
+            record,
+            owner,
+        }
+    }
+
+    /// The engine a dead predecessor displaced and never handed back, taken
+    /// once: for a daemon that finds `myna-stt` global as it starts.
+    pub(super) fn left_behind(&self) -> Option<String> {
+        let name = self
+            .displaced
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        if name.is_some() {
+            if let Some(path) = &self.record {
+                drop(std::fs::remove_file(path));
+            }
+        }
+        name
+    }
+
+    /// Write the engine about to be displaced down before it is, so a daemon
+    /// killed between the switch and its own bookkeeping leaves it too.
+    pub(super) fn note(&self, current: Option<&str>) {
+        if let Some(name) = current.filter(|n| !n.is_empty() && *n != ENGINE_NAME) {
+            self.keep(name);
+        }
+    }
+
+    /// Take the note back when the switch failed and nothing else is owed.
+    pub(super) fn unnote(&self) {
+        let owed = self
+            .displaced
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        match owed {
+            Some(name) => self.keep(&name),
+            None => self.forget(),
+        }
+    }
+
+    fn keep(&self, name: &str) {
+        if let Some(path) = &self.record {
+            drop(std::fs::write(path, format!("{} {name}", self.owner)));
+        }
+    }
+
+    /// End this process's record; one written for another process is its own.
+    fn forget(&self) {
+        if let Some(path) = &self.record {
+            if read_record(path).is_none_or(|(pid, _)| pid == self.owner) {
+                drop(std::fs::remove_file(path));
+            }
         }
     }
 
@@ -48,6 +150,7 @@ impl EngineState {
             .displaced
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+        self.forget();
     }
 
     /// Record the engine an activation displaces, `current` being what
@@ -56,6 +159,7 @@ impl EngineState {
     /// owed, so it is kept. `myna-stt` is never something to restore.
     pub(super) fn displace(&self, current: Option<String>) {
         if let Some(name) = current.filter(|n| !n.is_empty() && n != ENGINE_NAME) {
+            self.keep(&name);
             *self
                 .displaced
                 .lock()
@@ -67,7 +171,7 @@ impl EngineState {
     /// so no later release switches again. A superseded target takes nothing:
     /// the lease that displaced it in turn owes the restore.
     pub(super) fn reclaim(&self, retired: Retired) -> Option<String> {
-        retired
+        let name = retired
             .restores()
             .then(|| {
                 self.displaced
@@ -75,7 +179,11 @@ impl EngineState {
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .take()
             })
-            .flatten()
+            .flatten();
+        if name.is_some() {
+            self.forget();
+        }
+        name
     }
 
     /// Whether preedit may carry the WHOLE hint to the focused field.

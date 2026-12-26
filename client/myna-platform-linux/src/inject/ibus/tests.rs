@@ -1694,3 +1694,97 @@ async fn the_engine_lets_every_key_through() {
         assert!(!handled, "key {keyval:#x} was swallowed");
     }
 }
+
+/// A record file in the test's own temp path, gone first.
+fn record_file(name: &str) -> std::path::PathBuf {
+    let path =
+        std::env::temp_dir().join(format!("myna-ibus-displaced-{}-{name}", std::process::id()));
+    drop(std::fs::remove_file(&path));
+    path
+}
+
+/// A pid no process has.
+const DEAD_PID: u32 = u32::MAX;
+
+/// A daemon killed while our engine is global leaves `myna-stt` global with
+/// nobody behind it: its successor gets the user's engine to hand back from
+/// the record, once.
+#[test]
+fn a_successor_gets_the_engine_a_dead_daemon_displaced() {
+    let path = record_file("successor");
+    let dead = EngineState::with_owner(Some(path.clone()), DEAD_PID);
+    dead.displace(Some(USER_ENGINE.into()));
+    let successor = EngineState::with_record(Some(path.clone()));
+    assert_eq!(successor.left_behind().as_deref(), Some(USER_ENGINE));
+    assert_eq!(successor.left_behind(), None);
+    assert!(!path.exists(), "the record outlived its hand-back");
+}
+
+/// A second connection while a live daemon owns the engine hands nothing back
+/// and leaves that daemon's record alone.
+#[test]
+fn a_live_daemons_record_is_not_handed_back() {
+    let path = record_file("live");
+    let live = EngineState::with_record(Some(path.clone()));
+    live.displace(Some(USER_ENGINE.into()));
+    let second = EngineState::with_owner(Some(path.clone()), std::process::id() + 1);
+    assert_eq!(second.left_behind(), None);
+    assert!(path.exists(), "a live daemon's record was removed");
+    let same_process = EngineState::with_record(Some(path.clone()));
+    assert_eq!(same_process.left_behind(), None);
+    assert!(path.exists());
+}
+
+/// The restore that happens, or a user who picks another engine, ends the
+/// record: a later daemon must not undo that choice.
+#[test]
+fn a_restore_or_a_taken_engine_ends_the_record() {
+    let path = record_file("ends");
+    let state = EngineState::with_record(Some(path.clone()));
+    state.displace(Some(USER_ENGINE.into()));
+    assert!(path.exists());
+    assert_eq!(state.reclaim(Retired::Held).as_deref(), Some(USER_ENGINE));
+    assert!(!path.exists(), "restored, but the record stayed");
+    state.displace(Some(USER_ENGINE.into()));
+    state.taken(1);
+    assert!(
+        !path.exists(),
+        "taken by another engine, but the record stayed"
+    );
+}
+
+/// Our own engine is never what a record holds.
+#[test]
+fn a_record_naming_our_own_engine_is_no_record() {
+    let path = record_file("own");
+    std::fs::write(&path, format!("{DEAD_PID} {ENGINE_NAME}")).unwrap();
+    assert_eq!(
+        EngineState::with_record(Some(path.clone())).left_behind(),
+        None
+    );
+}
+
+/// A daemon killed between the switch and its bookkeeping still leaves the
+/// engine it displaced: the note is written before the switch, and a failed
+/// switch takes it back.
+#[test]
+fn the_displaced_engine_is_noted_before_the_switch_and_unnoted_on_failure() {
+    let path = record_file("note");
+    let state = EngineState::with_record(Some(path.clone()));
+    state.note(Some(USER_ENGINE));
+    assert!(
+        std::fs::read_to_string(&path)
+            .unwrap()
+            .ends_with(USER_ENGINE)
+    );
+    state.unnote();
+    assert!(!path.exists(), "a failed switch left its note");
+    state.displace(Some(USER_ENGINE.into()));
+    state.note(Some(ENGINE_NAME));
+    state.unnote();
+    assert!(
+        std::fs::read_to_string(&path)
+            .unwrap()
+            .ends_with(USER_ENGINE)
+    );
+}
