@@ -120,13 +120,13 @@ boot_copy() {
 # copy of that, so no suite sees another's state.
 prepare() {
     local started=$EPOCHSECONDS proxy
-    echo "== prepare: $VM/rig, snapd purged, ${DEBS:+the packages}${DEBS:-make install}, models"
+    echo "== prepare: $VM/rig, snapd purged, $([ -n "$DEBS" ] && echo the packages || echo make install), models"
     boot_copy "$VM/rig" "$PREP"
     proxy=$(apt_proxy)
     mkdir -p "$RUN_DIR/artifacts"
     if [ -n "$DEBS" ]; then
         lxc exec "$PREP" -- mkdir -p /root/debs
-        tar -C "$DEBS" -c --wildcards '*.deb' | lxc exec "$PREP" -- tar -x -C /root/debs
+        find "$DEBS" -maxdepth 1 -name '*.deb' -printf '%f\0' | tar -C "$DEBS" --null -T - -c | lxc exec "$PREP" -- tar -x -C /root/debs
         lxc file push --mode 0755 "$HERE/guest-install-debs.sh" "$PREP/root/guest-install.sh"
         lxc exec "$PREP" --env APT_PROXY="$proxy" -- /root/guest-install.sh \
             2>&1 | tee "$RUN_DIR/artifacts/prepare-$TAG.log" | tail -n 16
