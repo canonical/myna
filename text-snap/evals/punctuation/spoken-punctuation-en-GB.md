@@ -457,3 +457,11 @@ options: +sentence
 prompt: We met Sarah comma then London semicolon then Paris colon all good
 golden: We met Sarah, then London; then Paris: all good
 ```
+
+```case
+id: 52
+tags: full-stop, exclamation-mark, new-line, sentence-end
+options: +sentence
+prompt: Ship it full stop new line thanks exclamation mark
+golden: Ship it.\nThanks!
+```
