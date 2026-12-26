@@ -66,3 +66,8 @@ override_dh_auto_clean:
 # The units are socket-activated; the daemon's is enabled for every user.
 override_dh_installsystemduser:
 	dh_installsystemduser -pmyna-daemon --no-enable --no-start myna-desktop.service
+
+# dh_clean deletes *.orig, and cargo checks each vendored crate's
+# Cargo.toml.orig against the checksum in .cargo-checksum.json.
+override_dh_clean:
+	dh_clean -Xvendor/
