@@ -250,6 +250,7 @@ def _require_cuda(session: object, name: str) -> None:
 
 # TDT frame duration: 10 ms feature window x 8 encoder subsampling.
 FRAME_S = 0.08
+_BURST_DETECTOR_THREADS = 4  # the language guard's detector for audio that arrives early
 MAX_TOKENS_PER_STEP = 10  # RNNT multi-token-per-frame guard (murmure parity)
 # Keywords scored against the audio (`_toward_keywords`): tuned on the
 # frozen set's tune half, 2.5 and 3 add false hits on the ordinary slice.
@@ -1367,6 +1368,7 @@ class ParakeetAdapter:
         self._model_lock = asyncio.Lock()
         self._guard_model = language_guard_model
         self._detector = language_detector
+        self._burst_detector: Detect | None = None
 
     async def _new_guard(self, config: SessionConfig, emit: EventSink) -> LanguageGuard | None:
         """A listener for one session, when a language detector is configured
@@ -1377,6 +1379,9 @@ class ParakeetAdapter:
         if self._detector is None and self._guard_model:
             try:
                 self._detector = await asyncio.to_thread(whisper_detector, self._guard_model)
+                self._burst_detector = await asyncio.to_thread(
+                    whisper_detector, self._guard_model, _BURST_DETECTOR_THREADS
+                )
             except Exception:
                 logging.getLogger(__name__).exception("language guard unavailable")
                 self._guard_model = None
@@ -1393,7 +1398,12 @@ class ParakeetAdapter:
                 )
             )
 
-        return LanguageGuard(self._detector, silent=silent, on_flag=tell if silent else None)
+        return LanguageGuard(
+            self._detector,
+            burst_detect=self._burst_detector,
+            silent=silent,
+            on_flag=tell if silent else None,
+        )
 
     @property
     def streaming(self) -> bool:
@@ -1457,6 +1467,7 @@ class ParakeetAdapter:
             self._model = None
         if self._guard_model:
             self._detector = None
+            self._burst_detector = None
         gc.collect()
 
     async def _load_model_with_heartbeat(self, emit: EventSink) -> _ParakeetOnnx:
