@@ -65,7 +65,7 @@ PREP=${KEEP:-$VM-nprep$RUN_SUFFIX}
 RUN=$VM-nrun$RUN_SUFFIX
 # What the lane installs (native/models): a speech model and a voice, the
 # smallest of each.
-MODELS=${E2E_NATIVE_MODELS:-$(tr '\n' ' ' < "$HERE/models")}
+MODELS=${E2E_NATIVE_MODELS:-$(tr '\n' ' ' < "$HERE/models${DEBS:+-debs}")}
 export E2E_NATIVE_FAMILIES=${E2E_NATIVE_FAMILIES:-whisper fake}
 E2E_SUITE_TIMEOUT=${E2E_SUITE_TIMEOUT:-2400}
 [ ${#SUITES[@]} = 0 ] || NAMED=1
@@ -225,7 +225,7 @@ if [ ${#todo[@]} != 0 ]; then
     if [ -n "$KEEP" ] && snapshots "$PREP" 2>/dev/null | grep -qx prepared; then
         echo "== prepare: reusing $PREP"
     else
-        [ -z "${MODELS// /}" ] || "$HERE/fetch-models.sh" "$MODELS_CACHE"
+        [ -z "${MODELS// /}" ] || DEBS=$DEBS E2E_NATIVE_MODELS=$MODELS "$HERE/fetch-models.sh" "$MODELS_CACHE"
         prepare
     fi
     for s in "${todo[@]}"; do
