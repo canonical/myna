@@ -413,6 +413,8 @@ def takes_input(node):
     for _ in range(40):
         if node is None:
             return True
+        if role_of(node) in ("application", "frame", "window", "dialog", "alert"):
+            return True
         if not has_state(node, Atspi.StateType.SENSITIVE):
             return False
         try:
