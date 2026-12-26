@@ -1,7 +1,8 @@
 #!/bin/bash
 # Stage the Parakeet weights into components/ so `snapcraft pack` can ship them
 # as snap model components (see snapcraft.yaml `model-components` part): the
-# int8 export for the cpu engine, and the fp32 export for nvidia-gpu.
+# int8 export for the cpu engine, and the fp32 export plus its fp16 encoder
+# for nvidia-gpu.
 #
 #   ./dev/download-models.sh
 #
@@ -52,7 +53,12 @@ stage_float() {
         # Needs NeMo and torch, in the script's own uv environment.
         "$repo_root/dev/parakeet/export_parakeet_onnx.py"
     fi
-    if pin_is_current "$dst" "$export_rev"; then
+    if [ ! -e "$src/encoder-model.fp16.onnx" ] && pin_is_current "$src" "$export_rev"; then
+        # The CUDA engine's half-precision encoder, converted from the export
+        # (dev/parakeet/convert_encoder_fp16.py): about 1.2 GB beside it.
+        "$repo_root/dev/parakeet/convert_encoder_fp16.py" --model-dir "$src"
+    fi
+    if [ -e "$dst/encoder-model.fp16.onnx" ] && pin_is_current "$dst" "$export_rev"; then
         echo "model already present at $dst - skipping"
         return 0
     fi

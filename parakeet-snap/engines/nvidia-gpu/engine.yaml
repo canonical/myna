@@ -36,9 +36,10 @@ devices:
 runtime: onnxruntime-cuda
 
 model:
-  # fp32 transcribes exactly as NVIDIA's PyTorch model. No fp16: the naive
-  # conversion measured slower on fresh window lengths and lost accuracy on
-  # long windows (see dev/parakeet/export_parakeet_onnx.py).
+  # The component carries the fp32 export and an fp16 conformer encoder; CUDA
+  # serves the fp16 one, the CPU fallback the fp32 one. The conversion keeps
+  # the conv front and the graph I/O in fp32 and passed the per-language
+  # accuracy gate (server/.kb/model-evaluation.md).
   default: parakeet-tdt-0.6b-v3-fp32
   options:
     - parakeet-tdt-0.6b-v3-fp32

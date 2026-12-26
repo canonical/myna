@@ -5,7 +5,7 @@ no torch. Two engines, picked by hardware at install:
 
 - `cpu` - an int8 export. Roughly 812 MB installed (46 MB snap + 766 MB model
   component).
-- `nvidia-gpu` - a fp32 export of NVIDIA's checkpoint on onnxruntime's
+- `nvidia-gpu` - an fp32 export (with an fp16 encoder for CUDA) of NVIDIA's checkpoint on onnxruntime's
   CUDA provider, with the CUDA runtime as its own component. See
   [NVIDIA GPU engine](#nvidia-gpu-engine).
 
@@ -66,9 +66,12 @@ selects `cpu`; `use-engine --auto` re-scores once it is connected.
 
 One model, `parakeet-tdt-0.6b-v3-fp32` (default and only option).
 
-No fp16 model ships: the naive `onnxruntime.transformers.float16` conversion
-measured slower than fp32 on fresh window lengths and lost accuracy on long
-windows. See `dev/parakeet/export_parakeet_onnx.py`.
+The model also carries an fp16 conformer encoder, made from the fp32 export
+by `dev/parakeet/convert_encoder_fp16.py`. CUDA serves it (36-42% faster per
+encoder run on an RTX 3050); the CPU fallback keeps the fp32 encoder. The
+older `onnxruntime.transformers.float16` conversion was slower and lost
+accuracy; this one passed the per-language gate in
+`server/.kb/model-evaluation.md`.
 
 ## Streaming cadence
 
