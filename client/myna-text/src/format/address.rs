@@ -98,14 +98,48 @@ fn written(word: &str) -> bool {
         && labels.last().is_some_and(|last| ENDINGS.contains(last))
 }
 
+/// Words before a mailbox that a speech model may have ended a sentence on.
+const BEFORE_A_MAILBOX: &[&str] = &["at", "to", "is", "from", "email", "mail", "cc", "bcc"];
+
+fn capital(word: &str) -> bool {
+    word.chars().next().is_some_and(char::is_uppercase)
+}
+
+/// A mailbox the speech model cut in two with a full stop where the speaker
+/// said "dot": "at charles. Turner at example dot com". Only a lowercase
+/// word after a word that introduces an address, and a capitalised label
+/// right after the stop, so a plain sentence end is not read this way.
+fn split_mailbox(toks: &[Tok<'_>], at: usize) -> bool {
+    let (Some(head), Some(tail)) = (toks.get(at), toks.get(at + 1)) else {
+        return false;
+    };
+    let introduced = at
+        .checked_sub(1)
+        .and_then(|i| toks.get(i))
+        .is_some_and(|t| t.trail.is_empty() && BEFORE_A_MAILBOX.contains(&t.key.as_str()));
+    introduced
+        && head.trail == "."
+        && !capital(head.word)
+        && tail.lead.is_empty()
+        && capital(tail.word)
+        && label(&tail.key)
+        && toks.get(at + 2).is_some_and(|t| t.key == "at")
+}
+
 /// `label (dot label)*` from token `at`: the labels and the tokens taken.
-fn dotted(toks: &[Tok<'_>], at: usize) -> Option<(Vec<String>, usize)> {
+/// With `mailbox`, a first label the speech model ended with a full stop
+/// also joins the next one.
+fn dotted(toks: &[Tok<'_>], at: usize, mailbox: bool) -> Option<(Vec<String>, usize)> {
     let word = &toks.get(at)?.key;
     if !label(word) && !written(word) {
         return None;
     }
     let mut labels = vec![word.clone()];
     let mut end = at + 1;
+    if mailbox && split_mailbox(toks, at) {
+        labels.extend(toks.get(at + 1).map(|t| t.key.clone()));
+        end += 1;
+    }
     while let Some([sep, next]) = toks.get(end..end + 2) {
         if sep.key != "dot" || !joined(toks, end - 1) || !joined(toks, end) || !label(&next.key) {
             break;
@@ -118,7 +152,7 @@ fn dotted(toks: &[Tok<'_>], at: usize) -> Option<(Vec<String>, usize)> {
 
 /// The domain at `at`, ending in a known ending.
 fn domain(toks: &[Tok<'_>], at: usize) -> Option<(String, usize)> {
-    let (labels, len) = dotted(toks, at)?;
+    let (labels, len) = dotted(toks, at, false)?;
     let joined_up = labels.join(".");
     written(&joined_up).then_some((joined_up, len))
 }
@@ -138,7 +172,7 @@ fn written_mail_domain(toks: &[Tok<'_>], at: usize) -> Option<(String, usize)> {
 }
 
 fn email(toks: &[Tok<'_>], at: usize) -> Option<Change> {
-    let (name, len) = dotted(toks, at)?;
+    let (name, len) = dotted(toks, at, true)?;
     let sign = at + len;
     if toks.get(sign)?.key != "at" || !joined(toks, sign - 1) || !joined(toks, sign) {
         return None;
@@ -223,6 +257,10 @@ mod tests {
                 "Go ahead and write to Charles at turner.earth.",
                 "Go ahead and write to charles@turner.earth.",
             ),
+            (
+                "Email me at charles. Turner at example dot com.",
+                "Email me at charles.turner@example.com.",
+            ),
             ("Look at google dot com.", "Look at google.com."),
             (
                 "Go to www dot ubuntu dot com slash download",
@@ -248,6 +286,7 @@ mod tests {
             "The bug is in the parser at main.rs today.",
             "Open the notes at README.md now.",
             "We met at 3.am sharp.",
+            "Email me at noon. Turner at example is late.",
         ] {
             assert_eq!(apply(said), said);
         }
