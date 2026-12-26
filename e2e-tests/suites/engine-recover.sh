@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # snapshot: installed
-# shard: 16
+# shard: 26
 # shellcheck disable=SC2016  # the commands expand in the VM
 # A backend left on an engine no model fits (`use-engine nvidia-gpu` on a
 # machine with no GPU switches anyway, and the server then has no model)

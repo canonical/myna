@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # snapshot: dictation
 # desktops: xubuntu kde
-# shard: 23
+# shard: 20
 # requires: E2E_TEXT_SNAP
 # The held-text draft where the HUD hosts itself (Xubuntu, Plasma): a setup
 # with a step holds the dictation back from the field, and myna-hud draws it

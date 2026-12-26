@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # snapshot: translation
 # desktops: gnome
-# shard: 23
+# shard: 3
 # requires: E2E_MYNA_SNAP
 # A captions setup whose only output is Read aloud, on continuous English
 # speech, translated to Spanish: no overlay, the Spanish voice starts within
@@ -12,6 +12,8 @@
 #   2. the caption asks for no overlay, and the voice begins
 #   3. three minutes on: no sentence waited long for its turn and the voice
 #      never gave up
+#   4. Firefox pauses: the voice goes quiet soon after, so it was never
+#      minutes behind
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
 source "$(dirname "$0")/lib.sh"
@@ -31,6 +33,7 @@ LONGEST_WAIT_MS=25000
 FIRST_VOICE_S=30
 LISTEN_S=180
 
+silent_within() { echo "end=\$((\$(date +%s) + $1)); while $STREAM >/dev/null 2>&1; do [ \$(date +%s) -lt \$end ] || exit 1; sleep 0.5; done"; }
 step() { echo "-- $1. $2"; }
 # Property PROP of the daemon, its JSON text.
 property() { printf '%s\n' "busctl --user --json=short get-property com.canonical.Myna.Dictation /com/canonical/Myna/Dictation com.canonical.Myna.Dictation $1 | jq -r .data"; }
@@ -90,5 +93,9 @@ assert_on "the voice read faster while it trailed the speaker" \
     "grep -q ', at 1\\.[1-9][0-9]*x' myna-shot/out/daemon.log"
 assert_on "the voice never gave up" "! grep -q 'read aloud stopped' myna-shot/out/daemon.log"
 assert_on "the caption never said the voice gave up" "! $(captions_json) | jq -e '.captions[0].notice | test(\"cannot keep up\")'"
+
+step 4 "it never lags: when the video pauses the voice stops"
+assert_on "Firefox pauses" 'systemctl --user kill -s USR1 corker'
+assert_on "the voice is quiet within 40 s of the pause" "$(silent_within 40)"
 on 'systemctl --user stop corker; true' >/dev/null 2>&1
 suite_status
