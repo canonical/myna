@@ -80,6 +80,15 @@ impl std::fmt::Display for Elapsed {
 
 impl std::error::Error for Elapsed {}
 
+/// Wait `duration` on a thread of the OS: unlike every tokio timer it does not
+/// depend on the runtime's clock. For a cadence a user sees (the level meter),
+/// which one reading of the clock ahead of the rest would freeze: a timer
+/// registered at that reading falls due its distance later, 30 s in a VM that
+/// thawed (suspend-resume e2e, run 51850391344).
+pub async fn wait_on_thread(duration: Duration) {
+    os_sleep(duration).await;
+}
+
 async fn os_sleep(duration: Duration) {
     if tokio::task::spawn_blocking(move || std::thread::sleep(duration))
         .await
