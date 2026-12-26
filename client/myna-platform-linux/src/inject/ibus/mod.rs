@@ -276,6 +276,19 @@ async fn hand_back(conn: &Connection, engine: &str) {
     }
 }
 
+/// Hand the person's engine back at startup if a daemon that died with ours
+/// global left it owed. The connection is otherwise opened by the first
+/// press, and until then `IBus` has no global engine at all.
+pub async fn recover_after_crash() {
+    if !EngineState::persistent().owes_a_hand_back() {
+        return;
+    }
+    match discover_address() {
+        Ok(address) => drop(IbusInjector::connect_to(address).await),
+        Err(why) => myna_core::dbg_log!("inject", "IBus: no engine to hand back yet ({why})"),
+    }
+}
+
 /// How often and how long apart a restart checks that the person's engine
 /// stayed global.
 const HAND_BACK_TRIES: u32 = 3;
