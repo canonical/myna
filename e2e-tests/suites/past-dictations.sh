@@ -4,8 +4,7 @@
 # requires: E2E_TEXT_SNAP
 # Past Dictations, and the text a real dictation types, through the real
 # daemon, the tree's Parakeet and the tree's myna-text, with speech
-# (a recorded voice for the first clip, espeak-ng slow and low for the
-# others) played through the virtual microphone. The setup is Clean and tidy: Tidy up speech, Numbers
+# (recorded voices, tools/voice-*.wav) played through the virtual microphone. The setup is Clean and tidy: Tidy up speech, Numbers
 # as digits and Spoken punctuation.
 #
 #   1. Keep a Record off: a dictation writes no history.jsonl and no
@@ -44,20 +43,12 @@ CHECK='python3 -I myna-shot/typed-check.py'
 MODELS='gdbus call --session --dest com.canonical.Myna.Dictation --object-path /com/canonical/Myna/Dictation --method org.freedesktop.DBus.Properties.Get com.canonical.Myna.Dictation TextModels'
 S=shots/past-dictations
 CURLY=$'\u201cpersonali[sz]ed\u201d'
-# tools/en-sentence.wav: a person saying "the quick brown fox jumps over the
-# lazy dog", recorded for this (espeak-ng's voice was heard as "quick round fox").
+# tools/en-sentence.wav and tools/voice-*.wav: a person saying them, recorded
+# for this (espeak-ng's voice was heard as "quick round fox").
 SHORT_HEARD='quick|brown|fox|lazy|dog'
-QUOTE='deliver a quote personalized close quote class'
-READING=(
-    'the morning train was late again, so we waited on the cold platform for nearly an hour.'
-    'nobody seemed to mind very much, because the coffee at the little station was surprisingly good.'
-    'when the train finally arrived, the passengers climbed aboard and found their seats by the window.'
-    'the countryside slid past in long green stripes, broken now and then by a quiet village.'
-    'an old woman across the aisle shared her sandwiches with a small boy who had forgotten his lunch.'
-    'by the time we reached the city, the rain had stopped and the pavement was shining.'
-    'it was a perfectly ordinary journey, and yet i remember every minute of it.'
-    'that evening we walked home slowly, talking about nothing in particular.'
-)
+# What the recordings say: deliver a quote personalized close quote class; a stutter
+# (so so ... two two); an 8-sentence reading, the morning train (docs: SESSION
+# lines in the task e2e-human-clips-elsewhere).
 
 dict() { on "$LIB; $1"; }
 assert_dict() { # description command
@@ -81,10 +72,10 @@ TIDY='{"task":"text.cleanup","on":true},{"task":"text.numbers","on":true},{"task
 use() { # description steps
     assert_on "$1" "$EDIT add '$(setup "$2")' set active-dictation-graph \"'past'\""
 }
-# clip FILE GAP TAIL TEXT...: synthesized in the VM; its length is CLIP_SECS.
+# clip FILE GAP TAIL RECORDING...: the recordings joined in the VM; its length is CLIP_SECS.
 clip() {
-    local file=$1; shift
-    CLIP_SECS=$(on "python3 -I myna-shot/speech-clip.py myna-shot/$file $(printf '%q ' "$@")" | tail -n1)
+    local file=$1 gap=$2 tail=$3; shift 3
+    CLIP_SECS=$(on "python3 -I myna-shot/join-clips.py myna-shot/$file $gap $tail $(printf 'myna-shot/voice-%s.wav ' "$@")" | tail -n1)
     [ -n "$CLIP_SECS" ] || { echo "FAIL: synthesizing $file"; FAILED=1; CLIP_SECS=5; }
 }
 # no_lead DESCRIPTION: the field's text does not start with a space.
@@ -125,8 +116,6 @@ assert_on "precondition: the speech backend is Parakeet" \
     'snap connections myna | grep -q "myna:backend.*myna-parakeet:provider"'
 assert_on "the tree's myna-text is installed" "sudo snap install --dangerous /root/myna-text.snap $comp"
 assert_on "myna-text is connected" "sudo snap connect myna:backend myna-text:provider"
-assert_on "espeak-ng is installed" \
-    "command -v espeak-ng || { $(apt_refresh_install espeak-ng); }"
 assert_on "the dictation language is English" "snap run myna.config set language en"
 assert_on "the daemon is restarted on the new connection" \
     "systemctl --user restart snap.myna.myna.service && $LIB && wait_until 60 dictation_state_is idle"
@@ -249,7 +238,7 @@ has_case record || dictate warm-up en-sentence.wav
 
 if has_case typing; then
 step 6 "a spoken quote pair is typed as curly quotes"
-clip quote.wav 0.5 1.5 "$QUOTE"
+clip quote.wav 0.5 1.5 past-dictations-quote
 dictate quote quote.wav
 evidence quote
 assert_on "the field holds a curly-quoted personalized" "grep -qE '$CURLY' myna-shot/out/typed.txt"
@@ -259,9 +248,8 @@ assert_on "no space before the final stop" "! grep -qE '\\s[.?!]' myna-shot/out/
 assert_on "the record says the same" "$(last_typed) | grep -qE '$CURLY'"
 
 step 6b "a stuttered opening so and a doubled count are dropped"
-STUTTER='so so yeah, that looks good. i have like two two or so things. the weather was fine and we all went home early.'
 use "the setup with Clean and tidy only is in use" '{"task":"text.cleanup","on":true}'
-clip stutter.wav 0.5 1.5 "$STUTTER"
+clip stutter.wav 0.5 1.5 past-dictations-stutter
 dictate stutter stutter.wav
 evidence stutter
 assert_on "something was typed that is not just a stutter" "grep -qiE 'looks good|things' myna-shot/out/typed.txt"
@@ -271,7 +259,7 @@ echo "note: the model heard: $(on "tail -n1 $HISTORY | jq -r .heard" 2>/dev/null
 use "the Clean and tidy setup is in use" "$TIDY"
 
 step 7 "a long reading with breath pauses: no seam of a pause cut shows"
-clip reading.wav 0.9 2.5 "${READING[@]}"
+clip reading.wav 0.9 2.5 past-dictations-reading-{1..8}
 echo "the reading is $CLIP_SECS s"
 assert_on "the reading is long enough for pause cuts" "python3 -I -c 'import sys; sys.exit(0 if $CLIP_SECS > 20 else 1)'"
 dictate tidy reading.wav

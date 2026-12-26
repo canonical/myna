@@ -21,22 +21,11 @@ FILE_RESULT='gdbus call --session --dest com.canonical.Myna.Dictation --object-p
 ES_WORDS='arrugas|ojos|diablo|cartas|frente'
 EN_WORDS='wrinkles|devil|letters|brow'
 
-# What the steps see: one sentence each, with a pause between.
-# The last three are filler: no step's words go in the last chunks.
-SAID=(
-    'Write to john at example dot com.'
-    'Or write to mary at example dot org.'
-    'Great job, thumbs up emoji.'
-    'We meet on on Tuesday.'
-    'Dear Sam, new line, thanks.'
-    'It costs twenty five euros and fifty cents.'
-    'The meeting is at half past four on the third of March.'
-    'The score was three point five out of ten.'
-    'Call five five five, one two three four.'
-    'That is all for now.'
-    'Thank you very much.'
-    'Goodbye.'
-)
+# What the steps see: the 12 recordings choices-steps-01..12, one sentence
+# each, with a pause between (write to john at example dot com; or mary at
+# example dot org; thumbs up emoji; on on Tuesday; new line; euros; a date;
+# a decimal; a phone number). The last three are filler: no step's words go
+# in the last chunks.
 
 dict() { on "$LIB; $1"; }
 assert_dict() { # description command
@@ -81,10 +70,10 @@ EMOJI='{"task":"text.emoji","on":true}'
 TIDY='{"task":"text.cleanup","on":true}'
 TO_ES='{"task":"text.translate","on":true,"params":{"to":"es"}}'
 TO_DE='{"task":"text.translate","on":true,"params":{"to":"de"}}'
-# clip FILE GAP TAIL TEXT...: synthesized in the VM.
+# clip FILE GAP TAIL RECORDING...: the recordings (tools/voice-*.wav) joined in the VM.
 clip() {
-    local file=$1; shift
-    on "python3 -I myna-shot/speech-clip.py myna-shot/$file $(printf '%q ' "$@")" >/dev/null 2>&1 \
+    local file=$1 gap=$2 tail=$3; shift 3
+    on "python3 -I myna-shot/join-clips.py myna-shot/$file $gap $tail $(printf 'myna-shot/voice-%s.wav ' "$@")" >/dev/null 2>&1 \
         || { echo "FAIL: synthesizing $file"; FAILED=1; }
 }
 # dictate DESCRIPTION CLIPFILE: press, say it once, press; the field's text
@@ -134,8 +123,6 @@ assert_on "the English to Spanish and German pairs are installed" \
     "sudo snap install myna-translation $BACKEND_CHANNEL_OPT && sudo snap install myna-translation+model-translate-en-es $BACKEND_CHANNEL_OPT && sudo snap install myna-translation+model-translate-en-de $BACKEND_CHANNEL_OPT"
 assert_on "myna-text, translation and Whisper are connected" \
     'sudo snap connect myna:backend myna-text:provider && sudo snap connect myna:backend myna-translation:provider && sudo snap connect myna:backend myna-whisper:provider'
-assert_on "espeak-ng is installed" \
-    "command -v espeak-ng || { $(apt_refresh_install espeak-ng); }"
 assert_on "the dictation language is English" "snap run myna.config set language en"
 if [ "$DESKTOP" = gnome ]; then
     on "gsettings set org.gnome.shell enabled-extensions \"['myna-shell@canonical.com']\"" >/dev/null 2>&1
@@ -155,7 +142,7 @@ assert_dict "the field app is up" 'field_start'
 # Xfce's and Plasma's clipboard owner is the HUD, which the deb's autostart
 # entry hosts at the next login; the session predates the deb.
 [ "$DESKTOP" = gnome ] || assert_dict "the status indicator that owns the clipboard is up" 'hud_host_start'
-clip steps.wav 1.5 1.5 "${SAID[@]}"
+clip steps.wav 1.5 1.5 choices-steps-{01..12}
 on "systemctl --user restart snap.myna.myna.service; true" >/dev/null 2>&1
 assert_soon "the daemon is idle" "$LIB && wait_until 60 dictation_state_is idle"
 

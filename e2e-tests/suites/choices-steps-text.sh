@@ -56,6 +56,9 @@ typed_has "and the sentences before it" 'half past'
 step 3 "Spanish speech: an English-only step stays off"
 # The dictation language is set to English: what the model hears outranks it,
 # so Spanish text must not reach Tidy up speech, which would cut "mucho mucho".
+# No recording of Spanish: espeak-ng says it.
+assert_on "espeak-ng is installed" \
+    "command -v espeak-ng || { $(apt_refresh_install espeak-ng); }"
 on "SPEECH_VOICE=es-419+m3 python3 -I myna-shot/speech-clip.py myna-shot/es.wav 1.5 1.5 'Quiero quedarme en casa porque hace mucho mucho frio.' 'Despues vamos a comer con la familia.'" >/dev/null 2>&1 \
     || { echo "FAIL: synthesizing es.wav"; FAILED=1; }
 use "a setup of Tidy up speech alone types" tidy "$TIDY" "$TYPE"
