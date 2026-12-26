@@ -63,6 +63,10 @@ on:
         description: With suites, only these desktop:release pairs (space separated, default all)
         type: string
         default: ""
+      max_parallel:
+        description: At most this many shard jobs at once (ready-targeted.yml), default no limit
+        type: string
+        default: ""
 
 # What the suites test carries dev/version.sh's version, as a release does:
 # Settings compares its own with the myna snap's and warns on a mismatch. The
@@ -580,6 +584,7 @@ jobs:
       && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     strategy:
       fail-fast: false
+      max-parallel: ${{ inputs.max_parallel && fromJSON(inputs.max_parallel) || 256 }}
       matrix:
         release: ${{ fromJSON(inputs.suites != '' && needs.plan.outputs.release || github.event_name == 'pull_request' && !inputs.full && '["resolute"]' || '["noble", "resolute", "stonking"]') }}
         desktop: ${{ fromJSON(inputs.suites != '' && needs.plan.outputs.desktop || github.event_name == 'pull_request' && !inputs.full && '["gnome"]' || '["gnome", "xubuntu", "kde"]') }}
@@ -837,8 +842,9 @@ jobs:
         env:
           E2E_PROVISION: ${{ steps.image.outputs.imported && '0' || '1' }}
           E2E_COVERAGE: ${{ inputs.coverage && '1' || '' }}
-          # a11y-audit is opt-in: the nightly, or a dispatch that names it.
+          # a11y-audit and first-run-journey are opt-in: the nightly, or a dispatch that names them.
           E2E_A11Y: ${{ (github.event_name == 'schedule' || contains(inputs.suites, 'a11y-audit')) && '1' || '' }}
+          E2E_JOURNEY: ${{ (github.event_name == 'schedule' || contains(inputs.suites, 'first-run-journey')) && '1' || '' }}
           E2E_POOL: e2e
           E2E_UPGRADE_CHANNEL: ${{ inputs.upgrade_channel }}
           E2E_BACKEND_CHANNEL: ${{ needs.backends.outputs.channel }}

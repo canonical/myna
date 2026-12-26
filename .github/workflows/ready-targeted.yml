@@ -32,6 +32,10 @@ on:
         description: Keep these suites' coverage profiles (e2e.yml)
         type: boolean
         default: false
+      max_parallel:
+        description: Run at most this many shard jobs at once (default no limit), to leave runners to other runs
+        type: string
+        default: ""
       post_status:
         description: When the rule holds, set the ready-result status on this commit
         type: boolean
@@ -78,6 +82,7 @@ jobs:
       suites: ${{ inputs.suites }}
       targets: ${{ inputs.targets }}
       coverage: ${{ inputs.coverage }}
+      max_parallel: ${{ inputs.max_parallel }}
 
   targeted-result:
     if: always()

@@ -23,6 +23,7 @@ Runs inside the e2e VM under xvfb-run (DISPLAY set). Steps are argv words:
                        does not take input
   unnamed              fail, listing them, when a showing interactive widget (button,
                        switch, slider, combo box, entry, ...) has no accessible name
+  stamp:<label>        print the epoch time with the label (a journey's marks)
   mark                 remember the widgets showing, for a11y:<page>:new
   a11y:<page>[:new]    audit the page showing, naming <page> in the report. The run
                        fails after its last step, listing every finding: a showing
@@ -969,6 +970,8 @@ def run_step(step):
         wait_until(f"{arg!r} invalid", lambda arg=arg: is_invalid(arg))
     elif verb == "valid":
         wait_until(f"{arg!r} valid", lambda arg=arg: not is_invalid(arg))
+    elif verb == "stamp":
+        print(f"shot-driver: stamp {arg} {time.time():.2f}", flush=True)
     elif verb == "mark":
         MARKED[:] = [n for n, _ in walk(app())]
     elif verb == "a11y":
