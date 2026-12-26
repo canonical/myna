@@ -71,6 +71,14 @@ preflight: check test-client-hermetic ## Everything CI blocks a merge on: check,
 	$(MAKE) -j2 coverage-gate test-extension
 	$(MAKE) test-noble
 
+.PHONY: flatpak
+flatpak: ## Build the Flatpak (offline after the fetch; needs flatpak-builder); FLATPAK_ARGS=--install
+	dev/flatpak-build.sh $(FLATPAK_ARGS)
+
+.PHONY: flatpak-sources
+flatpak-sources: ## Regenerate flatpak/*-sources.json from the lock files
+	python3 flatpak/sources.py
+
 .PHONY: check
 CHECK_ARGS ?= --all
 check: ## Static gates (CI `check` job); CHECK_ARGS='--changed|--staged|--only NAME'

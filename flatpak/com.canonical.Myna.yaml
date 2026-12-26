@@ -1,0 +1,79 @@
+# Myna as a Flatpak: the dictation daemon, the HUD, the CLI and the Parakeet
+# speech provider (CPU, int8). Models are not in the app: Parakeet's int8 model
+# goes in $XDG_DATA_HOME/myna/models (an extension is the next step).
+# Built by dev/flatpak-build.sh (`make flatpak`); everything it fetches is
+# pinned here or in the generated *-sources.json (flatpak/sources.py), and no
+# module has network access. See .kb/packaging-flatpak.md.
+app-id: com.canonical.Myna
+runtime: org.gnome.Platform
+runtime-version: '50'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+  - org.freedesktop.Sdk.Extension.llvm21
+command: myna-desktop
+# What each grant is for: the IBus address files and bus socket (typing), the
+# PipeWire socket (microphone), a directory of its own for the fcitx5 addon's
+# socket, and the display for the HUD. No network, no --device=all.
+finish-args:
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  - --device=dri
+  - --filesystem=xdg-config/ibus:ro
+  - --filesystem=xdg-cache/ibus
+  - --filesystem=xdg-run/pipewire-0
+  - --filesystem=xdg-run/myna:create
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/llvm21/bin
+  prepend-ld-library-path: /usr/lib/sdk/llvm21/lib
+  env:
+    CARGO_HOME: /run/build/myna/cargo
+modules:
+  - name: gtk4-layer-shell
+    buildsystem: meson
+    config-opts:
+      - -Dintrospection=false
+      - -Dvapi=false
+      - -Ddocs=false
+      - -Dexamples=false
+      - -Dtests=false
+    sources:
+      - type: archive
+        url: https://github.com/wmww/gtk4-layer-shell/archive/refs/tags/v1.3.0.tar.gz
+        sha256: 1ebb01ab14e98afd1727f68f64981c37bd23305b1f131f5667c02b94cf593192
+
+  - name: myna-python
+    buildsystem: simple
+    build-commands:
+      # The speech provider's environment: the runtime's Python and the locked
+      # wheels, then the package itself (pure Python).
+      - python3 -m venv /app/lib/myna/parakeet
+      - /app/lib/myna/parakeet/bin/python -m pip install --no-index --no-deps --find-links=wheels wheels/*.whl
+      - cp -r server/src/myna /app/lib/myna/parakeet/lib/python3.13/site-packages/
+      - find /app/lib/myna/parakeet/bin -type f ! -name 'python*' -delete
+      - find /app/lib/myna/parakeet -name '*.pyc' -path '*__pycache__*' -delete
+    sources:
+      - python-sources.json
+      - type: dir
+        path: build/src/server
+        dest: server
+
+  - name: myna
+    buildsystem: simple
+    build-options:
+      env:
+        CARGO_NET_OFFLINE: 'true'
+    build-commands:
+      - cd client && cargo build --release --offline --locked -p myna-desktop --bin myna-desktop -p myna-hud --bin myna-hud -p myna-cli --bin myna
+      - install -Dm755 -t /app/bin client/target/release/myna-desktop client/target/release/myna-hud client/target/release/myna
+      - install -Dm644 -t /app/share/glib-2.0/schemas client/data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml
+      - glib-compile-schemas /app/share/glib-2.0/schemas
+      - install -Dm644 client/data/icons/hicolor/scalable/apps/com.canonical.Myna.svg /app/share/icons/hicolor/scalable/apps/com.canonical.Myna.svg
+      - install -Dm644 flatpak/myna-parakeet.provider /app/share/myna/providers.d/myna-parakeet.provider
+      - install -Dm644 flatpak/com.canonical.Myna.Dictation.service /app/share/dbus-1/services/com.canonical.Myna.Dictation.service
+      - install -Dm644 flatpak/com.canonical.Myna.desktop /app/share/applications/com.canonical.Myna.desktop
+    sources:
+      - cargo-sources.json
+      - type: dir
+        path: build/src

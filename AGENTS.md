@@ -38,6 +38,7 @@ The client pushes PCM to a backend; backends never access the microphone. Both l
 - `myna-config-deb/` - Debian packaging for Myna Settings, which ships outside the snap.
 - `myna-native-deb/` - Debian packaging of the whole native stack for machines without snapd (`.kb/packaging-native-deb.md`).
 - `extensions/` - GNOME Shell integration.
+- `flatpak/` - Flatpak packaging: the manifest and its generated, hash-pinned sources (`flatpak/AGENTS.md`).
 - `install/` - The packaging-neutral `make install` layout script, the systemd user units it ships and the live check that proves them.
 - `dev/` - Development, packaging, benchmark, and quality-gate scripts.
 - `docs/` - Human-run system test plans and multilingual test passages.
@@ -56,6 +57,7 @@ The client pushes PCM to a backend; backends never access the microphone. Both l
 - `.kb/releasing.md` - Cutting a release: version choice, notes in the tag, what is published from it.
 - `.kb/diarization-contract.md` - The `myna-diarization-v1` provider wire contract.
 - `.kb/plugin-evals.md` - Eval sets for text plugins: format, runner, recording, scoring and known misses.
+- `.kb/packaging-flatpak.md` - Can Myna be a Flatpak: per desktop, what was proven in a sandbox and what was not.
 - `.kb/install.md` - What `make install` installs, the socket-activated units, and how they are proven.
 - `.kb/dev-core.md` - Running the tree's daemon, Settings and a backend without snaps (`make dev-up`), and the audit of where snaps differ from the raw core.
 - `.kb/ci-tiers.md` - What GitHub runs when, how a batch lands, which reds block, and how to watch and rerun a run.
@@ -63,8 +65,7 @@ The client pushes PCM to a backend; backends never access the microphone. Both l
 - `.kb/packaging-agnostic-core.md` - Settled decisions for the snap-free core: boundary gate, offline models, compat, CLI as proving consumer, install layout.
 - `.kb/profiling.md` - The region profiler: `make profile` on chug, zones in the daemon and backend on one clock, per-stage tables, adding a zone.
 - `.kb/verification.md` - Which check answers which question (lab first), what done means, and the test traps that cost days.
-- `.kb/profiling.md` - The region profiler: per-stage timings of the daemon, the backend and the journey harness.
-- `.kb/diarization-contract.md` - The `myna-diarization-v1` provider contract.
+- `flatpak/AGENTS.md` - The manifest, the generated source lists and the rules for what the sandbox may reach.
 - `client/AGENTS.md` - Rust client architecture and local knowledge.
 - `client/myna-cli/AGENTS.md` - The `myna` command line, which runs the core in-process, and its public `--json` contract.
 - `server/AGENTS.md` - Python server, inference, packaging, and benchmark knowledge.

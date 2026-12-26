@@ -1,0 +1,1 @@
+EXEC=MYNA_MODELS="$XDG_DATA_HOME/myna/models" exec /app/lib/myna/parakeet/bin/python -m myna.server --adapter parakeet --model "$XDG_DATA_HOME/myna/models/parakeet-tdt-0.6b-v3-int8" --socket "$MYNA_PROVIDER_DIR/myna-parakeet/speech.sock" --share-provider --provider-id myna-parakeet

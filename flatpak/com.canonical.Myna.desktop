@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Myna
+Comment=Offline dictation
+Exec=myna-desktop --spawn-providers /app/share/myna/providers.d
+Icon=com.canonical.Myna
+NoDisplay=true
