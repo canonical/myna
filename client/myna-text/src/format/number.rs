@@ -316,19 +316,26 @@ fn cardinal_change(toks: &[Tok<'_>], at: usize, run: &Run<'_>) -> Option<Change>
         }
         _ => None,
     };
-    if let Some((text, extra)) = quantity {
-        return Some(Change {
-            from: at,
-            len: run.tokens(used + extra)?,
-            word: text,
-        });
-    }
-    if let Some(time) = time(run, n, used) {
-        let len = run.tokens(time.1)?;
+    // A unit or clock suffix that ends inside a token ("pm-") is no unit:
+    // the number is read on its own.
+    if let Some((text, len)) = quantity.and_then(|(text, extra)| {
+        let len = run.tokens(used + extra)?;
+        Some((text, len))
+    }) {
         return Some(Change {
             from: at,
             len,
-            word: time.0,
+            word: text,
+        });
+    }
+    if let Some((text, len)) = time(run, n, used).and_then(|(text, words)| {
+        let len = run.tokens(words)?;
+        Some((text, len))
+    }) {
+        return Some(Change {
+            from: at,
+            len,
+            word: text,
         });
     }
     // "March three" is a date; any other number below ten stays a word.
@@ -410,6 +417,12 @@ mod tests {
         for (said, typed) in cases {
             assert_eq!(apply(said), *typed, "{said}");
         }
+    }
+
+    #[test]
+    fn a_clock_suffix_ending_inside_a_token_leaves_the_number_to_be_read_alone() {
+        assert_eq!(apply("ten twenty pm-"), "10 20 pm-");
+        assert_eq!(apply(&apply("ten twenty pm-")), "10 20 pm-");
     }
 
     #[test]
