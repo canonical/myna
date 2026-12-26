@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import multiprocessing
 import os
 import statistics
 import threading
@@ -36,6 +37,64 @@ def mhz() -> list[float]:
         if line.startswith("cpu MHz"):
             out.append(float(line.split(":")[1]))
     return out
+
+
+def powercap() -> list[tuple[str, Path]]:
+    root = Path("/sys/class/powercap")
+    if not root.is_dir():
+        return []
+    return [
+        (d.read_text().strip() if (d := p / "name").exists() else p.name, p)
+        for p in sorted(root.iterdir())
+        if (p / "energy_uj").exists()
+    ]
+
+
+def describe_power() -> str:
+    lines = []
+    for name, p in powercap():
+        limits = [
+            f"{(p / f'constraint_{i}_name').read_text().strip()} "
+            f"{int((p / f'constraint_{i}_power_limit_uw').read_text()) / 1e6:.0f} W"
+            for i in range(3)
+            if (p / f"constraint_{i}_power_limit_uw").exists()
+        ]
+        lines.append(f"{name}: {', '.join(limits)}")
+    hwmon = [(h / "name").read_text().strip() for h in Path("/sys/class/hwmon").glob("hwmon*")]
+    return "; ".join(lines or ["no powercap"]) + f" | hwmon {sorted(set(hwmon))}"
+
+
+def package_joules() -> float | None:
+    zones = [p for name, p in powercap() if name.startswith("package")]
+    if not zones:
+        return None
+    try:
+        return sum(int((p / "energy_uj").read_text()) for p in zones) / 1e6
+    except OSError:
+        return None
+
+
+def _serve(conn: object, guard: str, threads: int) -> None:
+    detect = whisper_detector(guard, threads)
+    conn.send("ready")  # type: ignore[attr-defined]
+    while True:
+        conn.send(detect(conn.recv()))  # type: ignore[attr-defined]
+
+
+def process_detector(guard: str, threads: int):  # type: ignore[no-untyped-def]
+    """The detector in a process of its own: no allocator or page tables shared."""
+    ctx = multiprocessing.get_context("spawn")
+    parent, child = ctx.Pipe()
+    ctx.Process(target=_serve, args=(child, guard, threads), daemon=True).start()
+    parent.recv()
+    lock = threading.Lock()
+
+    def detect(window):  # type: ignore[no-untyped-def]
+        with lock:
+            parent.send(window)
+            return parent.recv()
+
+    return detect
 
 
 class Clock:
@@ -91,17 +150,21 @@ async def one(adapter: ParakeetAdapter, pcm: bytes) -> float:
 async def variant(name: str, adapter: ParakeetAdapter, clips: list[bytes]) -> dict[str, float]:
     await one(adapter, clips[0])
     await one(adapter, clips[1])
+    j0, t0 = package_joules(), time.perf_counter()
     with Clock() as clock:
         lat = [await one(adapter, c) for c in clips]
+    j1 = package_joules()
+    watts = (j1 - j0) / (time.perf_counter() - t0) if j0 is not None and j1 is not None else 0.0
     lat.sort()
     row = {
         "median": statistics.median(lat),
         "p95": lat[max(0, int(0.95 * len(lat)) - 1)],
         "mhz": clock.mean,
+        "watts": watts,
     }
     print(
         f"{name:28} median {row['median']:.3f}s p95 {row['p95']:.3f}s"
-        f" busiest-8 {row['mhz']:.0f} MHz",
+        f" busiest-8 {row['mhz']:.0f} MHz pkg {row['watts']:.1f} W",
         flush=True,
     )
     return row
@@ -138,6 +201,7 @@ async def main() -> None:
         f"{statistics.mean(sorted(mhz(), reverse=True)[:8]):.0f} MHz",
         flush=True,
     )
+    print(f"power: {describe_power()}", flush=True)
     result: dict[str, object] = {}
     for threads in (1, 2, 4, 8):
         took = isolated_detector(args.guard, threads)
@@ -163,4 +227,5 @@ async def main() -> None:
         args.out.write_text(json.dumps(result, indent=1))
 
 
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())

@@ -172,7 +172,7 @@ def log_mel(
     return scaled[None]
 
 
-def whisper_detector(model_dir: str, threads: int = 4) -> Detect:
+def whisper_detector(model_dir: str, threads: int = 4, *, arena: bool = True) -> Detect:
     """Whisper base's language detector from the directory
     ``dev/language-detector/export_whisper_lid_onnx.py`` writes."""
     import onnxruntime as ort
@@ -182,6 +182,8 @@ def whisper_detector(model_dir: str, threads: int = 4) -> Detect:
     options.intra_op_num_threads = threads
     options.inter_op_num_threads = 1
     options.add_session_config_entry("session.intra_op.allow_spinning", "0")
+    options.enable_cpu_mem_arena = arena
+    options.enable_mem_pattern = arena
     encoder = ort.InferenceSession(str(root / "encoder.int8.onnx"), options)
     decoder = ort.InferenceSession(str(root / "decoder.int8.onnx"), options)
     codes: list[str] = json.loads((root / "languages.json").read_text(encoding="utf-8"))
