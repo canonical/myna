@@ -336,7 +336,7 @@ impl StepSettings {
                     error.set_label(&model::invalid_text(&why));
                     error.set_visible(true);
                     if let Some(first) = shown.borrow().first() {
-                        first.widget().add_css_class("error");
+                        crate::ui::mark_invalid(&first.widget(), true);
                     }
                 }
             })
@@ -503,7 +503,7 @@ impl StepSettings {
                     error.set_label(&model::invalid_text(&why));
                     error.set_visible(true);
                     if let Some(first) = shown.borrow().first() {
-                        first.widget().add_css_class("error");
+                        crate::ui::mark_invalid(&first.widget(), true);
                     }
                 }
             })

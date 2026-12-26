@@ -119,7 +119,7 @@ impl ListEditor {
             let editor = Rc::downgrade(&editor);
             move |_| add_from_entry(&editor)
         });
-        entry.connect_changed(|entry| entry.remove_css_class("error"));
+        entry.connect_changed(|entry| crate::ui::mark_invalid(entry, false));
         editor
     }
 
@@ -195,7 +195,7 @@ fn add_from_entry(editor: &Weak<ListEditor>) {
             (editor.commit)(values);
         }
         Err(error) => {
-            editor.entry.add_css_class("error");
+            crate::ui::mark_invalid(&editor.entry, true);
             editor
                 .overlay
                 .add_toast(crate::ui::error_toast(&error.message()));

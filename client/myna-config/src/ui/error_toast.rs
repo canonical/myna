@@ -36,6 +36,22 @@ fn fit(label: &gtk::Label) {
     label.set_max_width_chars(line.clamp(1, LINE));
 }
 
+/// Mark an input the app refused: the error colour for the eye, the invalid
+/// state for a screen reader, which the colour alone does not reach.
+pub(crate) fn mark_invalid(widget: &impl IsA<gtk::Widget>, invalid: bool) {
+    let widget = widget.upcast_ref::<gtk::Widget>();
+    if invalid {
+        widget.add_css_class("error");
+    } else {
+        widget.remove_css_class("error");
+    }
+    widget.update_state(&[gtk::accessible::State::Invalid(if invalid {
+        gtk::AccessibleInvalidState::True
+    } else {
+        gtk::AccessibleInvalidState::False
+    })]);
+}
+
 /// A toast saying `said`, plain text, in full.
 pub(crate) fn error_toast(said: &str) -> adw::Toast {
     let label = gtk::Label::builder()
