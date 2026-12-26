@@ -73,6 +73,12 @@ _FRAME_LEN = max(1, int(SC_FRAME_S * 16_000))
 # 0.05 keeps every genuine pause of the 302 s long-form clip and drops its
 # drift-driven ones; 0.03 also loses genuine pauses.
 _SPEECH_FLOOR_RATIO = 0.05
+# Quiet sessions (`_AdaptiveVad._scale`): the envelope that counts as a normal
+# level, the rise over the quietest frame that makes a signal speech, and the
+# smallest share of the minimum thresholds left (-68 dBFS, above rounding noise).
+_NORMAL_ENVELOPE = 0.01
+_MODULATION = 8.0
+_MIN_SCALE = 0.1
 _SPEECH_DECAY = 0.9995  # per frame: a decade in 138 s, so 'recent' speech
 # A pause cut may retire audio without overlap, which is only safe if no word
 # straddles it. Measured on the same clips: the loudest raw frame in a genuine
@@ -191,23 +197,45 @@ class _AdaptiveVad:
         self._smoothed = 0.0
         self._started = False
         self.speech_level = 0.0
+        # Peak-held envelope of the smoothed signal from the first frame, and the
+        # quietest the signal has been: how loud this session's loudest sound
+        # is, and whether it ever rose clear of its own floor.
+        self._envelope = 0.0
+        self._quietest = math.inf
+
+    def _scale(self) -> float:
+        """How far the absolute minimum thresholds drop for a quiet session.
+
+        The 0.004 minimums are the level a normal microphone's room tone and
+        speech sit around. A session whose loudest sound never reaches
+        `_NORMAL_ENVELOPE`, and which has risen well clear of its own quietest
+        frame (so it is speech, not hiss), gets them in proportion to how
+        quiet it is, down to `_MIN_SCALE`: it is the same dictation at a lower
+        gain, and a threshold that does not follow it never sees a pause."""
+        if self._envelope >= _NORMAL_ENVELOPE or self._envelope < _MODULATION * self._quietest:
+            return 1.0
+        return max(self._envelope / _NORMAL_ENVELOPE, _MIN_SCALE)
 
     def update(self, rms: float) -> str:
+        scale = self._scale()
+        minimum = 0.004 * scale
         if rms < self._floor:
             self._floor = 0.2 * rms + 0.8 * self._floor
         else:
-            floor_base = max(self._floor, 0.004 / 5.0)
+            floor_base = max(self._floor, minimum / 5.0)
             if rms <= floor_base * 10.0:
                 self._floor = 0.005 * rms + 0.995 * self._floor
         self._smoothed = 0.3 * rms + 0.7 * self._smoothed
-        speech_threshold = min(max(self._floor * 5.0, 0.004), 0.08)
+        self._envelope = max(self._smoothed, self._envelope * _SPEECH_DECAY)
+        self._quietest = min(self._quietest, max(self._smoothed, 1e-6))
+        speech_threshold = min(max(self._floor * 5.0, minimum), 0.08)
         if self._smoothed > speech_threshold:
             self._started = True
         if not self._started:
             return "not-started"
         self.speech_level = max(self._smoothed, self.speech_level * _SPEECH_DECAY)
         self._floor = min(self._floor, self.speech_level * _SPEECH_FLOOR_RATIO)
-        silence_threshold = min(max(self._floor * 3.0, 0.004 * 0.6), 0.08 * 0.6)
+        silence_threshold = min(max(self._floor * 3.0, minimum * 0.6), 0.08 * 0.6)
         return "silent" if self._smoothed < silence_threshold else "active"
 
 

@@ -453,3 +453,44 @@ def test_the_scan_position_survives_a_window_that_starts_mid_frame():
 
     assert cut.unscanned_offset((2 * RATE + 37) / RATE) == 0
     assert cut.unscanned_offset(1.0) == RATE + 37
+
+
+def _dictation(seconds: float = 55.0) -> np.ndarray:
+    """Speech-like bursts (400 Hz tone, 4 Hz syllable modulation) with 1 s
+    pauses every 5 s, at a fixed shape so only the gain varies."""
+    rate = 16000
+    t = np.arange(int(seconds * rate)) / rate
+    syllables = 0.5 + 0.5 * np.sin(2 * np.pi * 4 * t)
+    voice = np.sin(2 * np.pi * 400 * t) * syllables
+    voice[(t % 5.0) > 4.0] = 0.0
+    hiss = np.random.default_rng(7).standard_normal(len(t)) * 0.002
+    return (voice + hiss).astype(np.float32)
+
+
+def _replay_cuts(audio: np.ndarray, dbfs: float) -> list[float]:
+    """Cut positions of a 100 ms replay, scaled so the clip RMS is `dbfs`."""
+    audio = audio * (10 ** (dbfs / 20) / float(np.sqrt(np.mean(audio**2))))
+    strategy, cuts, start, pos = SilenceCut(), [], 0.0, 0
+    while pos < len(audio):
+        pos = min(pos + 1600, len(audio))
+        window = audio[int(start * 16000) : pos]
+        offset = strategy.unscanned_offset(start)
+        cut = strategy.observe(window[offset:], start, pos / 16000, offset=offset)
+        if cut:
+            cuts.append(cut.at)
+            start = cut.at
+    return cuts
+
+
+def test_pause_cuts_follow_a_quiet_microphone():
+    """The same dictation at -26, -50 and -62 dBFS is cut at the same pauses.
+
+    The VAD's absolute 0.004 minimums (-48 dBFS) used to leave a quiet mic's
+    speech never active, so nothing but the forced 60 s cut ever fired."""
+    audio = _dictation()
+    normal = _replay_cuts(audio, -26)
+    assert len(normal) >= 2
+    for dbfs in (-50, -62):
+        quiet = _replay_cuts(audio, dbfs)
+        assert len(quiet) == len(normal)
+        assert all(abs(a - b) <= 0.5 for a, b in zip(quiet, normal, strict=True))
