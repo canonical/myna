@@ -37,7 +37,7 @@ Cases tagged `itn` (where `golden` depends on speech-model number/time/date form
 - FunASR's low spoken-punctuation score (9/43 streaming on a real voice, 2026-12-11) is recognition, not the decoder prompt: SenseVoice garbles or drops the command word in 18 of the 34 misses ("semi call", "Quemark"), and most of the rest were said without the pause the command rule needs. `textnorm=woitn` writes no marks at all, so no command stands alone and it scores 0/43; batch and streaming differ by one case. Keep `withitn`.
 
 
-Self-repairs are text only (`text-snap/evals/self-repair/`, `dev/repair_eval.py`, no audio): `golden` is `prompt` without the span taken back, `literal` cases use the cue words as plain speech, and deleted words are scored, precision first.
+Self-repairs are text only (`text-snap/evals/self-repair/`, `dev/repair_eval.py`, no audio): `golden` is `prompt` without the span taken back, `literal` cases use the cue words as plain speech, and deleted words are scored, precision first. `self-repair-en-heldout.md` is the second set a candidate is read on: nothing is tuned on it.
 
 
 # Architecture
