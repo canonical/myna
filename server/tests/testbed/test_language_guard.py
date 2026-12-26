@@ -2,6 +2,7 @@
 
 import asyncio
 import threading
+import types
 
 import numpy as np
 import pytest
@@ -9,10 +10,19 @@ from testbed.test_parakeet import _FakeParakeetModel
 
 from myna.core import AudioFormat, PcmChunk, SessionConfig
 from myna.core.events import Disposition, TranscriptionFinal
-from myna.testbed.language_guard import LanguageGuard, verdict
+from myna.testbed.language_guard import LanguageGuard, log_mel, verdict
 from myna.testbed.parakeet import ParakeetAdapter
 
 FORMAT = AudioFormat(sample_rate_hz=16_000, channels=1, sample_width_bytes=2)
+
+
+def test_log_mel_has_as_many_frames_as_the_encoder_takes():
+    filters = np.ones((80, 201), dtype=np.float32)
+    window = np.random.default_rng(0).standard_normal(48_000).astype(np.float32)
+    assert log_mel(window, filters).shape == (1, 80, 3000)
+    short = log_mel(window, filters, 1000)
+    assert short.shape == (1, 80, 1000)
+    assert np.allclose(short, log_mel(window, filters)[:, :, :1000])
 
 
 def test_two_agreeing_confident_windows_outside_parakeet_flag_the_language():
@@ -274,8 +284,9 @@ def test_the_detector_does_not_spin_idle_threads_beside_the_decode(tmp_path, mon
     (tmp_path / "languages.json").write_text('["en"]')
     np.save(tmp_path / "mel-filters.npy", np.zeros((80, 201), dtype=np.float32))
     seen = []
+    session = types.SimpleNamespace(get_inputs=lambda: [types.SimpleNamespace(shape=[1, 80, 1000])])
     monkeypatch.setattr(
-        ort, "InferenceSession", lambda path, options: seen.append(options) or object()
+        ort, "InferenceSession", lambda path, options: seen.append(options) or session
     )
     from myna.testbed.language_guard import whisper_detector
 

@@ -12,6 +12,13 @@ from 0.8 to 0.7 after a Korean dictation under CI load scored 0.748 and 0.988
 and passed; on 698 clips of Parakeet's languages it flags nothing more, and it
 catches 5 more of 36 Japanese and Hindi clips each (see ``verdict``).
 
+The detector is Whisper base on 10 s of mel frames, not the 30 s it was
+trained on: a 3 s window padded to 30 s spent nine tenths of its time on
+padding (0.33 s against 0.07 s on 4 threads), which a burst push of audio
+cannot hide behind speech. Over FLEURS (875 clips of Parakeet's languages
+and 96 of others, clean and in 5 dB babble) the verdict kept every catch,
+71 and 56 of 96 against 71 and 57, and false flags went from 1 to 0.
+
 The words committed before the verdict (about six seconds of speech and the
 detector's time) are Parakeet's own. The detector is optional: without a
 model directory, or without ``faster_whisper``, nothing changes.
@@ -149,12 +156,14 @@ _FRAMES = 3000
 _WINDOW = np.hanning(_N_FFT + 1)[:-1].astype(np.float32)
 
 
-def log_mel(window: NDArray[np.float32], filters: NDArray[np.float32]) -> NDArray[np.float32]:
-    """Whisper's input: the log-mel spectrogram of 30 s, zero-padded."""
-    audio = np.zeros(_FRAMES * _HOP, dtype=np.float32)
+def log_mel(
+    window: NDArray[np.float32], filters: NDArray[np.float32], frames: int = _FRAMES
+) -> NDArray[np.float32]:
+    """Whisper's input: the log-mel spectrogram of ``frames`` x 10 ms, zero-padded."""
+    audio = np.zeros(frames * _HOP, dtype=np.float32)
     audio[: min(len(window), len(audio))] = window[: len(audio)]
     padded = np.pad(audio, _N_FFT // 2, mode="reflect")
-    starts = np.arange(_FRAMES) * _HOP
+    starts = np.arange(frames) * _HOP
     frames = padded[starts[:, None] + np.arange(_N_FFT)] * _WINDOW
     power = np.abs(np.fft.rfft(frames, axis=1)) ** 2
     mel = np.log10(np.maximum(filters @ power.T, 1e-10))
@@ -177,9 +186,10 @@ def whisper_detector(model_dir: str, threads: int = 4) -> Detect:
     decoder = ort.InferenceSession(str(root / "decoder.int8.onnx"), options)
     codes: list[str] = json.loads((root / "languages.json").read_text(encoding="utf-8"))
     filters = np.load(root / "mel-filters.npy")
+    frames = int(encoder.get_inputs()[0].shape[-1])
 
     def detect(window: NDArray[np.float32]) -> tuple[str, float]:
-        encoded = encoder.run(None, {"mel": log_mel(window, filters)})[0]
+        encoded = encoder.run(None, {"mel": log_mel(window, filters, frames)})[0]
         logits = decoder.run(None, {"encoded": encoded})[0][0].astype(np.float64)
         probabilities = np.exp(logits - logits.max())
         probabilities /= probabilities.sum()
