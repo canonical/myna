@@ -400,11 +400,6 @@ pub fn hold_back(path: &Path) -> std::io::Result<()> {
     }
 }
 
-/// Whether [`hold_back`] holds something.
-pub fn is_held(path: &Path) -> bool {
-    held_record(path).exists() || held_audio(path).exists()
-}
-
 /// Return what [`hold_back`] took, in front of anything recorded since.
 pub fn put_back(path: &Path) -> std::io::Result<()> {
     use std::io::Write;
@@ -768,7 +763,6 @@ mod tests {
         hold_back(&path).unwrap();
         assert_eq!(read(&path).len(), 0);
         assert!(!audio_dir(&path).join(&name).exists());
-        assert!(is_held(&path));
         append(&path, &entry("second"), DEFAULT_KEEP_SECS).unwrap();
 
         put_back(&path).unwrap();
@@ -776,7 +770,6 @@ mod tests {
         // The record lists the newest first.
         assert_eq!(heard, ["second", "first"]);
         assert!(audio_dir(&path).join(&name).exists());
-        assert!(!is_held(&path));
         assert_eq!(
             std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
             0o600
@@ -794,7 +787,6 @@ mod tests {
         save_audio(&path, 1, &format, &[0; 4]).unwrap();
         hold_back(&path).unwrap();
         discard_held(&path).unwrap();
-        assert!(!is_held(&path));
         assert!(std::fs::read_dir(&dir).unwrap().next().is_none());
         std::fs::remove_dir_all(&dir).unwrap();
     }
