@@ -27,4 +27,4 @@ lxc exec "$BUILDER" -- sh -c 'dpkg -s libadwaita-1-dev blueprint-compiler >/dev/
 mkdir -p "$ROOT/run/$NAME/push-noble"
 lxc exec "$BUILDER" --user "$UID_" --group "$UID_" --env HOME="$HOME" --env PATH="$HOME/.cargo/bin:/usr/bin:/bin" \
     --env CARGO_TARGET_DIR="$ROOT/target-noble" --env TMPDIR="$ROOT/tmp" -- \
-    sh -c "cd $ROOT/src/$NAME/client && cargo build -q $CARGO_ARGS && for b in $FILES; do cp $ROOT/target-noble/debug/\$b $ROOT/run/$NAME/push-noble/; done" </dev/null
+    sh -c "cd $ROOT/src/$NAME/client && cargo build -q $CARGO_ARGS && for b in $FILES; do cp \$(ls $ROOT/target-noble/debug/\$b $ROOT/target-noble/debug/examples/\$b 2>/dev/null | head -n 1) $ROOT/run/$NAME/push-noble/; done" </dev/null

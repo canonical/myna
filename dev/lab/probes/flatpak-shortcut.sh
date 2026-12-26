@@ -7,14 +7,16 @@
 # Super+T on that keyboard toggles dictation into the focused field.
 # Push: flatpak-lib.sh myna-desktop myna-parakeet.provider field-app.py
 #       portal-shot.sh uinput-keys.py en-sentence.wav. Needs FP_BASE=1.
+# shellcheck disable=SC2012,SC2016,SC2086 # ls of known names, remote quoting, word lists
 cd ~/lab || exit 1
+# shellcheck source=dev/lab/probes/flatpak-lib.sh
 source ./flatpak-lib.sh
 APPID=com.canonical.Myna
 DAEMON=com.canonical.Myna.Dictation
 OBJ=/com/canonical/Myna/Dictation
 session_env
 field_up
-mic_up
+mic_up en-sentence.wav
 chmod +x ./myna-desktop
 call() { gdbus call --session --dest $DAEMON --object-path $OBJ --method "$@"; }
 prop() { gdbus call --session --dest $DAEMON --object-path $OBJ \

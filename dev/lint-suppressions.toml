@@ -45,26 +45,6 @@ lint = "unsafe_code"
 why = "Expose the single-threaded startup contract for socket activation's environment clearing"
 
 [[rust.approved]]
-path = "client/myna-desktop/src/bin/myna-flatpak-mic.rs"
-lint = "clippy::print_stdout"
-why = "A lab probe: its output is what the probe script records."
-
-[[rust.approved]]
-path = "client/myna-desktop/src/bin/myna-flatpak-mic.rs"
-lint = "clippy::print_stderr"
-why = "A lab probe: its output is what the probe script records."
-
-[[rust.approved]]
-path = "client/myna-desktop/src/bin/myna-flatpak-probe.rs"
-lint = "clippy::print_stdout"
-why = "A lab probe: its output is what the probe script records."
-
-[[rust.approved]]
-path = "client/myna-desktop/src/bin/myna-flatpak-probe.rs"
-lint = "clippy::print_stderr"
-why = "A lab probe: its output is what the probe script records."
-
-[[rust.approved]]
 path = "client/myna-piper/src/bin/myna-piper.rs"
 lint = "unsafe_code"
 why = "Adopt the activation socket during single-threaded startup before provider construction"

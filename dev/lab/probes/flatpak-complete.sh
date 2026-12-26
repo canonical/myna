@@ -12,14 +12,16 @@
 #   5. Settings, in the app, shows the engine and its model.
 # Push: flatpak-lib.sh field-app.py portal-shot.sh uinput-keys.py en-sentence.wav
 #       shot-driver.py steps.txt. Run with BINS=none FP_PREBUILT=1 FP_GNOME=50.
+# shellcheck disable=SC2012,SC2016,SC2086 # ls of known names, remote quoting, word lists
 cd ~/lab || exit 1
+# shellcheck source=dev/lab/probes/flatpak-lib.sh
 source ./flatpak-lib.sh
 APPID=com.canonical.Myna
 DAEMON=com.canonical.Myna.Dictation
 OBJ=/com/canonical/Myna/Dictation
 session_env
 field_up
-mic_up
+mic_up en-sentence.wav
 prop() { gdbus call --session --dest $DAEMON --object-path $OBJ \
     --method org.freedesktop.DBus.Properties.Get $DAEMON "$1" 2>/dev/null | sed -E "s/^\(<'?([^'>]*)'?>,\)$/\1/"; }
 toggle() { gdbus call --session --dest $DAEMON --object-path $OBJ --method $DAEMON.Toggle >/dev/null; }

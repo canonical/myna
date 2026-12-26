@@ -5,13 +5,15 @@
 # file the portal wrote. (b) D-Bus activation: a call to the daemon's bus name
 # starts the sandbox through the exported service file.
 # Push: flatpak-lib.sh myna-desktop myna-parakeet.provider en-sentence.wav. Needs FP_BASE=1.
+# shellcheck disable=SC2012,SC2016,SC2086 # ls of known names, remote quoting, word lists
 cd ~/lab || exit 1
+# shellcheck source=dev/lab/probes/flatpak-lib.sh
 source ./flatpak-lib.sh
 APPID=com.canonical.Myna
 DAEMON=com.canonical.Myna.Dictation
 GRANTS=(--filesystem=xdg-config/ibus:ro --filesystem=xdg-cache/ibus --filesystem=xdg-run/pipewire-0)
 session_env
-mic_up
+mic_up en-sentence.wav
 chmod +x ./myna-desktop
 prop() { gdbus call --session --dest $DAEMON --object-path /com/canonical/Myna/Dictation \
     --method org.freedesktop.DBus.Properties.Get $DAEMON "$1" 2>/dev/null | sed -E "s/^\(<'?([^'>]*)'?>,\)$/\1/"; }

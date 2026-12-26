@@ -5,7 +5,9 @@
 # capture path, unsandboxed (control) and in a Flatpak with finish-args from
 # nothing upward. The recordings come back in out/ as WAVs.
 # Push: flatpak-lib.sh myna-flatpak-mic en-sentence.wav.
+# shellcheck disable=SC2012,SC2016,SC2086 # ls of known names, remote quoting, word lists
 cd ~/lab || exit 1
+# shellcheck source=dev/lab/probes/flatpak-lib.sh
 source ./flatpak-lib.sh
 APPID=com.canonical.MynaMic
 session_env

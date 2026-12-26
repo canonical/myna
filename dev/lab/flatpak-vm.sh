@@ -6,6 +6,7 @@
 #   flatpak-vm.sh prep|run|drop DESKTOP RELEASE [PROBE [FILE...]]
 # `run` pushes PROBE and FILE... from ~/myna-lab/run/flatpak/push/ and brings
 # ~/lab/out back to ~/myna-lab/run/flatpak/out/DESKTOP-RELEASE/.
+# shellcheck disable=SC2016 # what runs in the VM is quoted for the VM
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 ACTION=$1

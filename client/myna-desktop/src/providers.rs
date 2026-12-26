@@ -98,15 +98,15 @@ fn provider_files(dir: &Path) -> Vec<PathBuf> {
 pub async fn supervise(dir: PathBuf, publish_in: PathBuf) {
     let tasks: Vec<_> = read(&dir)
         .into_iter()
-        .map(|provider| tokio::spawn(keep_running(provider, publish_in.clone())))
+        .map(|provider| tokio::spawn(keep_running(provider, publish_in.clone(), RESTART_FIRST)))
         .collect();
     for task in tasks {
         drop(task.await);
     }
 }
 
-async fn keep_running(provider: Provider, publish_in: PathBuf) {
-    let mut delay = RESTART_FIRST;
+async fn keep_running(provider: Provider, publish_in: PathBuf, first_delay: Duration) {
+    let mut delay = first_delay;
     loop {
         myna_core::info_log!("providers", "starting {}", provider.name);
         let status = Command::new("sh")
@@ -213,11 +213,70 @@ mod tests {
                 dir: PathBuf::from("/engine"),
             },
             PathBuf::from("/published"),
+            Duration::ZERO,
         )
         .await;
         assert_eq!(
             std::fs::read_to_string(ran).expect("ran"),
             "/published /engine\n"
         );
+    }
+
+    #[tokio::test]
+    async fn a_provider_that_fails_is_started_again_until_it_refuses() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let runs = dir.path().join("runs");
+        let exec = format!(
+            "echo x >> {r}; [ $(wc -l < {r}) -ge 3 ] && exit 78; exit 1",
+            r = runs.display()
+        );
+        keep_running(
+            Provider {
+                name: "p".into(),
+                exec,
+                dir: dir.path().to_path_buf(),
+            },
+            dir.path().to_path_buf(),
+            Duration::from_millis(5),
+        )
+        .await;
+        assert_eq!(
+            std::fs::read_to_string(runs).expect("runs").lines().count(),
+            3
+        );
+    }
+
+    #[tokio::test]
+    async fn supervise_runs_every_provider_it_finds_and_ends_with_them() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let out = tempfile::tempdir().expect("tempdir");
+        let nested = dir.path().join("engine");
+        std::fs::create_dir(&nested).expect("mkdir");
+        let write = |at: &Path, name: &str| {
+            let exec = format!(
+                "EXEC=echo \"$MYNA_PROVIDER_DIR\" > {}/{name}; exit 78\n",
+                out.path().display()
+            );
+            std::fs::write(at.join(format!("{name}.provider")), exec).expect("write");
+        };
+        write(dir.path(), "top");
+        write(&nested, "below");
+        supervise(dir.path().to_path_buf(), PathBuf::from("/pub")).await;
+        for name in ["top", "below"] {
+            assert_eq!(
+                std::fs::read_to_string(out.path().join(name)).expect(name),
+                "/pub\n"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_missing_directory_has_nothing_to_run() {
+        supervise(
+            PathBuf::from("/nonexistent/providers"),
+            PathBuf::from("/pub"),
+        )
+        .await;
+        assert_eq!(read(Path::new("/nonexistent/providers")).len(), 0);
     }
 }

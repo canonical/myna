@@ -7,7 +7,9 @@
 # which logs in the autologin user as at boot), and the daemon must be on the
 # bus with its engine a minute later, started by the desktop's autostart.
 # Push: flatpak-lib.sh uinput-keys.py portal-shot.sh. Run with BINS=none FP_PREBUILT=1.
+# shellcheck disable=SC2012,SC2016,SC2086 # ls of known names, remote quoting, word lists
 cd ~/lab || exit 1
+# shellcheck source=dev/lab/probes/flatpak-lib.sh
 source ./flatpak-lib.sh
 APPID=com.canonical.Myna
 DAEMON=com.canonical.Myna.Dictation

@@ -200,16 +200,11 @@ fn parse_args_from(
         return Err("--socket and --provider-dir are alternatives (pick one)".into());
     }
     if let Some(dir) = spawn_dir {
-        if socket.is_some() {
-            return Err("--spawn-providers and --socket are alternatives (pick one)".into());
-        }
-        let runtime = std::env::var_os("XDG_RUNTIME_DIR")
-            .filter(|dir| !dir.is_empty())
-            .ok_or("--spawn-providers needs $XDG_RUNTIME_DIR")?;
-        let published = myna_desktop::providers::published_dir(
-            std::path::Path::new(&runtime),
+        let published = spawn_published_dir(
+            socket.is_some(),
+            std::env::var_os("XDG_RUNTIME_DIR"),
             std::env::var("FLATPAK_ID").ok().as_deref(),
-        );
+        )?;
         if provider_dirs.is_empty() {
             provider_dirs.push(published.clone());
         }
@@ -222,6 +217,25 @@ fn parse_args_from(
         ),
     });
     Ok(a)
+}
+
+/// Where the providers `--spawn-providers` starts publish, which is then the
+/// directory searched.
+fn spawn_published_dir(
+    fixed_socket: bool,
+    runtime: Option<std::ffi::OsString>,
+    flatpak_id: Option<&str>,
+) -> Result<PathBuf, String> {
+    if fixed_socket {
+        return Err("--spawn-providers and --socket are alternatives (pick one)".into());
+    }
+    let runtime = runtime
+        .filter(|dir| !dir.is_empty())
+        .ok_or("--spawn-providers needs $XDG_RUNTIME_DIR")?;
+    Ok(myna_desktop::providers::published_dir(
+        std::path::Path::new(&runtime),
+        flatpak_id,
+    ))
 }
 
 /// The activation flags are mutually exclusive: silently letting the last one

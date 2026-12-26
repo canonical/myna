@@ -10,7 +10,9 @@
 # Push: flatpak-lib.sh myna-desktop myna-hud libgtk4-layer-shell.so.0
 #       myna-parakeet.provider field-app.py portal-shot.sh uinput-keys.py
 #       en-sentence.wav. Needs FP_BASE=1 FP_GNOME=49.
+# shellcheck disable=SC2012,SC2016,SC2086 # ls of known names, remote quoting, word lists
 cd ~/lab || exit 1
+# shellcheck source=dev/lab/probes/flatpak-lib.sh
 source ./flatpak-lib.sh
 APPID=com.canonical.Myna
 DAEMON=com.canonical.Myna.Dictation
@@ -18,7 +20,7 @@ OBJ=/com/canonical/Myna/Dictation
 GRANTS=(--filesystem=xdg-config/ibus:ro --filesystem=xdg-cache/ibus --filesystem=xdg-run/pipewire-0)
 session_env
 field_up
-mic_up
+mic_up en-sentence.wav
 chmod +x ./myna-desktop ./myna-hud
 prop() { gdbus call --session --dest $DAEMON --object-path $OBJ \
     --method org.freedesktop.DBus.Properties.Get $DAEMON "$1" 2>/dev/null | sed -E "s/^\(<'?([^'>]*)'?>,\)$/\1/"; }

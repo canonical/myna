@@ -14,13 +14,14 @@ path = "src/lib.rs"
 name = "myna-desktop"
 path = "src/bin/myna-desktop.rs"
 
-[[bin]]
+# Lab probes of the Flatpak spike (dev/lab/probes); examples, so no package ships them.
+[[example]]
 name = "myna-flatpak-mic"
-path = "src/bin/myna-flatpak-mic.rs"
+path = "examples/myna-flatpak-mic.rs"
 
-[[bin]]
+[[example]]
 name = "myna-flatpak-probe"
-path = "src/bin/myna-flatpak-probe.rs"
+path = "examples/myna-flatpak-probe.rs"
 
 [features]
 default = []

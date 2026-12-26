@@ -5,7 +5,9 @@
 # against the e2e field app, and records which grants make the text land.
 # Push: flatpak-lib.sh myna-flatpak-probe field-app.py portal-shot.sh uinput-keys.py.
 # Run by flatpak-vm.sh in a VM prepared with flatpak and the runtime.
+# shellcheck disable=SC2012,SC2016,SC2086 # ls of known names, remote quoting, word lists
 cd ~/lab || exit 1
+# shellcheck source=dev/lab/probes/flatpak-lib.sh
 source ./flatpak-lib.sh
 APPID=com.canonical.MynaProbe
 

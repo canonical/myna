@@ -207,9 +207,35 @@ fn providers_are_not_started_unless_asked() {
 }
 
 #[test]
-fn spawn_providers_is_an_alternative_to_a_fixed_socket() {
-    let result = parse_args_from(args(&["--spawn-providers", "/d", "--socket", "/s"]));
-    assert!(result.unwrap_err().contains("alternatives"));
+fn spawned_providers_publish_in_the_runtime_directory() {
+    let runtime = || Some(std::ffi::OsString::from("/run/user/1"));
+    assert_eq!(
+        spawn_published_dir(false, runtime(), None),
+        Ok(PathBuf::from("/run/user/1/myna-spawned"))
+    );
+    assert_eq!(
+        spawn_published_dir(false, runtime(), Some("com.canonical.Myna")),
+        Ok(PathBuf::from(
+            "/run/user/1/app/com.canonical.Myna/providers"
+        ))
+    );
+}
+
+#[test]
+fn spawned_providers_need_a_runtime_directory_and_no_fixed_socket() {
+    assert!(
+        spawn_published_dir(false, None, None)
+            .unwrap_err()
+            .contains("XDG_RUNTIME_DIR")
+    );
+    let empty = Some(std::ffi::OsString::new());
+    assert!(spawn_published_dir(false, empty, None).is_err());
+    let runtime = Some(std::ffi::OsString::from("/run/user/1"));
+    assert!(
+        spawn_published_dir(true, runtime, None)
+            .unwrap_err()
+            .contains("alternatives")
+    );
 }
 
 #[test]

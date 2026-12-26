@@ -2,7 +2,9 @@
 # Lab probe (KDE, GNOME): which Wayland globals does a Flatpak get, against the
 # session's own? The HUD host needs the layer-shell global: does the sandbox
 # hide it from a client? Push: flatpak-lib.sh wl-globals.
+# shellcheck disable=SC2012,SC2016,SC2086 # ls of known names, remote quoting, word lists
 cd ~/lab || exit 1
+# shellcheck source=dev/lab/probes/flatpak-lib.sh
 source ./flatpak-lib.sh
 APPID=com.canonical.MynaWayland
 session_env
