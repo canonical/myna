@@ -85,7 +85,7 @@ victim_pid() {
 FAILS=0
 # case VICTIM POINT (victim none: the control, nothing is killed): one dictation, one kill, then the next dictation.
 run_case() {
-    local victim=$1 point=$2 pid t0 recovered=-1 flags=() info=() eng0 eng1 before n0 m0 now
+    local victim=$1 point=$2 eng_idle pid t0 recovered=-1 flags=() info=() eng0 eng1 before n0 m0 now
     wait_until 30 dictation_state_is idle || { echo "$victim/$point: not idle at the start"; FAILS=$((FAILS + 1)); return; }
     field_clear; field_focus other; field_focus plain
     eng0=$(engine)
@@ -127,6 +127,13 @@ run_case() {
             wait_until 3 dictation_state_is recording && [ "$point" != final ] && { sleep 1; dictation_toggle; }
             wait_until 15 dictation_state_is idle ;;
         esac
+    fi
+    # What the person is left with once the daemon is back and idle, before any further dictation.
+    if [ "$victim" = daemon ]; then
+        wait_until 30 dictation_state_is idle
+        sleep 2
+        eng_idle=$(engine)
+        [ "$eng0" = "$eng_idle" ] || flags+=("engine-at-idle:${eng0:-none}->${eng_idle:-none}")
     fi
     # The next dictation: idle, then a press that reaches recording.
     local deadline=$((SECONDS + 30))
