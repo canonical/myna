@@ -348,7 +348,8 @@ jobs:
   # What this branch's snaps run built of the backends (those whose inputs
   # differ from main's, which snaps.yml uploads as artifacts and never
   # publishes), with the components the suites install: waited for here, and
-  # downloaded by each shard, which needs this job, and handed to the first
+  # downloaded by each shard once the `late` marker names it (it is not a need
+  # of the shards), and handed to the first
   # suite that installs backends (e2e-tests/ci-late.sh). `backends-meta` says
   # what was built. Nothing to wait for on main, tags,
   # forks and upgrade runs, which leave it empty.
@@ -531,7 +532,7 @@ jobs:
   # uploaded, so a failed build fails the shards at once, not at the end of
   # their wait. Not a need of the shards: they start without it.
   late:
-    needs: [changes, myna-deb, myna-snap, config-binary]
+    needs: [changes, myna-deb, myna-snap, config-binary, backends-build]
     if: always() && needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -539,13 +540,14 @@ jobs:
       - name: The marker
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
+          BRANCH: ${{ needs.backends-build.outputs.branch }}
         run: |
           mkdir late-ready
           ok=1
           for r in $RESULTS; do
               case $r in success|skipped) ;; *) ok=0 ;; esac
           done
-          printf 'ok=%s\n' "$ok" > late-ready/marker
+          printf 'ok=%s\nbranch=%s\n' "$ok" "$BRANCH" > late-ready/marker
           cat late-ready/marker
       - uses: actions/upload-artifact@v7
         with:
@@ -563,7 +565,7 @@ jobs:
   # tool when suites are added or their times move; its test fails a shard
   # over 17 minutes.
   e2e:
-    needs: [changes, plan, fake-backend, text-snap, diarization-snap, images, backends, store-inputs, backends-build]
+    needs: [changes, plan, fake-backend, text-snap, diarization-snap, images, backends, store-inputs]
     # The deb, the myna snap and the config binary (6 to 10 minutes) are not
     # needs: a shard starts when the small builds are in, sets up and pulls its
     # VM image meanwhile (about 4 minutes), then waits for the `late` job's
@@ -611,16 +613,6 @@ jobs:
         with:
           name: fake-backend-snap
           path: fake-snap
-      - if: ${{ !inputs.upgrade_channel }}
-        uses: actions/download-artifact@v8
-        with:
-          name: backends-meta
-          path: ci-late/meta
-      - if: ${{ !inputs.upgrade_channel && needs.backends-build.outputs.branch != '' }}
-        uses: actions/download-artifact@v8
-        with:
-          name: branch-backends
-          path: ci-late/branch-backends
       - id: dl_text_snap
         timeout-minutes: 7
         continue-on-error: true
@@ -765,6 +757,21 @@ jobs:
           cat late-ready/marker
           . late-ready/marker
           [ "$ok" = 1 ] || { echo "a build job failed: see the jobs above"; exit 1; }
+      # The branch's own backends, when snaps.yml built any: the marker says so.
+      - id: marker
+        run: |
+          . late-ready/marker
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+      - if: ${{ !inputs.upgrade_channel }}
+        uses: actions/download-artifact@v8
+        with:
+          name: backends-meta
+          path: ci-late/meta
+      - if: ${{ !inputs.upgrade_channel && steps.marker.outputs.branch != '' }}
+        uses: actions/download-artifact@v8
+        with:
+          name: branch-backends
+          path: ci-late/branch-backends
       # What ci-late.sh hands the suites that sideload them: read from disk,
       # no API call.
       - id: dl_myna_snap
