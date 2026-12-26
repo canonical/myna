@@ -12,6 +12,8 @@
 #   2. the default source is changed to another microphone
 #   3. a Bluetooth-style profile switch: the source is replaced by another of
 #      a different name, mono and 16 kHz, as A2DP to HFP does
+#   4. every microphone is gone (no source left), then PipeWire comes back
+#   5. PipeWire restarts mid-dictation
 # The suspend and resume case is suspend-resume.sh's.
 # shellcheck disable=SC2016 # the commands expand in the VM
 set -uo pipefail
@@ -45,8 +47,9 @@ start_on() {
     assert_dict "the audio of $1 reaches the daemon" 'wait_until 10 dictation_hears_audio'
 }
 
-# after LABEL SECONDS: what the dictation did once the graph changed, and the
-# dictation after it.
+# after LABEL SECONDS [RESTORE]: what the dictation did once the graph
+# changed, and the dictation after it, once RESTORE (a VM command that brings
+# the graph back) has run.
 after() {
     local label=$1 outcome
     outcome=$(on "$LIB; chaos_outcome $label $2" 2>/dev/null | tail -n1)
@@ -60,7 +63,8 @@ after() {
     dict 'dictation_state_is recording && dictation_toggle; true' >/dev/null 2>&1
     assert_dict "$label: idle" 'dictation_idle 20'
     evidence "$label"
-    # The next dictation, on the e2e microphone, which is always there.
+    [ -z "${3:-}" ] || dict "$3" >/dev/null 2>&1
+    # The next dictation, on the e2e microphone.
     assert_dict "$label: the e2e microphone is the default" 'default_source_set myna-e2e-mic; default_source_is myna-e2e-mic'
     assert_dict "$label: the field is cleared" 'field_clear'
     # Refocused: GNOME Shell keeps a cleared field's old surrounding text
@@ -102,6 +106,17 @@ start_on bt-a2dp
 dict 'unplug bt-a2dp; plug bt-hfp MONO 16000; default_source_set bt-hfp' >/dev/null 2>&1
 after bt-switch 12
 dict 'unplug bt-hfp' >/dev/null 2>&1
+
+echo "-- 4. every microphone is gone"
+start_on myna-e2e-mic
+dict 'pw-cli destroy "$(node_id myna-e2e-mic)"; true' >/dev/null 2>&1
+assert_dict "no source is left" '! pw-dump | jq -e ".[]|select(.info.props[\"media.class\"]==\"Audio/Source\")" >/dev/null'
+after no-microphone 15 'pipewire_restart'
+
+echo "-- 5. PipeWire restarts mid-dictation"
+start_on myna-e2e-mic
+dict 'pipewire_restart' >/dev/null 2>&1
+after pipewire-restart 20
 
 dict 'mic_stop; daemon_debug off' >/dev/null 2>&1
 suite_status

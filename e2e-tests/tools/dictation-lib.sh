@@ -841,6 +841,13 @@ plug() {
 }
 unplug() { kill "$(cat "$HOME/myna-shot/plug-$1.pid")" 2>/dev/null; wait_until 10 sh -c "! pw-dump | jq -e '.[]|select(.info.props[\"node.name\"]==\"$1\")' >/dev/null"; }
 node_id() { pw-dump | jq -er ".[]|select(.info.props[\"node.name\"]==\"$1\")|.id" | head -1; }
+# The user's audio stack restarted, as an upgrade or a crash does; the virtual
+# speaker and microphone come back from the drop-in, and the speaker is fed
+# again by mic_start's loop.
+pipewire_restart() {
+    systemctl --user restart pipewire.socket pipewire pipewire-pulse wireplumber
+    wait_until 30 node_id myna-e2e-mic >/dev/null && mic_make_default
+}
 default_source_set() { wpctl set-default "$(node_id "$1")"; }
 
 # chaos_case LABEL SECONDS: after the perturbation, wait up to SECONDS for the
