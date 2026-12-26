@@ -75,6 +75,21 @@ assert_dict "English: and holds no marker" '! field_get plain | grep -q "speech\
 dict 'CHECKPOINT_SUITE=dictation-language-guard checkpoint 03-english'
 dict "echo \"typed: \$(field_get plain)\" | tee myna-shot/out/typed-english.txt"
 
+# What was said stays out of every log and out of the Diagnostics report. The
+# phrases are built in the VM, so no sudo line carries them into the journal
+# this reads.
+PHRASES='quick brown|brown fox|lazy dog|jumps over'
+SINCE='--no-pager --since @$(cat $JOURNAL_MARK)'
+assert_dict "English: the user journal (daemon, HUD, Settings) holds none of what was said" \
+    "[ \$(journalctl --user $SINCE | wc -l) -gt 5 ] && ! journalctl --user $SINCE | grep -iE '$PHRASES'"
+assert_dict "English: the Parakeet server's journal holds none of it" \
+    "! sudo journalctl -u 'snap.myna-parakeet*' $SINCE | grep -iE '$PHRASES'"
+REPORT='Diagnostic report@text'
+shot waitfor:Diagnostics "tab:Diagnostics" "waittext:$REPORT=Onboarding" "savetext:$REPORT=diagnostics.txt" \
+    || { echo "FAIL: the Diagnostics report could not be read"; FAILED=1; }
+assert_dict "English: the Diagnostics report holds none of what was said" \
+    "[ -s myna-shot/out/diagnostics.txt ] && ! grep -iE '$PHRASES' myna-shot/out/diagnostics.txt"
+
 # The first dictation after a start spends its first seconds loading the model;
 # the English one above has done that, so the Korean one is heard whole.
 # The notice is what the HUD shows when the dictation ends: the guard has
