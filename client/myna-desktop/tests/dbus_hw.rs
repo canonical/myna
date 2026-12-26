@@ -554,6 +554,12 @@ async fn the_active_chain_is_set_through_the_store_and_announced() {
     use std::time::Duration;
 
     skip_unless_dbus!();
+    if std::env::var("GSETTINGS_BACKEND").as_deref() != Ok("keyfile") {
+        // Without the scratch keyfile store this would write the user's own
+        // settings, and without the tree's schema it has nothing to write.
+        eprintln!("skipped: needs dev/gated-tests.sh's scratch settings store");
+        return;
+    }
     let _serial = exclusive().await;
     // The store is the gated scratch home's, with this tree's schema
     // (dev/gated-tests.sh).
