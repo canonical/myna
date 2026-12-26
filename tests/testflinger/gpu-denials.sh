@@ -4,7 +4,7 @@
 #   gate.sh ENGINE            ENGINE is parakeet or whisper
 # Needs sudo -n; the gate is the repo's tests/lib/apparmor_denials.py (GATE_LIB).
 # Exits 0 only when the engine ran on the GPU, the HUD was up, a dictation was
-# typed, no denial is unexpected, and the same journal is red once the NVIDIA
+# typed (unless GATE_TYPED=0), no denial is unexpected, and the same journal is red once the NVIDIA
 # entries are off the allowlist (so the run proves the gate saw them).
 set -uo pipefail
 engine=$1
@@ -92,6 +92,13 @@ busctl --user call "${D[@]}" Toggle >/dev/null
 # A cold model loads inside the first dictation (Parakeet's takes tens of seconds).
 history=$HOME/snap/myna/common/.config/glib-2.0/settings/history.jsonl
 for _ in $(seq 120); do
+    if [ "${GATE_TYPED:-1}" = 0 ]; then
+        # No history to wait for: wait for the engine to say where it runs.
+        sudo -n journalctl -u "snap.$snap.server.service" --since "@$start" --no-pager 2>/dev/null \
+            | grep -q -E "effective CTranslate2 compute type|encoder: fp32 on cuda|serving on the CPU|did not load" && break
+        sleep 1
+        continue
+    fi
     [ "$(wc -l <"$history" 2>/dev/null || echo 0)" -gt "$before" ] && [ "$(prop State)" = idle ] && break
     sleep 1
 done
@@ -118,7 +125,9 @@ if [ "$engine" = parakeet ]; then
     grep -q "encoder: fp32 on cuda" "$W/$engine.server.log" || { say "FAIL no 'encoder: fp32 on cuda' line"; fail=1; }
     ! grep -q "serving on the CPU\|did not load" "$W/$engine.server.log" || { say "FAIL the engine fell back to the CPU"; fail=1; }
 fi
-if ! { [ "$after" -gt "$before" ] && tail -n1 "$HOME/snap/myna/common/.config/glib-2.0/settings/history.jsonl" | grep -q '"outcome":"typed"'; }; then
+if [ "${GATE_TYPED:-1}" = 0 ]; then
+    say "note: typing not required here (a headless session has no focused field)"
+elif ! { [ "$after" -gt "$before" ] && tail -n1 "$HOME/snap/myna/common/.config/glib-2.0/settings/history.jsonl" | grep -q '"outcome":"typed"'; }; then
     say "FAIL no dictation was typed"; fail=1
 fi
 if [ "$fail" != 0 ]; then

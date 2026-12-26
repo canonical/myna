@@ -46,14 +46,14 @@ snap install --channel=latest/edge/main myna
 
 W=$HERE/out
 rc=0
-for engine in ${GPU_ENGINES:-whisper}; do
+for engine in ${GPU_ENGINES:-whisper parakeet}; do
     case $engine in
     whisper) timeout 2400 snap install --channel=latest/edge/main myna-whisper+gpu-nvidia+model-tiny ;;
     parakeet) timeout 2400 snap install --channel=latest/edge/main myna-parakeet+gpu-nvidia+model-parakeet-fp32 ;;
     esac
     gate=/home/$U/gpu-gate
     user mkdir -p "$gate"
-    user env GATE_DIR="$gate" "$HERE/gpu-denials.sh" "$engine" || rc=1
+    user env GATE_DIR="$gate" GATE_TYPED=0 "$HERE/gpu-denials.sh" "$engine" || rc=1
     # job.yaml collects out/*.out.
     cp "$gate/$engine.log" "$W/$engine.gate.out" || true
     cp "$gate/$engine.journal" "$W/$engine.journal.out" || true
