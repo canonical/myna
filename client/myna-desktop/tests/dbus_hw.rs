@@ -651,3 +651,284 @@ async fn settings_can_request_fresh_model_engines() {
         .await
         .unwrap();
 }
+
+/// Every method the object serves, with the shape of its arguments.
+const FUZZ_METHODS: [(&str, &str); 16] = [
+    ("Toggle", ""),
+    ("SkipStep", ""),
+    ("Escape", ""),
+    ("RequestShortcut", ""),
+    ("ToggleSetup", "s"),
+    ("TranscribeFile", "ssh"),
+    ("StopFile", ""),
+    ("ScanModelEngines", ""),
+    ("ScanTextModels", ""),
+    ("PreviewSounds", "s"),
+    ("TakeClipboard", "s"),
+    ("CaptionsPast", "st"),
+    ("TurnOffCaptions", "s"),
+    ("ClipboardOwned", "sb"),
+    ("RegisterClient", ""),
+    ("UnregisterClient", ""),
+];
+
+/// A call is answered, with a reply or an error, within this.
+const ANSWER: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// The bodies a client may send for one argument: right, wrong and hostile.
+fn fuzz_strings() -> Vec<String> {
+    vec![
+        String::new(),
+        "a".repeat(4 << 20),
+        "\u{1}\u{7f}\u{202e}\u{fffd}".repeat(1000),
+        "../../../etc/passwd".into(),
+        "{\"said\":[".repeat(5000),
+        "%s%n%x".repeat(100),
+        "\u{1f399}".repeat(100_000),
+        " ".into(),
+        "\n".repeat(10_000),
+    ]
+}
+
+/// Call `method` with `body` and say whether the object answered. A call the
+/// object cannot take is an error reply; only silence or a dead object fails.
+async fn call_answers<B>(conn: &zbus::Connection, method: &str, body: &B) -> bool
+where
+    B: serde::ser::Serialize + zbus::zvariant::DynamicType,
+{
+    use myna_desktop::dbus::{INTERFACE, OBJECT_PATH};
+    let call = conn.call_method(Some(BUS_NAME), OBJECT_PATH, Some(INTERFACE), method, body);
+    match tokio::time::timeout(ANSWER, call).await {
+        Err(_) => false,
+        Ok(Err(zbus::Error::InputOutput(e))) => panic!("{method}: the connection broke: {e}"),
+        Ok(_) => true,
+    }
+}
+
+/// Every method gets the wrong types, then (but for the two that reach the
+/// user's settings or need a descriptor) strings no client should send.
+async fn send_every_method_what_it_does_not_expect(conn: &zbus::Connection) {
+    use zbus::zvariant::{Array, Value};
+    for (method, _) in FUZZ_METHODS {
+        assert!(
+            call_answers(conn, method, &(7_u32, true)).await,
+            "{method}: wrong types"
+        );
+        assert!(
+            call_answers(conn, method, &Value::from(Array::from(vec!["x"]))).await,
+            "{method}: an array"
+        );
+        assert!(
+            call_answers(conn, method, &(u64::MAX, i64::MIN, f64::NAN)).await,
+            "{method}: numbers"
+        );
+        assert!(
+            call_answers(conn, method, &()).await,
+            "{method}: no arguments"
+        );
+        if method == "TurnOffCaptions" || method == "TranscribeFile" {
+            continue;
+        }
+        for text in fuzz_strings() {
+            assert!(
+                call_answers(conn, method, &(text.as_str(),)).await,
+                "{method}: a string of {} bytes",
+                text.len()
+            );
+            assert!(
+                call_answers(conn, method, &(text.as_str(), u64::MAX)).await,
+                "{method}: a string and a number"
+            );
+            assert!(
+                call_answers(conn, method, &(text.as_str(), true)).await,
+                "{method}: a string and a flag"
+            );
+        }
+    }
+}
+
+/// A client of the Dictation interface cannot panic, hang or wedge the daemon
+/// with what it sends: wrong types, huge strings, unknown names, a burst of
+/// toggles, a second client that vanishes mid-session. After every round the
+/// object still answers and still serves `State`.
+#[tokio::test]
+async fn a_hostile_client_leaves_the_object_answering() {
+    use myna_desktop::dbus::{INTERFACE, OBJECT_PATH};
+    use myna_orchestrator::Trigger;
+    use zbus::zvariant::Value;
+
+    skip_unless_dbus!();
+    let _serial = exclusive().await;
+
+    let mut trigger = myna_desktop::shortcut::control::ControlTrigger::new();
+    name_is_free().await;
+    let _owner = ZbusBus::serve_with(
+        Some(trigger.poke()),
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+    )
+    .await
+    .expect("serve_with owns the name");
+    let conn = zbus::Connection::session().await.expect("session bus");
+
+    send_every_method_what_it_does_not_expect(&conn).await;
+
+    let long = "a".repeat(1 << 20);
+    let refusal = conn
+        .call_method(
+            Some(BUS_NAME),
+            OBJECT_PATH,
+            Some(INTERFACE),
+            "PreviewSounds",
+            &(long.as_str(),),
+        )
+        .await;
+    let Err(zbus::Error::MethodError(_, Some(said), _)) = refusal else {
+        panic!("an unknown set is refused: {refusal:?}");
+    };
+    assert!(said.len() < 400, "the refusal echoed {} bytes", said.len());
+
+    for name in ["Nope", "toggle", "Toggle\u{e9}", &"X".repeat(255)] {
+        assert!(
+            call_answers(&conn, name, &()).await,
+            "unknown method {name}"
+        );
+    }
+    let stranger = conn
+        .call_method(Some(BUS_NAME), "/not/here", Some(INTERFACE), "Toggle", &())
+        .await;
+    assert!(stranger.is_err(), "an unknown path is refused");
+    let other = conn
+        .call_method(
+            Some(BUS_NAME),
+            OBJECT_PATH,
+            Some("org.example.Nope"),
+            "Toggle",
+            &(),
+        )
+        .await;
+    assert!(other.is_err(), "an unknown interface is refused");
+
+    let props = zbus::fdo::PropertiesProxy::new(&conn, BUS_NAME, OBJECT_PATH)
+        .await
+        .expect("properties");
+    let iface = zbus::names::InterfaceName::try_from(INTERFACE).unwrap();
+    for name in ["Nope", "State", ""] {
+        drop(props.get(iface.clone(), name).await);
+    }
+    drop(
+        props
+            .set(iface.clone(), "State", Value::from("recording"))
+            .await,
+    );
+    drop(props.set(iface.clone(), "Nope", Value::from(1_u8)).await);
+
+    let window = std::sync::Arc::new(tokio::sync::Semaphore::new(32));
+    let burst: Vec<_> = (0..500)
+        .map(|_| {
+            let (conn, window) = (conn.clone(), std::sync::Arc::clone(&window));
+            tokio::spawn(async move {
+                let _slot = window.acquire().await;
+                call_answers(&conn, "Toggle", &()).await
+            })
+        })
+        .collect();
+    for call in burst {
+        assert!(call.await.unwrap(), "a toggle in the burst went unanswered");
+    }
+
+    let second = zbus::Connection::session().await.expect("second client");
+    assert!(call_answers(&second, "RegisterClient", &()).await);
+    let pending = tokio::spawn({
+        let second = second.clone();
+        async move {
+            for _ in 0..50 {
+                let _answered = call_answers(&second, "Toggle", &()).await;
+            }
+        }
+    });
+    drop(second);
+    drop(pending.await);
+
+    let proxy = DictationMethodsProxy::new(&conn).await.expect("proxy");
+    proxy
+        .toggle()
+        .await
+        .expect("the object still takes a Toggle");
+    let state = props
+        .get(iface, "State")
+        .await
+        .expect("State is still served");
+    assert!(
+        matches!(&*state, Value::Str(_)),
+        "State is a string: {state:?}"
+    );
+    let edge = tokio::time::timeout(ANSWER, trigger.next_edge()).await;
+    assert!(edge.expect("the trigger still hears pokes").is_some());
+}
+
+/// The control socket takes whatever connects: nothing, a flood, a megabyte of
+/// bytes, binary, a hundred clients at once, a client that leaves mid-write.
+/// The next honest poke still lands.
+#[tokio::test]
+async fn the_control_socket_survives_what_connects_to_it() {
+    use myna_desktop::shortcut::control::{ControlTrigger, listen, send_toggle};
+    use myna_orchestrator::{Trigger, TriggerEdge};
+    use tokio::io::AsyncWriteExt;
+
+    let mut trigger = ControlTrigger::new();
+    let path = std::env::temp_dir().join(format!("myna-fuzz-ctl-{}.sock", std::process::id()));
+    drop(std::fs::remove_file(&path));
+    let server = tokio::spawn(listen(path.clone(), trigger.poke()));
+    for _ in 0..200 {
+        if path.exists() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+
+    drop(
+        tokio::net::UnixStream::connect(&path)
+            .await
+            .expect("connect"),
+    );
+    let mut junk = tokio::net::UnixStream::connect(&path)
+        .await
+        .expect("connect");
+    drop(junk.write_all(&vec![0xff; 1 << 20]).await);
+    drop(junk);
+    let mut quiet = tokio::net::UnixStream::connect(&path)
+        .await
+        .expect("connect");
+    drop(quiet.write_all(b"toggle").await);
+    drop(quiet.shutdown().await);
+    let flood: Vec<_> = (0..200)
+        .map(|n| {
+            let path = path.clone();
+            tokio::spawn(async move {
+                if n % 2 == 0 {
+                    drop(send_toggle(&path).await);
+                } else if let Ok(mut c) = tokio::net::UnixStream::connect(&path).await {
+                    drop(c.write_all(&[0, 1, 2, 3]).await);
+                }
+            })
+        })
+        .collect();
+    for task in flood {
+        task.await.expect("a client task");
+    }
+
+    assert!(!server.is_finished(), "the listener ended");
+    trigger.discard_pending().await;
+    tokio::time::sleep(myna_desktop::shortcut::control::REPEAT_FOLLOW_LATE).await;
+    send_toggle(&path).await.expect("the socket still accepts");
+    let edge = tokio::time::timeout(std::time::Duration::from_secs(5), trigger.next_edge()).await;
+    assert_eq!(edge.expect("an edge"), Some(TriggerEdge::Press));
+    server.abort();
+    drop(std::fs::remove_file(&path));
+}
