@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# snapshot: bare
+# shard: 27
+# opt-in
+# requires: E2E_JOURNEY
+# The first-run journey of a person on a bare machine, each step timed, with
+# the bytes it fetched and the prompts it raised: first Settings launch (the
+# onboarding Welcome), Install all components (snapd flag, Myna, the model),
+# Done into Settings, and the first dictation, spoken into a text field and
+# typed by the real Parakeet.
+# Budgets (the task harden-first-run-journey): no prompt beyond snapd's own,
+# and the first dictation typed within 60 s of the model being ready (the
+# install's last task done), the clip's own length included.
+# The table is printed as `JOURNEY` lines in the job's log. The
+# rig (microphone, keyboard, text field) is up before onboarding, so none of
+# its time is in a step. Opt-in: E2E_JOURNEY=1, set by the nightly and by a
+# dispatch naming this suite.
+set -uo pipefail
+# shellcheck source=e2e-tests/suites/lib.sh
+source "$(dirname "$0")/lib.sh"
+
+LIB='. myna-shot/dictation-lib.sh'
+P=onboarding-$REL
+S=shots/first-run-journey
+SENTENCE='the quick brown fox jumps over the lazy dog'
+
+dict() { on "$LIB; $1"; }
+assert_dict() { # description command
+    if dict "$2" >/dev/null 2>&1; then echo "PASS: $1"; else echo "FAIL: $1"; FAILED=1; fi
+}
+# stampat LABEL OUTPUT: the epoch of a `stamp:LABEL` the driver printed.
+stampat() { sed -n "s/.*shot-driver: stamp $1 \([0-9.]*\).*/\1/p" <<< "$2" | tail -n1; }
+# secs FROM TO: the difference, one decimal.
+secs() { python3 -c "print(f'{$2 - $1:.1f}')"; }
+
+echo "-- 0. the rig, before onboarding: microphone, keyboard, text field"
+assert_on "precondition: no Myna on the machine" '! snap list myna >/dev/null 2>&1'
+install_hud_host_entry
+assert_dict "the virtual microphone is made the default source" 'mic_make_default'
+assert_dict "the virtual keyboard is up" 'keys_start'
+assert_dict "the field app is up" 'field_start'
+assert_dict "the clip is playable" 'test -s myna-shot/en-sentence.wav'
+on 'sudo journalctl --rotate >/dev/null 2>&1; true' >/dev/null 2>&1
+
+echo "-- 1. first Settings launch, install, Done"
+T_LAUNCH=$(on 'date +%s.%N' | tr -d '\r')
+OUT=$(shot --polkit allow --monitor "$P" \
+    "waitfor:Next@$BTN" stamp:welcome shot:$S/01-welcome.png \
+    "click:Next@$BTN" "waitfor:Install all components" stamp:components shot:$S/02-components.png \
+    "click:Install all components" stamp:install-clicked "gone:Install all components" \
+    "burst:$P-install:5:900:How to dictate=failed" stamp:install-done \
+    "waitfor:Done@$BTN" shot:$S/04-how-to-dictate.png \
+    "click:Done@$BTN" "waitfor:Diagnostics" stamp:settings shot:$S/05-settings.png 2>&1)
+rc=$?
+grep -v "wrote\|burst" <<< "$OUT" | tail -n 30
+[ "$rc" = 0 ] || { echo "FAIL: the onboarding run failed"; FAILED=1; suite_status; exit 1; }
+T_welcome=$(stampat welcome "$OUT")
+T_components=$(stampat components "$OUT")
+T_install_clicked=$(stampat install-clicked "$OUT")
+T_install_done=$(stampat install-done "$OUT")
+T_settings=$(stampat settings "$OUT")
+
+echo "-- 2. what the install fetched and the prompts it raised"
+# shellcheck disable=SC2016 # expands in the VM
+BYTES=$(on 'cd /var/lib/snapd/snaps && ls -l myna*.snap 2>/dev/null | awk "{s+=\$5} END {print s+0}"' | tr -d '\r')
+# shellcheck disable=SC2016 # expands in the VM
+SNAPS=$(on 'cd /var/lib/snapd/snaps && ls -l myna*.snap 2>/dev/null | awk "{print \$5, \$9}"' | tr -d '\r')
+echo "$SNAPS"
+PROMPTS=$(on "sudo journalctl -u polkit --no-pager -o cat 2>/dev/null | sed -n 's/.*myna-shot asked //p' | sort | uniq -c" | tr -d '\r')
+echo "polkit actions asked:"; echo "$PROMPTS"
+OWN=$(grep -v "io.snapcraft.snapd" <<< "$PROMPTS" | grep -c . || true)
+if [ "$OWN" = 0 ]; then echo "PASS: no prompt beyond snapd's"; else echo "FAIL: $OWN prompt(s) beyond snapd's"; FAILED=1; fi
+
+echo "-- 3. the first dictation, as soon as the model is ready"
+assert_dict "the daemon is idle" 'wait_until 90 dictation_state_is idle'
+T_IDLE=$(on 'date +%s.%N' | tr -d '\r')
+assert_dict "the plain field is focused" 'field_focus plain'
+dict dictation_toggle
+assert_dict "recording" 'dictation_await_recording 30'
+T_REC=$(on 'date +%s.%N' | tr -d '\r')
+# shellcheck disable=SC2016 # expands in the VM
+assert_dict "the clip played" 'timeout 120 pw-cat --playback --target $MIC_SINK myna-shot/en-sentence.wav'
+dict dictation_toggle
+assert_dict "idle after the stop" 'wait_until 180 dictation_state_is idle'
+# shellcheck disable=SC2016 # expands in the VM
+assert_dict "words reached the field" 'typed() { [ -n "$(field_get plain)" ]; }; wait_until 30 typed'
+T_TYPED=$(on 'date +%s.%N' | tr -d '\r')
+dict "echo \"typed: \$(field_get plain)\""
+assert_dict "the field is close to the sentence said" \
+    "field_get plain | python3 -I myna-shot/typed-score.py myna-parakeet en '$SENTENCE'"
+
+echo "-- 4. the table"
+{
+    echo "| step ($DESKTOP $REL) | seconds |"
+    echo "|---|---|"
+    echo "| first Settings launch to the Welcome page | $(secs "$T_LAUNCH" "$T_welcome") |"
+    echo "| Welcome to the install offer | $(secs "$T_welcome" "$T_components") |"
+    echo "| Install all components, to How to dictate | $(secs "$T_install_clicked" "$T_install_done") |"
+    echo "| Done to Settings open | $(secs "$T_install_done" "$T_settings") |"
+    echo "| Settings open to the daemon idle | $(secs "$T_settings" "$T_IDLE") |"
+    echo "| press to recording | $(secs "$T_IDLE" "$T_REC") |"
+    echo "| recording to words in the field (the clip included) | $(secs "$T_REC" "$T_TYPED") |"
+    echo "| model ready to the first words typed (budget 60) | $(secs "$T_install_done" "$T_TYPED") |"
+    echo "| bytes of Myna snaps on disk | $BYTES |"
+    echo "| prompts beyond snapd's (budget 0) | $OWN |"
+} | sed 's/^/JOURNEY /'
+LATE=$(python3 -c "print(1 if $T_TYPED - $T_install_done > 60 else 0)")
+if [ "$LATE" = 0 ]; then echo "PASS: the first dictation was typed within 60 s of the model being ready"; else echo "FAIL: the first dictation took more than 60 s after the model was ready"; FAILED=1; fi
+suite_status
