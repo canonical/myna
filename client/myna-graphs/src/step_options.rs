@@ -293,22 +293,6 @@ impl OptionSpec {
         cells
     }
 
-    /// The value of a row from its cells after the key, the reverse of
-    /// [`OptionSpec::cells`]; trailing cells at their default are left off.
-    pub fn value_of_cells(&self, rest: &[String]) -> String {
-        let mut cells: Vec<&str> = rest.iter().map(String::as_str).collect();
-        while let Some(last) = cells.last() {
-            let at = cells.len();
-            let default = self.columns.get(at).and_then(|c| c.default.as_deref());
-            if *last == default.unwrap_or_default() {
-                cells.pop();
-            } else {
-                break;
-            }
-        }
-        cells.join("\t")
-    }
-
     /// Shipped rows for a language: its tag, else its primary language.
     pub fn rows_for(&self, language: &str) -> &[TableRow] {
         let primary = language.split(['-', '_']).next().unwrap_or_default();
@@ -778,13 +762,6 @@ mod tests {
         assert_eq!(t.cells("Yeah.", ""), ["Yeah.", "anywhere", "false"]);
         assert_eq!(t.cells("Yeah.", "end"), ["Yeah.", "end", "false"]);
         assert_eq!(t.cells("a", "end\ttrue"), ["a", "end", "true"]);
-        let rest = |a: &str, b: &str| vec![a.to_owned(), b.to_owned()];
-        assert_eq!(t.value_of_cells(&rest("anywhere", "false")), "");
-        assert_eq!(t.value_of_cells(&rest("end", "false")), "end");
-        assert_eq!(
-            t.value_of_cells(&rest("anywhere", "true")),
-            "anywhere\ttrue"
-        );
         assert_eq!(t.check("Yeah. = end"), Ok(()));
         assert_eq!(t.check("Yeah. = middle"), Err(Invalid::NotChoice));
         assert_eq!(t.check("a = end\tmaybe"), Err(Invalid::NotBoolean));

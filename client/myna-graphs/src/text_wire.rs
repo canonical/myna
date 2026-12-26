@@ -150,13 +150,6 @@ pub struct Reply {
     pub progress: Option<StepProgress>,
 }
 
-impl Reply {
-    /// Whether this line ends the call.
-    pub fn is_final(&self) -> bool {
-        self.progress.is_none() || self.text.is_some() || self.error.is_some()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -181,16 +174,6 @@ mod tests {
         );
         assert_eq!(serde_json::to_string(&Reply::default()).unwrap(), "{}");
         assert!(!line.contains("progress"));
-    }
-
-    #[test]
-    fn only_a_line_with_nothing_but_progress_is_not_the_end() {
-        let said = |line: &str| serde_json::from_str::<Reply>(line).unwrap().is_final();
-        assert!(!said(r#"{"progress":{"status":"Thinking","percent":10}}"#));
-        assert!(said(r#"{"text":"done"}"#));
-        assert!(said(r#"{"error":"no"}"#));
-        assert!(said("{}"));
-        assert!(said(r#"{"progress":{"status":"x"},"text":"done"}"#));
     }
 
     #[test]
