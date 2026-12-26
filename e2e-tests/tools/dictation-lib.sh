@@ -853,7 +853,7 @@ default_source_set() { wpctl set-default "$(node_id "$1")"; }
 # chaos_outcome LABEL SECONDS: watch the dictation for SECONDS after a change
 # to the graph, timeline in out/chaos-LABEL.log. Prints "ended:STATE" the
 # moment it leaves recording, else at the end "carried-on" (audio above the
-# floor in the last second) or "silent" (still recording, the audio gone).
+# floor in the last 4 s: the clip has pauses) or "silent" (still recording, the audio gone).
 chaos_outcome() {
     local deadline=$((SECONDS + $2)) state peak heard="" log=$HOME/myna-shot/out/chaos-$1.log
     : > "$log"
@@ -864,7 +864,7 @@ chaos_outcome() {
         ! awk -v p="$peak" 'BEGIN { exit !(p > 0.01) }' || heard=$SECONDS
         sleep 0.3
     done
-    if [ -n "$heard" ] && [ $((SECONDS - heard)) -le 1 ]; then echo carried-on; else echo silent; fi
+    if [ -n "$heard" ] && [ $((SECONDS - heard)) -le 4 ]; then echo carried-on; else echo silent; fi
 }
 # The message the pill would show: set after any ending that was not a stop.
 chaos_message() { [ -n "$(dictation_prop LastError)" ]; }
