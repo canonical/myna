@@ -78,7 +78,7 @@ THRESHOLDS = {
     "latency_p95": 0.30,
     "cpu_s_per_audio_s": 0.10,
     "instructions_per_audio_s": 0.10,
-    "context_switches_per_audio_s": 0.30,
+    "voluntary_switches_per_audio_s": 0.15,
     "memory_peak_mb": 0.15,
     "rtf": 0.20,
     "client_cpu_s_per_audio_s": 0.10,
@@ -97,7 +97,7 @@ DICTATION = [
     "latency_p95",
     "cpu_s_per_audio_s",
     "instructions_per_audio_s",
-    "context_switches_per_audio_s",
+    "voluntary_switches_per_audio_s",
     "memory_peak_mb",
     *CLIENT,
 ]
@@ -109,7 +109,7 @@ JUDGED = {
         "latency_p95",
         "cpu_s_per_audio_s",
         "instructions_per_audio_s",
-        "context_switches_per_audio_s",
+        "voluntary_switches_per_audio_s",
         "memory_peak_mb",
     ],
     "batch": [
@@ -117,7 +117,7 @@ JUDGED = {
         "latency_p95",
         "cpu_s_per_audio_s",
         "instructions_per_audio_s",
-        "context_switches_per_audio_s",
+        "voluntary_switches_per_audio_s",
         "memory_peak_mb",
     ],
     "streaming-long": [
@@ -125,7 +125,7 @@ JUDGED = {
         "latency_p95",
         "cpu_s_per_audio_s",
         "instructions_per_audio_s",
-        "context_switches_per_audio_s",
+        "voluntary_switches_per_audio_s",
         "memory_peak_mb",
     ],
     "file": ["rtf", "cpu_s_per_audio_s", "instructions_per_audio_s", "memory_peak_mb"],
@@ -143,7 +143,7 @@ JUDGED = {
 }
 # Below this a latency or count is quantisation, not a measurement: a +20%
 # threshold on 0.003 s would flag a timer tick.
-FLOORS = {"latency_median": 0.02, "latency_p95": 0.02, "context_switches_per_audio_s": 1.0}
+FLOORS = {"latency_median": 0.02, "latency_p95": 0.02, "voluntary_switches_per_audio_s": 1.0}
 
 
 def percentile(values: list[float], q: float) -> float:
@@ -207,6 +207,11 @@ def summarise(reps: list[dict[str, Any]], memory_peak_mb: float) -> dict[str, fl
         "cpu_s_per_audio_s": per_audio("cpu_s"),
         "instructions_per_audio_s": per_audio("instructions"),
         "context_switches_per_audio_s": per_audio("context_switches"),
+        **(
+            {"voluntary_switches_per_audio_s": per_audio("voluntary_switches")}
+            if all("voluntary_switches" in r for r in reps)
+            else {}
+        ),
         "memory_peak_mb": memory_peak_mb,
         "clips": len(reps[0]["latencies"]),
         "repeats": len(reps),
@@ -322,10 +327,29 @@ class Server:
         shutil.rmtree(self.dir, ignore_errors=True)
 
 
+def task_switches(pid: int) -> tuple[int, int]:
+    """The voluntary and involuntary context switches of every thread the
+    process has now."""
+    voluntary = involuntary = 0
+    for status in Path(f"/proc/{pid}/task").glob("*/status"):
+        try:
+            text = status.read_text()
+        except OSError:
+            continue
+        for line in text.splitlines():
+            if line.startswith("voluntary_ctxt_switches:"):
+                voluntary += int(line.split()[1])
+            elif line.startswith("nonvoluntary_ctxt_switches:"):
+                involuntary += int(line.split()[1])
+    return voluntary, involuntary
+
+
 class Perf:
     """``perf stat`` on the server's pid for the length of a with block."""
 
     def __init__(self, pid: int) -> None:
+        self.pid = pid
+        self.switches0 = task_switches(pid)
         self.out = Path(tempfile.mkstemp(suffix=".perf")[1])
         self.proc = subprocess.Popen(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
             [  # noqa: S607 - PATH tool of the measured machine; approval in lint-suppressions.toml
@@ -352,6 +376,9 @@ class Perf:
         counts = parse_perf(text)
         if "instructions" not in counts:
             raise RuntimeError(f"perf stat counted no instructions:\n{text}")
+        voluntary, involuntary = task_switches(self.pid)
+        counts["voluntary_switches"] = float(voluntary - self.switches0[0])
+        counts["involuntary_switches"] = float(involuntary - self.switches0[1])
         return counts
 
 
@@ -542,13 +569,17 @@ def journey(
                 "cpu_s": cpu,
                 "instructions": counts["instructions"],
                 "context_switches": counts.get("context-switches", 0.0),
+                "voluntary_switches": counts["voluntary_switches"],
+                "involuntary_switches": counts["involuntary_switches"],
                 "wall_s": wall if name != "file" else statistics.median(lat),
                 "wer": statistics.mean(r["wer"] for r in rows),
             }
         )
         print(
             f"  {name} {i + 1}/{repeats}: median {statistics.median(lat):.3f}s,"
-            f" cpu {cpu:.1f}s over {reps[-1]['audio_s']:.0f}s of audio",
+            f" cpu {cpu:.1f}s over {reps[-1]['audio_s']:.0f}s of audio,"
+            f" switches/s {reps[-1]['context_switches'] / reps[-1]['audio_s']:.1f}"
+            f" (voluntary {reps[-1]['voluntary_switches'] / reps[-1]['audio_s']:.1f})",
             flush=True,
         )
     result = summarise(reps, memory_peak_mb(server.cg))
@@ -611,6 +642,7 @@ def transcribe(
             "cpu_s": cpu,
             "instructions": counts["instructions"],
             "context_switches": counts.get("context-switches", 0.0),
+            "voluntary_switches": counts["voluntary_switches"],
             "wall_s": wall,
             "client_cpu_s": usage.ru_utime + usage.ru_stime,
             "client_instructions": client["instructions"],
