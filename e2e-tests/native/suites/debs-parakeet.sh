@@ -50,11 +50,11 @@ assert_dict "the field is focused" 'field_focus plain'
 assert_dict "the field starts empty" 'field_clear'
 dict dictation_toggle
 assert_dict "recording" 'wait_until 60 dictation_state_is recording'
-sleep 8
+sleep 5
 dict dictation_toggle
 assert_dict "idle after the stop" 'wait_until 60 dictation_state_is idle'
-assert_dict "words reached the field" \
-    'words_in_field() { [ "$(field_get plain | wc -w)" -ge 3 ]; }; wait_until 30 words_in_field'
+assert_dict "the recording's words reached the field" \
+    'words_in_field() { field_get plain | grep -qi "morning train was late"; }; wait_until 30 words_in_field'
 echo "typed: $(dict 'field_get plain' 2>/dev/null)"
 dict 'cp field.json myna-shot/out/field-parakeet.json 2>/dev/null; journalctl --user -u myna-desktop.service --no-pager -o short-precise > myna-shot/out/daemon.log 2>&1; true' >/dev/null 2>&1
 assert_on "no unit failed" '[ -z "$(systemctl --user --failed --no-legend)" ] || { systemctl --user --failed --no-pager; exit 1; }'
