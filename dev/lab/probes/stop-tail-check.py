@@ -9,6 +9,9 @@ where capture ended. That position minus the press, measured from the start
 of the clip, is the tail (the clip starts some tens of ms late, so the tail
 is read a little short). The tone must be pure through the tail: the stop
 cue, played into the same microphone, would break that.
+
+A third run plays the tone over 1.5 s before the press: the input is quiet at
+the release, so capture must end at once, as long as the control's (no tail).
 """
 
 import sys
@@ -35,10 +38,15 @@ def dominant(x):
 
 def main(out: Path) -> int:
     failed = False
-    result, purity, cue = {}, {}, {}
+    result, purity, cue, after_on = {}, {}, {}, {}
     for line in (out / "times.txt").read_text().splitlines():
-        name, tail_ms, t_play, t_press, t_rec = line.split()
+        name, tail_ms, t_play, t_press, t_rec, t_on = line.split()
         pcm = np.frombuffer((out / f"pcm-{name}" / "1.pcm").read_bytes(), "<i2").astype(float)
+        # How long capture ran past the press, but for a constant start-up
+        # lag the runs share: the length less the time from the toggle on.
+        after_on[name] = len(pcm) / RATE - (float(t_press) - float(t_on))
+        if name == "quiet":
+            continue
         end_f, _ = dominant(pcm[-int(0.04 * RATE) :])
         clip_end = (end_f - F0) / STEP * SEG + SEG
         tail = clip_end - (float(t_press) - float(t_play))
@@ -64,6 +72,14 @@ def main(out: Path) -> int:
         )
     if not (0.15 <= result["tail"] <= 0.45):
         say("FAIL: the tail is not about 250 ms")
+        failed = True
+    quiet = after_on["quiet"] - after_on["control"]
+    say(
+        "quiet    the tone ended 1.5 s before the press: capture ran"
+        f" {quiet * 1000:4.0f} ms past the control"
+    )
+    if quiet > 0.10:
+        say("FAIL: the input was quiet at the press and the tail was kept")
         failed = True
     if result["control"] > 0.10:
         say("FAIL: the control (no tail) ran on past the press")
