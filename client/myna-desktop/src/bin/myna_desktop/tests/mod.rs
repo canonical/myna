@@ -201,6 +201,18 @@ fn args(v: &[&str]) -> std::iter::Peekable<impl Iterator<Item = String> + use<>>
 }
 
 #[test]
+fn providers_are_not_started_unless_asked() {
+    let parsed = parse_args_from(args(&[])).expect("parses");
+    assert_eq!(parsed.spawn_providers, None);
+}
+
+#[test]
+fn spawn_providers_is_an_alternative_to_a_fixed_socket() {
+    let result = parse_args_from(args(&["--spawn-providers", "/d", "--socket", "/s"]));
+    assert!(result.unwrap_err().contains("alternatives"));
+}
+
+#[test]
 fn install_shortcut_requires_accel() {
     // Missing accel must fail — no default.
     let result = parse_args_from(args(&["--install-shortcut"]));
