@@ -35,6 +35,7 @@ The client pushes PCM to a backend; backends never access the microphone. Both l
 - `server/` - Python inference server, adapters, testbed, and benchmarker.
 - `*-snap/` - Snap packaging for the client and each inference family.
 - `myna-config-deb/` - Debian packaging for Myna Settings, which ships outside the snap.
+- `myna-native-deb/` - Debian packaging of the whole native stack for machines without snapd (`.kb/packaging-native-deb.md`).
 - `extensions/` - GNOME Shell integration.
 - `install/` - The packaging-neutral `make install` layout script, the systemd user units it ships and the live check that proves them.
 - `dev/` - Development, packaging, benchmark, and quality-gate scripts.
@@ -56,6 +57,7 @@ The client pushes PCM to a backend; backends never access the microphone. Both l
 - `.kb/install.md` - What `make install` installs, the socket-activated units, and how they are proven.
 - `.kb/dev-core.md` - Running the tree's daemon, Settings and a backend without snaps (`make dev-up`), and the audit of where snaps differ from the raw core.
 - `.kb/ci-tiers.md` - What GitHub runs when, how a batch lands, which reds block, and how to watch and rerun a run.
+- `.kb/packaging-native-deb.md` - The native Debian packages (`myna-native-deb/`): split, coexistence with myna-config, which families the archive can run, the CI job.
 - `.kb/packaging-agnostic-core.md` - Settled decisions for the snap-free core: boundary gate, offline models, compat, CLI as proving consumer, install layout.
 - `.kb/profiling.md` - The region profiler: `make profile` on chug, zones in the daemon and backend on one clock, per-stage tables, adding a zone.
 - `.kb/verification.md` - Which check answers which question (lab first), what done means, and the test traps that cost days.
