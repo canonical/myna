@@ -260,12 +260,23 @@ fn ordinal_change(toks: &[Tok<'_>], at: usize, run: &Run<'_>) -> Option<Change> 
 fn cardinal_change(toks: &[Tok<'_>], at: usize, run: &Run<'_>) -> Option<Change> {
     let (mut n, mut used) = cardinal(&run.words)?;
     // "a twenty second delay" may be 20 seconds or a 22nd: leave it.
-    if matches!(n, 20 | 30) && used == 1 && run.words.get(used..).and_then(ordinal).is_some() {
+    // A compound ordinal after it ("twenty twenty first") is a number of
+    // its own, and no part of this one.
+    let compound = run
+        .words
+        .get(used..)
+        .and_then(ordinal)
+        .is_some_and(|(_, len)| len > 1);
+    if matches!(n, 20 | 30)
+        && used == 1
+        && !compound
+        && run.words.get(used..).and_then(ordinal).is_some()
+    {
         return None;
     }
     // A year said in pairs: "twenty twenty six", "nineteen eighty four".
     let mut year = false;
-    if matches!(n, 19 | 20) && used == 1 {
+    if matches!(n, 19 | 20) && used == 1 && !compound {
         if let Some((rest, len)) = run
             .words
             .get(used..)
@@ -423,6 +434,13 @@ mod tests {
     fn a_clock_suffix_ending_inside_a_token_leaves_the_number_to_be_read_alone() {
         assert_eq!(apply("ten twenty pm-"), "10 20 pm-");
         assert_eq!(apply(&apply("ten twenty pm-")), "10 20 pm-");
+    }
+
+    #[test]
+    fn a_number_before_a_compound_ordinal_is_written_beside_it() {
+        assert_eq!(apply("twenty twenty first"), "20 21st");
+        assert_eq!(apply(&apply("twenty twenty first")), "20 21st");
+        assert_eq!(apply("a twenty second delay"), "a twenty second delay");
     }
 
     #[test]
