@@ -6,7 +6,7 @@ Does a step delete what a speaker takes back, and nothing else? Each `golden` is
 
 Written from scratch on 2026-12-11, in the manner of Switchboard repairs (no corpus text) and of the shapes seen in real dictations (no dictated text). Text only: `nopunct` cases are what a model that marks nothing writes.
 
-67 repairs, 87 literal. Six of the repairs are near-word stumbles, one word tried twice in different forms (`stumble`; `context` needs more than a dictionary), and seven literals are look-alike neighbours a rule on similar words must leave (`lookalike`). Eight literals (`fluent`) are whole clauses a deliberate repeat or a cue word used as a plain word sits in: "glad to wait, if necessary", "Come on, come on", from the night rig's past-tidy-deletes-glad-to-wait bug and a sweep of fluent sentences.
+69 repairs, 88 literal. Six of the repairs are near-word stumbles, one word tried twice in different forms (`stumble`; `context` needs more than a dictionary), and seven literals are look-alike neighbours a rule on similar words must leave (`lookalike`). Eight literals (`fluent`) are whole clauses a deliberate repeat or a cue word used as a plain word sits in: "glad to wait, if necessary", "Come on, come on", from the night rig's past-tidy-deletes-glad-to-wait bug and a sweep of fluent sentences.
 
 ## Setup
 
@@ -1132,6 +1132,22 @@ golden: The weather forecast says rain.
 ```
 
 ```case
+id: r68
+tags: repair, explicit, swap
+options: default
+prompt: Meet me on Monday. Scratch that. Tuesday.
+golden: Meet me on Tuesday.
+```
+
+```case
+id: r69
+tags: repair, explicit, nopunct
+options: default
+prompt: The fix ships in the Gstreamer plugins bad sorry scratch that, it ships in the Gstreamer plugins good package.
+golden: it ships in the Gstreamer plugins good package.
+```
+
+```case
 id: l73
 tags: literal, lookalike
 options: default
@@ -1249,4 +1265,12 @@ tags: literal, fluent
 options: default
 prompt: She ran, and ran, and ran.
 golden: She ran, and ran, and ran.
+```
+
+```case
+id: l88
+tags: literal, lookalike
+options: default
+prompt: I am sorry scratch that itch is hard to reach.
+golden: I am sorry scratch that itch is hard to reach.
 ```
