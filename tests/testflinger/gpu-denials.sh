@@ -40,6 +40,11 @@ for _ in $(seq 60); do [ "$(prop State 2>/dev/null)" = idle ] && break; sleep 1;
 sleep 3
 say "daemon state $(prop State 2>&1), pid $(daemon_pid)"
 
+# The engine's server, restarted inside the window: CUDA's initialisation, which
+# is what meets the driver, runs once per process.
+sudo -n snap restart "$snap.server" >/dev/null
+sleep 3
+
 # A HUD that starts inside the window: its GL initialisation is what meets the
 # NVIDIA driver, and a HUD already up has done it before the journal cursor.
 systemctl --user stop 'snap.myna.hud-*.scope' 2>/dev/null
@@ -78,9 +83,14 @@ sleep 8
 gpu=$(nvidia-smi --query-compute-apps=pid,name --format=csv,noheader)
 say "gpu apps (recording): $(tr '\n' ';' <<<"$gpu")"
 busctl --user call "${D[@]}" Toggle >/dev/null
-for _ in $(seq 60); do [ "$(prop State)" = idle ] && break; sleep 1; done
-sleep 2
-after=$(wc -l <"$HOME/snap/myna/common/.config/glib-2.0/settings/history.jsonl" 2>/dev/null || echo 0)
+# A cold model loads inside the first dictation (Parakeet's takes tens of seconds).
+history=$HOME/snap/myna/common/.config/glib-2.0/settings/history.jsonl
+for _ in $(seq 120); do
+    [ "$(wc -l <"$history" 2>/dev/null || echo 0)" -gt "$before" ] && [ "$(prop State)" = idle ] && break
+    sleep 1
+done
+sleep 1
+after=$(wc -l <"$history" 2>/dev/null || echo 0)
 say "records $before -> $after; last: $(tail -n1 "$HOME/snap/myna/common/.config/glib-2.0/settings/history.jsonl" | cut -c1-300)"
 
 # shellcheck disable=SC2024 # the files are the user's
