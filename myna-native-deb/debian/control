@@ -137,8 +137,9 @@ Depends: ${misc:Depends},
          myna-server (= ${source:Version}),
          python3-onnxruntime,
 Description: ONNX speech families for Myna (Parakeet, Nemotron, IndicConformer)
- The speech families whose runtime is ONNX Runtime alone, which the archive
- carries, so they run on the system's python3: myna-server@parakeet,
+ This metapackage brings the runtime of the speech families whose only
+ runtime is ONNX Runtime, which the archive carries, so they run on the
+ system's python3: myna-server@parakeet,
  myna-server@nemotron and myna-server@indicconformer. Fetch a model with
  myna-models, for instance "myna-models install model-parakeet-int8", and
  pick it in Myna Settings or with "myna config".
