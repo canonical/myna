@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 # snapshot: dictation
-# shard: 4
+# shard: 27
+# opt-in
+# requires: E2E_A11Y
 # Every Settings page audited through AT-SPI, with the keyboard: each
 # interactive widget has a name that is not an icon name and can take focus,
 # Tab (from the window's start) reaches every one of them and comes back to
 # where it began, and each stop shows a focus indicator (the pixels around
 # it differ from the next stop's). The driver's `a11y:<page>` step lists
 # every finding of every page and fails the run after the last step.
+# Opt-in: E2E_A11Y=1, which e2e.yml sets for the nightly and for a dispatch
+# naming this suite, so a Ready run does not pay its 3 to 6 minutes a desktop.
 # Runs on Xvfb on every desktop: the widgets are the toolkit's, not the
 # compositor's. What it cannot see: state shown by colour alone, which the
 # one case there is has the invalid state too (e2e-tests/AGENTS.md).

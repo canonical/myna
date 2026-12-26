@@ -19,6 +19,9 @@
 #   7. the main menu: About names the snap's version; Report an Issue hands
 #      the desktop the issue form with the diagnostics report prefilled
 #      (the browser is a stand-in that records the URI)
+#   7b. a vocabulary entry refused as a duplicate carries the invalid state
+#      over AT-SPI (the red outline is no state a screen reader reads), and
+#      editing it clears it
 #   8. nothing above made Settings print a GTK critical or warning
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
@@ -195,6 +198,15 @@ assert_on "the prefilled report names the installed snap's version" \
 assert_on "and no filesystem path of the user" \
     'python3 -I -c "import sys,urllib.parse as u; t=u.unquote_plus(open(sys.argv[1]).read().split(\"diagnostics=\",1)[1]); sys.exit(1 if \"/home/\" in t else 0)" '"$URIS"
 on "cp $URIS myna-shot/out/uris-copy.txt" >/dev/null 2>&1
+
+step 7b "a refused entry is invalid to a screen reader, not only red"
+shot --polkit allow \
+    waitfor:Diagnostics "click:Vocabulary@list item" "waitfor:Add a word or phrase" \
+    "click:Add a word or phrase" "type:myna" key:Return "waitfor:myna" \
+    "click:Add a word or phrase" "type:myna" key:Return \
+    "invalid:Add a word or phrase" shot:$S/10-refused-entry.png \
+    "type:x" "valid:Add a word or phrase" \
+    || { echo "a refused vocabulary entry was not invalid over AT-SPI" >&2; FAILED=1; }
 
 step 8 "Settings printed no critical or warning"
 assert_on "app.log has no GTK or GLib critical or warning" \

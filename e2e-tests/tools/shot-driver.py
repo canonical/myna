@@ -31,6 +31,9 @@ Runs inside the e2e VM under xvfb-run (DISPLAY set). Steps are argv words:
                        has the keyboard focus (the screen differs around it
                        from the next stop's)
                        (with :new, only what showed since `mark`: a menu's items)
+  invalid:<name>       wait (<=60 s) until a showing widget with that name carries the
+                       invalid state (what a refused entry sets); valid:<name> the
+                       reverse, once the input is edited
   checked:<name>       wait (<=60 s) until the widget with that name is checked
                        (use "name@radio button": a list item shares the name)
   waittext:<name>=<s>  wait (<=60 s) until the widget ("name@text") has text
@@ -435,6 +438,14 @@ def keep_crop(page, number, box, pixels):
         check=False,
     )
     print(f"shot-driver: kept {path}", flush=True)
+
+
+def is_invalid(name):
+    """Some showing widget with that name has the invalid-entry state."""
+    for n, _ in walk(app()):
+        if name in name_of(n) and has_state(n, Atspi.StateType.INVALID_ENTRY):
+            return True
+    return False
 
 
 def audit_page(page, only_new=False, limit=150):
@@ -939,6 +950,10 @@ def run_step(step):
         bad = unnamed()
         if bad:
             sys.exit("shot-driver: interactive widgets without a name: " + "; ".join(bad))
+    elif verb == "invalid":
+        wait_until(f"{arg!r} invalid", lambda arg=arg: is_invalid(arg))
+    elif verb == "valid":
+        wait_until(f"{arg!r} valid", lambda arg=arg: not is_invalid(arg))
     elif verb == "mark":
         MARKED[:] = [n for n, _ in walk(app())]
     elif verb == "a11y":
