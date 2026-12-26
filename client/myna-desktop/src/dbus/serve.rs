@@ -222,6 +222,15 @@ struct DictationObject {
 /// Why `PreviewSounds` played nothing, as
 /// `com.canonical.Myna.Dictation.Error.<variant>` on the wire so Myna Settings
 /// can tell the user which.
+/// A caller's string as an error or the log may repeat it: the start of it,
+/// so a client cannot make the daemon echo megabytes.
+fn shown(text: &str) -> &str {
+    const MAX: usize = 64;
+    text.char_indices()
+        .nth(MAX)
+        .map_or(text, |(end, _)| text.get(..end).unwrap_or(text))
+}
+
 #[derive(Debug, zbus::DBusError)]
 #[zbus(prefix = "com.canonical.Myna.Dictation.Error")]
 pub enum PreviewError {
@@ -246,7 +255,7 @@ fn preview_sounds(
     preview: Option<&Previewer>,
 ) -> Result<(), PreviewError> {
     let set = myna_settings::SoundSet::from_nick(nick)
-        .ok_or_else(|| PreviewError::UnknownSoundSet(format!("no sound set {nick:?}")))?;
+        .ok_or_else(|| PreviewError::UnknownSoundSet(format!("no sound set {:?}", shown(nick))))?;
     if ![wire_state::IDLE, wire_state::NOTICE, wire_state::ERROR].contains(&state) {
         return Err(PreviewError::Busy(format!("dictation is {state}")));
     }
@@ -327,7 +336,7 @@ impl DictationObject {
             .is_absolute()
             .then_some(name)
             .filter(|n| std::path::Path::new(n).file_name().is_some())
-            .ok_or_else(|| Error::InvalidArgs(format!("not a granted file: {name:?}")))?;
+            .ok_or_else(|| Error::InvalidArgs(format!("not a granted file: {:?}", shown(name))))?;
         let state = self
             .served
             .lock()
@@ -390,7 +399,7 @@ impl DictationObject {
             .state
             .clone();
         let result = preview_sounds(&state, set, self.preview.as_ref());
-        myna_core::info_log!("dbus", "PreviewSounds {set} -> {result:?}");
+        myna_core::info_log!("dbus", "PreviewSounds {:?} -> {result:?}", shown(set));
         result
     }
 
@@ -400,7 +409,9 @@ impl DictationObject {
         self.clipboard
             .as_ref()
             .and_then(|broker| broker.take(id))
-            .ok_or_else(|| zbus::fdo::Error::InvalidArgs(format!("no clipboard request {id:?}")))
+            .ok_or_else(|| {
+                zbus::fdo::Error::InvalidArgs(format!("no clipboard request {:?}", shown(id)))
+            })
     }
 
     /// `CaptionsPast`: what the captions setup `id` said before the words it
@@ -1260,9 +1271,20 @@ impl Bus for ZbusBus {
 
 #[cfg(test)]
 mod tests {
-    use super::{ClientRegistry, PreviewError, preview_sounds, strip_guid, wire_state};
+    use super::{ClientRegistry, PreviewError, preview_sounds, shown, strip_guid, wire_state};
     use crate::live::Live;
     use crate::sound::player::Player;
+
+    #[test]
+    fn a_refusal_repeats_the_start_of_a_callers_string_and_no_more() {
+        let long = "\u{1f399}".repeat(10_000);
+        assert_eq!(shown(&long).chars().count(), 64);
+        assert_eq!(shown("short"), "short");
+        let Err(PreviewError::UnknownSoundSet(said)) = preview_sounds("idle", &long, None) else {
+            panic!("an unknown set is refused");
+        };
+        assert!(said.len() < 400, "the refusal echoed {} bytes", said.len());
+    }
 
     fn player() -> Player {
         Player::spawn_with_output(Live::new(myna_settings::SoundSet::Myna), |_| Ok(()))
