@@ -1477,3 +1477,47 @@ async fn fired_commands_are_recorded_in_history_only_for_accepted_answers() {
     assert!(entries[1].steps[0].skipped.is_none());
     std::fs::remove_file(&path).unwrap();
 }
+
+const SENTINEL: &str = "zebramarmalade7731 quokkafandango4482";
+
+/// The phrase goes through a good step and a refused one with the debug tier
+/// off; the parent test reads what the process wrote.
+#[tokio::test]
+#[ignore = "runs inside a_dictated_phrase_reaches_no_log, which reads its stderr"]
+async fn the_phrase_goes_through_the_graph() {
+    let tidy = vec![GraphStep::new("text.cleanup")];
+    let raw = format!("um {SENTINEL}");
+    let good_answer: &'static str = Box::leak(format!("Um, {SENTINEL}.").into_boxed_str());
+    let mut good = pipeline(Some(provider("sentinel-good", good_answer)), tidy.clone()).await;
+    assert!(good.process(raw.clone()).await.contains(SENTINEL));
+    let bad_answer: &'static str = Box::leak(format!("we left {SENTINEL} behind").into_boxed_str());
+    let mut bad = pipeline(Some(provider("sentinel-bad", bad_answer)), tidy).await;
+    assert!(bad.process(raw).await.contains(SENTINEL));
+}
+
+#[test]
+fn a_dictated_phrase_reaches_no_log() {
+    let out = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--ignored",
+            "--exact",
+            "pipeline::tests::the_phrase_goes_through_the_graph",
+            "--nocapture",
+        ])
+        .env_remove("MYNA_DEBUG")
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "the child failed: {stderr}{stdout}");
+    assert!(
+        stdout.contains("1 passed"),
+        "the child ran nothing: {stdout}"
+    );
+    for word in SENTINEL.split(' ') {
+        assert!(
+            !stderr.contains(word) && !stdout.contains(word),
+            "the phrase reached the log:\n{stderr}"
+        );
+    }
+}
