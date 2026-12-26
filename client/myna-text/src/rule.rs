@@ -373,6 +373,10 @@ mod tests {
             en("Hello there. It is red. Scratch that, it is blue."),
             "Hello there. It is blue."
         );
+        assert_eq!(
+            en("We ship Friday, the fix is in bad, scratch that, it is in good."),
+            "We ship Friday, it is in good."
+        );
         assert_eq!(en("Hello there. Scratch that."), "");
         assert_eq!(
             en("Meet me on Monday. Scratch that. Tuesday."),
