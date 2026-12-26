@@ -28,8 +28,17 @@ state_is() { [ "$(prop State)" = "$1" ]; }
 
 build_app "$APPID" myna-desktop myna-desktop myna-hud libgtk4-layer-shell.so.0 || { log "app build failed"; exit 1; }
 log "flatpak $(flatpak --version), runtime $RUNTIME_ID//$RUNTIME, app $(du -sh ~/.local/share/flatpak/app/$APPID | cut -f1)"
-flatpak run "${GRANTS[@]}" "$APPID" "${SPAWN[@]}" > out/app.log 2>&1 &
-log "daemon sandbox (flatpak run pid $!)"
+if [ -n "${FP_PREBUILT:-}" ]; then
+    # The app as `make flatpak` built it: its own finish-args, and the daemon
+    # started the way a shortcut press starts it, by D-Bus activation. (A second
+    # `flatpak run` of it would lose the name to the activated instance.)
+    gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+        --method org.freedesktop.DBus.StartServiceByName $DAEMON 0 > out/activation.txt 2>&1
+    log "daemon activated over D-Bus: $(tr '\n' ' ' < out/activation.txt)"
+else
+    flatpak run "${GRANTS[@]}" "$APPID" "${SPAWN[@]}" > out/app.log 2>&1 &
+    log "daemon sandbox (flatpak run pid $!)"
+fi
 waiting 120 state_is idle; log "daemon state=$(prop State)"
 
 case $LAB_DESKTOP in
@@ -52,6 +61,7 @@ sleep 2
 log "FIELD: '$(typed)'"
 snapshot 3-after
 tail -n 15 out/hud.log > out/hud-tail.log
+journalctl --user --no-pager -o cat > out/journal.txt 2>&1
 flatpak kill "$APPID" 2>/dev/null
 mic_down
 log "done"

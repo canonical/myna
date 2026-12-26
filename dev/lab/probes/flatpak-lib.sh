@@ -25,6 +25,8 @@ session_env() {
 # on the runtime, installed for this user from a local repo.
 build_app() {
     local appid=$1 command=$2; shift 2
+    # FP_PREBUILT=1: the app is already installed (flatpak-vm.sh build, `make flatpak`).
+    if [ -n "${FP_PREBUILT:-}" ]; then log "using the installed app $appid"; return 0; fi
     rm -rf app repo
     # FP_BASE=1: start from the VM's base build (flatpak-vm.sh base): the
     # Python runtime, the speech environment and its model.

@@ -80,16 +80,48 @@ gnome-runtime)
     on_vm "$VM" "flatpak --user install -y --noninteractive flathub org.gnome.Platform//${FP_GNOME:-49}" || exit 1
     lxc stop "$VM" && lxc delete --force "$PREP-base" 2>/dev/null
     lxc rename "$VM" "$PREP-base" && lxc snapshot "$PREP-base" base && echo "gnome runtime in $PREP-base/base" ;;
+build)
+    # `make flatpak` in a copy of the base image: flatpak-builder, the GNOME
+    # SDK and the Rust and LLVM extensions installed from flathub, the tree
+    # (working copy, as pushed) built twice for a reproducibility check. The
+    # VM stays (FP_KEEP) for running what it built; drop deletes it.
+    VM=$PREP-build
+    if lxc config show "$VM" >/dev/null 2>&1; then
+        lxc start "$VM" 2>/dev/null; wait_ready "$VM" || exit 1
+    else
+        FP_CPUS=${FP_CPUS:-16} FP_MEMORY=${FP_MEMORY:-24GiB} boot "$VM" "$PREP-base/base" || exit 1
+    fi
+    tar -C "$HERE/../.." --exclude=./client/target --exclude=./flatpak/build --exclude=./.git -cf "$RUN/tree.tar" .
+    lxc file push -q "$RUN/tree.tar" "$RUN/uv" "$VM/home/ubuntu/"
+    lxc exec "$VM" -- install -m755 /home/ubuntu/uv /usr/local/bin/uv
+    on_vm "$VM" 'df -h / | tail -n 1; sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q flatpak-builder python3-packaging git \
+        && flatpak --user install -y --noninteractive flathub org.gnome.Sdk//50 org.freedesktop.Sdk.Extension.rust-stable//25.08 org.freedesktop.Sdk.Extension.llvm21//25.08 \
+        && rm -rf ~/myna && mkdir ~/myna && tar -C ~/myna -xf ~/tree.tar && rm ~/tree.tar && cd ~/myna && git init -q && git add -A' || exit 1
+    # Build 1: everything, as `make flatpak`. Build 2: from nothing again (no cache),
+    # fetch first, then the network cut for the build proper.
+    on_vm "$VM" "cd ~/myna && MYNA_VERSION=${MYNA_VERSION:-} /usr/bin/time -f 'build 1: %e s' dev/flatpak-build.sh 2>&1 | tail -n 40" || echo "build 1 failed"
+    on_vm "$VM" "cd ~/myna/flatpak/build/app/files && sha256sum bin/* lib/libgtk4-layer-shell.so.0 | tee ~/hashes-1.txt; flatpak-builder --version"
+    on_vm "$VM" "cd ~/myna && export MYNA_VERSION=${MYNA_VERSION:-} FLATPAK_BUILDER_ARGS=--disable-cache && FLATPAK_PHASE=fetch dev/flatpak-build.sh 2>&1 | tail -n 3
+        ip route show default > ~/route.txt; sudo ip route flush default
+        echo network after the cut: \$(curl -sS -m 5 -o /dev/null -w '%{http_code}' https://flathub.org 2>&1 | tail -n 1)
+        FLATPAK_PHASE=build /usr/bin/time -f 'build 2, offline: %e s' dev/flatpak-build.sh 2>&1 | tail -n 40
+        sudo ip route add \$(head -n 1 ~/route.txt)
+        cd ~/myna/flatpak/build/app/files && sha256sum bin/* lib/libgtk4-layer-shell.so.0 | tee ~/hashes-2.txt"
+    on_vm "$VM" 'diff ~/hashes-1.txt ~/hashes-2.txt && echo "REPRODUCIBLE: both builds give the same binaries"'
+    echo "build VM $VM left running (drop deletes it)" ;;
 run)
     copy=$PREP-run-$$
     trap 'lxc delete --force "$copy" >/dev/null 2>&1' EXIT
     # FP_BASE=1: the copy of the image that also holds the speech environment and model.
-    if [ -n "${FP_BASE:-}" ]; then boot "$copy" "$PREP-base/base" || exit 1; else boot "$copy" "$PREP/ready" || exit 1; fi
+    # FP_SRC=VM/SNAPSHOT: an image of your own (the build VM's `built`, with the app installed).
+    if [ -n "${FP_SRC:-}" ]; then boot "$copy" "$FP_SRC" || exit 1
+    elif [ -n "${FP_BASE:-}" ]; then boot "$copy" "$PREP-base/base" || exit 1
+    else boot "$copy" "$PREP/ready" || exit 1; fi
     on_vm "$copy" 'rm -rf ~/lab && mkdir -p ~/lab/out'
     for f in "$RUN"/push/*; do
         [ -f "$f" ] && lxc file push -q --uid 1000 --gid 1000 "$f" "$copy/home/ubuntu/lab/"
     done
-    on_vm "$copy" "cd ~/lab && chmod +x * 2>/dev/null; LAB_DESKTOP=$E2E_DESKTOP FLATPAK_RUNTIME=$RUNTIME FP_BASE=${FP_BASE:-} FP_GNOME=${FP_GNOME:-} timeout ${LAB_PROBE_TIMEOUT:-900} bash ./$PROBE"
+    on_vm "$copy" "cd ~/lab && chmod +x * 2>/dev/null; LAB_DESKTOP=$E2E_DESKTOP FLATPAK_RUNTIME=$RUNTIME FP_BASE=${FP_BASE:-} FP_GNOME=${FP_GNOME:-} FP_PREBUILT=${FP_PREBUILT:-} timeout ${LAB_PROBE_TIMEOUT:-900} bash ./$PROBE"
     rc=$?
     rm -rf "$OUT"; mkdir -p "$OUT"
     lxc file pull -q -r "$copy/home/ubuntu/lab/out/." "$OUT/"
