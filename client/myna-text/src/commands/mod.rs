@@ -20,7 +20,7 @@ use myna_graphs::text_wire::Capability;
 use crate::models::Manifest;
 use crate::provider::{Model, Output, Params, Refused};
 
-mod engine;
+pub(crate) mod engine;
 pub(crate) mod table;
 
 use table::Table;
@@ -32,7 +32,7 @@ struct Commands {
 
 /// The tables in `dir`'s `*.conf` files by language tag. One that does not
 /// parse is logged by name and left out.
-fn load(dir: &Path) -> BTreeMap<String, Table> {
+pub(crate) fn load(dir: &Path) -> BTreeMap<String, Table> {
     let mut found = BTreeMap::new();
     let files = std::fs::read_dir(dir).into_iter().flatten().flatten();
     for file in files {

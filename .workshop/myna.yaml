@@ -380,6 +380,15 @@ actions:
   i18n-check: |
     /project/dev/i18n.sh --check
 
+  # A long soak of the text steps' property tests (src/properties.rs):
+  # the first argument is the number of random inputs per property (20000 by
+  # default). A failure prints the shrunk input and saves it under
+  # myna-text/proptest-regressions/, which is committed with its fix.
+  fuzz-text: |
+    cd /project/client
+    PROPTEST_CASES="${1:-20000}" \
+      cargo test --release -p myna-text --lib properties
+
   # --- mutation testing (scoped; not a gate) ---
   # Pass cargo-mutants args to scope the run, e.g.
   # `-p myna-orchestrator -f src/session.rs`; unscoped is hours.

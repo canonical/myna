@@ -296,14 +296,14 @@ fn mark_pairs(table: &Table, groups: &[String], text: &str) -> String {
 /// What applying a table produced: the typed text and the phrases of the
 /// commands that fired, in order.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Applied {
+pub(crate) struct Applied {
     pub text: String,
     pub fired: Vec<String>,
 }
 
 /// `text` with the commands of the `groups` that are on typed out, and the
 /// phrases of those that fired.
-pub(super) fn apply(table: &Table, groups: &[String], text: &str) -> Applied {
+pub(crate) fn apply(table: &Table, groups: &[String], text: &str) -> Applied {
     let marked = mark_pairs(table, groups, text);
     apply_marked(table, groups, &marked)
 }
