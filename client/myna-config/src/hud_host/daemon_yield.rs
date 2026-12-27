@@ -6,6 +6,7 @@
 //! host never leaves a person without a daemon: it starts it again when the
 //! hold is let go without a refresh, and when the refresh does not come.
 
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// The daemon's user unit.
@@ -41,6 +42,54 @@ pub enum Do {
     Start,
 }
 
+/// `MYNA_CGROUP_ROOT` names another tree to look in, for a test.
+pub const CGROUP_ENV: &str = "MYNA_CGROUP_ROOT";
+
+/// The user manager's cgroup, where `snap run` puts an app's scope.
+#[must_use]
+pub fn cgroup_root() -> Option<PathBuf> {
+    if let Some(root) = std::env::var_os(CGROUP_ENV).filter(|r| !r.is_empty()) {
+        return Some(PathBuf::from(root));
+    }
+    let runtime = std::env::var("XDG_RUNTIME_DIR").ok()?;
+    let uid = runtime.strip_prefix("/run/user/")?;
+    Some(PathBuf::from(format!(
+        "/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service"
+    )))
+}
+
+/// Whether any app or service of the snap other than the daemon has
+/// processes in `root`: a `myna` command in a terminal, a Settings helper.
+/// Stopping the daemon would not let the refresh through while one runs, so
+/// the host leaves it be.
+#[must_use]
+pub fn others_alive(root: &Path) -> bool {
+    fn walk(dir: &Path, depth: u32) -> bool {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return false;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_dir() {
+                continue;
+            }
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with("snap.myna.") && name != UNIT {
+                let procs = std::fs::read_to_string(path.join("cgroup.procs")).unwrap_or_default();
+                if !procs.trim().is_empty() {
+                    return true;
+                }
+            }
+            if depth > 0 && walk(&path, depth - 1) {
+                return true;
+            }
+        }
+        false
+    }
+    walk(root, 4)
+}
+
 /// What the host knows when it asks.
 #[derive(Clone, Copy, Debug)]
 pub struct Input {
@@ -50,6 +99,9 @@ pub struct Input {
     pub children_gone: bool,
     /// The daemon owns its bus name.
     pub daemon_up: bool,
+    /// Another app of the snap is running, which would keep the refresh
+    /// held with the daemon gone.
+    pub others: bool,
 }
 
 #[derive(Debug)]
@@ -86,7 +138,7 @@ impl Yield {
     pub fn decide(&mut self, now: Duration, input: Input) -> Option<Do> {
         match self.phase {
             Phase::Resident => {
-                if input.held && input.children_gone && input.daemon_up {
+                if input.held && input.children_gone && input.daemon_up && !input.others {
                     self.phase = Phase::Aside {
                         since: now,
                         released: None,
@@ -139,6 +191,7 @@ mod tests {
             held: true,
             children_gone: true,
             daemon_up: true,
+            others: false,
         }
     }
 
@@ -150,6 +203,7 @@ mod tests {
                 held,
                 children_gone: !held,
                 daemon_up: true,
+                others: false,
             };
             assert_eq!(y.decide(s(1), input), None);
         }
@@ -159,6 +213,45 @@ mod tests {
         };
         assert_eq!(y.decide(s(2), busy), None, "a pill or captions still up");
         assert!(!y.aside());
+    }
+
+    #[test]
+    fn another_app_of_the_snap_keeps_the_daemon_where_it_is() {
+        let mut y = Yield::new();
+        let other = Input {
+            others: true,
+            ..held()
+        };
+        assert_eq!(y.decide(s(10), other), None);
+        assert!(!y.aside());
+        assert_eq!(
+            y.decide(s(15), held()),
+            Some(Do::Stop),
+            "gone at the next look"
+        );
+    }
+
+    #[test]
+    fn a_scope_with_processes_is_another_app_alive() {
+        let root = std::env::temp_dir().join(format!("myna-cg-{}", std::process::id()));
+        drop(std::fs::remove_dir_all(&root));
+        let app = root.join("app.slice");
+        let cgroup = |name: &str, procs: &str| -> std::io::Result<()> {
+            let dir = app.join(name);
+            std::fs::create_dir_all(&dir)?;
+            std::fs::write(dir.join("cgroup.procs"), procs)
+        };
+        cgroup(UNIT, "100\n").unwrap();
+        cgroup("snap.myna.hud-1.scope", "").unwrap();
+        cgroup("snap.other.thing.service", "5\n").unwrap();
+        assert!(
+            !others_alive(&root),
+            "the daemon, an empty scope, another snap"
+        );
+        cgroup("snap.myna.myna-9.scope", "200\n").unwrap();
+        assert!(others_alive(&root), "a myna command with a process");
+        drop(std::fs::remove_dir_all(&root));
+        assert!(!others_alive(&root), "no such tree");
     }
 
     #[test]

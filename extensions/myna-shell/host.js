@@ -29,7 +29,9 @@ import {initialState, planRestart} from './respawn.js';
 import {readPackaging} from './daemonPackaging.js';
 import {resolveHudLaunch} from './resolve.js';
 import {SNAPD_SOCKET, SOCKET_ENV, SnapdWatch, pollSeconds} from './snapdWatch.js';
-import {DaemonYield, FAST_POLL_SECONDS, UNIT as DAEMON_UNIT} from './daemonYield.js';
+import {
+    DaemonYield, FAST_POLL_SECONDS, UNIT as DAEMON_UNIT, cgroupRoot, othersAlive,
+} from './daemonYield.js';
 import {IDLE_EXIT_ENV, IDLE_EXIT_SECONDS, quitWhenIdle, wantsPill} from './idleExit.js';
 import {
     HUD_DESKTOP_ID,
@@ -1196,6 +1198,7 @@ export class OverlayHost {
             held,
             childrenGone: !this._subprocess && this._waitingForWork,
             daemonUp: this._proxy.present,
+            others: held && (root => root !== null && othersAlive(root))(cgroupRoot()),
         });
         if (this._daemonYield.aside && !this._fastPollId) {
             this._fastPollId = GLib.timeout_add_seconds(
