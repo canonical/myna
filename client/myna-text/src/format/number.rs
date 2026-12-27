@@ -226,8 +226,26 @@ fn month(toks: &[Tok<'_>], at: usize) -> bool {
     MONTHS.contains(&tok.key.as_str()) && (!ambiguous || tok.word.starts_with(char::is_uppercase))
 }
 
+/// "a hundred and fifty": the hundred stayed a word, so the rest does too.
+fn after_a_scale_word_and(toks: &[Tok<'_>], at: usize) -> bool {
+    let Some(before) = at.checked_sub(2) else {
+        return false;
+    };
+    matches!(
+        (toks.get(before), toks.get(at - 1)),
+        (Some(scale), Some(and))
+            if and.key == "and"
+                && matches!(scale.key.as_str(), "hundred" | "thousand" | "million" | "billion")
+                && joined(toks, before)
+                && joined(toks, at - 1)
+    )
+}
+
 /// The change for what starts at token `at`, if any.
 fn change(toks: &[Tok<'_>], at: usize) -> Option<Change> {
+    if after_a_scale_word_and(toks, at) {
+        return None;
+    }
     let run = Run::at(toks, at);
     ordinal_change(toks, at, &run).or_else(|| cardinal_change(toks, at, &run))
 }
@@ -257,8 +275,41 @@ fn ordinal_change(toks: &[Tok<'_>], at: usize, run: &Run<'_>) -> Option<Change> 
     })
 }
 
+/// "sixties" as 60: the decades said after a century ("nineteen sixties").
+fn decade(word: &str) -> Option<u64> {
+    let tens = word.strip_suffix("ties")?;
+    ten(&format!("{tens}ty")).filter(|t| *t >= 20)
+}
+
+/// Numbers that the words after them make something else: a scale that rises
+/// ("one thousand billion"), or minutes to an hour ("ten past two"), which
+/// would otherwise be written half in digits.
+fn left_as_said(run: &Run<'_>, used: usize) -> bool {
+    let spoken = |i: usize| run.words.get(i).copied().unwrap_or_default();
+    SCALES.iter().any(|(w, _)| *w == spoken(used))
+        || (matches!(spoken(used), "past" | "after" | "till" | "to")
+            && run
+                .words
+                .get(used + 1)
+                .and_then(|w| unit(w))
+                .is_some_and(|hour| (1..=12).contains(&hour)))
+}
+
 fn cardinal_change(toks: &[Tok<'_>], at: usize, run: &Run<'_>) -> Option<Change> {
     let (mut n, mut used) = cardinal(&run.words)?;
+    if left_as_said(run, used) {
+        return None;
+    }
+    // "the nineteen sixties", "the twenty twenties".
+    if matches!(n, 19 | 20) && used == 1 {
+        if let Some(tens) = run.words.get(1).and_then(|w| decade(w)) {
+            return Some(Change {
+                from: at,
+                len: run.tokens(2)?,
+                word: format!("{}s", n * 100 + tens),
+            });
+        }
+    }
     // "a twenty second delay" may be 20 seconds or a 22nd: leave it.
     // A compound ordinal after it ("twenty twenty first") is a number of
     // its own, and no part of this one.
