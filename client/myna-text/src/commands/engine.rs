@@ -175,14 +175,37 @@ fn keeps_capital(word: &str) -> bool {
         || rest.iter().any(|c| c.is_uppercase())
 }
 
+/// Marks that open a question or an exclamation in Spanish and leave the
+/// first letter after them the one to change: "¿Puedes", "¡Hola". Quotes and
+/// brackets are not here: what follows them is a name or a title as often as
+/// a sentence.
+const OPENERS: &[char] = &['\u{bf}', '\u{a1}'];
+
+/// Where the first letter of `body` is, past any [`OPENERS`].
+fn first_letter(body: &str) -> Option<usize> {
+    for (i, c) in body.char_indices() {
+        if c.is_alphabetic() {
+            return Some(i);
+        }
+        if !OPENERS.contains(&c) {
+            return None;
+        }
+    }
+    None
+}
+
 fn lowercase(text: &str) -> String {
     let lead = text.len() - text.trim_start().len();
     let (prefix, body) = text.split_at_checked(lead).unwrap_or(("", text));
     let word = body.split_whitespace().next().unwrap_or("");
-    let mut rest = body.chars();
+    let Some(at) = first_letter(body) else {
+        return text.to_owned();
+    };
+    let (opening, letters) = body.split_at(at);
+    let mut rest = letters.chars();
     match rest.next() {
         Some(first) if first.is_uppercase() && !keeps_capital(word) => {
-            format!("{prefix}{}{}", first.to_lowercase(), rest.as_str())
+            format!("{prefix}{opening}{}{}", first.to_lowercase(), rest.as_str())
         }
         _ => text.to_owned(),
     }
@@ -191,9 +214,13 @@ fn lowercase(text: &str) -> String {
 fn capitalise(text: &str) -> String {
     let lead = text.len() - text.trim_start().len();
     let (prefix, body) = text.split_at_checked(lead).unwrap_or(("", text));
-    let mut rest = body.chars();
+    let Some(at) = first_letter(body) else {
+        return text.to_owned();
+    };
+    let (opening, letters) = body.split_at(at);
+    let mut rest = letters.chars();
     match rest.next() {
-        Some(first) => format!("{prefix}{}{}", first.to_uppercase(), rest.as_str()),
+        Some(first) => format!("{prefix}{opening}{}{}", first.to_uppercase(), rest.as_str()),
         None => text.to_owned(),
     }
 }
