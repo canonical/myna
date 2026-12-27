@@ -45,6 +45,11 @@ pub fn settled(pending: &str) -> usize {
         .map_or(0, |i| ends.get(i).copied().unwrap_or(0))
 }
 
+/// The closing marks of the scripts that space their sentences and have their
+/// own: the Devanagari and Bengali danda and double danda, the Arabic
+/// question mark and the Urdu full stop.
+const OWN_MARKS: [char; 4] = ['\u{964}', '\u{965}', '\u{61f}', '\u{6d4}'];
+
 /// The byte offset after each sentence that something follows: its closing
 /// mark then whitespace, or at once after a full-width mark, which Chinese
 /// and Japanese leave unspaced. A mark at the very end closes nothing yet:
@@ -57,7 +62,7 @@ fn sentence_ends(text: &str) -> Vec<usize> {
         if (closed && c.is_whitespace()) || (closed_full_width && !full_width(c)) {
             ends.push(at);
         }
-        closed = matches!(c, '.' | '?' | '!') || full_width(c);
+        closed = matches!(c, '.' | '?' | '!') || OWN_MARKS.contains(&c) || full_width(c);
         closed_full_width = full_width(c);
     }
     ends
@@ -153,5 +158,17 @@ mod tests {
             "One. Two.".len()
         );
         assert_eq!(settled("一。二。三"), "一。".len());
+    }
+
+    #[test]
+    fn sentences_close_on_the_marks_of_every_script() {
+        for (text, first) in [
+            ("एक। दो। तीन", "एक।"),
+            ("এক। দুই। তিন", "এক।"),
+            ("واحد؟ اثنان؟ ثلاثة", "واحد؟"),
+            ("ایک۔ دو۔ تین", "ایک۔"),
+        ] {
+            assert_eq!(settled(text), first.len(), "{text}");
+        }
     }
 }
