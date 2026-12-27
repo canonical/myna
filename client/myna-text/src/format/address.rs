@@ -80,7 +80,8 @@ const NOT_A_NAME: &[&str] = &[
 
 /// Words before "dot com" that name no site: "the dot com boom".
 const NOT_A_SITE: &[&str] = &[
-    "a", "an", "and", "every", "of", "one", "polka", "that", "the", "this",
+    "a", "an", "and", "as", "at", "by", "every", "for", "from", "if", "in", "is", "of", "on",
+    "one", "or", "polka", "that", "the", "this", "to", "with",
 ];
 
 fn label(word: &str) -> bool {
