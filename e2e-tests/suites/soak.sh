@@ -29,6 +29,7 @@
 #   3. the daemon logged no lost audio
 #
 # The clip's words are matched, not a sentence: the transcript is the model's.
+# shellcheck disable=SC2016 # the assertions expand in the VM
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
 source "$(dirname "$0")/lib.sh"

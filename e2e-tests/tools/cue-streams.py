@@ -21,7 +21,7 @@ def count(text):
     parts = BLOCK.split(text)
     return sum(
         1
-        for kind, body in zip(parts[1::2], parts[2::2])
+        for kind, body in zip(parts[1::2], parts[2::2], strict=False)
         if kind == "added" and "PipeWire:Interface:Node" in body and CUE.search(body)
     )
 

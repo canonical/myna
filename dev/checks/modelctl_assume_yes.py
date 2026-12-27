@@ -37,7 +37,7 @@ SKIP_PREFIX = ("specs/", "docs/")
 # keep it in, or a snap's own command (`myna-whisper.whisper`).
 _WORD = r"""(?:modelctl|"?\$\{?(?:MODELCTL|cmd|CLI|cli|modelctl)\}?"?|myna-[a-z]+\.[a-z]+)"""
 SHELL_CALL = re.compile(rf"(?<![\w./-]){_WORD}\s+(?:--?[\w-]+\s+)*({'|'.join(PROMPTING)})(?![\w-])")
-# `[cli, "use-engine", name, ...]`: a Python argv list naming the verb.
+# A Python argv list naming the verb, such as cli then "use-engine" then name.
 PY_LIST = re.compile(
     r"\[(?:[^\[\]]|\[[^\]]*\])*?[\"'](use-engine|use-model|unset)[\"'](?:[^\[\]]|\[[^\]]*\])*?\]",
     re.S,

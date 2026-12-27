@@ -28,6 +28,7 @@
 #      over AT-SPI (the red outline is no state a screen reader reads), and
 #      editing it clears it
 #   8. nothing above made Settings print a GTK critical or warning
+# shellcheck disable=SC2016 # the assertions expand in the VM
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
 source "$(dirname "$0")/lib.sh"
