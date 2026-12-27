@@ -64,7 +64,6 @@ pub fn query(socket: &str, snap: &str) -> bool {
 }
 
 #[cfg(test)]
-#[allow(clippy::expect_used, reason = "a test fails by panicking")]
 mod tests {
     use super::*;
     use std::os::unix::net::UnixListener;
@@ -92,26 +91,30 @@ mod tests {
     }
 
     #[test]
-    fn a_snapd_of_our_own_is_asked_over_its_socket() {
+    fn a_snapd_of_our_own_is_asked_over_its_socket() -> std::io::Result<()> {
         let path = std::env::temp_dir().join(format!("myna-snapd-{}.socket", std::process::id()));
         drop(std::fs::remove_file(&path));
-        let listener = UnixListener::bind(&path).expect("bind");
-        let server = std::thread::spawn(move || {
+        let listener = UnixListener::bind(&path)?;
+        let server = std::thread::spawn(move || -> std::io::Result<()> {
             for answer in [
                 reply(r#"{"refresh-inhibit":{"proceed-time":"x"}}"#),
                 reply(r#"{"name":"myna"}"#),
             ] {
-                let (mut conn, _) = listener.accept().expect("accept");
+                let (mut conn, _) = listener.accept()?;
                 let mut request = [0_u8; 256];
                 drop(conn.read(&mut request));
-                conn.write_all(answer.as_bytes()).expect("answer");
+                conn.write_all(answer.as_bytes())?;
             }
+            Ok(())
         });
         let path = path.to_string_lossy().into_owned();
         assert!(query(&path, "myna"), "held");
         assert!(!query(&path, "myna"), "let go");
-        server.join().expect("server");
+        server
+            .join()
+            .map_err(|_| std::io::Error::other("the stand-in snapd panicked"))??;
         drop(std::fs::remove_file(&path));
         assert!(!query(&path, "myna"), "no snapd");
+        Ok(())
     }
 }
