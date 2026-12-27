@@ -15,25 +15,25 @@ fi
 # Set generic config
 #
 
-modelctl set --package verbose="false"
+modelctl set --package verbose="false" --assume-yes
 # Idle-unload: release the model after this many idle seconds (0 = never).
 # 5 min keeps frequent dictation warm but frees RAM when you walk away.
-modelctl set --package sleep-idle-seconds="300"
+modelctl set --package sleep-idle-seconds="300" --assume-yes
 # SenseVoice decoder prompt. withitn = punctuation, casing and inverse text
 # normalisation; woitn = spoken form, unpunctuated. One flag drives all three,
 # so this is the key to turn if "2025" for "twenty twenty five" is unwanted -
 # at the price of committing unpunctuated text.
-modelctl set --package textnorm="withitn"
+modelctl set --package textnorm="withitn" --assume-yes
 # Emission mode. true = chunked commit with unstable text between commits (what
 # captions need); false = one final when the audio ends. A key rather than a
 # hardcoded flag so the batch baseline stays measurable on the same build.
-modelctl set --package streaming="true"
+modelctl set --package streaming="true" --assume-yes
 # SilenceCut chunked-commit defaults (seconds); a pause past the arm point cuts.
-modelctl set --package stream-arm-seconds="15"
-modelctl set --package stream-silence-cut-seconds="0.5"
-modelctl set --package stream-force-cut-seconds="60"
+modelctl set --package stream-arm-seconds="15" --assume-yes
+modelctl set --package stream-silence-cut-seconds="0.5" --assume-yes
+modelctl set --package stream-force-cut-seconds="60" --assume-yes
 # Unstable partials between commits (display only). 0 = off.
-modelctl set --package stream-partial-cadence-seconds="0.5"
+modelctl set --package stream-partial-cadence-seconds="0.5" --assume-yes
 
 #
 # Activate the single engine.

@@ -24,7 +24,9 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / "client/myna-core/data/speech-models.json"
 LABELS = ROOT / "client/myna-config/po/speech-labels.rs"
-STREAMING = re.compile(r'^modelctl set --package streaming="(true|false)"$', re.MULTILINE)
+STREAMING = re.compile(
+    r'^modelctl set --package streaming="(true|false)"(?: --assume-yes)?$', re.MULTILINE
+)
 
 
 def load(path: Path) -> dict:

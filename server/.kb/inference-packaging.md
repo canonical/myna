@@ -20,6 +20,7 @@ All inference snaps share the `modelctl` control vocabulary and engine/runtime/m
 # Important
 
 - Keep the `modelctl` release aligned across inference snaps.
+- Every `modelctl set`, `unset`, `use-engine` and `use-model` carries `--assume-yes`, hooks and test scripts included. Without it the call asks "Restart ... [Y/n]" and on a closed stdin the beta.14 to beta.18 CLI loops on EOF at 99% CPU (`myna-whisper.whisper use-model` ran seven minutes on chug, 2026-11-26); `</dev/null` does not help. `prune-cache` and the read-only subcommands have no such flag. `dev/checks/modelctl_assume_yes.py` fails `make test-dev` for any shell, YAML or Python call that lacks it; a test of the prompt itself says `# modelctl-prompts: <why>`. The Rust client's calls are held by `apply_plan::validate_apply`.
 - Declare `capabilities: [realtime-transcription]` in every model manifest. Set `format` only for modelctl-supported formats (`CTranslate2` for faster-whisper); leave unset for ONNX, `.nemo`, and safetensors.
 - Expose `$SNAP_COMMON/share/provider` with `write` (not `read`): named-socket `connect()` over a bind mount requires rw AppArmor rules.
 - `myna-server --share-provider` is the sole writer of `provider.env` (`PROVIDER_ID`, `ROLE`, `UNIX_SOCKET`, plus `SNAP_NAME` and `SNAP_INSTANCE_NAME` in a snap). Never pass `modelctl run --share-provider`: beta.15+ writes `UNIX_SOCKET` there too, but before `exec`, so the file goes stale if the server dies, and myna-server's own write at bind time is the one that tracks the live socket.
