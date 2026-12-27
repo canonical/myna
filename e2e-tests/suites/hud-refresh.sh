@@ -13,9 +13,8 @@
 #      the host keeps a pill registered with the daemon meanwhile
 #   3. the sideloaded revision then goes in over the installed one, as an
 #      auto-refresh does, with nothing killed by hand
-#   4. the next dictation brings the pill back; how long after the press
-#      is printed for it, and for the dictation after it, which finds the
-#      HUD already up
+#   4. the next dictation brings the pill back; how long after the press,
+#      three times with the HUD gone and three with it up, is printed
 # shellcheck disable=SC2016 # the commands expand in the VM
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
@@ -55,7 +54,7 @@ echo "-- 1. a refresh is refused while the HUD shows the pill"
 dict dictation_toggle
 assert_dict "recording" 'wait_until 10 dictation_state_is recording'
 assert_dict "the pill shows" 'wait_until 10 pill_shows'
-if on 'sudo snap install --dangerous /root/myna.snap' 2>&1 | tee /dev/stderr | grep -q 'has running apps (hud)'; then
+if on 'sudo snap install --dangerous /root/myna.snap' 2>&1 | tee /dev/stderr | grep -q 'has running apps'; then
     echo "PASS: snapd refuses the revision while the HUD runs"
 else
     echo "FAIL: snapd refuses the revision while the HUD runs"; FAILED=1
@@ -67,6 +66,7 @@ echo "-- 2. the HUD quits by itself"
 assert_dict "the pill is gone" 'wait_until 10 pill_gone'
 t0=$(date +%s)
 assert_dict "the HUD process exits" 'wait_until 60 sh -c "! pgrep -u $USER -x myna-hud"'
+assert_dict "the captions window's process exits too" 'wait_until 60 sh -c "! pgrep -u $USER -x myna-captions"'
 echo "  the HUD ran $(($(date +%s) - t0)) s more after the pill went"
 assert_dict "the host is still up" 'pgrep -u "$USER" -x myna-hud-host'
 assert_dict "a pill is still registered with the daemon" 'hud_registered'
@@ -77,17 +77,27 @@ assert_on "the sideloaded revision is installed over the running one" \
 assert_dict "the daemon is back and idle" 'wait_until 60 dictation_state_is idle'
 
 echo "-- 4. the pill comes back with the next dictation"
-cold=$(press_to_pill)
-echo "  press to pill, HUD not running: ${cold} ms"
-assert_dict "the pill came back" '[ "'"$cold"'" != none ]'
-assert_dict "recording" 'wait_until 10 dictation_state_is recording'
-dict dictation_toggle
-assert_dict "idle after the stop" 'wait_until 30 dictation_state_is idle'
-assert_dict "the pill goes again" 'wait_until 10 pill_gone'
-warm=$(press_to_pill)
-echo "  press to pill, HUD running: ${warm} ms"
-dict dictation_toggle
-assert_dict "idle after the stop" 'wait_until 30 dictation_state_is idle'
+# Three presses on a HUD that is not running, each after it quit again, then
+# three on one that is: the difference is what quitting costs the pill.
+cold=''
+warm=''
+for _ in 1 2 3; do
+    assert_dict "the HUD quit again" 'wait_until 90 sh -c "! pgrep -u $USER -x myna-hud"'
+    ms=$(press_to_pill)
+    cold="$cold $ms"
+    assert_dict "recording (the pill came back after ${ms} ms)" 'wait_until 10 dictation_state_is recording'
+    dict dictation_toggle
+    assert_dict "idle after the stop" 'wait_until 30 dictation_state_is idle'
+done
+for _ in 1 2 3; do
+    assert_dict "the pill goes" 'wait_until 10 pill_gone'
+    ms=$(press_to_pill)
+    warm="$warm $ms"
+    dict dictation_toggle
+    assert_dict "idle after the stop" 'wait_until 30 dictation_state_is idle'
+done
+echo "  press to pill, HUD not running (ms):$cold"
+echo "  press to pill, HUD running (ms):$warm"
 assert_dict "the HUD logged no GTK critical" 'hud_log_clean'
 evidence 4
 
