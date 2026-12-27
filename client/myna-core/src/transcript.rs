@@ -3,14 +3,12 @@
 //! Pure: the caption runner feeds it a session's events, a caption surface
 //! shows what [`Transcript::display`] says.
 
-/// How revisions show: speed against steadiness.
+/// How revisions show.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Revisions {
     /// Every draft at once, dimmed; it may be rewritten.
     #[default]
     Draft,
-    /// Only draft words two hypotheses in a row agree on.
-    Steady,
     /// Committed text only.
     Final,
 }
@@ -32,7 +30,7 @@ pub struct Transcript {
     item: String,
     item_id: String,
     tentative: String,
-    /// The draft before `tentative`, for [`Revisions::Steady`].
+    /// The draft before `tentative`, for [`Transcript::settle_agreed`].
     previous: String,
     /// Committed text not yet taken by [`Transcript::take_committed`]. It
     /// grows by the same pieces `committed` and `item` do, joined the same
@@ -285,16 +283,6 @@ impl Transcript {
         let stable = text.len();
         match revisions {
             Revisions::Draft => push_words(&mut text, &self.tentative),
-            Revisions::Steady => {
-                let agreed: Vec<&str> = self
-                    .tentative
-                    .split_whitespace()
-                    .zip(self.previous.split_whitespace())
-                    .take_while(|(a, b)| a == b)
-                    .map(|(a, _)| a)
-                    .collect();
-                push_words(&mut text, &agreed.join(" "));
-            }
             Revisions::Final => {}
         }
         (text, stable)
@@ -755,16 +743,6 @@ mod tests {
         t.delta("a", "First.", false);
         t.delta("b", "Second", true);
         assert_eq!(t.display(Revisions::Draft), ("First. Second".into(), 6));
-    }
-
-    #[test]
-    fn steady_shows_only_what_two_drafts_agree_on() {
-        let mut t = Transcript::default();
-        t.delta("a", " Done.", false);
-        t.delta("a", "We have also", true);
-        t.delta("a", "We have always been", true);
-        assert_eq!(t.display(Revisions::Steady), ("Done. We have".into(), 5));
-        assert_eq!(t.display(Revisions::Final), ("Done.".into(), 5));
     }
 
     #[test]
