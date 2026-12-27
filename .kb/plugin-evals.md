@@ -39,6 +39,8 @@ Cases tagged `itn` (where `golden` depends on speech-model number/time/date form
 
 The number, address and emoji rules are text only too: `text-snap/evals/format/<rule>-en.md` (`prompt` and `golden`, no audio), run by `cargo test -p myna-text format::cases`, which also parses them for `dev/plugin_eval.py`. A wrong conversion found by hand becomes a case first.
 
+The spoken-punctuation tables of the nine languages besides English have text-only sets, `text-snap/evals/punctuation/spoken-punctuation-<tag>.md` (what a speech model would write, what the table must type; no audio), run with every row of every table by `cargo test -p myna-text commands::cases`. They pin what a draft table does today, for its first native reader to correct.
+
 Self-repairs are text only (`text-snap/evals/self-repair/`, `dev/repair_eval.py`, no audio): `golden` is `prompt` without the span taken back, `literal` cases use the cue words as plain speech, and deleted words are scored, precision first. `self-repair-en-heldout.md` is the second set a candidate is read on: nothing is tuned on it.
 
 
