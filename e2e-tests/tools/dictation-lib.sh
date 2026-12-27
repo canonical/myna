@@ -499,8 +499,27 @@ pill_shows() {
 
 # The HUD is a client of the daemon once it has said so (RegisterClient):
 # until then the daemon answers a dictation with a notification toast instead
-# of the pill. `journal_mark` before starting the host, then wait for this.
-hud_registered() { [ "$(journal_count 'dbus: RegisterClient')" -ge 1 ]; }
+# of the pill. Read from the daemon's own D-Bus reply (tools/hud-clients.py).
+hud_registered() { [ "$(python3 -I "$HOME/myna-shot/hud-clients.py" 2>/dev/null)" -ge 1 ] 2>/dev/null; }
+
+# The daemon's State property as it changed, from `state_watch_start` on:
+# `state_mark`, then `state_entered NAME` counts how often it became NAME.
+STATE_LOG=$HOME/myna-shot/out/state.log
+state_watch_start() {
+    mkdir -p "$HOME/myna-shot/out"
+    : > "$STATE_LOG"
+    session_env
+    setsid dbus-monitor --session "type='signal',sender='$DAEMON',path='$DAEMON_PATH',member='PropertiesChanged'" \
+        >"$STATE_LOG" 2>&1 </dev/null &
+    sleep 1
+}
+state_mark() { wc -c < "$STATE_LOG" > "$HOME/myna-shot/state.mark"; }
+state_entered() {
+    tail -c +$(($(cat "$HOME/myna-shot/state.mark") + 1)) "$STATE_LOG" \
+        | awk -v want="$1" '/string "State"$/ { s = 1; next }
+            s && /variant/ { if ($0 ~ "string \"" want "\"$") n++; s = 0 }
+            END { print n + 0 }'
+}
 
 # Every Notify call from now on lands in out/notify.log (dbus-monitor), after
 # a positive control proves the monitor sees one.

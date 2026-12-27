@@ -183,8 +183,8 @@ assert_on "the chart was written" "test -s $OUT/soak.svg"
 assert_on "the CSV has a row per process and sample" "[ \$(wc -l < $OUT/soak.csv) -gt $((SECONDS_TOTAL / 10)) ]"
 
 step 4 "the daemon"
-assert_on "the daemon lost no audio" \
-    "! journalctl --user -u snap.myna.myna.service --no-pager | grep -q 'ctrl: capture lost'"
+assert_dict "the daemon lost no audio and reports no error" \
+    '[ -z "$(dictation_prop LastError)" ] && dictation_state_is idle'
 [ -z "$HUD" ] || assert_dict "the HUD's log has no GTK critical" 'hud_log_clean'
 
 suite_status

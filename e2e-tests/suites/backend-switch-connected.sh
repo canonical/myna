@@ -77,7 +77,7 @@ dict dictation_toggle
 assert_dict "idle after the stop" 'wait_until 30 dictation_state_is idle'
 assert_dict "words were typed into the field" 'wait_until 30 test -n "$(field_get plain)"'
 dict 'echo "field: $(field_get plain)" > myna-shot/out/field.txt; journalctl --user -u snap.myna.myna.service --no-pager -o short-precise > myna-shot/out/daemon.log 2>&1'
-assert_on "the daemon reached a backend for it" 'grep -q "backend: connected to" myna-shot/out/daemon.log'
+assert_dict "the daemon reports no error after it" '[ -z "$(dictation_prop LastError)" ]'
 
 # A model not connected yet connects beside the others.
 old_pid=$(on "$LIB; daemon_pid" 2>/dev/null)

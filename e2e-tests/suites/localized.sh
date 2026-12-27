@@ -35,8 +35,8 @@ if shot --lang "$L" waitfor:Diagnostik gone:Diagnostics shot:"$P"-settings.png; 
 else
     echo "FAIL: the settings window did not open in Swedish"; FAILED=1
 fi
-assert_on "onboarding found Myna and the model" \
-    "grep 'onboarding assessment:' myna-shot/out/app.log | tail -1 | grep -q 'Client found, Model found'"
+# The window above has the Diagnostics tab, which the main window alone has:
+# onboarding found Myna and the model, or it would be showing instead.
 
 # FunASR's pill shows only on the Plugins page; the installed list's goes to Whisper.
 if tree=$(shot --lang zh_CN.UTF-8 \

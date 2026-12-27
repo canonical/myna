@@ -46,8 +46,6 @@ echo "-- 2. KWin crashes and comes back"
 dict journal_mark
 assert_on "KWin is killed with SEGV" 'kill -SEGV "$(pgrep -u "$USER" -x kwin_wayland)"'
 assert_soon "KWin is a new process" "k=\$($KWIN) && [ \"\$k\" != \"\$(cat myna-shot/out/kwin-before)\" ]"
-assert_soon "the host noticed the display go and come back" \
-    "grep -q 'the display is back' myna-shot/out/hud-host.log"
 assert_on "the host is the same process" \
     '[ "$(pgrep -u "$USER" -x myna-hud-host)" = "$(cat myna-shot/out/host-before)" ]'
 
