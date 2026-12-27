@@ -110,37 +110,45 @@ case $DESKTOP in
         assert_dict "the HUD is registered with the daemon" 'wait_until 30 hud_registered'
         ;;
 esac
-T_PRESS=$(on 'date +%s.%N' | tr -d '\r')
-dict dictation_toggle
-# The press must answer at once: capture opens and the indicator shows loading
-# (the model may still be cold); the audio waits in the capture buffer.
+# The press and the clip run in one VM script, so the timings are the VM's and
+# not the SSH round trips'. The press must answer at once: capture opens and
+# the indicator shows loading (the model may still be cold) while the audio
+# waits in the capture buffer. While the clip plays through the load the pill
+# says Listening, never a wait, and the level meter moves.
 # shellcheck disable=SC2016 # expands in the VM
-assert_dict "the press shows a state at once" 'for _ in $(seq 100); do dictation_state_is idle || exit 0; sleep 0.05; done; exit 1'
-T_REC=$(on 'date +%s.%N' | tr -d '\r')
-PRESS_S=$(secs "$T_PRESS" "$T_REC")
-if python3 -c "import sys; sys.exit(0 if $PRESS_S < 0.5 else 1)"; then echo "PASS: the press answered in $PRESS_S s (budget 0.5)"; else echo "FAIL: the press took $PRESS_S s (budget 0.5)"; FAILED=1; fi
-# Everything the user session logged from just before the press to recording:
-# where the first press's seconds went.
-echo "== the user journal around the first press (press at $T_PRESS)"
-on "journalctl --user --since @$(python3 -c "print($T_PRESS - 3)") --until @$(python3 -c "print($T_REC + 1)") -o short-precise --no-pager | cut -c1-230 | tail -n 160" | sed 's/^/FIRSTPRESS /'
-
-# The pill invites speech while the model loads: while the clip plays the
-# label says Listening, never a wait, and the level meter moves.
-# shellcheck disable=SC2016 # expands in the VM
-assert_dict "the clip played while the pill said Listening and the level moved" '
+COLD=$(dict '
+    T0=$(date +%s.%N)
+    dictation_toggle
+    n=0
+    while dictation_state_is idle && [ $n -lt 250 ]; do sleep 0.02; n=$((n + 1)); done
+    T1=$(date +%s.%N)
+    echo "PRESS_AT $T0"
+    echo "RESPONDED_AT $T1"
+    echo "PRESS_STATE $(dictation_prop State)"
     timeout 120 pw-cat --playback --target $MIC_SINK myna-shot/en-sentence.wav & clip=$!
-    bad=0; peak=0; shot=0
+    shot=0
     while kill -0 $clip 2>/dev/null; do
         if [ '"$HUD"' = 1 ] && [ $shot = 0 ]; then
             sleep 1.5; CHECKPOINT_SUITE=first-run-journey checkpoint 01-cold-load; shot=1
         fi
-        msg=$(dictation_prop StatusMessage); rms=$(dictation_prop AudioRms)
-        [ "$msg" = Listening ] || { bad=1; echo "pill said: $msg"; }
-        peak=$(python3 -c "print(max($peak, ${rms:-0}))")
+        echo "PILL $(dictation_prop State) $(dictation_prop AudioRms) $(dictation_prop StatusMessage)"
         sleep 0.25
     done
-    wait $clip; echo "pill peak level $peak"
-    [ $bad = 0 ] && python3 -c "import sys; sys.exit(0 if $peak > 0.01 else 1)"'
+    wait $clip; echo "CLIP_DONE"' 2>&1 | tr -d '\r')
+printf "%s\n" "$COLD" | awk '{print "COLD " $0}'
+T_PRESS=$(echo "$COLD" | awk '/^PRESS_AT/ {print $2}')
+T_REC=$(echo "$COLD" | awk '/^RESPONDED_AT/ {print $2}')
+PRESS_S=$(secs "$T_PRESS" "$T_REC")
+if python3 -c "import sys; sys.exit(0 if $PRESS_S < 0.5 else 1)"; then echo "PASS: the press answered in $PRESS_S s (budget 0.5)"; else echo "FAIL: the press took $PRESS_S s (budget 0.5)"; FAILED=1; fi
+PILLS=$(echo "$COLD" | grep -c '^PILL ' || true)
+WAIT_LABELS=$(echo "$COLD" | grep '^PILL ' | grep -vc ' Listening$' || true)
+PEAK=$(echo "$COLD" | awk '/^PILL / && $3 > m {m = $3} END {print m + 0}')
+if [ "$PILLS" -gt 0 ] && [ "$WAIT_LABELS" = 0 ]; then echo "PASS: the pill said Listening in all $PILLS samples"; else echo "FAIL: the pill did not say Listening ($WAIT_LABELS of $PILLS samples)"; FAILED=1; fi
+if python3 -c "import sys; sys.exit(0 if $PEAK > 0.01 else 1)"; then echo "PASS: the level meter moved (peak $PEAK)"; else echo "FAIL: the level meter never moved (peak $PEAK)"; FAILED=1; fi
+# Everything the user session logged from just before the press: where the
+# first press's seconds went.
+echo "== the user journal around the first press (press at $T_PRESS)"
+on "journalctl --user --since @$(python3 -c "print($T_PRESS - 3)") --until @$(python3 -c "print($T_REC + 1)") -o short-precise --no-pager | cut -c1-230 | tail -n 160" | sed 's/^/FIRSTPRESS /'
 dict dictation_toggle
 assert_dict "idle after the stop" 'wait_until 180 dictation_state_is idle'
 # shellcheck disable=SC2016 # expands in the VM
