@@ -45,6 +45,7 @@ CHECKS = {
     "lint-client-deps": ("client/",),
     "lint-boundary": ("client/", "server/", "extensions/", "dev/checks/"),
     "lint-clock": ("client/", "dev/checks/"),
+    "lint-default-context": ("client/myna-desktop/", "client/myna-settings/", "dev/checks/"),
     # Every changed file is read for markers, whatever its path: see select().
     "lint-conflict-markers": (),
     "lint-deb-crates": ("client/", "myna-config-deb/", "dev/checks/"),
