@@ -241,9 +241,26 @@ fn after_a_scale_word_and(toks: &[Tok<'_>], at: usize) -> bool {
     )
 }
 
+/// "ten to ten": the minutes stayed words, so the hour does too.
+fn hour_of_spoken_minutes(toks: &[Tok<'_>], at: usize) -> bool {
+    (2..=4).any(|back| {
+        let Some(from) = at.checked_sub(back) else {
+            return false;
+        };
+        let run = Run::at(toks, from);
+        let Some((_, used)) = cardinal(&run.words) else {
+            return false;
+        };
+        run.token.get(used) == Some(&(at - 1))
+            && run.token.get(used + 1) == Some(&at)
+            && !SCALES.iter().any(|(w, _)| *w == run.words[used])
+            && left_as_said(&run, used)
+    })
+}
+
 /// The change for what starts at token `at`, if any.
 fn change(toks: &[Tok<'_>], at: usize) -> Option<Change> {
-    if after_a_scale_word_and(toks, at) {
+    if after_a_scale_word_and(toks, at) || hour_of_spoken_minutes(toks, at) {
         return None;
     }
     let run = Run::at(toks, at);
@@ -292,7 +309,8 @@ fn left_as_said(run: &Run<'_>, used: usize) -> bool {
                 .words
                 .get(used + 1)
                 .and_then(|w| unit(w))
-                .is_some_and(|hour| (1..=12).contains(&hour)))
+                .is_some_and(|hour| (1..=12).contains(&hour))
+            && !SCALES.iter().any(|(w, _)| *w == spoken(used + 2)))
 }
 
 fn cardinal_change(toks: &[Tok<'_>], at: usize, run: &Run<'_>) -> Option<Change> {
@@ -493,6 +511,21 @@ mod tests {
     fn a_clock_suffix_ending_inside_a_token_leaves_the_number_to_be_read_alone() {
         assert_eq!(apply("ten twenty pm-"), "10 20 pm-");
         assert_eq!(apply(&apply("ten twenty pm-")), "10 20 pm-");
+    }
+
+    #[test]
+    fn spoken_minutes_to_an_hour_keep_the_hour_as_said_too() {
+        for said in [
+            "ten to ten",
+            "ten past ten",
+            "twenty five to ten",
+            "twenty-one to ten",
+            "ten to two",
+        ] {
+            assert_eq!(apply(said), said);
+            assert_eq!(apply(&apply(said)), said);
+        }
+        assert_eq!(apply("ten to ten thousand"), "10 to 10,000");
     }
 
     #[test]
