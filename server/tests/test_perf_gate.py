@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -121,3 +122,110 @@ def test_a_session_without_daemon_numbers_still_summarises():
          "context_switches": 3.0, "wall_s": 3.0},
     ]  # fmt: skip
     assert "client_cpu_s_per_audio_s" not in perf_gate.summarise(reps, 1.0)
+
+
+GREEN_ROW = {
+    "host": "chug",
+    "rev": "goodrev",
+    "breaches": [],
+    "when": "2026-12-26T03:00:00",
+    "label": "goodrev",
+    "metrics": {},
+}
+
+
+def test_breaches_come_as_data_naming_journey_and_metric():
+    now = {"batch": {**BASE["batch"], "memory_peak_mb": 2800.0}}
+    (found,) = perf_gate.breach_list(now, BASE)
+    assert (found["journey"], found["metric"]) == ("batch", "memory_peak_mb")
+    assert found["baseline"] == 2000.0
+    assert found["growth"] == pytest.approx(0.4)
+    assert perf_gate.describe(found) == perf_gate.compare(now, BASE)[0]
+
+
+def test_the_guard_stamp_follows_the_detector_files_not_the_directory(tmp_path):
+    old, new = tmp_path / "lid", tmp_path / "lid2"
+    for d, body in ((old, b"30 s"), (new, b"10 s")):
+        d.mkdir()
+        (d / "encoder.onnx").write_bytes(body)
+    assert perf_gate.guard_stamp(old) == perf_gate.guard_stamp(old)
+    assert perf_gate.guard_stamp(old)["sha256"] != perf_gate.guard_stamp(new)["sha256"]
+    assert perf_gate.guard_stamp(Path("none")) == {"model": "none"}
+
+
+def test_the_first_bad_range_starts_at_the_last_green_run_of_this_host():
+    history = [
+        {"host": "chug", "rev": "aaa", "breaches": []},
+        {"host": "other", "rev": "bbb", "verdict": "ok", "breaches": []},
+        {"host": "chug", "rev": "ccc", "verdict": "red", "breaches": ["x"]},
+        {"host": "chug", "rev": "ddd", "breaches": ["y"]},
+    ]
+    assert perf_gate.last_green(history, "chug", "eee") == "aaa"
+    assert perf_gate.last_green(history, "chug", "aaa") is None
+    assert perf_gate.last_green([], "chug", "eee") is None
+
+
+def _run(tmp_path, monkeypatch, current, baseline, guard_dir):
+    """main() with the measuring stubbed out: what verdict and result it writes."""
+    monkeypatch.setattr(perf_gate, "preflight", lambda *_: True)
+    monkeypatch.setattr(perf_gate, "corpus", lambda *_: None)
+    monkeypatch.setattr(perf_gate, "binaries", lambda *_: tmp_path)
+    monkeypatch.setattr(perf_gate, "journey", lambda *_a, **_k: current)
+    monkeypatch.setattr(perf_gate.socketlib, "gethostname", lambda: "chug")
+
+    class _Server:
+        def __init__(self, *_a, **_k):
+            pass
+
+        def stop(self):
+            pass
+
+    monkeypatch.setattr(perf_gate, "Server", _Server)
+    base = tmp_path / "baseline.json"
+    base.write_text(json.dumps(baseline))
+    result = tmp_path / "result.json"
+    code = perf_gate.main(
+        [
+            "--tree", str(tmp_path), "--rev", "newrev", "--journeys", "batch",
+            "--baseline", str(base), "--history", str(tmp_path / "h.jsonl"),
+            "--guard-model", str(guard_dir), "--result", str(result),
+        ]
+    )  # fmt: skip
+    return code, json.loads(result.read_text())
+
+
+def test_a_red_run_writes_its_result_with_the_bad_range(tmp_path, monkeypatch):
+    guard = tmp_path / "lid"
+    guard.mkdir()
+    (guard / "encoder.onnx").write_bytes(b"x")
+    (tmp_path / "h.jsonl").write_text(json.dumps(GREEN_ROW) + "\n")
+    bad = {**BASE["batch"], "memory_peak_mb": 2800.0}
+    baseline = {
+        "host": "chug",
+        "rev": "base",
+        "guard": perf_gate.guard_stamp(guard),
+        "metrics": BASE,
+    }
+    code, res = _run(tmp_path, monkeypatch, bad, baseline, guard)
+    assert code == 1
+    assert res["status"] == "red"
+    assert res["first_bad_range"] == "goodrev..newrev"
+    assert res["breaches"][0]["metric"] == "memory_peak_mb"
+
+
+def test_a_changed_guard_model_refuses_instead_of_reading_as_drift(tmp_path, monkeypatch):
+    guard = tmp_path / "lid"
+    guard.mkdir()
+    (guard / "encoder.onnx").write_bytes(b"10 s")
+    stale = {"model": "lid", "sha256": "0123456789abcdef"}
+    code, res = _run(
+        tmp_path,
+        monkeypatch,
+        BASE["batch"],
+        {"host": "chug", "guard": stale, "metrics": BASE},
+        guard,
+    )
+    assert code == 3
+    assert res["status"] == "refused"
+    assert "not code drift" in res["reason"]
+    assert not (tmp_path / "h.jsonl").exists()

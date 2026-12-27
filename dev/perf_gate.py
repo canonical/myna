@@ -156,12 +156,12 @@ def percentile(values: list[float], q: float) -> float:
     return ordered[lo] + (ordered[hi] - ordered[lo]) * (k - lo)
 
 
-def compare(
+def breach_list(
     current: dict[str, dict[str, float]],
     baseline: dict[str, dict[str, float]],
     thresholds: dict[str, float] = THRESHOLDS,
-) -> list[str]:
-    """The breaches, each naming journey, metric, both values and the limit."""
+) -> list[dict[str, Any]]:
+    """The breaches as data: journey, metric, value, limit, baseline, growth."""
     out = []
     for journey, metrics in current.items():
         base = baseline.get(journey)
@@ -176,11 +176,60 @@ def compare(
             limit = want * (1 + thresholds[name])
             if got > limit:
                 out.append(
-                    f"{journey} {name}: {got:.4g} > {limit:.4g}"
-                    f" (baseline {want:.4g}, +{thresholds[name]:.0%} allowed,"
-                    f" +{got / want - 1:.0%} seen)"
+                    {
+                        "journey": journey,
+                        "metric": name,
+                        "value": got,
+                        "limit": limit,
+                        "baseline": want,
+                        "allowed": thresholds[name],
+                        "growth": got / want - 1,
+                    }
                 )
     return out
+
+
+def describe(b: dict[str, Any]) -> str:
+    return (
+        f"{b['journey']} {b['metric']}: {b['value']:.4g} > {b['limit']:.4g}"
+        f" (baseline {b['baseline']:.4g}, +{b['allowed']:.0%} allowed,"
+        f" +{b['growth']:.0%} seen)"
+    )
+
+
+def compare(
+    current: dict[str, dict[str, float]],
+    baseline: dict[str, dict[str, float]],
+    thresholds: dict[str, float] = THRESHOLDS,
+) -> list[str]:
+    """The breaches, each naming journey, metric, both values and the limit."""
+    return [describe(b) for b in breach_list(current, baseline, thresholds)]
+
+
+def guard_stamp(guard: Path) -> dict[str, str]:
+    """What the language guard was measured with: its directory name and a hash
+    of its files, so a re-exported detector (30 s to 10 s windows) is told apart
+    from code drift. ``none`` when the guard is off."""
+    if str(guard) == "none":
+        return {"model": "none"}
+    digest = hashlib.sha256()
+    for f in sorted(guard.rglob("*")):
+        if f.is_file():
+            digest.update(f.relative_to(guard).as_posix().encode())
+            with f.open("rb") as fp:
+                while chunk := fp.read(1 << 20):
+                    digest.update(chunk)
+    return {"model": guard.name, "sha256": digest.hexdigest()[:16]}
+
+
+def last_green(history: list[dict[str, Any]], host: str, rev: str) -> str | None:
+    """The revision of the latest judged green run on this host that is not rev."""
+    for row in reversed(history):
+        if row.get("host") != host or row.get("rev") == rev:
+            continue
+        if row.get("verdict", "ok" if not row.get("breaches") else "red") == "ok":
+            return row.get("rev")
+    return None
 
 
 def summarise(reps: list[dict[str, Any]], memory_peak_mb: float) -> dict[str, float]:
@@ -740,7 +789,7 @@ def report(history: Path, out: Path) -> None:
         cells.append(
             f"<tr><th>{html.escape(row['when'][:16])}</th><td>{html.escape(row['label'])}</td>"
             + "".join(
-                f"<td>{row['metrics'][j].get(m, float('nan')):.4g}</td>"
+                f"<td>{row['metrics'].get(j, {}).get(m, float('nan')):.4g}</td>"
                 for j, m in (
                     ("streaming", "latency_median"),
                     ("streaming", "instructions_per_audio_s"),
@@ -802,14 +851,34 @@ def main(argv: list[str] | None = None) -> int:
         "--no-baseline-check", action="store_true", help="measure only (make profile): never judge"
     )
     ap.add_argument("--no-preflight", action="store_true")
+    ap.add_argument("--result", type=Path, help="write the verdict here as JSON (for nightly.py)")
     args = ap.parse_args(argv)
 
     tree = args.tree.resolve()
     rev = args.rev or git_rev(tree)
     bench_src = REPO / "server/src"
+    guard = guard_stamp(args.guard_model)
+    host = socketlib.gethostname()
+
+    def result(status: str, code: int, **extra: Any) -> int:
+        if args.result:
+            args.result.parent.mkdir(parents=True, exist_ok=True)
+            payload = {
+                "status": status,
+                "when": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()),
+                "host": host,
+                "rev": rev,
+                "guard": guard,
+                **extra,
+            }
+            args.result.write_text(json.dumps(payload, indent=2) + "\n")
+        return code
+
     if not args.no_preflight and not preflight(args.python, bench_src):
         print("perf-gate: this machine is not fit to benchmark on; not judging", file=sys.stderr)
-        return 3
+        return result(
+            "refused", 3, reason="the machine is not fit to benchmark on: governor or load"
+        )
     work = CACHE / "perf-gate"
     manifests = corpus(
         args.corpus,
@@ -862,22 +931,35 @@ def main(argv: list[str] | None = None) -> int:
             print(journey_name, json.dumps(metrics, sort_keys=True))
         return 0
     baseline_file = json.loads(args.baseline.read_text()) if args.baseline.exists() else {}
-    if (
-        baseline_file
-        and not args.update_baseline
-        and baseline_file.get("host") != socketlib.gethostname()
-    ):
-        print(
-            f"perf-gate: the baseline is {baseline_file.get('host')}'s; numbers do not carry over",
-            file=sys.stderr,
+    if baseline_file and not args.update_baseline and baseline_file.get("host") != host:
+        reason = f"the baseline is {baseline_file.get('host')}'s; numbers do not carry over"
+        print(f"perf-gate: {reason}", file=sys.stderr)
+        return result("refused", 3, reason=reason)
+    baseline_guard = baseline_file.get("guard")
+    if baseline_guard and baseline_guard != guard and not args.update_baseline:
+        reason = (
+            f"the baseline was measured with the language guard {baseline_guard}, this run"
+            f" with {guard}: a model change is not code drift; re-measure the baseline"
+            " (--update-baseline) on a good build"
         )
-        return 3
-    breaches = [] if args.update_baseline else compare(current, baseline_file.get("metrics", {}))
+        print(f"perf-gate: {reason}", file=sys.stderr)
+        return result("refused", 3, reason=reason, baseline_guard=baseline_guard)
+    found = [] if args.update_baseline else breach_list(current, baseline_file.get("metrics", {}))
+    breaches = [describe(b) for b in found]
+    old_rows = (
+        [json.loads(x) for x in args.history.read_text().splitlines() if x.strip()]
+        if args.history.exists()
+        else []
+    )
+    green = last_green(old_rows, host, rev) if breaches else None
     record = {
         "when": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()),
-        "host": socketlib.gethostname(),
+        "host": host,
         "rev": rev,
         "label": args.label or rev,
+        "guard": guard,
+        "baseline_rev": baseline_file.get("rev"),
+        "verdict": "red" if breaches else "ok",
         "metrics": current,
         "breaches": breaches,
     }
@@ -898,6 +980,7 @@ def main(argv: list[str] | None = None) -> int:
                     "host": record["host"],
                     "rev": record["rev"],
                     "when": record["when"],
+                    "guard": guard,
                     "metrics": current,
                 },
                 indent=2,
@@ -905,20 +988,37 @@ def main(argv: list[str] | None = None) -> int:
             + "\n"
         )
         print(f"perf-gate: baseline written to {args.baseline}")
-        return 0
+        return result("baseline", 0)
     if not baseline_file:
         print(
             "perf-gate: no baseline yet; run with --update-baseline on a good build",
             file=sys.stderr,
         )
-        return 0
+        return result("refused", 0, reason="no baseline yet")
+    note = "" if baseline_guard else "the baseline does not record its language guard"
+    if note:
+        print(f"perf-gate: warning: {note}", file=sys.stderr)
     if breaches:
+        span = f"{green}..{rev}" if green else None
         print("perf-gate: RED")
         for b in breaches:
             print("  " + b)
-        return 1
+        print(
+            f"perf-gate: first bad range {span} (git log {span})"
+            if span
+            else "perf-gate: no earlier green run in the history to bound the range"
+        )
+        return result(
+            "red",
+            1,
+            baseline_rev=baseline_file.get("rev"),
+            breaches=found,
+            last_green=green,
+            first_bad_range=span,
+            note=note,
+        )
     print("perf-gate: within thresholds")
-    return 0
+    return result("ok", 0, baseline_rev=baseline_file.get("rev"), note=note)
 
 
 if __name__ == "__main__":
