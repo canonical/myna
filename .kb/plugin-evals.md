@@ -41,6 +41,8 @@ The number, address and emoji rules are text only too: `text-snap/evals/format/<
 
 The spoken-punctuation tables of the nine languages besides English have text-only sets, `text-snap/evals/punctuation/spoken-punctuation-<tag>.md` (what a speech model would write, what the table must type; no audio), run with every row of every table by `cargo test -p myna-text commands::cases`. They pin what a draft table does today, for its first native reader to correct.
 
+Script conversion (`text.script`, OpenCC through opencc-jieba-rs) is text only: `text-snap/evals/script/script-zh.md`, run by `cargo test -p myna-text opencc`. Known limits of the dictionaries, kept as `known-miss` cases (the test fails when one starts to pass, so the tag goes): a surname that has a character of its own (范 stays 范, but the converter writes 範), 鍾馗 to Simplified gives the variant 锺馗, 預設 gives 预设 and not 默认, 優格 stays 优格 and not 酸奶, and Japanese kanji in Chinese text are converted to Simplified (日本語 to 日本语). 「」 corner quotes are kept in both directions.
+
 Self-repairs are text only (`text-snap/evals/self-repair/`, `dev/repair_eval.py`, no audio): `golden` is `prompt` without the span taken back, `literal` cases use the cue words as plain speech, and deleted words are scored, precision first. `self-repair-en-heldout.md` is the second set a candidate is read on: nothing is tuned on it.
 
 
