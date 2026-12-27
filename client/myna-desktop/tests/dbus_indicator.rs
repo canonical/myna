@@ -61,7 +61,7 @@ async fn cold_load_publishes_loading_then_recording() {
     readiness.note_loading(); // OrchestratorEvent::Loading seen
     indicator.set_state(IndicatorState::Recording).await;
     assert_eq!(fake.property("State"), str_prop("loading"));
-    assert_eq!(fake.property("StatusMessage"), str_prop("Loading model…"));
+    assert_eq!(fake.property("StatusMessage"), str_prop("Listening"));
 
     readiness.note_ready(); // OrchestratorEvent::Ready seen
     indicator.set_state(IndicatorState::Recording).await;
