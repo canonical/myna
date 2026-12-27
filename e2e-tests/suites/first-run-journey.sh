@@ -101,8 +101,13 @@ T_IDLE=$(on 'date +%s.%N' | tr -d '\r')
 assert_dict "the plain field is focused" 'field_focus plain'
 T_PRESS=$(on 'date +%s.%N' | tr -d '\r')
 dict dictation_toggle
-assert_dict "recording" 'dictation_await_recording 30'
+# The press must answer at once: capture opens and the indicator shows loading
+# (the model may still be cold); the audio waits in the capture buffer.
+# shellcheck disable=SC2016 # expands in the VM
+assert_dict "the press shows a state at once" 'for _ in $(seq 100); do dictation_state_is idle || exit 0; sleep 0.05; done; exit 1'
 T_REC=$(on 'date +%s.%N' | tr -d '\r')
+PRESS_S=$(secs "$T_PRESS" "$T_REC")
+if python3 -c "import sys; sys.exit(0 if $PRESS_S < 0.5 else 1)"; then echo "PASS: the press answered in $PRESS_S s (budget 0.5)"; else echo "FAIL: the press took $PRESS_S s (budget 0.5)"; FAILED=1; fi
 # Everything the user session logged from just before the press to recording:
 # where the first press's seconds went.
 echo "== the user journal around the first press (press at $T_PRESS)"
@@ -128,7 +133,7 @@ echo "-- 4. the table"
     echo "| Install all components, to How to dictate | $(secs "$T_install_clicked" "$T_install_done") |"
     echo "| Done to Settings open | $(secs "$T_install_done" "$T_settings") |"
     echo "| Settings open to the daemon idle | $(secs "$T_settings" "$T_IDLE") |"
-    echo "| press to recording | $(secs "$T_IDLE" "$T_REC") |"
+    echo "| press to loading or recording (budget 0.5) | $(secs "$T_IDLE" "$T_REC") |"
     echo "| recording to words in the field (the clip included) | $(secs "$T_REC" "$T_TYPED") |"
     echo "| model ready to the first words typed (budget 60) | $(secs "$T_install_done" "$T_TYPED") |"
     echo "| bytes the install added to /var/lib/snapd/snaps | $BYTES |"
