@@ -11,6 +11,8 @@
 #   2. a fresh login with it enabled: the Shell reports it active
 #   3. a dictation by the scripted backend: the field gets the words, the
 #      extension stays active, the session is photographed
+#   3b. the renderer quits by itself when idle and is back for the next
+#      dictation, with the extension active and no crash backoff logged
 #   4. nothing of the extension's in the Shell's errors
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
@@ -53,6 +55,22 @@ session_shot recording
 dict dictation_toggle
 assert_dict "idle after the stop" 'wait_until 10 dictation_state_is idle'
 assert_dict "the whole transcript is in the field" 'wait_until 10 field_is plain "The quick brown fox jumps over the lazy dog."'
+assert_on "the extension is still active" "[ \"\$($EXTENSION_INFO | grep -o \"'state': <[0-9.]*>\" | grep -o '[0-9]' | head -1)\" = 1 ]"
+
+echo "-- 3b. the renderer quits when idle and comes back with the next dictation"
+# A renderer left running keeps snapd from refreshing the snap it is in (#38).
+assert_dict "the renderer quits by itself once the pill has been hidden a while" \
+    'wait_until 60 sh -c "! pgrep -u $USER -x myna-hud"'
+assert_on "the extension logged that as an idle quit, not a crash" \
+    'journalctl --user --no-pager -o cat | grep -q "renderer quit when idle"'
+assert_on "...and did not restart it on a backoff" \
+    '! journalctl --user --no-pager -o cat | grep "myna-shell" | grep -qE "failed .* times|giving up"'
+dict dictation_toggle
+assert_dict "recording" 'wait_until 20 dictation_state_is recording'
+assert_dict "the renderer is back" 'wait_until 20 pgrep -u $USER -x myna-hud'
+session_shot pill-after-idle-quit
+dict dictation_toggle
+assert_dict "idle after the stop" 'wait_until 10 dictation_state_is idle'
 assert_on "the extension is still active" "[ \"\$($EXTENSION_INFO | grep -o \"'state': <[0-9.]*>\" | grep -o '[0-9]' | head -1)\" = 1 ]"
 dict 'mic_stop' >/dev/null 2>&1
 
