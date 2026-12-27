@@ -2,10 +2,11 @@
 // again when the daemon next has something to show.
 //
 // A snap app left running keeps snapd from refreshing its snap, and the
-// renderer is one: it stays up all session for a pill that is hidden almost
-// all of it. So the host asks the renderer to quit after a hidden stretch
-// (MYNA_HUD_IDLE_EXIT_S, which a renderer that does not know it ignores and
-// stays resident) and treats a clean exit as that, not as a crash.
+// renderer is one. While snapd holds a refresh back for it (snapdWatch.js)
+// the host launches it with MYNA_HUD_IDLE_EXIT_S, which makes it quit after
+// a hidden stretch, and treats a clean exit as that, not as a crash. With
+// nothing held it stays resident, so the pill costs nothing. A renderer that
+// does not know the variable ignores it.
 //
 // No shell imports, so a test can run it.
 

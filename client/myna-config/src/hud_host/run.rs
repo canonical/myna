@@ -18,16 +18,19 @@ use myna_platform::{Session, SessionEnv, SessionKind};
 
 use super::launch::{Child, is_executable};
 use super::machine::{Action, EXIT_CANNOT_HOST, Event, Machine, Note};
-use super::{DAEMON_BUS_NAME, DAEMON_OBJECT_PATH, escape, launch};
+use super::{DAEMON_BUS_NAME, DAEMON_OBJECT_PATH, escape, launch, snapd};
 
-/// How long the pill stays hidden before the HUD quits, to be started again
-/// when the daemon has something to show (see [`wanted`]).
+/// How long the pill stays hidden before the HUD quits while snapd holds a
+/// refresh back, to be started again when the daemon has something to show
+/// (see [`wanted`]).
 const IDLE_EXIT_S: &str = "20";
 
 struct Supervisor {
     what: Child,
     machine: Machine,
     kind: SessionKind,
+    /// The daemon runs as a snap, which is what snapd can hold a refresh of.
+    snap: bool,
     /// The session bus, as of the daemon's name last appearing.
     conn: Option<gio::DBusConnection>,
     child: Option<gio::Subprocess>,
@@ -176,6 +179,7 @@ fn command(shared: &Shared) -> Result<Vec<String>, String> {
         || myna_control::daemon_packaging::from_property(None),
         |conn| myna_control::daemon_packaging::read_on(&conn),
     );
+    shared.borrow_mut().snap = packaging.kind == myna_core::packaging::Kind::Snap;
     let exe_dir = std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(|dir| dir.to_string_lossy().into_owned()));
@@ -209,7 +213,10 @@ fn spawn(shared: &Shared) {
     if shared.borrow().escape.is_some() {
         launcher.setenv("MYNA_HUD_ESCAPE", "host", true);
     }
-    launcher.setenv(shared.borrow().what.idle_exit_env(), IDLE_EXIT_S, true);
+    // Resident, unless snapd holds a refresh back for what runs.
+    if shared.borrow().machine.held() {
+        launcher.setenv(shared.borrow().what.idle_exit_env(), IDLE_EXIT_S, true);
+    }
     match launcher.spawn(&args) {
         Ok(child) => {
             {
@@ -276,10 +283,8 @@ pub fn run() -> i32 {
         }
         let shared: Shared = Rc::new(RefCell::new(Supervisor {
             what,
-            machine: {
-                let machine = grace.map_or_else(Machine::new, |ms| Machine::new().with_grace(ms));
-                machine.quitting_when_idle()
-            },
+            machine: grace.map_or_else(Machine::new, |ms| Machine::new().with_grace(ms)),
+            snap: false,
             kind,
             conn: None,
             child: None,
@@ -302,6 +307,12 @@ pub fn run() -> i32 {
     let supervisors: Rc<[Shared]> = supervisors.into();
 
     let (owned, lost) = (Rc::clone(&supervisors), Rc::clone(&supervisors));
+    let polled = Rc::clone(&supervisors);
+    let _poll = glib::timeout_add_local(snapd::poll(), move || {
+        check_held(&polled);
+        ControlFlow::Continue
+    });
+    let asked = Rc::clone(&supervisors);
     let (hold_up, hold_down) = (hold.clone(), hold.clone());
     let _watch = gio::bus_watch_name(
         gio::BusType::Session,
@@ -316,6 +327,7 @@ pub fn run() -> i32 {
                     follow_work(shared, &conn);
                 }
             }
+            check_held(&asked);
             if let Some(hold) = &hold_up {
                 hold.follow(&conn);
             }
@@ -393,15 +405,26 @@ fn follow_work(shared: &Shared, conn: &gio::DBusConnection) {
             let what = shared.borrow().what;
             if wanted(what, &changed) {
                 feed(&shared, Event::Wanted);
+            } else if shared.borrow().machine.held() {
+                quiet_check(&shared);
             }
         },
     );
     shared.borrow_mut().work = Some(id);
 }
 
-/// A child just quit idle: read what the daemon wants now, since a change
-/// between its decision and its exit came while nothing was listening.
-fn recheck(shared: &Shared) {
+/// With a refresh held, read what the daemon wants and send a resident child
+/// away if it wants nothing of it.
+fn quiet_check(shared: &Shared) {
+    read_wants(shared, |shared, wants| {
+        if !wants {
+            feed(shared, Event::Quiet);
+        }
+    });
+}
+
+/// Read the daemon's properties and say whether they want what `shared` runs.
+fn read_wants(shared: &Shared, then: impl Fn(&Shared, bool) + 'static) {
     let Some(conn) = shared.borrow().conn.clone() else {
         return;
     };
@@ -418,16 +441,47 @@ fn recheck(shared: &Shared) {
         gio::Cancellable::NONE,
         move |reply| {
             let Some(shared) = weak.upgrade() else { return };
-            let all = reply
-                .ok()
-                .and_then(|r| r.get::<(glib::VariantDict,)>())
-                .map(|(all,)| all);
+            let Some((all,)) = reply.ok().and_then(|r| r.get::<(glib::VariantDict,)>()) else {
+                return;
+            };
             let what = shared.borrow().what;
-            if all.is_some_and(|all| wanted(what, &all)) {
-                feed(&shared, Event::Wanted);
-            }
+            then(&shared, wanted(what, &all));
         },
     );
+}
+
+/// A child just quit idle: read what the daemon wants now, since a change
+/// between its decision and its exit came while nothing was listening.
+fn recheck(shared: &Shared) {
+    read_wants(shared, |shared, wants| {
+        if wants {
+            feed(shared, Event::Wanted);
+        }
+    });
+}
+
+/// Say to every supervisor whether snapd holds a refresh of the snap back, as
+/// far as its daemon is the snap's.
+fn tell_held(supervisors: &[Shared], held: bool) {
+    for shared in supervisors {
+        let held = held && shared.borrow().snap;
+        feed(shared, Event::RefreshHeld(held));
+        if held {
+            quiet_check(shared);
+        }
+    }
+}
+
+/// Ask snapd, off the main loop, and tell the supervisors what it says.
+fn check_held(supervisors: &Rc<[Shared]>) {
+    let supervisors = Rc::clone(supervisors);
+    glib::spawn_future_local(async move {
+        let socket = snapd::socket();
+        let held = gio::spawn_blocking(move || snapd::query(&socket, snapd::SNAP))
+            .await
+            .unwrap_or(false);
+        tell_held(&supervisors, held);
+    });
 }
 
 /// Stop what the host runs and leave.

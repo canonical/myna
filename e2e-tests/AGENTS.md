@@ -297,6 +297,17 @@ stays empty while recording, the HUD's window grows past any pill's height
 bottom centre and unfocused, then that the whole transcript lands and the HUD
 goes. Its checkpoints are `shots/hud-draft/` (`CHECKPOINT_SUITE`).
 
+The `hud-refresh` suite (`# requires: E2E_MYNA_SNAP`, Xubuntu and Plasma) proves
+#38: snapd will not refresh a snap with an app running, so while snapd holds a
+refresh back (`refresh-inhibit` on `GET /v2/snaps/myna`, read from its socket by
+`myna-hud-host` and by the Shell extension, `snapdWatch.js`) the HUD and the
+captions window quit at their next hidden moment and come back for the next
+dictation; with nothing held they stay resident and the pill costs nothing. A
+sideloaded snap has no store refresh to wait for, so `tools/fake-snapd.py`
+answers for snapd (`MYNA_SNAPD_SOCKET`, polled every `MYNA_SNAPD_POLL_S`;
+`SOCKET.held` holds the refresh). The suite prints the press-to-pill times with
+nothing held and with a refresh held.
+
 On Plasma the Qt field app keeps `other` in a window of its own, so the
 focus-loss cases move focus between windows. Inside one window, Qt's
 text-input-v2 tells KWin a new field was entered, KWin passes on only a
