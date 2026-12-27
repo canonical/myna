@@ -331,6 +331,9 @@ pub async fn recover_after_crash() {
 /// How often and how long apart a restart checks that the person's engine
 /// stayed global.
 const HAND_BACK_TRIES: u32 = 3;
+/// How long a press with no engine of the person's to restore waits before
+/// reading the global engine a second time.
+const PRIOR_ENGINE_SETTLE: Duration = Duration::from_millis(100);
 const HAND_BACK_SETTLE: Duration = Duration::from_millis(300);
 
 /// `IBus` engine-over-`zbus` injector (the shipped backend).
@@ -355,7 +358,10 @@ impl IbusInjector {
     /// Connect to the `IBus` daemon at `address`, as `connect` does to the
     /// session's.
     pub async fn connect_to(address: Address) -> Result<Self, InjectError> {
-        let state = Arc::new(EngineState::persistent());
+        Self::connect_with(address, Arc::new(EngineState::persistent())).await
+    }
+
+    async fn connect_with(address: Address, state: Arc<EngineState>) -> Result<Self, InjectError> {
         // Served by the builder, which returns only once the object server
         // listens: `ObjectServer::at` returns before, and a `CreateEngine`
         // arriving in between is dropped unanswered.
@@ -462,18 +468,28 @@ impl Injector for IbusInjector {
     /// can only restore an input method the connection was able to read.
     async fn acquire(&mut self) -> Result<Box<dyn Target>, InjectError> {
         // Read before the switch; recorded once it has succeeded.
-        let before = self.global_engine().await;
+        let mut before = self.global_engine().await;
 
         call(&self.conn, "RegisterComponent", &(ibus_component(),)).await?;
-        let mut displaced = match before.as_deref() {
-            Some(name) if name != ENGINE_NAME && !name.is_empty() => before.clone(),
-            _ => {
-                let active = if self.state.last_user_engine().is_some() {
-                    Vec::new()
-                } else {
-                    active_engines(&self.conn).await
-                };
-                user_engine(before.as_deref(), self.state.last_user_engine(), &active)
+        let real = |name: &Option<String>| {
+            name.as_deref()
+                .is_some_and(|n| !n.is_empty() && n != ENGINE_NAME)
+        };
+        let mut displaced = if real(&before) {
+            before.clone()
+        } else if let Some(last) = self.state.last_user_engine() {
+            Some(last)
+        } else {
+            // No engine of theirs is global and none was ever seen: the Shell
+            // may be just about to name theirs, as it does right after IBus
+            // starts. Ask once more before guessing from the active list.
+            myna_clock::sleep(PRIOR_ENGINE_SETTLE).await;
+            let again = self.global_engine().await;
+            if real(&again) {
+                before = again.clone();
+                again
+            } else {
+                user_engine(None, None, &active_engines(&self.conn).await)
             }
         };
         let mut switch = 1;
