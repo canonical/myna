@@ -248,6 +248,15 @@ def summarise(reps: list[dict[str, Any]], memory_peak_mb: float) -> dict[str, fl
             "client_instructions_per_audio_s": per_audio("client_instructions"),
             "client_memory_mb": max(r["client_memory_mb"] for r in reps),
         }
+        # Recorded, not judged: where the client's CPU time goes.
+        for key, name in (
+            ("client_user_s", "client_user_cpu_s_per_audio_s"),
+            ("client_system_s", "client_system_cpu_s_per_audio_s"),
+            ("client_voluntary_switches", "client_voluntary_switches_per_audio_s"),
+            ("client_involuntary_switches", "client_involuntary_switches_per_audio_s"),
+        ):
+            if all(key in r for r in reps):
+                client[name] = per_audio(key)
     return {
         **client,
         "latency_median": statistics.median(latencies),
@@ -292,6 +301,15 @@ def cpu_seconds(cg: Path) -> float:
         if line.startswith("usage_usec"):
             return int(line.split()[1]) / 1e6
     raise RuntimeError(f"no usage_usec in {cg}/cpu.stat")
+
+
+def cpu_split(cg: Path) -> tuple[float, float]:
+    """The cgroup's user and system CPU seconds: where the time went, not how much."""
+    got = {}
+    for line in (cg / "cpu.stat").read_text().splitlines():
+        key, _, value = line.partition(" ")
+        got[key] = value
+    return int(got["user_usec"]) / 1e6, int(got["system_usec"]) / 1e6
 
 
 def memory_peak_mb(cg: Path) -> float:
