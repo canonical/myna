@@ -1068,7 +1068,7 @@ mod tests {
     fn the_captions_look_is_only_what_the_user_stored() {
         use crate::captions_look::{KEY_FADE, KEY_FONT, KEY_OPACITY, KEY_TINT, Look, Rgb};
         let store = test_store();
-        assert!(Settings::from_store(&store).captions_look.is_default());
+        assert_eq!(Settings::from_store(&store).captions_look, Look::default());
         store.settings.set_int(KEY_OPACITY, 100).unwrap();
         store.settings.set_string(KEY_TINT, "#2f2f2f").unwrap();
         store.settings.set_boolean(KEY_FADE, true).unwrap();
@@ -1090,7 +1090,7 @@ mod tests {
         for key in [KEY_FONT, KEY_OPACITY, KEY_TINT, KEY_FADE] {
             store.settings.reset(key);
         }
-        assert!(Settings::from_store(&store).captions_look.is_default());
+        assert_eq!(Settings::from_store(&store).captions_look, Look::default());
     }
 
     /// Audio is saved only while switched on, and only to a folder the portal
