@@ -49,17 +49,25 @@ pub fn backend_for(kind: myna_platform::SessionKind) -> Option<&'static str> {
     reason = "a HUD with no display has only stderr to say why"
 )]
 pub fn log_missing_display() {
-    let env = |name: &str| std::env::var(name).unwrap_or_else(|_| "unset".into());
-    let socket = std::env::var("WAYLAND_DISPLAY").ok().map(|display| {
-        let dir = env("XDG_RUNTIME_DIR");
-        std::path::Path::new(&dir).join(display).exists()
-    });
     eprintln!(
-        "myna-hud: no display (WAYLAND_DISPLAY={} socket_exists={socket:?} DISPLAY={} XDG_RUNTIME_DIR={})",
-        env("WAYLAND_DISPLAY"),
-        env("DISPLAY"),
-        env("XDG_RUNTIME_DIR"),
+        "{}",
+        missing_display(|name| std::env::var(name).ok(), std::path::Path::exists)
     );
+}
+
+fn missing_display(
+    var: impl Fn(&str) -> Option<String>,
+    exists: impl Fn(&std::path::Path) -> bool,
+) -> String {
+    let show = |name: &str| var(name).unwrap_or_else(|| "unset".into());
+    let socket = var("WAYLAND_DISPLAY")
+        .map(|display| exists(&std::path::Path::new(&show("XDG_RUNTIME_DIR")).join(display)));
+    format!(
+        "myna-hud: no display (WAYLAND_DISPLAY={} socket_exists={socket:?} DISPLAY={} XDG_RUNTIME_DIR={})",
+        show("WAYLAND_DISPLAY"),
+        show("DISPLAY"),
+        show("XDG_RUNTIME_DIR"),
+    )
 }
 
 #[cfg(test)]
@@ -72,6 +80,31 @@ mod tests {
                 .find(|(key, _)| *key == name)
                 .map(|(_, value)| (*value).to_owned())
         })
+    }
+
+    #[test]
+    fn a_missing_display_names_each_variable_and_the_socket() {
+        let vars = |name: &str| match name {
+            "WAYLAND_DISPLAY" => Some("wayland-0".to_owned()),
+            "XDG_RUNTIME_DIR" => Some("/run/user/1000".to_owned()),
+            _ => None,
+        };
+        let seen = std::cell::RefCell::new(Vec::new());
+        let line = missing_display(vars, |path| {
+            seen.borrow_mut().push(path.to_owned());
+            false
+        });
+        assert_eq!(
+            line,
+            "myna-hud: no display (WAYLAND_DISPLAY=wayland-0 socket_exists=Some(false) \
+             DISPLAY=unset XDG_RUNTIME_DIR=/run/user/1000)"
+        );
+        assert_eq!(
+            seen.into_inner(),
+            [std::path::PathBuf::from("/run/user/1000/wayland-0")]
+        );
+        let none = missing_display(|_| None, |_| true);
+        assert!(none.contains("socket_exists=None"), "{none}");
     }
 
     #[test]

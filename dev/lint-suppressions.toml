@@ -187,6 +187,11 @@ lint = "clippy::print_stdout"
 why = "CLI entrypoint for --help, --status, --bind-shortcut, --stdin, and fatal startup errors"
 
 [[rust.approved]]
+path = "client/myna-hud/src/platform.rs"
+lint = "clippy::print_stderr"
+why = "a HUD with no display has only stderr to say why"
+
+[[rust.approved]]
 path = "client/myna-hud/src/main.rs"
 lint = "clippy::print_stderr"
 why = "CLI entrypoint prints argument and session-compatibility errors to stderr"
