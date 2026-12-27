@@ -270,6 +270,12 @@ fn activate_hosted(app: &adw::Application, host: Option<host::Kind>, profile: Pr
     // idle unmap/remap cycle). Presenting an empty window at startup would
     // otherwise flash a static, empty pill before the first bus event.
     hud.apply_descriptor(state_to_descriptor(None, ""));
+    if let Some(after) =
+        myna_hud::hud_logic::idle_exit_after(std::env::var("MYNA_HUD_IDLE_EXIT_S").ok().as_deref())
+    {
+        let app = app.clone();
+        hud.set_idle_exit(after, move || app.quit());
+    }
 
     let (sender, receiver) = async_channel::unbounded::<BusEvent>();
     bus::spawn(sender);

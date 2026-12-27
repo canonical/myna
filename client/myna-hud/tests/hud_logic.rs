@@ -5,7 +5,7 @@
 // manual-acceptance plus the env-gated render check.
 
 use myna_hud::hud_logic::{
-    HudStyle, PILL_COLOR_CLASSES, icon_for_severity, indicator_state,
+    HudStyle, PILL_COLOR_CLASSES, icon_for_severity, idle_exit_after, indicator_state,
     indicator_visible_for_severity, pill_color_class, pulse_position, ribbon_phase_for_state_key,
     smooth_level,
 };
@@ -248,4 +248,25 @@ fn smooth_level_clamps_and_snaps_on_down_motion() {
     assert_eq!(smooth_level(0.0, 0.2, 0.0, false), 0.2);
     // Rising toward an existing target never overshoots 1.
     assert!(smooth_level(0.0, 1.0, 1e9, false) <= 1.0);
+}
+
+#[test]
+fn idle_exit_is_whole_seconds_or_nothing() {
+    use std::time::Duration;
+    assert_eq!(idle_exit_after(Some("20")), Some(Duration::from_secs(20)));
+    assert_eq!(idle_exit_after(Some(" 5\n")), Some(Duration::from_secs(5)));
+    for off in [
+        None,
+        Some(""),
+        Some("0"),
+        Some("-3"),
+        Some("soon"),
+        Some("1.5"),
+    ] {
+        assert_eq!(
+            idle_exit_after(off),
+            None,
+            "{off:?} leaves the HUD resident"
+        );
+    }
 }
