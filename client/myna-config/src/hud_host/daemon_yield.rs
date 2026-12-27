@@ -76,9 +76,9 @@ pub fn others_alive(root: &Path) -> bool {
             let name = entry.file_name();
             let name = name.to_string_lossy();
             if name.starts_with("snap.myna.") && name != UNIT {
-                let procs = std::fs::read_to_string(path.join("cgroup.procs")).unwrap_or_default();
-                if !procs.trim().is_empty() {
-                    return true;
+                match std::fs::read_to_string(path.join("cgroup.procs")) {
+                    Ok(procs) if !procs.trim().is_empty() => return true,
+                    Ok(_) | Err(_) => {}
                 }
             }
             if depth > 0 && walk(&path, depth - 1) {
@@ -90,6 +90,23 @@ pub fn others_alive(root: &Path) -> bool {
     walk(root, 4)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Others {
+    Absent,
+    Running,
+}
+
+impl Others {
+    #[must_use]
+    pub fn look(held: bool) -> Self {
+        if held && cgroup_root().is_some_and(|r| others_alive(&r)) {
+            Self::Running
+        } else {
+            Self::Absent
+        }
+    }
+}
+
 /// What the host knows when it asks.
 #[derive(Clone, Copy, Debug)]
 pub struct Input {
@@ -99,9 +116,9 @@ pub struct Input {
     pub children_gone: bool,
     /// The daemon owns its bus name.
     pub daemon_up: bool,
-    /// Another app of the snap is running, which would keep the refresh
+    /// Whether another app of the snap runs, which would keep the refresh
     /// held with the daemon gone.
-    pub others: bool,
+    pub others: Others,
 }
 
 #[derive(Debug)]
@@ -138,7 +155,11 @@ impl Yield {
     pub fn decide(&mut self, now: Duration, input: Input) -> Option<Do> {
         match self.phase {
             Phase::Resident => {
-                if input.held && input.children_gone && input.daemon_up && !input.others {
+                if input.held
+                    && input.children_gone
+                    && input.daemon_up
+                    && input.others == Others::Absent
+                {
                     self.phase = Phase::Aside {
                         since: now,
                         released: None,
@@ -191,7 +212,7 @@ mod tests {
             held: true,
             children_gone: true,
             daemon_up: true,
-            others: false,
+            others: Others::Absent,
         }
     }
 
@@ -203,7 +224,7 @@ mod tests {
                 held,
                 children_gone: !held,
                 daemon_up: true,
-                others: false,
+                others: Others::Absent,
             };
             assert_eq!(y.decide(s(1), input), None);
         }
@@ -219,7 +240,7 @@ mod tests {
     fn another_app_of_the_snap_keeps_the_daemon_where_it_is() {
         let mut y = Yield::new();
         let other = Input {
-            others: true,
+            others: Others::Running,
             ..held()
         };
         assert_eq!(y.decide(s(10), other), None);

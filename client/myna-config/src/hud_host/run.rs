@@ -491,7 +491,7 @@ fn step_aside(supervisors: &[Shared], held: bool) {
         children_gone: !supervisors.is_empty()
             && supervisors.iter().all(|s| s.borrow().machine.parked()),
         daemon_up: supervisors.iter().any(|s| s.borrow().daemon_up),
-        others: held && daemon_yield::cgroup_root().is_some_and(|r| daemon_yield::others_alive(&r)),
+        others: daemon_yield::Others::look(held),
     };
     let act = ASIDE.with(|a| {
         let (state, start) = &mut *a.borrow_mut();
