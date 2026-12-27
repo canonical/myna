@@ -104,6 +104,71 @@ mod tests {
         assert_eq!(convert("軟體 ok", "zh-Hans"), "软件 ok");
     }
 
+    fn model() -> Box<dyn Model> {
+        let to = ["zh-Hans", "zh-Hant", "zh-Hant-TW", "zh-Hant-HK"];
+        build(Path::new("."), manifest(&to)).unwrap()
+    }
+
+    fn convert(model: &mut dyn Model, text: &str, to: &str) -> String {
+        let params = Params::from([("to".into(), to.into())]);
+        model.run(text, &params, Instant::now()).unwrap().text
+    }
+
+    /// text-snap/evals/script/script-zh.md: every case holds, and a
+    /// `known-miss` is still missed, so that a fix is noticed.
+    #[test]
+    fn every_case_in_the_script_eval_set_holds() {
+        let set = include_str!("../../../text-snap/evals/script/script-zh.md");
+        let mut model = model();
+        let (mut failures, mut total) = (Vec::new(), 0);
+        for block in set.split("```case\n").skip(1) {
+            let body = block.split("\n```").next().unwrap_or_default();
+            let field = |key: &str| {
+                body.lines()
+                    .find_map(|l| l.strip_prefix(&format!("{key}: ")))
+                    .unwrap_or_else(|| panic!("no {key} in {body}"))
+            };
+            total += 1;
+            let got = convert(model.as_mut(), field("prompt"), field("options"));
+            let holds = got == field("golden");
+            let known_miss = field("tags") == "known-miss";
+            if holds == known_miss {
+                failures.push(format!(
+                    "{} [{}] {:?} to {}: {got:?}, golden {:?}",
+                    field("id"),
+                    field("tags"),
+                    field("prompt"),
+                    field("options"),
+                    field("golden")
+                ));
+            }
+        }
+        assert!(total >= 100, "the eval set shrank to {total} cases");
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn breaks_and_empty_text_survive_and_a_long_text_is_fast() {
+        let mut model = model();
+        assert_eq!(
+            convert(model.as_mut(), "你好\n谢谢", "zh-Hant"),
+            "你好\n謝謝"
+        );
+        for text in ["", "   "] {
+            assert_eq!(convert(model.as_mut(), text, "zh-Hant"), text);
+        }
+        let long = "我们出发去看头发。".repeat(20_000);
+        let started = Instant::now();
+        let out = convert(model.as_mut(), &long, "zh-Hant");
+        assert_eq!(out.chars().count(), long.chars().count());
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(5),
+            "{:?} for {} bytes",
+            started.elapsed(),
+            long.len()
+        );
+    }
+
     #[test]
     fn a_target_it_cannot_write_is_no_model() {
         assert!(build(Path::new("."), manifest(&["zh-Hant", "zh-Latn"])).is_err());
