@@ -32,12 +32,14 @@ FLAG = "--assume-yes"
 MARK = "modelctl-prompts:"
 SKIP_SUFFIX = {".md", ".po", ".pot", ".png", ".jpg", ".svg", ".lock", ".json", ".wav", ".ogg"}
 SKIP_PREFIX = ("specs/", "docs/")
+# Files that name the verbs by design: this gate and its test.
+SELF = ("dev/checks/modelctl_assume_yes.py", "dev/checks/test_modelctl_assume_yes.py")
 
 # A shell word that is a modelctl: the bare name, the variables the scripts
 # keep it in, or a snap's own command (`myna-whisper.whisper`).
 _WORD = r"""(?:modelctl|"?\$\{?(?:MODELCTL|cmd|CLI|cli|modelctl)\}?"?|myna-[a-z]+\.[a-z]+)"""
 SHELL_CALL = re.compile(rf"(?<![\w./-]){_WORD}\s+(?:--?[\w-]+\s+)*({'|'.join(PROMPTING)})(?![\w-])")
-# `[cli, "use-engine", name, ...]`: a Python argv list naming the verb.
+# A Python argv list naming the verb, such as cli then "use-engine" then name.
 PY_LIST = re.compile(
     r"\[(?:[^\[\]]|\[[^\]]*\])*?[\"'](use-engine|use-model|unset)[\"'](?:[^\[\]]|\[[^\]]*\])*?\]",
     re.S,
@@ -105,7 +107,7 @@ def scan(path: str, text: str) -> list[tuple[int, str]]:
 def scan_tree(paths: list[str] | None = None) -> list[tuple[str, int, str]]:
     hits = []
     for path in paths if paths is not None else tracked():
-        if Path(path).suffix in SKIP_SUFFIX or path.startswith(SKIP_PREFIX):
+        if path in SELF or Path(path).suffix in SKIP_SUFFIX or path.startswith(SKIP_PREFIX):
             continue
         try:
             text = (ROOT / path).read_text(encoding="utf-8")

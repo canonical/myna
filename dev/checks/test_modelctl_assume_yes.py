@@ -46,6 +46,12 @@ class ScanTests(unittest.TestCase):
 
 
 class TreeTests(unittest.TestCase):
+    def test_the_gate_and_its_test_are_not_scanned(self):
+        text = "modelctl use-engine cpu\n"
+        for path in gate.SELF:
+            self.assertEqual(gate.scan_tree([path]), [], path)
+        self.assertEqual(len(gate.scan("other.sh", text)), 1)
+
     def test_no_modelctl_call_in_the_tree_can_prompt_without_the_flag(self):
         hits = gate.scan_tree()
         self.assertEqual(hits, [], "\n".join(f"{p}:{n}: {line}" for p, n, line in hits))
