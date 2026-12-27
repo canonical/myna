@@ -90,6 +90,9 @@ up)
     wait_for 900 "SSH" true || exit 1
     wait_for 600 "finished snap seeding" 'systemctl is-active --quiet snapd.seeded' || exit 1
     wait_for 300 "GNOME session" 'pgrep -u lab -x gnome-shell >/dev/null' || exit 1
+    # The Shell process exists before it serves clients: a GTK app started in
+    # between dies with "Gtk couldn't be initialized" (field, hud).
+    wait_for 300 "the Wayland socket" 'test -S /run/user/1000/wayland-0' || exit 1
     # An idle session locks, and then no text field has focus.
     ssh_vm 'snap run --shell ubuntu-desktop-session.gnome-shell -c "gsettings set org.gnome.desktop.session idle-delay 0; gsettings set org.gnome.desktop.screensaver lock-enabled false"' >/dev/null 2>&1 \
         || echo "warning: could not turn off the idle lock" >&2

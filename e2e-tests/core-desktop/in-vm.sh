@@ -133,14 +133,30 @@ portal)
     ;;
 field)
     rm -f "$fields"
-    systemd-run --user --collect --unit=myna-e2e-field \
-        --setenv=WAYLAND_DISPLAY="$wayland" snap run myna-e2e-driver.field
-    for _ in $(seq 60); do
-        # No python on a Core Desktop host: match field-app's JSON as text.
-        grep -q '"focus": "plain"' "$fields" 2>/dev/null && grep -q '"active": true' "$fields" && { cat "$fields"; exit 0; }
-        sleep 1
+    # A field app started while the Shell is not yet serving clients dies
+    # with "Gtk couldn't be initialized" (24 s into a run, 2026-12-26) and
+    # never writes its state: start it again when it exits without one. The
+    # log says which attempt got it, so the rate stays visible.
+    for attempt in 1 2 3; do
+        for _ in $(seq 60); do [ -S "$wayland" ] && break; sleep 1; done
+        began=$(date +%s)
+        systemd-run --user --collect --unit=myna-e2e-field \
+            --setenv=WAYLAND_DISPLAY="$wayland" snap run myna-e2e-driver.field
+        for tick in $(seq 30); do
+            # No python on a Core Desktop host: match field-app's JSON as text.
+            if grep -q '"focus": "plain"' "$fields" 2>/dev/null && grep -q '"active": true' "$fields"; then
+                echo "field: up on attempt $attempt"
+                cat "$fields"
+                exit 0
+            fi
+            # Gone with no state: it crashed, do not wait the rest of the 30 s.
+            [ "$tick" -gt 4 ] && ! systemctl --user is-active --quiet myna-e2e-field && break
+            sleep 1
+        done
+        echo "field: no state (attempt $attempt)"
+        journalctl --user --since "@$began" --no-pager -o cat 2>&1 | grep -v 'apparmor=' | tail -n 25 || true
+        systemctl --user stop myna-e2e-field 2>/dev/null || true
     done
-    cat "$fields" 2>/dev/null; journalctl --user -u myna-e2e-field --no-pager | tail -n 20
     exit 1
     ;;
 dictate)
