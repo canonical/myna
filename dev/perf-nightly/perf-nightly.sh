@@ -14,6 +14,8 @@ ROOT=${PERF_NIGHTLY_ROOT:-$HOME/myna-perf-nightly}
 URL=${PERF_NIGHTLY_URL:-https://github.com/canonical/myna.git}
 LOCK=${PERF_GATE_LOCK:-$HOME/perf-gate.lock}
 LOCK_WAIT=${PERF_NIGHTLY_LOCK_WAIT:-10800}
+# The language detector measured with: the 10 s (onnx2) export, which is what ships.
+GUARD=${PERF_NIGHTLY_GUARD:-$HOME/.cache/myna/models/whisper-base-lid-onnx-onnx2}
 UNFIT_RETRIES=${PERF_NIGHTLY_UNFIT_RETRIES:-3}
 UNFIT_SLEEP=${PERF_NIGHTLY_UNFIT_SLEEP:-1200}
 
@@ -46,8 +48,8 @@ if [ "${1:-}" = measure ]; then
   sudo -n cpupower frequency-set -g performance >/dev/null
   cd "$TREE"
   exec_rc=0
-  make perf-gate PERF_GATE_ARGS="--bin-dir $CARGO_TARGET_DIR/release \
-    --history $ROOT/results/perf-history.jsonl --result $RUN --label nightly-$(date +%F)" || exec_rc=$?
+  make perf-gate PERF_GATE_ARGS="--bin-dir $CARGO_TARGET_DIR/release --guard-model $GUARD \
+    ${PERF_GATE_EXTRA:-} --history $ROOT/results/perf-history.jsonl --result $RUN --label nightly-$(date +%F)" || exec_rc=$?
   exit "$exec_rc"
 fi
 
