@@ -1334,7 +1334,85 @@ fn a_terminal_is_given_a_line_break_only_when_the_user_allows_it() {
         "ls\n\nrm -r "
     );
     assert_eq!(ct(10).fold("ls -l", breaks(false, true)), "ls -l");
-    assert_eq!(ct(1).fold("Hi\n\nthere", Breaks::default()), "Hi\n\nthere");
+    assert_eq!(ct(1).fold("Hi\n\nthere", Breaks::default()), "Hi  there");
+    assert_eq!(ct(0).fold("Hi\n\nthere", Breaks::default()), "Hi\n\nthere");
+}
+
+/// A dictated line break is one break, whichever way it is spelled.
+#[test]
+fn a_line_break_folds_to_one_space_however_it_is_spelled() {
+    let chat = ContentType::default();
+    let off = Breaks {
+        chat: false,
+        terminal: false,
+    };
+    for text in [
+        "a\r\nb",
+        "a\nb",
+        "a\rb",
+        "a\u{2028}b",
+        "a\u{2029}b",
+        "a\u{85}b",
+    ] {
+        assert_eq!(chat.fold(text, off), "a b", "chat {text:?}");
+    }
+    let terminal = ContentType {
+        purpose: 10,
+        hints: 0,
+    };
+    for text in ["a\r\nb", "a\u{2028}b", "a\u{2029}b", "a\u{85}b"] {
+        assert_eq!(
+            terminal.fold(text, Breaks::default()),
+            "a b",
+            "terminal {text:?}"
+        );
+    }
+}
+
+/// A line break never goes into a single-line field: a space in a name or a
+/// number, nothing in a URL or an email, which hold no space. GTK reports a
+/// `GtkEntry` and a `GtkTextView` as free-form alike, so free-form is not
+/// single-line; the purposes below name one.
+#[test]
+fn a_single_line_field_never_takes_a_line_break() {
+    let ct = |purpose| ContentType { purpose, hints: 0 };
+    let on = Breaks {
+        chat: true,
+        terminal: true,
+    };
+    for purpose in [1, 2, 3, 4, 7] {
+        assert_eq!(
+            ct(purpose).fold("a\r\nb\nc", on),
+            "a b c",
+            "purpose {purpose}"
+        );
+    }
+    for purpose in [5, 6] {
+        assert_eq!(
+            ct(purpose).fold("a\r\nb\nc", on),
+            "abc",
+            "purpose {purpose}"
+        );
+    }
+    assert_eq!(ct(0).fold("a\nb", on), "a\nb", "free-form stays");
+}
+
+/// A terminal that allows breaks keeps `\n`, and a CRLF is one of them; the
+/// other spellings are not Enter there and become a space.
+#[test]
+fn a_terminal_that_allows_breaks_keeps_one_newline_per_crlf() {
+    let terminal = ContentType {
+        purpose: 10,
+        hints: 0,
+    };
+    let on = Breaks {
+        chat: false,
+        terminal: true,
+    };
+    assert_eq!(terminal.fold("a\r\nb\nc", on), "a\nb\nc");
+    for text in ["a\rb", "a\u{2028}b", "a\u{2029}b", "a\u{85}b"] {
+        assert_eq!(terminal.fold(text, on), "a b", "{text:?}");
+    }
 }
 
 #[test]
@@ -1362,7 +1440,8 @@ fn chat_fields_keep_command_breaks_by_default_and_fold_when_disabled() {
                 terminal: false,
             },
         );
-        assert_eq!(chat.fold(answer, off), answer.replace(['\n', '\r'], " "));
+        let single = answer.replace("\r\n", "\n");
+        assert_eq!(chat.fold(answer, off), single.replace(['\n', '\r'], " "));
         assert_eq!(chat.fold(answer, on), answer);
         let schema = myna_settings::settings::Settings::default();
         assert_eq!(
@@ -1380,7 +1459,7 @@ fn chat_fields_keep_command_breaks_by_default_and_fold_when_disabled() {
                 hints: 0
             }
             .fold(answer, on),
-            answer.replace(char::is_control, " ")
+            single.replace(char::is_control, " ")
         );
     }
 }

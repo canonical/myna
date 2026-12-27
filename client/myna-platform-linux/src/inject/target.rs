@@ -166,7 +166,7 @@ impl<W: Wire> HeldTarget<W> {
         // Read at delivery, not acquisition: the Settings switch applies
         // even to a running dictation and to text held through a focus blip.
         // Ordinary streaming commits need no keyfile I/O or file monitor.
-        let breaks = if text.contains(['\n', '\r'])
+        let breaks = if super::lease::has_break(text)
             && (content_type.chat_like() || content_type.is_terminal())
         {
             let store = myna_settings::settings::Store::open();

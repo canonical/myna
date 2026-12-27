@@ -28,10 +28,47 @@ pub(super) const PURPOSE_PIN: u32 = 9;
 pub(super) const PURPOSE_TERMINAL: u32 = 10;
 /// `IBusInputPurpose::FREE_FORM` (1 is ALPHA, not a chat purpose).
 pub(super) const PURPOSE_FREE_FORM: u32 = 0;
+/// `IBusInputPurpose` values of a single-line entry: alpha, digits, number,
+/// phone, URL, email and name. GTK reports a `GtkEntry` and a `GtkTextView`
+/// alike as free-form, so only these name a field that cannot hold a break.
+const PURPOSE_URL: u32 = 5;
+const PURPOSE_EMAIL: u32 = 6;
+const SINGLE_LINE: std::ops::RangeInclusive<u32> = 1..=7;
 /// `IBusInputHints::MULTILINE`, available since `IBus` 1.5.34.
 pub(super) const HINT_MULTILINE: u32 = 1 << 14;
 /// `IBusInputHints::HIDDEN_TEXT`.
 pub(super) const HINT_HIDDEN_TEXT: u32 = 1 << 12;
+
+/// A line break in any spelling a step may produce.
+pub(super) fn is_break(c: char) -> bool {
+    matches!(c, '\n' | '\r' | '\u{85}' | '\u{2028}' | '\u{2029}')
+}
+
+pub(super) fn has_break(text: &str) -> bool {
+    text.contains(is_break)
+}
+
+/// `text` with each line break, a CRLF counting as one, replaced by `gap`.
+fn fold_breaks(text: &str, gap: &str) -> String {
+    fold_each(text, |c| is_break(c).then_some(gap))
+}
+
+/// `text` with each character `rewrite` names a replacement for replaced by
+/// it, a CRLF counting as one character.
+fn fold_each<'a>(text: &str, rewrite: impl Fn(char) -> Option<&'a str>) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\r' && chars.peek() == Some(&'\n') {
+            continue;
+        }
+        match rewrite(c) {
+            Some(replacement) => out.push_str(replacement),
+            None => out.push(c),
+        }
+    }
+    out
+}
 
 /// Where the user lets processing steps' line breaks through.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,17 +105,30 @@ impl ContentType {
     /// Fold processing steps' breaks before injection: control characters
     /// become spaces in terminals, except the line breaks the user allowed
     /// there; chat-like fields lose line breaks only when the user turns
-    /// them off. Ordinary documents keep their layout.
+    /// them off; single-line fields never take one (none at all in a URL or
+    /// an email, which hold no space). Ordinary documents keep their layout.
     pub(super) fn fold(self, text: &str, breaks: Breaks) -> std::borrow::Cow<'_, str> {
         if self.purpose == PURPOSE_TERMINAL {
             let kept = |c: char| breaks.terminal && c == '\n';
-            if text.contains(|c: char| c.is_control() && !kept(c)) {
-                return text
-                    .replace(|c: char| c.is_control() && !kept(c), " ")
-                    .into();
+            if text.contains(|c: char| c.is_control() || is_break(c)) {
+                return fold_each(text, |c| match c {
+                    _ if kept(c) => Some("\n"),
+                    _ if c.is_control() || is_break(c) => Some(" "),
+                    _ => None,
+                })
+                .into();
             }
-        } else if self.chat_like() && !breaks.chat && text.contains(['\n', '\r']) {
-            return text.replace(['\n', '\r'], " ").into();
+        } else if SINGLE_LINE.contains(&self.purpose) {
+            if has_break(text) {
+                let gap = if matches!(self.purpose, PURPOSE_URL | PURPOSE_EMAIL) {
+                    ""
+                } else {
+                    " "
+                };
+                return fold_breaks(text, gap).into();
+            }
+        } else if self.chat_like() && !breaks.chat && has_break(text) {
+            return fold_breaks(text, " ").into();
         }
         text.into()
     }
