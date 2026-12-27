@@ -154,8 +154,8 @@ assert_dict "the first segment lands while recording" "wait_until 10 field_is pl
 dict dictation_toggle
 assert_dict "idle after the stop" 'wait_until 10 dictation_state_is idle'
 assert_dict "the whole transcript is in the field" "wait_until 10 field_is plain '$FULL'"
-assert_on "the daemon reached the backend through the new revision" \
-    "journalctl --user -u snap.myna.myna.service --no-pager | grep -q 'backend: connected to /var/snap/myna/$NEW/'"
+assert_on "the daemon that typed it is the new revision's" \
+    "readlink /proc/\$(systemctl --user show -p MainPID --value snap.myna.myna.service)/exe | grep -q '^/snap/myna/$NEW/'"
 dict "journalctl --user -u snap.myna.myna.service --no-pager -o short-precise > myna-shot/out/daemon.log" || true
 on 'snap changes > myna-shot/out/snap-changes.txt; snap tasks --last=refresh > myna-shot/out/refresh-tasks.txt' || true
 suite_status

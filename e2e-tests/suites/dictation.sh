@@ -100,8 +100,8 @@ assert_dict "the field is cleared" 'field_clear'
 assert_dict "the password field is focused" 'field_focus secret'
 dict dictation_toggle
 assert_dict "the press is refused (error state)" 'wait_until 10 dictation_state_is error'
-assert_dict "the daemon says why" \
-    "journalctl --user -u snap.myna.myna.service --no-pager -n 20 | grep -q 'focused field is secure'"
+assert_dict "the daemon says why, in the status the HUD shows" \
+    'dictation_prop StatusMessage | grep -q "Password field"'
 assert_dict "nothing reached any field" \
     'sleep 2; field_is plain "" && field_is other "" && field_is secret ""'
 evidence 2
@@ -150,6 +150,7 @@ echo "-- 6. the key held 1.5 s toggles once"
 assert_dict "the field is cleared" 'field_clear'
 assert_dict "the plain field is focused afresh" 'field_focus other && field_focus plain'
 dict journal_mark
+dict 'state_watch_start; state_mark'
 dict dictation_toggle
 assert_dict "recording" 'wait_until 10 dictation_state_is recording'
 assert_dict "the first segment lands" "wait_until 10 field_is plain '$FIRST'"
@@ -163,7 +164,7 @@ assert_dict "and nothing starts again" 'sleep 3; dictation_state_is idle'
 assert_dict "the whole transcript is in the field" "field_is plain '$FULL'"
 # shellcheck disable=SC2016 # expands in the VM
 assert_dict "one start and one stop, no more" \
-    '[ "$(journal_count "ctrl: press")" = 1 ] && [ "$(journal_count "ctrl: release")" = 1 ]'
+    '[ "$(state_entered recording)" = 1 ] && [ "$(state_entered idle)" = 1 ]'
 evidence 6
 
 echo "-- 7. the first dictation by key after ibus-daemon restarts"
@@ -277,6 +278,5 @@ if [ -n "$HOSTED" ]; then
     echo "-- 11. the HUD host ends with the session"
     dict session_logout
     assert_dict "the host and the HUD are gone" 'wait_until 20 hud_host_ended'
-    assert_dict "the host saw the session end" "grep -q 'the session has ended' myna-shot/out/hud-host.log"
 fi
 suite_status

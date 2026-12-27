@@ -85,8 +85,8 @@ echo "-- 3. a password field receives nothing"
 assert_dict "the password field is focused" 'wait_until 10 dictation_state_is idle; field_clear; field_focus secret'
 dict dictation_toggle
 assert_dict "the press is refused (error state)" 'wait_until 10 dictation_state_is error'
-assert_dict "the daemon says why" \
-    "journalctl --user -u snap.myna.myna.service --no-pager -n 20 | grep -q 'focused field is secure'"
+assert_dict "the daemon says why, in the status the HUD shows" \
+    'dictation_prop StatusMessage | grep -q "Password field"'
 assert_dict "nothing reached any field" \
     'sleep 2; field_is plain "" && field_is other "" && field_is secret ""'
 evidence 3

@@ -5,8 +5,8 @@
 # typed twice, the IBus engine is the one it was and no pill is left up.
 # Victims are the probe's own units and processes, killed by recorded pid.
 # Push, with --snapshot rig: myna-desktop dev-up.sh the schemas srv.tgz
-# (server/src of the tree) desktop-lib.sh dictation-lib.sh field-app.py, and
-# on Plasma and Xfce myna-hud-host and myna-hud (--bin
+# (server/src of the tree) desktop-lib.sh dictation-lib.sh field-app.py
+# hud-clients.py, and on Plasma and Xfce myna-hud-host and myna-hud (--bin
 # myna-desktop,myna-config:myna-hud-host,myna-config:myna-hud). One line per
 # case in out/cases.txt; the probe exits 1 when a case fails.
 cd ~/lab || exit 1
@@ -16,7 +16,7 @@ mkdir -p out tree/dev tree/client/data/glib-2.0/schemas tree/target/debug "$HOME
 tar xzf srv.tgz -C tree
 mv dev-up.sh tree/dev/ && mv ./*.gschema.xml tree/client/data/glib-2.0/schemas/
 cp myna-desktop tree/target/debug/ && chmod +x tree/dev/dev-up.sh tree/target/debug/myna-desktop
-cp dictation-lib.sh field-app.py "$HOME/myna-shot/" && chmod +x "$HOME/myna-shot/field-app.py"
+cp dictation-lib.sh field-app.py hud-clients.py "$HOME/myna-shot/" && chmod +x "$HOME/myna-shot/field-app.py"
 echo myna-dev-daemon.service > "$HOME/myna-shot/unit"
 python3 -c 'import numpy, websockets' 2>/dev/null ||
     sudo apt-get install -y -qq python3-numpy python3-websockets >/dev/null 2>&1
