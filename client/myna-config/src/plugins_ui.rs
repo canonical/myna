@@ -1179,6 +1179,29 @@ pub(crate) mod tests {
         });
     }
 
+    /// The daemon names a removed add-on gone only after it restarts and
+    /// scans; what a next removal asks about must not wait for that.
+    #[test]
+    fn a_removed_add_on_is_gone_from_what_is_served_at_once() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub) = with_hub();
+            let provider = |name: &str| myna_graphs::text_wire::Served {
+                provider: name.into(),
+                models: Vec::new(),
+                tasks: Vec::new(),
+            };
+            *ui.served.borrow_mut() = vec![provider("myna-translation"), provider("myna-text")];
+            ui.forget_removed("myna-translation", None);
+            let left: Vec<_> = ui
+                .served
+                .borrow()
+                .iter()
+                .map(|s| s.provider.clone())
+                .collect();
+            assert_eq!(left, ["myna-text"]);
+        });
+    }
+
     #[test]
     fn the_speech_models_come_from_the_hub_and_remove_through_its_ask() {
         crate::ui::on_gtk_thread(|| {

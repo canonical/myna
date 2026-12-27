@@ -297,15 +297,10 @@ fn download(listed: &Capability) -> Option<Download> {
     })
 }
 
-/// The names of the graphs with a step that runs now and would not once
-/// `component` of `provider`, or with none the whole provider, is gone.
-pub fn used_by(
-    processing: &Graphs,
-    dictated: &Tongue,
-    served: &[Served],
-    provider: &str,
-    component: Option<&str>,
-) -> Vec<String> {
+/// What `served` lists once `component` of `provider`, or with none the whole
+/// provider, is removed: the provider gone, or its models of that component
+/// back to ones it lacks.
+pub fn without(served: &[Served], provider: &str, component: Option<&str>) -> Vec<Served> {
     let mut left = served.to_vec();
     match component {
         None => left.retain(|s| s.provider != provider),
@@ -331,6 +326,19 @@ pub fn used_by(
             }
         }
     }
+    left
+}
+
+/// The names of the graphs with a step that runs now and would not once
+/// `component` of `provider`, or with none the whole provider, is gone.
+pub fn used_by(
+    processing: &Graphs,
+    dictated: &Tongue,
+    served: &[Served],
+    provider: &str,
+    component: Option<&str>,
+) -> Vec<String> {
+    let left = without(served, provider, component);
     let (now, then) = (World::new(&merged(served)), World::new(&merged(&left)));
     let breaks = |graph: &&myna_graphs::graphs::Graph| {
         let before = step_view::lines(graph, dictated, &now);
@@ -553,6 +561,30 @@ mod tests {
         let of = |component| used_by(&processing, &en, &served, "myna-translation", component);
         assert_eq!(of(Some("model-translate-en-fr")), ["French"]);
         assert_eq!(of(None), ["French", "German"]);
+    }
+
+    /// The daemon says a model is gone only after it restarts and scans.
+    /// Asking what removing the add-on breaks from what it served before
+    /// the removal names a setup that no longer runs: the question Settings
+    /// asks with the stale list, and does not with `without`.
+    #[test]
+    fn a_model_removed_a_moment_ago_does_not_count_as_used() {
+        let served = [serving("myna-translation", &["model-translate-en-fr"])];
+        let processing = Graphs {
+            graphs: vec![Graph::new(
+                "New setup",
+                "New setup",
+                vec![GraphStep::new("text.translate").with("to", "fr")],
+            )],
+            active: None,
+        };
+        let en = Tongue::parse("en");
+        let asked = |served: &[Served]| used_by(&processing, &en, served, "myna-translation", None);
+        assert_eq!(asked(&served), ["New setup"], "the stale list");
+        let fresh = without(&served, "myna-translation", Some("model-translate-en-fr"));
+        assert!(asked(&fresh).is_empty(), "{fresh:?}");
+        let gone = without(&served, "myna-translation", None);
+        assert!(gone.iter().all(|s| s.provider != "myna-translation"));
     }
 
     #[test]

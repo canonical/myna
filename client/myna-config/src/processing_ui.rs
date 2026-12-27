@@ -748,8 +748,19 @@ impl ProcessingUi {
                 ),
             };
             let Some(ui) = ui.upgrade() else { return };
+            if let (Ok(()), Action::Remove(component)) = (&outcome, &action) {
+                ui.forget_removed(&snap, component.as_deref());
+            }
             ui.concluded(&snap, &heading, outcome);
         });
+    }
+
+    /// What the daemon serves no longer holds what was just removed, though
+    /// it says so only after it restarts and scans: until then a question
+    /// of what a removal breaks would count the models already gone.
+    pub(crate) fn forget_removed(&self, snap: &str, component: Option<&str>) {
+        let left = myna_control::addons::without(&self.served.borrow(), snap, component);
+        *self.served.borrow_mut() = left;
     }
 
     /// The running change ended with `outcome`: say so when it failed,
