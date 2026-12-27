@@ -4,6 +4,7 @@
 import os
 import unittest
 
+import perf_session
 import soak_report
 import soak_sample
 
@@ -42,7 +43,8 @@ class DriftTests(unittest.TestCase):
 
     def test_a_process_seen_too_briefly_is_not_judged(self):
         self.assertEqual(
-            soak_report.drift(series(4, "short", lambda m: 1, hours=1.0), 1800, 1800, 0.05), []
+            soak_report.drift(series(4, "short", lambda m: 1, hours=1.0), 1800, 1800, 0.05),
+            [],
         )
 
     def test_a_leaking_descriptor_count_is_over_but_two_more_is_not(self):
@@ -73,3 +75,35 @@ class SampleTests(unittest.TestCase):
         if mine:
             self.assertIn(os.getpid(), soak_sample.in_runtime_dir(mine))
         self.assertEqual(soak_sample.in_runtime_dir("/nonexistent/runtime"), [])
+
+
+class SettledTests(unittest.TestCase):
+    def test_an_old_change_before_the_stop_is_not_the_final_text(self):
+        """A long clip's text stops growing seconds before the stop, and the
+        final text lands after it: the soak read that session as empty."""
+        events = [(100.0, "")]
+        self.assertFalse(perf_session.settled(events, stopped=110.0, now=110.1))
+        self.assertFalse(perf_session.settled(events, stopped=110.0, now=111.9))
+        self.assertTrue(perf_session.settled(events, stopped=110.0, now=112.1))
+
+    def test_a_change_after_the_stop_restarts_the_quiet(self):
+        events = [(100.0, "a"), (110.5, "a b")]
+        self.assertFalse(perf_session.settled(events, stopped=110.0, now=112.4))
+        self.assertTrue(perf_session.settled(events, stopped=110.0, now=112.6))
+
+    def test_no_text_yet_is_never_settled(self):
+        self.assertFalse(perf_session.settled([], stopped=0.0, now=1000.0))
+
+
+class EmptyClipTests(unittest.TestCase):
+    def test_a_clip_that_reads_empty_is_named(self):
+        import json
+        import tempfile
+        from pathlib import Path
+
+        rows = [{"clip": "a.wav", "chars": 0}] * 9 + [{"clip": "a.wav", "chars": 5}]
+        rows += [{"clip": "b.wav", "chars": 7}] * 10 + [{"error": "x"}]
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "sessions.jsonl"
+            path.write_text("\n".join(json.dumps(r) for r in rows))
+            self.assertEqual(soak_report.empty_clips(path), [("a.wav", 9, 10)])

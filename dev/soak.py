@@ -69,7 +69,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--sample-every", type=float, default=60.0)
     ap.add_argument("--model", type=Path)
     ap.add_argument(
-        "--server-arg", action="append", default=[], help="an extra flag for the server, repeatable"
+        "--server-arg",
+        action="append",
+        default=[],
+        help="an extra flag for the server, repeatable",
     )
     ap.add_argument("--streaming", action=argparse.BooleanOptionalAction, default=True)
     ap.add_argument("--tree", type=Path, default=perf_gate.REPO)
@@ -141,7 +144,10 @@ def main(argv: list[str] | None = None) -> int:
     ]
     for clip in found:
         cmd += ["--soak-clip", str(clip)]
-    with (args.out / "session.out").open("w") as o, (args.out / "session.err").open("w") as e:
+    with (
+        (args.out / "session.out").open("w") as o,
+        (args.out / "session.err").open("w") as e,
+    ):
         proc = subprocess.Popen(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
             cmd,
             env={**os.environ, "PYTHONPATH": str(HERE)},
@@ -164,7 +170,15 @@ def main(argv: list[str] | None = None) -> int:
     if not samples.exists():
         return 1
     report = soak_report.main(
-        [str(samples), "--warmup", str(args.warmup), "--window", str(args.window)]
+        [
+            str(samples),
+            "--warmup",
+            str(args.warmup),
+            "--window",
+            str(args.window),
+            "--sessions",
+            str(args.out / "sessions.jsonl"),
+        ]
     )
     return report if code == 0 else 1
 
