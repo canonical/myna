@@ -90,6 +90,8 @@ victim_pid() {
 : > out/cases.txt
 FAILS=0
 # case VICTIM POINT (victim none: the control, nothing is killed): one dictation, one kill, then the next dictation.
+# Point quick kills at the press as press does, then presses again the moment the restarted daemon answers,
+# with no idle wait: a startup hand-back must not cut that dictation.
 run_case() {
     local victim=$1 point=$2 eng_idle pid t0 recovered=-1 flags=() info=() eng0 eng1 before n0 m0 now
     wait_until 30 dictation_state_is idle || { echo "$victim/$point: not idle at the start"; FAILS=$((FAILS + 1)); return; }
@@ -103,7 +105,7 @@ run_case() {
     fi
     dictation_toggle
     case $point in
-        press) ;;
+        press | quick) ;;
         mid)
             wait_until 10 dictation_state_is recording
             wait_until 20 field_has plain "$HEARD" ;;
@@ -135,7 +137,7 @@ run_case() {
         esac
     fi
     # What the person is left with once the daemon is back and idle, before any further dictation.
-    if [ "$victim" = daemon ]; then
+    if [ "$victim" = daemon ] && [ "$point" != quick ]; then
         wait_until 30 dictation_state_is idle
         sleep 2
         eng_idle=$(engine)
@@ -208,6 +210,8 @@ for v in $victims; do
         run_case "$v" "$p"
     done
 done
+# A press the moment the restarted daemon answers, inside the startup hand-back's retries.
+run_case daemon quick
 
 echo "$FAILS case(s) failed"
 $DEVUP down >> out/dev-up.log 2>&1
