@@ -25,7 +25,7 @@
 #   4. a dictation lands in the field through the new daemon within the same
 #      bounds as upgrade-state, and Settings opens onto its main window
 # Opt-in: E2E_UPGRADE_FROM_RELEASE=1, which e2e.yml sets for a dispatch that
-# names the suite and for the Sunday nightly; .kb/releasing.md has it before
+# names the suite and for the nightly; .kb/releasing.md has it before
 # a tag. It downloads v0.3.3's Parakeet and model (about 40 s) and runs
 # about 3.5 minutes beside the shard's other suites.
 # shellcheck disable=SC2016 # the commands expand in the VM
