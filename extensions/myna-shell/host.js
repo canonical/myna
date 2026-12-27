@@ -28,6 +28,7 @@ import {HoverFade} from './hoverFade.js';
 import {initialState, planRestart} from './respawn.js';
 import {readPackaging} from './daemonPackaging.js';
 import {resolveHudLaunch} from './resolve.js';
+import {IDLE_EXIT_ENV, IDLE_EXIT_SECONDS, quitWhenIdle, wantsPill} from './idleExit.js';
 import {
     HUD_DESKTOP_ID,
     LAUNCHER_BUS_NAME,
@@ -158,6 +159,8 @@ export class OverlayHost {
         this._spawnSignals = null;
 
         this._restartTimeoutId = 0;
+        this._askedIdleExit = false;
+        this._waitingForWork = false;
         this._launchedAtMs = 0;
         this._announcer = null;
 
@@ -242,6 +245,8 @@ export class OverlayHost {
             this._proxy.proxy.connectObject(
                 'notify::g-name-owner',
                 () => this._onDaemonOwnerChanged(),
+                'g-properties-changed',
+                () => this._onDaemonProperties(),
                 this);
             this._onDaemonOwnerChanged();
         });
@@ -266,6 +271,7 @@ export class OverlayHost {
         // crash loop, not to hold a grudge across restarts of the thing the
         // renderer talks to.
         this._dormant = false;
+        this._waitingForWork = false;
         this._restartState = initialState();
         this._log('daemon appeared; starting the renderer');
         // Intent first: the renderer needs seconds to register itself, and
@@ -276,6 +282,7 @@ export class OverlayHost {
 
     _onDaemonVanished() {
         this._registration.forget();
+        this._waitingForWork = false;
         if (!this._subprocess && !this._restartTimeoutId && !this._privileged)
             return;
         this._log('daemon vanished; stopping the renderer');
@@ -415,6 +422,8 @@ export class OverlayHost {
             const launcher = new Gio.SubprocessLauncher({
                 flags: Gio.SubprocessFlags.NONE,
             });
+            launcher.setenv(IDLE_EXIT_ENV, String(IDLE_EXIT_SECONDS), true);
+            this._askedIdleExit = true;
             ({client, subprocess} = launchTrustedClient({
                 WaylandClient: Meta.WaylandClient,
                 context: global.context,
@@ -752,7 +761,7 @@ export class OverlayHost {
         // drives the respawn policy. Once cancelled, disable() terminated the
         // renderer itself, so it is not an incident.
         if (!cancellable.is_cancelled())
-            this._onRendererExited();
+            this._onRendererExited(quitWhenIdle(subprocess, this._askedIdleExit));
     }
 
     // ── Adoption (XH4) ──────────────────────────────────────────────────
@@ -1090,7 +1099,7 @@ export class OverlayHost {
      * a surprise as a segfault. The only expected exit is the one disable()
      * causes, and that path is suppressed upstream (the wait is cancelled).
      */
-    _onRendererExited() {
+    _onRendererExited(quitIdle = false) {
         const uptimeMs = GLib.get_monotonic_time() / 1000 - this._launchedAtMs;
         this._generation++;
         this._launchGuard.cancel();
@@ -1115,7 +1124,26 @@ export class OverlayHost {
         this._subprocess = null;
         this._announcer?.disable();
         this._announcer = null;
+        if (quitIdle) {
+            this._log('renderer quit when idle; starting it when there is a pill to show');
+            this._waitingForWork = true;
+            return;
+        }
         this._scheduleRestart(/* expected= */ false, uptimeMs);
+    }
+
+    /** The daemon's state or activity changed: start the renderer that quit
+     * idle if there is now something to show. The registration stays, so the
+     * daemon does not fall back to a notification across the launch. */
+    _onDaemonProperties() {
+        if (!this._waitingForWork || !this._proxy.present)
+            return;
+        const cached = name => this._proxy.proxy.get_cached_property(name)?.unpack() ?? null;
+        if (!wantsPill(cached('State'), cached('Activity')))
+            return;
+        this._waitingForWork = false;
+        this._log('daemon has work; starting the renderer');
+        this._spawn();
     }
 
     _scheduleRestart(expected, uptimeMs) {
