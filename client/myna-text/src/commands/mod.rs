@@ -138,6 +138,8 @@ impl Model for Commands {
 }
 
 #[cfg(test)]
+mod cases;
+#[cfg(test)]
 mod tests {
     use super::*;
 
