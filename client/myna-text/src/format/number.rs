@@ -553,6 +553,8 @@ mod tests {
             ),
             ("Up three point five percent.", "Up 3.5%."),
             ("Give it five percent.", "Give it 5%."),
+            ("Give it five per cent.", "Give it 5%."),
+            ("In the nineteen sixties.", "In the 1960s."),
             (
                 "Meet at five thirty p.m. tomorrow.",
                 "Meet at 5:30 p.m. tomorrow.",
@@ -583,6 +585,8 @@ mod tests {
             "They march first thing in the morning.",
             "I have told you a thousand times.",
             "A hundred percent.",
+            "It costs five per person.",
+            "I count five sixties.",
             "At one point one of them cried.",
             "We need five, six, seven.",
             "It was a twenty second delay.",

@@ -151,3 +151,31 @@ impl Indicator for Box<dyn Indicator> {
         (**self).set_backend_warning(headline).await;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_state_reads_as_what_the_hud_shows() {
+        assert_eq!(status_message(&IndicatorState::Hidden), "");
+        assert_eq!(status_message(&IndicatorState::Recording), "Listening");
+        assert_eq!(
+            status_message(&IndicatorState::Transcribing),
+            "Transcribing"
+        );
+        assert_eq!(status_message(&IndicatorState::Finalizing), "Finishing");
+    }
+
+    #[test]
+    fn a_critical_error_says_so_and_a_recoverable_one_does_not() {
+        assert_eq!(
+            status_message(&IndicatorState::critical("no microphone")),
+            "Error: no microphone"
+        );
+        assert_eq!(
+            status_message(&IndicatorState::recoverable("nothing heard")),
+            "nothing heard"
+        );
+    }
+}

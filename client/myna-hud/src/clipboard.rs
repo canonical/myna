@@ -360,4 +360,12 @@ mod tests {
     fn string_loses_what_latin1_cannot_hold() {
         assert_eq!(latin1("caf\u{e9} \u{1f600}"), b"caf\xe9 ?");
     }
+
+    #[test]
+    fn an_owner_with_no_connection_yet_says_so_in_a_log() {
+        let owner = Owner::new(|| Err(ClipboardError::Unavailable("none".into())));
+        let said = format!("{owner:?}");
+        assert!(said.starts_with("Owner {"), "{said}");
+        assert!(said.contains("live: None"), "{said}");
+    }
 }
