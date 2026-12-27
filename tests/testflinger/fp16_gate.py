@@ -181,6 +181,15 @@ async def run(args: argparse.Namespace) -> None:
     refs: dict[str, str] = {}
     for _lang, clips, _voices in sets.values():
         refs.update({cid: ref for cid, ref, _ in clips})
+    if args.resume and args.out.exists():
+        saved = json.loads(args.out.read_text())
+        result, texts = saved["results"], saved["texts"]
+
+    def save() -> None:
+        tmp = args.out.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"results": result, "texts": texts, "refs": refs}))
+        tmp.replace(args.out)
+
     for mode in args.modes.split(","):
         adapter = ParakeetAdapter(args.model, device="cuda", streaming=mode == "streaming")
         first = next(iter(sets.values()))[1][0][2]
@@ -188,6 +197,8 @@ async def run(args: argparse.Namespace) -> None:
         for name, (lang, clips, voices) in sets.items():
             for cond in ("clean", "babble"):
                 if only and f"{name}:{cond}" not in only:
+                    continue
+                if mode in result.get(name, {}).get(cond, {}):
                     continue
                 err = words = 0
                 for k, (cid, ref, samples) in enumerate(clips):
@@ -206,7 +217,8 @@ async def run(args: argparse.Namespace) -> None:
                     f"({err}/{words})\n"
                 )
                 sys.stdout.flush()
-    args.out.write_text(json.dumps({"results": result, "texts": texts, "refs": refs}))
+                save()
+    save()
 
 
 def results_of(path: Path) -> dict[str, dict[str, dict[str, dict[str, int]]]]:
@@ -347,6 +359,9 @@ def main() -> int:
     r.add_argument("--out", type=Path, required=True)
     r.add_argument("--clips", type=int, default=50)
     r.add_argument("--modes", default="batch,streaming")
+    r.add_argument(
+        "--resume", action="store_true", help="keep the sets --out already holds and run the rest"
+    )
     r.add_argument("--only", help="comma separated LOCALE:COND sets (nl_nl:babble), default all")
     r.add_argument(
         "--bucket",

@@ -66,18 +66,21 @@ async def main() -> None:
     ap.add_argument("--modes", default="batch,streaming")
     ap.add_argument("--bucket", type=int, help="CUDA_BUCKET_FRAMES (1 = no padding)")
     ap.add_argument("--texts", type=Path, help="write the transcripts here as JSON")
+    ap.add_argument("--latencies", type=Path, help="write every clip's final latency here as JSON")
     args = ap.parse_args()
     if args.bucket:
         parakeet.CUDA_BUCKET_FRAMES = args.bucket
     clips = load_clips(args.manifest, args.category, args.clips)
     texts: dict[str, list[str]] = {}
+    latencies: dict[str, list[float]] = {}
     for mode in args.modes.split(","):
         adapter = ParakeetAdapter(args.model, device=args.device, streaming=mode == "streaming")
         realtime = mode == "streaming"
         await one(adapter, clips[0], False)
         got = [await one(adapter, c, realtime) for c in clips[1:]]
         texts[mode] = [t for _, t in got]
-        lat = sorted(t for t, _ in got)
+        latencies[mode] = [t for t, _ in got]
+        lat = sorted(latencies[mode])
         model = adapter._model
         ran = (
             "?"
@@ -86,9 +89,12 @@ async def main() -> None:
         )
         out = (
             f"{mode:10} {args.device}, ran on {ran}: {len(lat)} clips, final latency median "
-            f"{statistics.median(lat):.3f}s max {lat[-1]:.3f}s\n"
+            f"{statistics.median(lat):.3f}s mean {statistics.mean(lat):.3f}s "
+            f"p90 {lat[int(0.9 * len(lat))]:.3f}s max {lat[-1]:.3f}s\n"
         )
         sys.stdout.write(out)
+    if args.latencies:
+        args.latencies.write_text(json.dumps(latencies))
     if args.texts:
         args.texts.write_text(json.dumps(texts))
 
