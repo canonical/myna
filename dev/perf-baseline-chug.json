@@ -8,7 +8,7 @@
   },
   "metrics": {
     "streaming": {
-      "latency_median": 0.16494802999659441,
+      "latency_median": 0.17379333300050348,
       "latency_p95": 0.27238159586268007,
       "rtf": 1.0197728355621332,
       "cpu_s_per_audio_s": 0.9855192948038177,
