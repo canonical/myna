@@ -35,43 +35,45 @@ export function cgroupRoot(getenv = GLib.getenv) {
 }
 
 /**
- * Whether any app or service of the snap other than the daemon has processes
- * under `root`: a `myna` command in a terminal, a Settings helper. Stopping
- * the daemon would not let the refresh through while one runs.
- * @param {string} root
- * @param {number} [depth]
+ * Whether any app or service of the snap other than the daemon has
+ * processes, from the `cgroup.procs` files that are not empty.
+ * @param {string[]} nonEmpty - paths of those files.
  * @returns {boolean}
  */
-export function othersAlive(root, depth = 4) {
-    let children;
-    try {
-        children = Gio.File.new_for_path(root).enumerate_children(
-            'standard::name,standard::type', Gio.FileQueryInfoFlags.NONE, null);
-    } catch {
-        return false;
+export function othersAlive(nonEmpty) {
+    return nonEmpty.some(path => {
+        const scope = path.split('/').at(-2) ?? '';
+        return scope.startsWith('snap.myna.') && scope !== UNIT;
+    });
+}
+
+/**
+ * Look under `root` for another app of the snap with processes: a `myna`
+ * command in a terminal, a Settings helper. Stopping the daemon would not let
+ * the refresh through while one runs.
+ * @param {string|null} root
+ * @param {function(boolean): void} done
+ */
+export function scanOthers(root, done) {
+    if (!root) {
+        done(false);
+        return;
     }
     try {
-        for (let info = children.next_file(null); info; info = children.next_file(null)) {
-            if (info.get_file_type() !== Gio.FileType.DIRECTORY)
-                continue;
-            const name = info.get_name();
-            const path = GLib.build_filenamev([root, name]);
-            if (name.startsWith('snap.myna.') && name !== UNIT) {
-                try {
-                    const [, bytes] = GLib.file_get_contents(GLib.build_filenamev([path, 'cgroup.procs']));
-                    if (new TextDecoder().decode(bytes).trim() !== '')
-                        return true;
-                } catch {
-                    // gone while looking
-                }
+        const proc = Gio.Subprocess.new(
+            ['grep', '-rsl', '--include=cgroup.procs', '.', root],
+            Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
+        proc.communicate_utf8_async(null, null, (_proc, res) => {
+            try {
+                const [, out] = proc.communicate_utf8_finish(res);
+                done(othersAlive((out ?? '').split('\n').filter(Boolean)));
+            } catch {
+                done(false);
             }
-            if (depth > 0 && othersAlive(path, depth - 1))
-                return true;
-        }
+        });
     } catch {
-        return false;
+        done(false);
     }
-    return false;
 }
 
 export class DaemonYield {

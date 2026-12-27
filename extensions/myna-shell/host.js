@@ -30,7 +30,7 @@ import {readPackaging} from './daemonPackaging.js';
 import {resolveHudLaunch} from './resolve.js';
 import {SNAPD_SOCKET, SOCKET_ENV, SnapdWatch, pollSeconds} from './snapdWatch.js';
 import {
-    DaemonYield, FAST_POLL_SECONDS, UNIT as DAEMON_UNIT, cgroupRoot, othersAlive,
+    DaemonYield, FAST_POLL_SECONDS, UNIT as DAEMON_UNIT, cgroupRoot, scanOthers,
 } from './daemonYield.js';
 import {IDLE_EXIT_ENV, IDLE_EXIT_SECONDS, quitWhenIdle, wantsPill} from './idleExit.js';
 import {
@@ -1194,11 +1194,19 @@ export class OverlayHost {
     /** Stop the daemon once nothing else of the snap runs and snapd holds a
      * refresh back, and start it again when no refresh comes (daemonYield.js). */
     _stepAside(held) {
+        const idle = !this._subprocess && this._waitingForWork && this._proxy.present;
+        if (held && idle && !this._daemonYield.aside)
+            scanOthers(cgroupRoot(), others => this._decideAside(held, others));
+        else
+            this._decideAside(held, false);
+    }
+
+    _decideAside(held, others) {
         const act = this._daemonYield.decide(GLib.get_monotonic_time() / 1000, {
             held,
             childrenGone: !this._subprocess && this._waitingForWork,
             daemonUp: this._proxy.present,
-            others: held && (root => root !== null && othersAlive(root))(cgroupRoot()),
+            others,
         });
         if (this._daemonYield.aside && !this._fastPollId) {
             this._fastPollId = GLib.timeout_add_seconds(
