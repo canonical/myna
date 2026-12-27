@@ -73,23 +73,23 @@ editor=gate-editor-$$
 systemd-run --user --collect --unit="$editor" --setenv=WAYLAND_DISPLAY="$WAYLAND_DISPLAY" gnome-text-editor --new-window >/dev/null 2>&1
 sleep 4
 
-before=$(wc -l <"$HOME/snap/myna/common/.config/glib-2.0/settings/history.jsonl" 2>/dev/null || echo 0)
+before=$({ wc -l <"$HOME/snap/myna/common/.config/glib-2.0/settings/history.jsonl"; } 2>/dev/null || echo 0)
 say "toggle on"
-busctl --user call "${D[@]}" Toggle >/dev/null
+timeout 60 busctl --user call "${D[@]}" Toggle >/dev/null || say "note: Toggle did not return in 60 s (rc $?)"
 # The HUD and the engine's CUDA context come up some seconds after the press
 # (a cold model loads first): wait for both, up to a minute.
 hud=
 gpu=
 for _ in $(seq 60); do
     [ -n "$hud" ] || hud=$(systemctl --user list-units --no-legend 'snap.myna.hud-*.scope' | grep running)
-    gpu=$(sudo -n nvidia-smi --query-compute-apps=pid,name --format=csv,noheader 2>&1)
+    gpu=$(sudo -n timeout 20 nvidia-smi --query-compute-apps=pid,name --format=csv,noheader 2>&1)
     [ -n "$hud" ] && grep -q "/snap/$snap/.*python" <<<"$gpu" && break
     sleep 1
 done
 say "hud: $hud"
 say "gpu apps (recording): $(tr '\n' ';' <<<"$gpu")"
 sleep 3
-busctl --user call "${D[@]}" Toggle >/dev/null
+timeout 60 busctl --user call "${D[@]}" Toggle >/dev/null || say "note: Toggle did not return in 60 s (rc $?)"
 # A cold model loads inside the first dictation (Parakeet's takes tens of seconds).
 history=$HOME/snap/myna/common/.config/glib-2.0/settings/history.jsonl
 for _ in $(seq 120); do
@@ -100,11 +100,11 @@ for _ in $(seq 120); do
         sleep 1
         continue
     fi
-    [ "$(wc -l <"$history" 2>/dev/null || echo 0)" -gt "$before" ] && [ "$(prop State)" = idle ] && break
+    [ "$({ wc -l <"$history"; } 2>/dev/null || echo 0)" -gt "$before" ] && [ "$(prop State)" = idle ] && break
     sleep 1
 done
 sleep 1
-after=$(wc -l <"$history" 2>/dev/null || echo 0)
+after=$({ wc -l <"$history"; } 2>/dev/null || echo 0)
 say "records $before -> $after; last: $(tail -n1 "$HOME/snap/myna/common/.config/glib-2.0/settings/history.jsonl" | cut -c1-300)"
 
 # shellcheck disable=SC2024 # the files are the user's
