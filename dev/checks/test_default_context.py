@@ -1,5 +1,8 @@
 # ruff: noqa: PT009 - stdlib unittest without pytest; approval in lint-suppressions.toml
-"""The default-context gate names a loop on the default context and spares tests and own contexts."""
+"""The default-context gate names a loop on the default context.
+
+It spares tests and loops on a context of their own.
+"""
 
 import tempfile
 import unittest
@@ -35,8 +38,7 @@ class DefaultContextTests(unittest.TestCase):
     def test_a_context_of_its_own_passes(self):
         self.assertEqual(
             scan(
-                "let c = glib::MainContext::new();\n"
-                "let l = glib::MainLoop::new(Some(&c), false);\n"
+                "let c = glib::MainContext::new();\nlet l = glib::MainLoop::new(Some(&c), false);\n"
             ),
             [],
         )
