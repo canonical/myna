@@ -19,6 +19,10 @@ use super::launch::{Child, is_executable};
 use super::machine::{Action, EXIT_CANNOT_HOST, Event, Machine, Note};
 use super::{DAEMON_BUS_NAME, DAEMON_OBJECT_PATH, escape, launch};
 
+/// How long the pill stays hidden before the HUD quits, to be started again
+/// when the daemon has something to show (see [`wanted`]).
+const IDLE_EXIT_S: &str = "20";
+
 struct Supervisor {
     what: Child,
     machine: Machine,
@@ -32,6 +36,8 @@ struct Supervisor {
     quitting: bool,
     /// The daemon owns its bus name, as of the last time that changed.
     daemon_up: bool,
+    /// Watches the daemon's properties for work for a HUD that quit idle.
+    work: Option<gio::SignalSubscription>,
     /// Escape, held for this child's pill: only the HUD's supervisor has it.
     escape: Option<Rc<escape::Hold>>,
     main_loop: glib::MainLoop,
@@ -201,6 +207,9 @@ fn spawn(shared: &Shared) {
     if shared.borrow().escape.is_some() {
         launcher.setenv("MYNA_HUD_ESCAPE", "host", true);
     }
+    if shared.borrow().what == Child::Hud {
+        launcher.setenv("MYNA_HUD_IDLE_EXIT_S", IDLE_EXIT_S, true);
+    }
     match launcher.spawn(&args) {
         Ok(child) => {
             {
@@ -267,7 +276,14 @@ pub fn run() -> i32 {
         }
         let shared: Shared = Rc::new(RefCell::new(Supervisor {
             what,
-            machine: grace.map_or_else(Machine::new, |ms| Machine::new().with_grace(ms)),
+            machine: {
+                let machine = grace.map_or_else(Machine::new, |ms| Machine::new().with_grace(ms));
+                if what == Child::Hud {
+                    machine.quitting_when_idle()
+                } else {
+                    machine
+                }
+            },
             kind,
             conn: None,
             child: None,
@@ -276,6 +292,7 @@ pub fn run() -> i32 {
             started: std::time::Instant::now(),
             quitting: false,
             daemon_up: false,
+            work: None,
             escape: hold.clone().filter(|_| what == Child::Hud),
             main_loop: main_loop.clone(),
             all: Rc::clone(&all),
@@ -300,6 +317,9 @@ pub fn run() -> i32 {
                     shared.borrow_mut().conn = Some(conn.clone());
                     shared.borrow_mut().daemon_up = true;
                     feed(shared, Event::NameOwned);
+                    if shared.borrow().what == Child::Hud {
+                        follow_work(shared, &conn);
+                    }
                 }
             }
             if let Some(hold) = &hold_up {
@@ -309,6 +329,7 @@ pub fn run() -> i32 {
         move |_, _| {
             for shared in lost.iter() {
                 shared.borrow_mut().daemon_up = false;
+                shared.borrow_mut().work.take();
                 feed(shared, Event::NameLost);
             }
             if let Some(hold) = &hold_down {
@@ -332,6 +353,52 @@ pub fn run() -> i32 {
     watch_display(&supervisors, Display::connect(kind, &env), kind, &env);
     main_loop.run();
     0
+}
+
+/// Whether a daemon's changed properties say a pill is wanted: a state other
+/// than idle, or an activity.
+fn wanted(changed: &glib::VariantDict) -> bool {
+    let state = changed.lookup::<String>("State").ok().flatten();
+    if state.is_some_and(|state| state != "idle") {
+        return true;
+    }
+    changed
+        .lookup::<String>("Activity")
+        .ok()
+        .flatten()
+        .and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok())
+        .is_some_and(|activity| {
+            activity
+                .get("kind")
+                .is_some_and(serde_json::Value::is_string)
+        })
+}
+
+/// Feed [`Event::Wanted`] whenever the daemon's properties change to want a
+/// pill, for a HUD that quit idle and waits to be started.
+fn follow_work(shared: &Shared, conn: &gio::DBusConnection) {
+    let weak = Rc::downgrade(shared);
+    let id = conn.subscribe_to_signal(
+        Some(DAEMON_BUS_NAME),
+        Some("org.freedesktop.DBus.Properties"),
+        Some("PropertiesChanged"),
+        Some(DAEMON_OBJECT_PATH),
+        Some(escape::INTERFACE),
+        gio::DBusSignalFlags::NONE,
+        move |signal| {
+            let Some(shared) = weak.upgrade() else { return };
+            let Some((_, changed, _)) = signal
+                .parameters
+                .get::<(String, glib::VariantDict, Vec<String>)>()
+            else {
+                return;
+            };
+            if wanted(&changed) {
+                feed(&shared, Event::Wanted);
+            }
+        },
+    );
+    shared.borrow_mut().work = Some(id);
 }
 
 /// Stop what the host runs and leave.
