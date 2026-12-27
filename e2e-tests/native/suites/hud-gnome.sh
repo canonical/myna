@@ -14,6 +14,7 @@
 #   3b. the renderer quits by itself when idle and is back for the next
 #      dictation, with the extension active and no crash backoff logged
 #   4. nothing of the extension's in the Shell's errors
+# shellcheck disable=SC2016 # the commands expand in the VM
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
 source "$(dirname "$0")/../../suites/lib.sh"
