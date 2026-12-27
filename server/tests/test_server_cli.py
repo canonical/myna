@@ -564,3 +564,43 @@ async def test_an_adapter_that_verifies_its_device_does_so_at_start_without_dela
     with contextlib.suppress(asyncio.CancelledError):
         await task
     assert cancelled == [True], "a shutdown left the check running"
+
+
+async def test_preload_loads_after_the_bind_so_a_capability_scan_is_answered(tmp_path, monkeypatch):
+    """--preload moves the model load off the first press, not in front of the
+    socket: a scan during the load would otherwise time out and list the model
+    as silent."""
+    import asyncio
+
+    from myna.server import cli
+    from myna.testbed.fake import FakeAdapter
+
+    started, release, loaded = asyncio.Event(), asyncio.Event(), []
+
+    class Loading(FakeAdapter):
+        async def _load_model(self):
+            started.set()
+            await release.wait()
+            loaded.append(True)
+
+    monkeypatch.setattr(cli, "build_adapter", lambda args: Loading())
+    args = build_parser().parse_args(
+        ["--socket", str(tmp_path / "myna.sock"), "--adapter", "fake", "--preload"]
+    )
+    task = asyncio.ensure_future(cli.serve(args))
+    for _ in range(200):
+        if args.socket.exists() or task.done():
+            break
+        await asyncio.sleep(0.01)
+
+    assert args.socket.exists(), "the bind waited for the model load"
+    await asyncio.wait_for(started.wait(), timeout=5)
+    release.set()
+    for _ in range(200):
+        if loaded:
+            break
+        await asyncio.sleep(0.01)
+    assert loaded == [True]
+    task.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await task
