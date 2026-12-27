@@ -51,14 +51,6 @@ impl HudStyle {
     }
 }
 
-/// The idle-exit period a launcher asks for in `MYNA_HUD_IDLE_EXIT_S`: whole
-/// seconds, at least one. Anything else leaves the HUD resident, which is what
-/// a launcher that does not know about the variable gets.
-pub fn idle_exit_after(value: Option<&str>) -> Option<std::time::Duration> {
-    let secs: u64 = value?.trim().parse().ok()?;
-    (secs > 0).then(|| std::time::Duration::from_secs(secs))
-}
-
 /// Icon choice for a descriptor's severity (RC19). Only a live session shows
 /// a microphone: a critical error gets the mic-with-slash (the microphone
 /// genuinely may be at fault), and a recoverable notice an information glyph,

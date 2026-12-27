@@ -24,6 +24,7 @@ pub mod control;
 pub mod debug;
 pub mod diarization;
 pub mod events;
+pub mod idle_exit;
 pub mod join;
 pub mod language;
 pub mod locale;
