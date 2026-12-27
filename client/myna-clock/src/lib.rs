@@ -373,8 +373,10 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// The pending [`Backstop`]s, served by one thread. Callers hand over a
-/// duration and the thread stamps the deadline with its own reading.
+/// The pending [`Backstop`]s, served by one thread. Callers stamp the
+/// deadline with the reading of the OS clock and the thread is woken only when
+/// that deadline is earlier than the one it already sleeps for: a client that
+/// registers and cancels a backstop for every message costs it nothing.
 struct Wheel {
     state: Mutex<State>,
     changed: Condvar,
@@ -383,9 +385,22 @@ struct Wheel {
 
 #[derive(Default)]
 struct State {
-    inbox: Vec<(u64, Duration, Arc<Slot>)>,
     due: BTreeMap<(std::time::Instant, u64), Arc<Slot>>,
     at: HashMap<u64, std::time::Instant>,
+    parked: Parked,
+}
+
+/// How long the wheel's thread waits for a first deadline before it parks.
+const IDLE: Duration = Duration::from_secs(1);
+
+/// What the wheel's thread is doing.
+#[derive(Default, Clone, Copy)]
+enum Parked {
+    /// Going through the entries: it looks at them again before it sleeps.
+    #[default]
+    Running,
+    Until(std::time::Instant),
+    Forever,
 }
 
 fn wheel() -> &'static Wheel {
@@ -409,16 +424,24 @@ fn wheel() -> &'static Wheel {
 impl Wheel {
     fn add(&self, duration: Duration, slot: &Arc<Slot>) -> u64 {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
-        lock(&self.state)
-            .inbox
-            .push((id, duration, Arc::clone(slot)));
-        self.changed.notify_one();
+        let at = std::time::Instant::now() + duration;
+        let mut state = lock(&self.state);
+        state.at.insert(id, at);
+        state.due.insert((at, id), Arc::clone(slot));
+        let wake = match state.parked {
+            Parked::Running => false,
+            Parked::Until(until) => at < until,
+            Parked::Forever => true,
+        };
+        drop(state);
+        if wake {
+            self.changed.notify_one();
+        }
         id
     }
 
     fn remove(&self, id: u64) {
         let mut state = lock(&self.state);
-        state.inbox.retain(|(queued, ..)| *queued != id);
         if let Some(at) = state.at.remove(&id) {
             state.due.remove(&(at, id));
         }
@@ -427,13 +450,9 @@ impl Wheel {
 
 fn wheel_thread(wheel: &'static Wheel) {
     let mut state = lock(&wheel.state);
+    let mut idle_over = false;
     loop {
         let now = std::time::Instant::now();
-        for (id, duration, slot) in std::mem::take(&mut state.inbox) {
-            let at = now + duration;
-            state.at.insert(id, at);
-            state.due.insert((at, id), slot);
-        }
         while let Some(entry) = state.due.first_entry() {
             let (at, id) = *entry.key();
             if at > now {
@@ -446,19 +465,38 @@ fn wheel_thread(wheel: &'static Wheel) {
                 waker.wake();
             }
         }
-        state = match state.due.keys().next().map(|&(at, _)| at) {
+        // With nothing due it stays up for a moment: a client that sets and
+        // meets a timeout per message would else wake it for each one. A
+        // deadline further off than that is noticed when it wakes.
+        let first = state.due.keys().next().map(|&(at, _)| at);
+        let sleep_until = match (first, idle_over) {
+            (Some(at), _) => Some(at),
+            (None, false) => Some(now + IDLE),
+            (None, true) => None,
+        };
+        state.parked = sleep_until.map_or(Parked::Forever, Parked::Until);
+        idle_over = false;
+        state = match sleep_until {
             Some(at) => {
-                wheel
+                let (state, timed_out) = wheel
                     .changed
                     .wait_timeout(state, at.saturating_duration_since(now))
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .0
+                    .map_or_else(
+                        |poisoned| {
+                            let (state, result) = poisoned.into_inner();
+                            (state, result.timed_out())
+                        },
+                        |(state, result)| (state, result.timed_out()),
+                    );
+                idle_over = timed_out && first.is_none();
+                state
             }
             None => wheel
                 .changed
                 .wait(state)
                 .unwrap_or_else(std::sync::PoisonError::into_inner),
         };
+        state.parked = Parked::Running;
     }
 }
 
@@ -540,7 +578,7 @@ mod tests {
         let id = held.entry.as_ref().map(|(id, _)| *id).unwrap();
         let known = |id| {
             let state = lock(&wheel().state);
-            state.at.contains_key(&id) || state.inbox.iter().any(|(queued, ..)| *queued == id)
+            state.at.contains_key(&id)
         };
         let deadline = Real::now() + Duration::from_secs(5);
         while !known(id) && Real::now() < deadline {
