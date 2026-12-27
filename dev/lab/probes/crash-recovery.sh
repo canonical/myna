@@ -32,6 +32,10 @@ if [ "$LAB_DESKTOP" != gnome ] && [ -x myna-hud-host ] && [ -x myna-hud ]; then
 fi
 
 if [ "$LAB_DESKTOP" = kde ]; then timeout 60 ibus start --type kde-wayland >/dev/null 2>&1; sleep 2; fi
+# Keep the core of an IBus daemon that crashes (no download: kernel core files, no coredump package).
+sudo -n sysctl -qw kernel.core_pattern="$PWD/out/core.%e.%p" 2>/dev/null
+for p in $(pgrep -u "$USER" -x ibus-daemon); do sudo -n prlimit --pid "$p" --core=unlimited:unlimited; done
+dpkg-query -W ibus libibus-1.0-5 libglib2.0-0t64 > out/ibus-pkgs.txt 2>&1
 field_start || { echo "no field app"; exit 1; }
 
 # A microphone that never goes quiet, so no dictation ends for silence.
