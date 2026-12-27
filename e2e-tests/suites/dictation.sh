@@ -129,7 +129,9 @@ assert_dict "another window, with no text field, takes the focus" \
 assert_dict "the utterance ends on the focus loss" 'wait_until 20 dictation_state_is idle'
 assert_dict "the rest of the transcript was dropped" "sleep 2; field_is plain '$FIRST'"
 dict 'other_window_stop'
-assert_dict "the plain field is focused afresh" 'field_focus other && field_focus plain'
+# Cleared, then refocused: GNOME Shell keeps a cleared field's old surrounding
+# text until focus moves, so the next dictation would open with a space.
+assert_dict "the field is cleared and focused afresh" 'field_clear && field_focus other && field_focus plain'
 evidence 3b
 
 echo "-- 4. the bound key starts and stops a dictation"
