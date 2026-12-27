@@ -67,7 +67,6 @@ dict 'mic_start myna-shot/speech.wav'
 assert_dict "the daemon logs at the debug tier" 'daemon_debug on'
 assert_dict "the field app is up" 'field_start'
 assert_dict "the virtual keyboard is up" 'keys_start'
-dict 'key escape'
 assert_dict "the field is focused and the window active" 'field_focus plain'
 assert_dict "the field starts empty" 'field_clear'
 dict dictation_toggle
@@ -129,7 +128,6 @@ assert_dict "the extension registered with the daemon" 'wait_until 30 hud_regist
 assert_dict "the virtual microphone is the default source" 'mic_make_default && default_source_is myna-e2e-mic'
 dict 'mic_start myna-shot/speech.wav'
 assert_dict "the virtual keyboard is up" 'keys_start'
-dict 'key escape'
 assert_dict "the field app is up" 'field_start'
 assert_dict "the field is focused" 'field_focus plain'
 dict dictation_toggle

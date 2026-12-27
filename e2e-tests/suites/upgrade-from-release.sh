@@ -117,7 +117,6 @@ assert_on "v0.3.3's daemon is restarted onto them" 'systemctl --user restart sna
 assert_on "the daemon is idle again" "$LIB; wait_until 60 dictation_state_is idle"
 assert_on "the virtual microphone is made the default source" "$LIB; mic_make_default"
 assert_dict "the virtual keyboard is up" 'keys_start'
-dict 'key escape'
 assert_dict "the field app is up" 'field_start'
 assert_dict "the field is focused and the window active" 'field_focus plain'
 speak

@@ -50,9 +50,7 @@ assert_dict "the virtual microphone is the default source" 'default_source_is my
 dict 'mic_start myna-shot/speech.wav'
 assert_dict "the daemon logs at the debug tier" 'daemon_debug on'
 assert_dict "the field app is up" 'field_start'
-# GNOME starts in the Overview, where a new window is not focused.
 assert_dict "the virtual keyboard is up" 'keys_start'
-dict 'key escape'
 assert_dict "the field is focused and the window active" 'field_focus plain'
 
 echo "-- 1. a toggle dictates into a plain field"

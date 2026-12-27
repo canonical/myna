@@ -49,7 +49,6 @@ fi
 assert_dict "the HUD is registered with the daemon" 'wait_until 60 hud_registered'
 assert_dict "the virtual microphone is made the default source" 'mic_make_default'
 assert_dict "the virtual keyboard is up" 'keys_start'
-dict 'key escape'
 assert_dict "the field app is up" 'field_start'
 
 # dictate LABEL CLIP: one dictation as a person does it, the clip's length

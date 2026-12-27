@@ -108,6 +108,12 @@ case $CMD in
             timeout -k 10 "${PULL_TIMEOUT_S:-480}" "$0" pull-once --release "$RELEASE" --desktop "$E2E_DESKTOP" || rc=$?
             [ "$rc" != 0 ] || exit 0
             if lxc info "$VM" >/dev/null 2>&1; then lxc delete --force "$VM" >/dev/null 2>&1 || true; fi
+            # An import killed part way leaves the volume it was restoring,
+            # which the next attempt refuses ("Cannot restore volume, already
+            # exists on target"): run 52061779193 fell back to provisioning
+            # for 15 minutes over it.
+            lxc storage volume delete "${E2E_POOL:-$(lxc profile device get default root pool 2>/dev/null || echo default)}" \
+                "virtual-machine/$VM" >/dev/null 2>&1 || true
             [ "$rc" != 4 ] || exit 1
             echo "== pull attempt $attempt failed (exit $rc)" >&2
         done

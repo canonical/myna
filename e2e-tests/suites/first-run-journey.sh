@@ -57,8 +57,6 @@ else
 fi
 assert_dict "the virtual microphone is made the default source" 'mic_make_default'
 assert_dict "the virtual keyboard is up" 'keys_start'
-# GNOME starts in the Overview, where a new window is not focused.
-dict 'key escape'
 # The field app is GTK4 (python3-gi): the rig stage of provisioning installs its
 # typelib, which a bare Xubuntu noble lacks.
 assert_on "the field app's GTK4 typelib is installed" \

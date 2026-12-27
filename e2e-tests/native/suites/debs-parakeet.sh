@@ -45,7 +45,6 @@ assert_dict "the virtual microphone is made the default source" 'mic_make_defaul
 dict 'mic_start myna-shot/clip.wav'
 assert_dict "the field app is up" 'field_start'
 assert_dict "the virtual keyboard is up" 'keys_start'
-dict 'key escape'
 assert_dict "the field is focused" 'field_focus plain'
 assert_dict "the field starts empty" 'field_clear'
 dict dictation_toggle

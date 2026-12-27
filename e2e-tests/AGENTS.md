@@ -200,8 +200,9 @@ edge myna snap unless `E2E_MYNA_SNAP=PATH` names one built from the tree
 (`make snap-myna`), which `run-suite.sh` installs over it in each run. It drives the daemon through
 its D-Bus `Toggle` and reads `State`/`AudioPeak` from it; one case presses a
 bound key through `tools/uinput-keys.py`, a virtual keyboard on the real seat
-(the same on both desktops; it also presses Escape to leave GNOME's initial
-Overview, where a new window is not focused). Helpers are in
+(the same on both desktops). `keys_start` and `field_focus` leave GNOME's initial
+Overview, where a new window is not focused, by clearing the shell's `OverviewActive`
+(`overview_leave`); a suite does not press Escape for it. Helpers are in
 `tools/dictation-lib.sh`. On Xubuntu and Plasma it also runs the
 `myna-hud-host` supervisor from the build (what the deb's autostart entry
 runs) so the HUD pill exists; the VM has no deb. CI builds the tree's myna snap and passes it

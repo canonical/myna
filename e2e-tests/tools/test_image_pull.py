@@ -29,8 +29,14 @@ esac
 LXC = """#!/bin/bash
 case "$1" in
 info) [ -e "$STATE/vm" ] ;;
-import) cat > /dev/null; touch "$STATE/vm" ;;
+import)
+    # The volume exists from the start of an import, and an import that
+    # finds one fails as LXD does.
+    [ ! -e "$STATE/volume" ] || { echo "Error: Create instance from backup: Cannot restore volume, already exists on target" >&2; exit 1; }
+    touch "$STATE/volume"; cat > /dev/null; touch "$STATE/vm" ;;
 delete) rm -f "$STATE/vm"; echo x >> "$STATE/deleted" ;;
+storage) rm -f "$STATE/volume"; echo "$*" >> "$STATE/volume-deleted" ;;
+profile) echo default ;;
 query) echo '[{"name": "rig"}]' ;;
 esac
 """
@@ -63,6 +69,9 @@ class PullTest(unittest.TestCase):
                 text=True,
                 timeout=60,
             )
+            self.volume_calls = (
+                (state / "volume-deleted").read_text() if (state / "volume-deleted").exists() else ""
+            )
             return r, (state / "deleted").exists()
 
     MANIFEST = json.dumps(
@@ -73,6 +82,12 @@ class PullTest(unittest.TestCase):
             ]
         }
     )
+
+    def test_a_killed_import_leaves_no_volume_for_the_retry_to_trip_on(self):
+        r, _ = self.pull(hangs=1, manifest=self.MANIFEST)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("already exists", r.stderr)
+        self.assertRegex(self.volume_calls, r"storage volume delete \S+ virtual-machine/myna-e2e-gnome-noble")
 
     def test_a_hung_attempt_is_killed_and_retried(self):
         r, _ = self.pull(hangs=1, manifest=self.MANIFEST)
