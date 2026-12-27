@@ -119,15 +119,23 @@ shot --polkit allow \
 step 2 "Sounds off greys Preview, and the daemon follows"
 on 'rm -f myna-shot/out/cues-off.txt myna-shot/out/cues-on.txt' >/dev/null 2>&1
 assert_dict "the PipeWire monitor is up" 'cue_watch_start; wait_until 10 sh -c "[ -s $CUE_LOG ]"'
+# The dictations run with Settings closed: a press while another window has
+# the focus is refused (no text field focused), and the field app is only
+# the active window then.
 shot --polkit allow \
     waitfor:Diagnostics "enabled:Preview sound style" \
     "click:Sounds on start, stop and error@$SW" \
     "$(poll "$(stored sounds false)")" "disabled:Preview sound style" shot:$S/02-sounds-off.png \
-    "sh:bash -c '$INLIB; sleep 2; cue_mark && dictate_once && sleep 1 && cues_since_mark > \$HOME/myna-shot/out/cues-off.txt'" \
+    || { echo "the Sounds switch failed" >&2; FAILED=1; }
+assert_dict "a dictation with sounds off ends" \
+    'field_focus plain && sleep 2 && cue_mark && dictate_once && sleep 1 && cues_since_mark > $HOME/myna-shot/out/cues-off.txt'
+shot --polkit allow \
+    waitfor:Diagnostics "disabled:Preview sound style" \
     "click:Sounds on start, stop and error@$SW" \
     "$(poll "! $(stored sounds false)")" "enabled:Preview sound style" \
-    "sh:bash -c '$INLIB; sleep 2; cue_mark && dictate_once && sleep 1 && cues_since_mark > \$HOME/myna-shot/out/cues-on.txt'" \
     || { echo "the Sounds switch failed" >&2; FAILED=1; }
+assert_dict "a dictation with sounds on ends" \
+    'field_focus plain && sleep 2 && cue_mark && dictate_once && sleep 1 && cues_since_mark > $HOME/myna-shot/out/cues-on.txt'
 assert_on "with sounds off a dictation played no cue" '[ "$(cat myna-shot/out/cues-off.txt)" = 0 ]'
 assert_on "with sounds on it played cues" '[ "$(cat myna-shot/out/cues-on.txt)" -ge 1 ]'
 
@@ -144,9 +152,10 @@ assert_on "the keyfile holds marimba" "$(stored sound-set "'marimba'")"
 assert_on "the daemon accepted the preview of the chosen set" "$(answered ok)"
 
 step 4 "Preview while dictating, and with no daemon, is a toast"
+assert_dict "the plain field is focused again" 'field_focus plain'
 shot --polkit allow \
     waitfor:Diagnostics \
-    "sh:bash -c '$INLIB; field_focus plain; dictation_toggle; wait_until 20 dictation_state_is recording'" \
+    "sh:bash -c '$INLIB; dictation_toggle; wait_until 20 dictation_state_is recording'" \
     "click:Preview sound style" "waitfor:Finish dictating to preview sounds" shot:$S/04-busy.png \
     "$(poll "$(answered com.canonical.Myna.Dictation.Error.Busy)")" \
     "sh:bash -c '$INLIB; dictation_toggle; wait_until 60 dictation_state_is idle'" \
