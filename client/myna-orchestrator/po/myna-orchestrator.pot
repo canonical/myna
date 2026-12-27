@@ -65,6 +65,10 @@ msgstr ""
 msgid "Audio system not responding"
 msgstr ""
 
+#: src/failure.rs:51
+msgid "The audio service restarted, so dictation stopped. Try again."
+msgstr ""
+
 #: src/failure.rs:48
 msgid "No microphone found"
 msgstr ""

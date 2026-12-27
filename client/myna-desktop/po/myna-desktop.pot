@@ -18,10 +18,6 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
-#: ../myna-providers/src/indicator.rs:74
-msgid "Loading model…"
-msgstr ""
-
 #: ../myna-providers/src/indicator.rs:75 ../myna-providers/src/activity.rs:298
 msgid "Listening"
 msgstr ""
