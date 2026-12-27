@@ -113,8 +113,20 @@ if python3 -c "import sys; sys.exit(0 if $PRESS_S < 0.5 else 1)"; then echo "PAS
 echo "== the user journal around the first press (press at $T_PRESS)"
 on "journalctl --user --since @$(python3 -c "print($T_PRESS - 3)") --until @$(python3 -c "print($T_REC + 1)") -o short-precise --no-pager | cut -c1-230 | tail -n 160" | sed 's/^/FIRSTPRESS /'
 
+# The pill invites speech while the model loads: while the clip plays the
+# label says Listening, never a wait, and the level meter moves.
 # shellcheck disable=SC2016 # expands in the VM
-assert_dict "the clip played" 'timeout 120 pw-cat --playback --target $MIC_SINK myna-shot/en-sentence.wav'
+assert_dict "the clip played while the pill said Listening and the level moved" '
+    timeout 120 pw-cat --playback --target $MIC_SINK myna-shot/en-sentence.wav & clip=$!
+    bad=0; peak=0
+    while kill -0 $clip 2>/dev/null; do
+        msg=$(dictation_prop StatusMessage); rms=$(dictation_prop AudioRms)
+        [ "$msg" = Listening ] || { bad=1; echo "pill said: $msg"; }
+        peak=$(python3 -c "print(max($peak, ${rms:-0}))")
+        sleep 0.25
+    done
+    wait $clip; echo "pill peak level $peak"
+    [ $bad = 0 ] && python3 -c "import sys; sys.exit(0 if $peak > 0.01 else 1)"'
 dict dictation_toggle
 assert_dict "idle after the stop" 'wait_until 180 dictation_state_is idle'
 # shellcheck disable=SC2016 # expands in the VM
