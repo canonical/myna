@@ -32,6 +32,9 @@ pub enum Event {
     Spawned { now_ms: u64 },
     /// The host itself is ending, the daemon possibly still up.
     Shutdown,
+    /// The daemon has something for a pill: a state other than idle, or an
+    /// activity.
+    Wanted,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,6 +90,10 @@ pub struct Machine {
     /// The daemon holds our `RegisterClient` (its registry dies with it).
     registered: bool,
     grace_ms: u64,
+    /// The child was asked to quit when idle: a clean exit is that, and it
+    /// stays down until the daemon has something to show.
+    quits_idle: bool,
+    parked: bool,
 }
 
 impl Default for Machine {
@@ -105,7 +112,18 @@ impl Machine {
             dormant: false,
             registered: false,
             grace_ms: TERM_GRACE_MS,
+            quits_idle: false,
+            parked: false,
         }
+    }
+
+    /// The child quits by itself when idle, and is started again on
+    /// [`Event::Wanted`], so that no snap app is left running for snapd to
+    /// wait on.
+    #[must_use]
+    pub fn quitting_when_idle(mut self) -> Self {
+        self.quits_idle = true;
+        self
     }
 
     /// How long a terminated HUD may take before it is killed.
@@ -134,6 +152,14 @@ impl Machine {
                 vec![]
             }
             Event::Exited { code, now_ms } => self.exited(code, now_ms),
+            Event::Wanted => {
+                if self.parked && self.startable() && self.child == Child::None {
+                    self.parked = false;
+                    vec![Action::Spawn]
+                } else {
+                    vec![]
+                }
+            }
             Event::SpawnFailed { now_ms } => self.exited(None, now_ms),
             Event::RestartDue => {
                 if self.child == Child::Backoff && self.owned {
@@ -191,6 +217,7 @@ impl Machine {
             return vec![];
         }
         self.owned = false;
+        self.parked = false;
         // The registry went with the daemon.
         self.registered = false;
         // A new daemon lifetime is a fresh incident.
@@ -248,6 +275,10 @@ impl Machine {
                     actions.push(Action::Log(Note::CannotHost));
                     return actions;
                 }
+                if self.quits_idle && code == Some(0) {
+                    self.parked = true;
+                    return vec![];
+                }
                 let uptime = now_ms.saturating_sub(since_ms);
                 if uptime >= HEALTHY_UPTIME_MS {
                     self.failures = 0;
@@ -277,6 +308,67 @@ mod tests {
             code: Some(1),
             now_ms,
         })
+    }
+
+    fn idle_quitter() -> Machine {
+        let mut m = Machine::new().quitting_when_idle();
+        m.step(Event::NameOwned);
+        m.step(Event::Spawned { now_ms: 0 });
+        m
+    }
+
+    #[test]
+    fn a_clean_exit_of_an_idle_quitter_is_not_a_failure() {
+        let mut m = idle_quitter();
+        let actions = m.step(Event::Exited {
+            code: Some(0),
+            now_ms: 30_000,
+        });
+        assert_eq!(actions, <[Action; 0]>::default());
+        assert!(!m.has_child());
+    }
+
+    #[test]
+    fn work_starts_a_parked_idle_quitter_once() {
+        let mut m = idle_quitter();
+        m.step(Event::Exited {
+            code: Some(0),
+            now_ms: 30_000,
+        });
+        assert_eq!(m.step(Event::Wanted), [Action::Spawn]);
+        m.step(Event::Spawned { now_ms: 31_000 });
+        assert_eq!(m.step(Event::Wanted), <[Action; 0]>::default());
+    }
+
+    #[test]
+    fn work_changes_nothing_while_the_hud_runs_or_is_not_parked() {
+        let mut m = idle_quitter();
+        assert_eq!(m.step(Event::Wanted), <[Action; 0]>::default());
+        let mut plain = running();
+        plain.step(Event::Exited {
+            code: Some(0),
+            now_ms: 30_000,
+        });
+        assert_eq!(plain.step(Event::Wanted), <[Action; 0]>::default());
+    }
+
+    #[test]
+    fn a_crash_of_an_idle_quitter_still_backs_off() {
+        let mut m = idle_quitter();
+        assert_eq!(crash(&mut m, 10), [Action::ArmRestart(BASE_BACKOFF_MS)]);
+    }
+
+    #[test]
+    fn the_daemon_going_while_parked_forgets_the_wait() {
+        let mut m = idle_quitter();
+        m.step(Event::Exited {
+            code: Some(0),
+            now_ms: 30_000,
+        });
+        m.step(Event::NameLost);
+        m.step(Event::NameOwned);
+        m.step(Event::Spawned { now_ms: 40_000 });
+        assert_eq!(m.step(Event::Wanted), <[Action; 0]>::default());
     }
 
     #[test]

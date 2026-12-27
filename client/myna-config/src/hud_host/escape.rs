@@ -18,7 +18,7 @@ use myna_platform_linux::session_keys::{Escape, KdeSessionKeys};
 
 use super::{DAEMON_BUS_NAME, DAEMON_OBJECT_PATH};
 
-const INTERFACE: &str = "com.canonical.Myna.Dictation";
+pub(super) const INTERFACE: &str = "com.canonical.Myna.Dictation";
 
 /// The hold on Escape, if this session has one to give.
 pub struct Hold {
