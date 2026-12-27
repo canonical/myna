@@ -10,7 +10,7 @@ from testbed.test_parakeet import _FakeParakeetModel
 
 from myna.core import AudioFormat, PcmChunk, SessionConfig
 from myna.core.events import Disposition, TranscriptionFinal
-from myna.testbed.language_guard import LanguageGuard, log_mel, verdict
+from myna.testbed.language_guard import GuardRest, LanguageGuard, log_mel, verdict
 from myna.testbed.parakeet import ParakeetAdapter
 
 FORMAT = AudioFormat(sample_rate_hz=16_000, channels=1, sample_width_bytes=2)
@@ -106,13 +106,13 @@ async def audio_of(*parts: bytes):
             yield PcmChunk(data=part[i : i + 16_000], format=FORMAT)
 
 
-async def run(adapter, *parts: bytes, **config):
+async def run(adapter, *parts: bytes, language="en", **config):
     events = []
 
     async def emit(e):
         events.append(e)
 
-    cfg = SessionConfig(audio_format=FORMAT, language="en", **config)
+    cfg = SessionConfig(audio_format=FORMAT, language=language, **config)
     await adapter.run_session(cfg, audio_of(*parts), emit)
     return events
 
@@ -370,3 +370,101 @@ def test_the_detector_does_not_spin_idle_threads_beside_the_decode(tmp_path, mon
     assert len(seen) == 2
     for options in seen:
         assert options.get_session_config_entry("session.intra_op.allow_spinning") == "0"
+
+
+class _Clock:
+    def __init__(self):
+        self.now = 0.0
+
+    def __call__(self):
+        return self.now
+
+
+def _rest():
+    clock = _Clock()
+    return GuardRest(clock), clock
+
+
+def _sessions(rest, n, inside=True, language="en"):
+    """How many of ``n`` sessions listened."""
+    listened = 0
+    for _ in range(n):
+        if rest.due(language):
+            listened += 1
+            rest.heard(inside)
+    return listened
+
+
+def test_a_language_heard_three_times_stops_being_listened_for_except_one_session_in_four():
+    rest, _ = _rest()
+    assert _sessions(rest, 3) == 3
+    assert [rest.due("en") for _ in range(8)] == [False, False, False, True] * 2
+
+
+def test_a_first_window_outside_the_languages_makes_every_session_listen_again():
+    rest, _ = _rest()
+    _sessions(rest, 3)
+    assert not rest.due("en")
+    rest.heard(False)
+    assert [rest.due("en") for _ in range(3)] == [True] * 3
+
+
+def test_a_pause_makes_every_session_listen_again():
+    rest, clock = _rest()
+    _sessions(rest, 3)
+    clock.now = 30.0
+    assert not rest.due("en")
+    clock.now = 30.0 + 61.0
+    assert rest.due("en")
+    assert _sessions(rest, 3) == 3
+
+
+def test_another_language_setting_makes_every_session_listen_again():
+    rest, _ = _rest()
+    _sessions(rest, 3)
+    assert not rest.due("en")
+    assert rest.due("de")
+    assert rest.due(None)
+
+
+@pytest.mark.asyncio
+async def test_the_detector_rests_after_three_confirmed_sessions_and_a_switch_is_flagged_by_the_next_probe():
+    heard = []
+    spoken = ["en"]
+
+    def detect(window):
+        heard.append(spoken[0])
+        return spoken[0], 0.95
+
+    adapter = ParakeetAdapter(streaming=False, language_detector=detect)
+    adapter._model = _FakeParakeetModel("words")
+    for _ in range(3):
+        assert texts(await run(adapter, tone(8.0), commit="end")) == ["words"]
+    assert len(heard) == 3
+    spoken[0] = "ko"
+    outcomes = [texts(await run(adapter, tone(8.0), commit="end")) for _ in range(3)]
+    # The detector rests for three sessions; Korean is typed as Parakeet hears it.
+    assert outcomes == [["words"]] * 3
+    assert len(heard) == 3
+    # The fourth listens, and says so, within PROBE_EVERY - 1 sessions of the switch.
+    assert texts(await run(adapter, tone(8.0), commit="end")) == ["[Korean speech]"]
+    assert len(heard) == 5  # first window and second window
+
+
+@pytest.mark.asyncio
+async def test_unloading_the_model_makes_the_next_session_listen():
+    seen = []
+
+    def detect(window):
+        seen.append(1)
+        return "en", 0.95
+
+    adapter = ParakeetAdapter(streaming=False, language_detector=detect)
+    adapter._model = _FakeParakeetModel("words")
+    for _ in range(4):
+        await run(adapter, tone(8.0), commit="end")
+    assert len(seen) == 3
+    await adapter.unload()
+    adapter._model = _FakeParakeetModel("words")
+    await run(adapter, tone(8.0), commit="end")
+    assert len(seen) == 4
