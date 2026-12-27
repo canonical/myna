@@ -58,7 +58,7 @@ fn phases_map_to_their_states() {
 fn default_status_messages_match_the_publisher_contract() {
     let cases = [
         (wire::IDLE, ""),
-        (wire::LOADING, "Loading model…"),
+        (wire::LOADING, "Listening"),
         (wire::RECORDING, "Listening"),
         (wire::TRANSCRIBING, "Transcribing"),
         (wire::FINALIZING, "Finishing"),

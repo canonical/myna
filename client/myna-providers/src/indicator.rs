@@ -57,6 +57,9 @@ impl IndicatorState {
     }
 }
 
+/// A cold model load is not announced: capture is live and the speech is
+/// kept, so the user is invited to speak, never told to wait.
+///
 /// The publisher-owned, content-free label for a D-Bus `StatusMessage`.
 ///
 /// This belongs to the indicator boundary rather than `indicator::dbus`:
@@ -68,10 +71,9 @@ impl IndicatorState {
 /// in the HUD text itself, not just from the pill's tint; the message is kept
 /// verbatim (lowercase) after the prefix. Recoverable notices publish the
 /// reason verbatim too — they carry their own severity colour.
-pub fn status_message(state: &IndicatorState, ready_seen: bool) -> String {
+pub fn status_message(state: &IndicatorState) -> String {
     match state {
         IndicatorState::Hidden => String::new(),
-        IndicatorState::Recording if !ready_seen => gettext("Loading model…"),
         IndicatorState::Recording => gettext("Listening"),
         IndicatorState::Transcribing => gettext("Transcribing"),
         IndicatorState::Finalizing => gettext("Finishing"),

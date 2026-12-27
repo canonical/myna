@@ -41,7 +41,7 @@ fn phase_state(phase: &str) -> Option<&'static str> {
 pub fn default_status_message(state: &str) -> &'static str {
     match state {
         wire::IDLE => "",
-        wire::LOADING => "Loading model…",
+        wire::LOADING => "Listening",
         wire::RECORDING => "Listening",
         wire::TRANSCRIBING => "Transcribing",
         wire::FINALIZING => "Finishing",

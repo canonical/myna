@@ -66,16 +66,14 @@ pub fn icon_for_severity(severity: Option<Severity>) -> &'static str {
 /// The pill's colour-class name for this state/severity (feature 004
 /// follow-up, post-manual-test-review): orange for a recoverable notice, red
 /// for a critical error — so severity reads at a glance, not just from text —
-/// and a warm "loading" tint for the cold-model-load phase so it's legible as
-/// distinct from listening (FR-006) by more than its label alone. Every other
-/// state (recording/transcribing/finalizing) gets no colour override — the
-/// label alone is enough to distinguish those (FR-005).
+/// and no tint for a cold model load, which looks like listening because it
+/// is listening. Every other state gets no colour override - the label alone
+/// is enough to distinguish those (FR-005).
 ///
 pub fn pill_color_class(key: DictationState, severity: Option<Severity>) -> Option<&'static str> {
     match severity {
         Some(Severity::Recoverable) => Some("myna-hud-severity-recoverable"),
         Some(Severity::Critical) => Some("myna-hud-severity-critical"),
-        None if key == DictationState::Loading => Some("myna-hud-phase-loading"),
         None => None,
     }
 }
@@ -84,11 +82,8 @@ pub fn pill_color_class(key: DictationState, severity: Option<Severity>) -> Opti
 /// before applying the current one (avoids stale classes lingering across
 /// states).
 ///
-pub const PILL_COLOR_CLASSES: [&str; 3] = [
-    "myna-hud-severity-recoverable",
-    "myna-hud-severity-critical",
-    "myna-hud-phase-loading",
-];
+pub const PILL_COLOR_CLASSES: [&str; 2] =
+    ["myna-hud-severity-recoverable", "myna-hud-severity-critical"];
 
 /// Which wave-ribbon lifecycle phase ([`crate::ribbon`]) a state transition
 /// forces, or `None` when the ribbon manages its own phase internally
@@ -146,8 +141,8 @@ pub struct Pulse {
 /// state, mirroring the ribbon's phase-driven motion with their own
 /// primitives:
 ///
-/// - `loading` → an activity [`Pulse`] at a slow pace, semi-transparent
-///   accent (the "warming up" look).
+/// - `loading` → the plain level, like `recording`: capture is live and the
+///   speech is kept while the model loads, so the user is invited to speak.
 /// - `transcribing` → a faster, fuller [`Pulse`] — the "working on it" feel
 ///   while partial results are being committed.
 /// - `finalizing` → a quick [`Pulse`] — the "done" tail before the pill
@@ -181,14 +176,6 @@ pub fn indicator_state(
     let speed = if reduced_motion { 3.5 } else { 1.0 };
     match (key, severity) {
         (_, Some(_)) => IndicatorState::default(),
-        (DictationState::Loading, _) => IndicatorState {
-            pulse: Some(Pulse {
-                width: 0.20,
-                period_ms: 2000.0 * speed,
-                alpha: 0.45, // semi-transparent accent
-            }),
-            ..Default::default()
-        },
         (DictationState::Transcribing, _) => IndicatorState {
             pulse: Some(Pulse {
                 width: 0.26,
@@ -205,7 +192,7 @@ pub fn indicator_state(
             }),
             ..Default::default()
         },
-        // Recording / Active / Idle: the plain level.
+        // Loading / Recording / Active / Idle: the plain level.
         _ => IndicatorState {
             fraction: level,
             ..Default::default()

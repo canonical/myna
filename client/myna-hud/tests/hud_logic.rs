@@ -68,8 +68,8 @@ fn color_classes() {
     );
     assert_eq!(
         pill_color_class(DictationState::Loading, None),
-        Some("myna-hud-phase-loading"),
-        "loading → warm phase colour class"
+        None,
+        "a cold load looks like listening: no tint"
     );
     for key in [
         DictationState::Recording,
@@ -84,8 +84,7 @@ fn color_classes() {
     }
     assert!(
         PILL_COLOR_CLASSES.contains(&"myna-hud-severity-recoverable")
-            && PILL_COLOR_CLASSES.contains(&"myna-hud-severity-critical")
-            && PILL_COLOR_CLASSES.contains(&"myna-hud-phase-loading"),
+            && PILL_COLOR_CLASSES.contains(&"myna-hud-severity-critical"),
         "every possible colour class is listed in PILL_COLOR_CLASSES"
     );
 }
@@ -159,9 +158,8 @@ fn plain_level_states_report_the_raw_level() {
 }
 
 #[test]
-fn loading_transcribing_finalizing_report_a_pulse() {
+fn transcribing_finalizing_report_a_pulse() {
     for (key, period) in [
-        (DictationState::Loading, 2000.0),
         (DictationState::Transcribing, 1400.0),
         (DictationState::Finalizing, 1000.0),
     ] {
@@ -184,11 +182,7 @@ fn reduced_motion_pulses_are_slower_but_still_move() {
         let s = indicator_state(key, None, 0.0, true);
         s.pulse.unwrap().period_ms
     };
-    for key in [
-        DictationState::Loading,
-        DictationState::Transcribing,
-        DictationState::Finalizing,
-    ] {
+    for key in [DictationState::Transcribing, DictationState::Finalizing] {
         assert!(
             reduced(key) > normal(key) * 3.0,
             "{key:?} still pulses under reduced motion, just slower"
@@ -197,17 +191,10 @@ fn reduced_motion_pulses_are_slower_but_still_move() {
 }
 
 #[test]
-fn loading_pulse_is_semi_transparent() {
-    let loading = indicator_state(DictationState::Loading, None, 0.0, false);
-    let transcribing = indicator_state(DictationState::Transcribing, None, 0.0, false);
-    assert!(
-        loading.pulse.unwrap().alpha < 1.0,
-        "loading uses a semi-transparent accent"
-    );
-    assert!(
-        (transcribing.pulse.unwrap().alpha - 1.0).abs() < f64::EPSILON,
-        "transcribing is a full solid accent"
-    );
+fn loading_shows_the_live_level_not_a_pulse() {
+    let s = indicator_state(DictationState::Loading, None, 0.42, false);
+    assert_eq!(s.fraction, 0.42);
+    assert!(s.pulse.is_none(), "the user is invited to speak");
 }
 
 #[test]
