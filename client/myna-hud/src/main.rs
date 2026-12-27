@@ -253,6 +253,10 @@ fn activate_hosted(app: &adw::Application, host: Option<host::Kind>, profile: Pr
         std::sync::Arc::new(myna_hud::session_keys::report_press),
     ));
     hud.set_escape_hint(escape.can_hint(profile));
+    app.connect_shutdown({
+        let escape = std::rc::Rc::clone(&escape);
+        move |_| escape.release()
+    });
     if let Some(host) = host {
         if let Err(e) = host.install(&hud) {
             myna_core::info_log!("hud", "--host {}: {e}", host.name());
