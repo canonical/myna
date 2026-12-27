@@ -135,25 +135,67 @@ impl X11Clipboard {
         if text.len() > MAX_BYTES {
             return Err(ClipboardError::Refused("the text is too long".into()));
         }
-        let refused = |e: &dyn std::fmt::Display| ClipboardError::Refused(e.to_string());
+        let gone = |e: &dyn std::fmt::Display| ClipboardError::Unavailable(e.to_string());
         *self
             .held
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(text.to_owned());
         self.conn
             .set_selection_owner(self.window, self.atoms.CLIPBOARD, CURRENT_TIME)
-            .map_err(|e| refused(&e))?;
+            .map_err(|e| gone(&e))?;
         let owner = self
             .conn
             .get_selection_owner(self.atoms.CLIPBOARD)
-            .map_err(|e| refused(&e))?
+            .map_err(|e| gone(&e))?
             .reply()
-            .map_err(|e| refused(&e))?
+            .map_err(|e| gone(&e))?
             .owner;
         if owner != self.window {
             return Err(ClipboardError::Refused("the server did not give it".into()));
         }
         Ok(())
+    }
+}
+
+/// An [`X11Clipboard`] made when first needed and made again when its X
+/// connection is gone (Xwayland or the X server restarted), so one dead
+/// connection does not fail every copy until the HUD restarts.
+pub struct Owner<F> {
+    connect: F,
+    live: Option<X11Clipboard>,
+}
+
+impl<F> std::fmt::Debug for Owner<F> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Owner")
+            .field("live", &self.live)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<F: FnMut() -> Result<X11Clipboard, ClipboardError>> Owner<F> {
+    pub fn new(connect: F) -> Self {
+        Self {
+            connect,
+            live: None,
+        }
+    }
+
+    /// Own CLIPBOARD with `text`, on a new connection once when the old one
+    /// is gone.
+    pub fn set(&mut self, text: &str) -> Result<(), ClipboardError> {
+        if let Some(live) = &self.live {
+            match live.set(text) {
+                Err(ClipboardError::Unavailable(_)) => self.live = None,
+                done => return done,
+            }
+        }
+        let made = (self.connect)()?;
+        let done = made.set(text);
+        if !matches!(done, Err(ClipboardError::Unavailable(_))) {
+            self.live = Some(made);
+        }
+        done
     }
 }
 
@@ -247,7 +289,7 @@ fn reply(
 
 /// What the HUD does with the daemon's clipboard requests.
 pub mod hosted {
-    use super::X11Clipboard;
+    use super::{Owner, X11Clipboard};
     use zbus::blocking::{Connection, fdo::PropertiesProxy};
 
     use crate::dbus_consumer::{BUS_NAME, OBJECT_PATH};
@@ -285,7 +327,7 @@ pub mod hosted {
             "com.canonical.Myna.Dictation",
         )?;
         // Connected at the first request: Xwayland starts on demand.
-        let mut owner: Option<X11Clipboard> = None;
+        let mut owner = Owner::new(|| X11Clipboard::connect(None));
         for change in properties.receive_properties_changed()? {
             let Ok(args) = change.args() else { continue };
             let Some(id) = args
@@ -300,14 +342,7 @@ pub mod hosted {
             let Ok(text) = daemon.call::<_, _, String>("TakeClipboard", &(id.as_str(),)) else {
                 continue; // another owner took it first
             };
-            let result = match &owner {
-                Some(owner) => owner.set(&text),
-                None => X11Clipboard::connect(None).and_then(|made| {
-                    let set = made.set(&text);
-                    owner = Some(made);
-                    set
-                }),
-            };
+            let result = owner.set(&text);
             if let Err(e) = &result {
                 myna_core::info_log!("hud-clipboard", "{e}");
             }
