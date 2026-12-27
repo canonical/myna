@@ -161,6 +161,20 @@ impl SessionKeys for KdeSessionKeys {
             gio::DBusSignalFlags::NONE,
             move |_| on_press(),
         );
+        // The match rule goes to the bus without waiting; a reply to a call
+        // on the same connection means the bus has it, so a press that
+        // follows the grab is heard.
+        drop(conn.call_sync(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "GetId",
+            None,
+            None,
+            gio::DBusCallFlags::NONE,
+            2000,
+            gio::Cancellable::NONE,
+        ));
         Ok(Subscription::new(move || {
             drop(signal);
             give_back();
