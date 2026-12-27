@@ -40,12 +40,10 @@ pub fn held(response: &str) -> bool {
     let Some((_, body)) = response.split_once("\r\n\r\n") else {
         return false;
     };
-    serde_json::from_str::<serde_json::Value>(body)
-        .ok()
-        .is_some_and(|v| {
-            v.pointer("/result/refresh-inhibit")
-                .is_some_and(|i| !i.is_null())
-        })
+    serde_json::from_str::<serde_json::Value>(body).is_ok_and(|v| {
+        v.pointer("/result/refresh-inhibit")
+            .is_some_and(|i| !i.is_null())
+    })
 }
 
 /// Ask snapd once. False when it cannot be asked.
@@ -54,18 +52,19 @@ pub fn query(socket: &str, snap: &str) -> bool {
         return false;
     };
     let timeout = Some(Duration::from_secs(2));
-    let _ = stream.set_read_timeout(timeout);
-    let _ = stream.set_write_timeout(timeout);
+    drop(stream.set_read_timeout(timeout));
+    drop(stream.set_write_timeout(timeout));
     let request = format!("GET /v2/snaps/{snap} HTTP/1.0\r\nHost: localhost\r\n\r\n");
     if stream.write_all(request.as_bytes()).is_err() {
         return false;
     }
     let mut response = String::new();
-    let _ = stream.read_to_string(&mut response);
+    drop(stream.read_to_string(&mut response));
     held(&response)
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used, reason = "a test fails by panicking")]
 mod tests {
     use super::*;
     use std::os::unix::net::UnixListener;
@@ -95,7 +94,7 @@ mod tests {
     #[test]
     fn a_snapd_of_our_own_is_asked_over_its_socket() {
         let path = std::env::temp_dir().join(format!("myna-snapd-{}.socket", std::process::id()));
-        let _ = std::fs::remove_file(&path);
+        drop(std::fs::remove_file(&path));
         let listener = UnixListener::bind(&path).expect("bind");
         let server = std::thread::spawn(move || {
             for answer in [
@@ -104,7 +103,7 @@ mod tests {
             ] {
                 let (mut conn, _) = listener.accept().expect("accept");
                 let mut request = [0_u8; 256];
-                let _ = conn.read(&mut request);
+                drop(conn.read(&mut request));
                 conn.write_all(answer.as_bytes()).expect("answer");
             }
         });
@@ -112,7 +111,7 @@ mod tests {
         assert!(query(&path, "myna"), "held");
         assert!(!query(&path, "myna"), "let go");
         server.join().expect("server");
-        let _ = std::fs::remove_file(&path);
+        drop(std::fs::remove_file(&path));
         assert!(!query(&path, "myna"), "no snapd");
     }
 }

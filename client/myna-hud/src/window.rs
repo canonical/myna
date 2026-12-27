@@ -62,6 +62,9 @@ pub(crate) const FADE_HIDDEN_CLASS: &str = "myna-hud-fade-hidden";
 /// sees it itself: the host tells the pill (style.css dims it).
 const HOVER_CLASS: &str = "myna-hud-hover";
 
+/// When to quit and how: see [`HudWindow::set_idle_exit`].
+type IdleExit = (Duration, Rc<dyn Fn()>);
+
 /// The HUD pill overlay window.
 pub struct HudWindow {
     window: gtk::ApplicationWindow,
@@ -75,7 +78,7 @@ pub struct HudWindow {
     pending_hidden: Cell<bool>,
     /// How long a hidden pill may sit idle before the process quits, set by
     /// a launcher that will start it again on demand. See [`Self::set_idle_exit`].
-    idle_exit: RefCell<Option<(Duration, Rc<dyn Fn()>)>>,
+    idle_exit: RefCell<Option<IdleExit>>,
     /// Bumped by every descriptor, so a quit timer armed for an earlier idle
     /// stretch does nothing once the pill has shown again.
     idle_generation: Cell<u32>,
