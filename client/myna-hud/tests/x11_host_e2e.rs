@@ -567,6 +567,32 @@ fn move_pointer(conn: &RustConnection, root: Window, x: i16, y: i16) {
     conn.flush().unwrap();
 }
 
+/// Wait until `window` has held one size and one place for half a second.
+/// The map request carries a provisional size and the HUD places the window
+/// for the final one, so a position read at the map is for a window that
+/// then moves.
+fn wait_until_still(conn: &RustConnection, root: Window, window: Window) -> (Size, Point) {
+    let last = std::cell::Cell::new((
+        Size {
+            width: 0,
+            height: 0,
+        },
+        Point { x: 0, y: 0 },
+        Instant::now(),
+    ));
+    wait_until("the mapped HUD holds still", || {
+        let now = (
+            current_size(conn, window),
+            root_position(conn, root, window),
+        );
+        if now != (last.get().0, last.get().1) {
+            last.set((now.0, now.1, Instant::now()));
+        }
+        last.get().2.elapsed() > Duration::from_millis(500)
+    });
+    (last.get().0, last.get().1)
+}
+
 /// The pill is click-through, so the host looks for the pointer over it and
 /// dims the pill, as GNOME's extension does.
 #[test]
@@ -597,8 +623,7 @@ fn the_x11_host_dims_the_pill_under_the_pointer() {
 
     let mut messages = Vec::new();
     let mapped = next_map(&seen, &mut messages);
-    let size = current_size(&conn, mapped.window);
-    let at = root_position(&conn, root, mapped.window);
+    let (size, at) = wait_until_still(&conn, root, mapped.window);
     let said = |what: &str| std::fs::read_to_string(&log).is_ok_and(|text| text.contains(what));
 
     move_pointer(
