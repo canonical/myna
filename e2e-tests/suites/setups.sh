@@ -207,7 +207,9 @@ assert_soon "the daemon is idle after it" "$LIB && dictation_state_is idle"
 evidence sameagain
 
 step 3b3 "Transcribe: allowed, a recording is saved"
-before=$(on "sudo journalctl -u snap.myna-whisper.server.service --no-pager | grep -c 'Processing audio with duration 00:28'" 2>/dev/null || echo 0)
+# shellcheck disable=SC2016 # expands in the VM
+WHISPER_HEARD='jq -r .model $HOME/snap/myna/common/.config/glib-2.0/settings/history.jsonl 2>/dev/null | grep -c "^myna-whisper$"'
+before=$(on "$WHISPER_HEARD" 2>/dev/null | head -1)
 shot waitfor:Diagnostics "tab:Transcribe" \
     "sh:./myna-config /home/ubuntu/Music/again.wav" \
     "waitfor:again.wav" \
@@ -217,7 +219,7 @@ shot waitfor:Diagnostics "tab:Transcribe" \
     || { echo "the file did not save" >&2; FAILED=1; }
 assert_on "the text is in Documents/Myna" "grep -qiE '$CLIP_WORDS' $DOCS/again.txt"
 assert_on "Whisper, not Parakeet, transcribed it" \
-    "[ \$(sudo journalctl -u snap.myna-whisper.server.service --no-pager | grep -c 'Processing audio with duration 00:28') -gt ${before:-0} ]"
+    "[ \$($WHISPER_HEARD) -gt ${before:-0} ]"
 assert_soon "the daemon never recorded for it and is idle" "$LIB && dictation_state_is idle"
 evidence transcribed
 
