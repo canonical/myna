@@ -924,6 +924,16 @@ def test_model_files_prefers_an_fp16_encoder_on_cuda_only(tmp_path):
     assert (on_cpu.precision, on_cpu.encoder) == ("fp32", str(tmp_path / FP32_ENCODER_FILE))
 
 
+def test_model_files_keeps_fp32_for_a_batch_server_that_has_it(tmp_path):
+    _touch(tmp_path, FP32_ENCODER_FILE, FP16_ENCODER_FILE, FP32_JOINT_FILE)
+    assert model_files(str(tmp_path), "cuda", streaming=False).precision == "fp32"
+    assert model_files(str(tmp_path), "cuda", streaming=True).precision == "fp16"
+    only16 = tmp_path / "only16"
+    only16.mkdir()
+    _touch(only16, FP16_ENCODER_FILE, FP32_JOINT_FILE)
+    assert model_files(str(only16), "cuda", streaming=False).precision == "fp16"
+
+
 def test_model_files_serves_an_fp16_only_dir_on_cuda_and_refuses_it_on_the_cpu(tmp_path):
     _touch(tmp_path, FP16_ENCODER_FILE, FP32_JOINT_FILE)
     assert model_files(str(tmp_path), "cuda").precision == "fp16"

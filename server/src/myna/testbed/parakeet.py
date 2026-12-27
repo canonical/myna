@@ -166,9 +166,11 @@ class ModelFiles:
     decoder_joint: str
 
 
-def model_files(model_dir: str, device: Device = "cpu") -> ModelFiles:
+def model_files(model_dir: str, device: Device = "cpu", *, streaming: bool = True) -> ModelFiles:
     """The encoder and decoder_joint a model dir carries, by precision. On
-    CUDA an fp16 encoder beside the fp32 joint is preferred to the fp32 one."""
+    CUDA a streaming server prefers an fp16 encoder beside the fp32 joint to the
+    fp32 one. A batch server keeps fp32 when it has it: the fp16 encoder measured 20 ms slower
+    to a final on 4 to 15 s clips (RTX 3050), against 16 ms faster streaming."""
     present = [
         joint
         for joint in (INT8_JOINT_FILE, FP32_JOINT_FILE)
@@ -181,7 +183,11 @@ def model_files(model_dir: str, device: Device = "cpu") -> ModelFiles:
     joint = os.path.join(model_dir, present[0])
     if present[0] == INT8_JOINT_FILE:
         files = ModelFiles("int8", os.path.join(model_dir, INT8_ENCODER_FILE), joint)
-    elif device == "cuda" and os.path.exists(os.path.join(model_dir, FP16_ENCODER_FILE)):
+    elif (
+        device == "cuda"
+        and os.path.exists(os.path.join(model_dir, FP16_ENCODER_FILE))
+        and (streaming or not os.path.exists(os.path.join(model_dir, FP32_ENCODER_FILE)))
+    ):
         files = ModelFiles("fp16", os.path.join(model_dir, FP16_ENCODER_FILE), joint)
     else:
         files = ModelFiles("fp32", os.path.join(model_dir, FP32_ENCODER_FILE), joint)
@@ -606,9 +612,14 @@ class _ParakeetOnnx:
     """The three ONNX sessions + greedy TDT decode (murmure engine.rs port)."""
 
     def __init__(
-        self, model_dir: str, *, device: Device = "cpu", encoder_threads: int | None = None
+        self,
+        model_dir: str,
+        *,
+        device: Device = "cpu",
+        encoder_threads: int | None = None,
+        streaming: bool = True,
     ) -> None:
-        files = model_files(model_dir, device)
+        files = model_files(model_dir, device, streaming=streaming)
         if device == "cuda" and files.precision == "int8":
             # The int8 graphs are CPU kernels (dynamic quantisation): CUDA
             # would run a few nodes and copy around the rest.
@@ -1474,7 +1485,9 @@ class ParakeetAdapter:
                     if self._model_dir
                     else await asyncio.to_thread(_default_model_dir)
                 )
-                model = await asyncio.to_thread(_ParakeetOnnx, model_dir, device=self._device)
+                model = await asyncio.to_thread(
+                    _ParakeetOnnx, model_dir, device=self._device, streaming=self._streaming
+                )
                 self._model = model
         return self._model
 

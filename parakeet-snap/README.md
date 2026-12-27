@@ -67,8 +67,9 @@ selects `cpu`; `use-engine --auto` re-scores once it is connected.
 One model, `parakeet-tdt-0.6b-v3-fp32` (default and only option).
 
 The model also carries an fp16 conformer encoder, made from the fp32 export
-by `dev/parakeet/convert_encoder_fp16.py`. CUDA serves it (36-42% faster per
-encoder run on an RTX 3050); the CPU fallback keeps the fp32 encoder. The
+by `dev/parakeet/convert_encoder_fp16.py`. A streaming CUDA server serves it (36-42% faster per
+encoder run on an RTX 3050, final latency 16 ms lower); a batch server and the
+CPU fallback keep the fp32 encoder (batch finals were 20 ms slower with fp16). The
 older `onnxruntime.transformers.float16` conversion was slower and lost
 accuracy; this one passed the per-language gate in
 `server/.kb/model-evaluation.md`.
