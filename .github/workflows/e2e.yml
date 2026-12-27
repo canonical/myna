@@ -130,6 +130,7 @@ jobs:
           python3 -I e2e-tests/tools/test_shards.py
           python3 -I e2e-tests/tools/test_targeted.py
           python3 -I e2e-tests/tools/test_gate_path.py
+          python3 -I e2e-tests/tools/test_ci_backends.py
 
   # With `suites`, the matrix keys that cover only the shards holding them
   # (e2e-tests/tools/targeted.py); nothing otherwise.

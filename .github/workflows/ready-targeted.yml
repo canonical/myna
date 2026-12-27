@@ -70,6 +70,14 @@ jobs:
               echo "snaps run $have exists for $GITHUB_SHA"
               exit 0
           fi
+          # A dispatch builds the ref's tip, so a branch pushed to since this run
+          # started would get a run of another commit and backends-build would
+          # wait for one of $GITHUB_SHA that never comes.
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/commits/$REF" --jq .sha)
+          if [ "$tip" != "$GITHUB_SHA" ]; then
+              echo "::error title=Branch moved::$REF is at $tip, this run is of $GITHUB_SHA: dispatch it again"
+              exit 1
+          fi
           gh workflow run snaps.yml -R "$GITHUB_REPOSITORY" --ref "$REF"
           echo "dispatched snaps.yml on $REF for $GITHUB_SHA"
 

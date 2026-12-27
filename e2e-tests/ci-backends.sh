@@ -16,6 +16,9 @@
 # in their place read as a product failure in an unrelated suite. The job is
 # evaluated again on a re-run, so a green snaps re-run is picked up.
 #
+# APPEAR_TRIES (default 60) polls POLL_SECS (default 20) apart wait for the
+# commit's snaps run to exist: 20 minutes, since it can queue behind the pool.
+#
 # Reads GH_TOKEN, GITHUB_REPOSITORY, SHA, BRANCH, REF_TYPE, UPGRADE
 # (the upgrade_channel input), FORK (true on a fork's pull request) and
 # PUBLISH (the SNAP_PUBLISH variable), and MODE. A branch's channel is main's
@@ -81,14 +84,16 @@ wait_built() {
             --json databaseId --jq '.[0].databaseId // empty'); then
             id=''
         elif [ -z "$id" ]; then
-            # The push event can reach Actions after the pull request's.
-            [ "$i" -lt 15 ] || fail "no snaps run for $SHA"
+            # The run is created after the event that asks for it (a push, a
+            # dispatch) reaches Actions, and queues behind the pool: wait for
+            # it to appear, not for a verdict.
+            [ "$i" -lt "${APPEAR_TRIES:-60}" ] || fail "no snaps run for $SHA after $((${APPEAR_TRIES:-60} * ${POLL_SECS:-20} / 60)) minutes"
         elif state=$(gh run view "$id" -R "$GITHUB_REPOSITORY" --json status,jobs --jq "$verdict"); then
             [ "$state" = wait ] || break
         else
             state='wait'
         fi
-        sleep 20
+        sleep "${POLL_SECS:-20}"
     done
     [ "$state" = success ] || fail "snaps run $id did not $1 ($state)"
     say "snaps run $id $1 the backends of $SHA"
