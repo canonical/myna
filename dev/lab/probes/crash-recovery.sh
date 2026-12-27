@@ -127,7 +127,7 @@ run_case() {
             echo "after the kill: ibus=$(pgrep -u "$USER" -x ibus-daemon | tr "\n" " ") engine=$(engine) file=$(cat "$XDG_RUNTIME_DIR/myna-ibus-displaced" 2>&1)"
             sleep 2
             echo "2 s on: engine=$(engine) file=$(cat "$XDG_RUNTIME_DIR/myna-ibus-displaced" 2>&1) daemon=$(unit_pid myna-dev-daemon)"
-        } > "out/diag-$victim-$point.txt" &
+        } > "out/diag-$victim-$point${CASE_N:+-$CASE_N}.txt" &
         # The HUD is no part of the dictation: it goes on, and is stopped as a person would.
         case $victim in hud|host)
             wait_until 3 dictation_state_is recording && [ "$point" != final ] && { sleep 1; dictation_toggle; }
@@ -178,9 +178,9 @@ run_case() {
     printf '%s %s recovered=%.1fs %s\n' "$victim" "$point" "$recovered" "${flags[*]:-ok} ${info[*]}" | tee -a out/cases.txt
     [ ${#flags[@]} -eq 0 ] || FAILS=$((FAILS + 1))
     journalctl --user -u myna-dev-daemon -u myna-dev-backend --no-pager -o short-precise \
-        > "out/journal-$victim-$point.log" 2>&1
-    journalctl --user --no-pager -o short-precise --since "-90s" > "out/user-journal-$victim-$point.log" 2>&1
-    sudo -n dmesg 2>&1 | tail -30 > "out/kernel-$victim-$point.txt"
+        > "out/journal-$victim-$point${CASE_N:+-$CASE_N}.log" 2>&1
+    journalctl --user --no-pager -o short-precise --since "-90s" > "out/user-journal-$victim-$point${CASE_N:+-$CASE_N}.log" 2>&1
+    sudo -n dmesg 2>&1 | tail -30 > "out/kernel-$victim-$point${CASE_N:+-$CASE_N}.txt"
     wait_until 30 dictation_state_is idle
     if [ "$victim" = host ]; then
         # No autostart brings the host back inside a session: a person logs in again.
@@ -193,7 +193,7 @@ run_case() {
 
 # A pushed `cases.only` (lines of "VICTIM POINT") replaces the matrix: to repeat one case.
 if [ -s cases.only ]; then
-    while read -r v p; do run_case "$v" "$p"; done < cases.only
+    CASE_N=0; while read -r v p; do CASE_N=$((CASE_N + 1)); run_case "$v" "$p"; done < cases.only
     echo "$FAILS case(s) failed"
     $DEVUP down >> out/dev-up.log 2>&1
     [ "$FAILS" = 0 ]
