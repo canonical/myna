@@ -40,7 +40,9 @@ its Welcome page, which has no text field.
 It never reads as a pass. A suite whose `# requires:` variable is unset is
 SKIPPED and fails the run; a run in which no suite ran fails too. The two
 declared exceptions are listed in the job summary as not run: `# opt-in`
-(`charlie-evals`, `soak`, `upgrade`; unless named) and `# desktops: D...` (a
+(`a11y-audit`, `charlie-evals`, `first-run-journey`, `soak`, `upgrade`,
+`upgrade-state`, `upgrade-from-release`; run when named, or when their
+`# requires:` variable is set: `e2e.yml` sets some for the nightly) and `# desktops: D...` (a
 desktop outside the list; `gnome` for the suites that log GNOME in again for
 its shell extension; a suite that only needs it for a
 step guards `gnome_relogin` with `[ "$DESKTOP" = gnome ]` and runs everywhere,
@@ -82,7 +84,7 @@ suite as not run.
 CI splits each desktop's suites over `E2E_SHARDS` (32) jobs, each importing the
 provisioned image by itself, so a run takes about the longest shard (modelled
 13.1 min; measured 14.9 to 16.6 min over the six sets of run 51499471847,
-2026-12-24) rather than the sum; GNOME's suites alone are 209 min (`shard-times.tsv`). A suite names
+2026-12-24) rather than the sum; GNOME's suites alone are 213 min (`shard-times.tsv`). A suite names
 its shard in a `# shard: N` header (1 to `E2E_SHARDS` in `run-suite.sh`) and
 `run-suite.sh --shard N` runs those; a suite without one fails every shard, so
 none falls between jobs. `tools/balance-shards.py --write` assigns the headers
@@ -93,18 +95,17 @@ suites (image pull 145 s, provision, lxd setup 35 s; the model's `SETUP_S` is 27
 `tools/test_shards.py` fails a shard modelled over 15 min. The myna-config binary is built once by the
 `config-binary` job and handed to the shards, which launch no workshop.
 Artifacts, inconclusive records and screenshots carry the shard in their
-names (`e2e-<set>-<shard>`).
+names (`e2e-<set>-<shard>`, with `-rN` on a repeated round).
 A suite still running after `E2E_SUITE_TIMEOUT` (40 minutes) is stopped
 and fails, so one hung step cannot run a shard into the job's timeout and
-cancel the suites after it (xubuntu noble shard 1, 2026-12-12: hud-draft
-hung 81 minutes).
+cancel the suites after it.
 A branch that changes `vm/` has no published image for its hash: the `images`
 job of `e2e.yml` (the `e2e-images.yml` workflow, `missing_only`) builds each
 one once, beside the snap builds, and the shards import it. The shards start with
 the images, pull their VM meanwhile, and wait for the `late` job's marker
-(`ci-wait.sh`: one conditional request every 20 s, free while unchanged; a
-shard that polled the jobs list hit the rate limit, run 51191953802), then
-download the builds' artifacts (each download is bounded at 7 minutes and asked for once more: a stalled artifact-store read does not come back, 23 and 74 minutes seen):
+(`ci-wait.sh`: one conditional request every 20 s, free while unchanged,
+because polling the jobs list hits the rate limit), then
+download the builds' artifacts (each download is bounded at 7 minutes and asked for once more: a stalled artifact-store read does not come back):
 `ci-backends.sh` is run twice (`MODE=plan` for the channel, `MODE=build` in the
 `backends-build` job), and `run-suite.sh` takes the builds through
 `E2E_LATE_INPUTS` (`ci-late.sh`, which reads the disk) only before the first
@@ -272,6 +273,18 @@ own confined app (`/proc/PID/attr/current` says `snap.myna.hud`), exit when
 the daemon stops and return with it. `E2E_PACKAGING=released` with
 `E2E_MYNA_SNAP` naming the last tag's snap expects no property and the old
 `myna.toggle`: the compatibility check for the released daemon.
+
+The `hud-host-display-loss` suite (KDE only) kills KWin under a running HUD
+host: the host must outlive it, wait for the display, and have a new HUD
+registered with the daemon.
+
+The `a11y-audit` suite (opt-in, `E2E_A11Y=1`, which `e2e.yml` sets for the
+nightly and a dispatch naming it) walks every Settings page by keyboard and
+lists each widget without a name, a focus stop or a focus indicator; the
+driver's `a11y:<page>` step fails the run after the last page. The
+`first-run-journey` suite (opt-in, `E2E_JOURNEY`, snapshot `bare`) times a
+person's first run, from the Welcome page to a typed dictation, and prints
+`JOURNEY` lines against the budgets named in its header.
 
 The `hud-draft` suite (`# requires: E2E_TEXT_SNAP`, Xubuntu and Plasma only,
 since on GNOME the extension draws the draft) sideloads the
