@@ -358,26 +358,7 @@ fn cardinal_change(toks: &[Tok<'_>], at: usize, run: &Run<'_>) -> Option<Change>
             decimal = true;
         }
     }
-    let quantity = match word(used) {
-        "percent" => Some((format!("{digits}%"), 1)),
-        "per" if word(used + 1) == "cent" => Some((format!("{digits}%"), 2)),
-        unit_word @ ("dollar" | "dollars" | "euro" | "euros") => {
-            let sign = if unit_word.starts_with('d') {
-                "$"
-            } else {
-                "€"
-            };
-            let cents = (word(used + 1) == "and")
-                .then(|| run.words.get(used + 2..).and_then(below_hundred))
-                .flatten()
-                .filter(|(_, len)| matches!(word(used + 2 + len), "cent" | "cents"));
-            Some(match cents {
-                Some((cents, len)) => (format!("{sign}{digits}.{cents:02}"), len + 3),
-                None => (format!("{sign}{digits}"), 1),
-            })
-        }
-        _ => None,
-    };
+    let quantity = quantity(run, &digits, used);
     // A unit or clock suffix that ends inside a token ("pm-") is no unit:
     // the number is read on its own.
     if let Some((text, len)) = quantity.and_then(|(text, extra)| {
@@ -411,6 +392,33 @@ fn cardinal_change(toks: &[Tok<'_>], at: usize, run: &Run<'_>) -> Option<Change>
             word: digits,
         })
     })?
+}
+
+/// A number said with a unit that writes it as a quantity: "ten percent",
+/// "five dollars and fifty cents". The text and how many words past `used`
+/// the unit and its cents take.
+fn quantity(run: &Run<'_>, digits: &str, used: usize) -> Option<(String, usize)> {
+    let word = |i: usize| run.words.get(i).copied().unwrap_or_default();
+    match word(used) {
+        "percent" => Some((format!("{digits}%"), 1)),
+        "per" if word(used + 1) == "cent" => Some((format!("{digits}%"), 2)),
+        unit_word @ ("dollar" | "dollars" | "euro" | "euros") => {
+            let sign = if unit_word.starts_with('d') {
+                "$"
+            } else {
+                "€"
+            };
+            let cents = (word(used + 1) == "and")
+                .then(|| run.words.get(used + 2..).and_then(below_hundred))
+                .flatten()
+                .filter(|(_, len)| matches!(word(used + 2 + len), "cent" | "cents"));
+            Some(match cents {
+                Some((cents, len)) => (format!("{sign}{digits}.{cents:02}"), len + 3),
+                None => (format!("{sign}{digits}"), 1),
+            })
+        }
+        _ => None,
+    }
 }
 
 /// "five p.m.", "five thirty pm", "eleven o'clock": the text and the words
