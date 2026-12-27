@@ -111,7 +111,6 @@ if [ "$DESKTOP" = gnome ]; then
     elif [ "$(extension_state)" != 1 ]; then echo "PASS: the extension is installed and not running"; else echo "FAIL: the extension is not running"; FAILED=1; fi
 fi
 assert_on "the dictation language is English" "snap run myna.config set language en"
-assert_on "the record is on, so each dictation names the model that heard it" "$EDIT set processing-history true"
 assert_soon "the daemon is up" "$LIB && dictation_state_is idle"
 assert_dict "the virtual microphone is made the default source" 'mic_make_default'
 dict 'mic_start myna-shot/speech.wav'
@@ -139,6 +138,7 @@ assert_on "the setup that was picked on is As spoken" \
 assert_on "Clean and tidy names no model" \
     "! grep -o '\"id\":\"clean-and-tidy\"[^]]*' $STORE | grep -q '\"provider\":'"
 assert_soon "the daemon is back and idle" "$LIB && dictation_state_is idle"
+assert_on "the record is on, so each dictation names the model that heard it" "$EDIT set processing-history true"
 before=$(on "$WHISPER_RUNS" 2>/dev/null | head -1)
 assert_on "As spoken (Whisper) is the active setup" "$EDIT set active-dictation-graph \"'just-my-words'\""
 dictate

@@ -517,7 +517,7 @@ cue_mark() { wc -c < "$CUE_LOG" > "$HOME/myna-shot/cue.mark"; }
 cues_since_mark() { python3 -I "$HOME/myna-shot/cue-streams.py" "$CUE_LOG" "$(cat "$HOME/myna-shot/cue.mark")"; }
 # One press and one stop, as a person does them.
 dictate_once() {
-    dictation_toggle && wait_until 20 dictation_state_is recording \
+    dictation_toggle && dictation_await_recording 30 \
         && dictation_toggle && wait_until 60 dictation_state_is idle
 }
 

@@ -124,7 +124,6 @@ assert_on "precondition: no file or captions setup yet" \
 # Files are written through the document portal, so no plug is ever connected.
 assert_on "precondition: the dictations plug is not connected" "! $DICTATIONS"
 assert_on "the dictation language is English" "snap run myna.config set language en"
-assert_on "the record is on, so each dictation names the model that heard it" "$EDIT set processing-history true"
 assert_dict "the virtual microphone is made the default source" 'mic_make_default'
 dict 'mic_start myna-shot/speech.wav'
 assert_dict "the virtual keyboard is up" 'keys_start'
@@ -212,6 +211,7 @@ evidence sameagain
 step 3b3 "Transcribe: allowed, a recording is saved"
 # shellcheck disable=SC2016 # expands in the VM
 WHISPER_HEARD='jq -r .model $HOME/snap/myna/common/.config/glib-2.0/settings/history.jsonl 2>/dev/null | grep -c "^myna-whisper$"'
+assert_on "the record is on, so each dictation names the model that heard it" "$EDIT set processing-history true"
 before=$(on "$WHISPER_HEARD" 2>/dev/null | head -1)
 shot waitfor:Diagnostics "tab:Transcribe" \
     "sh:./myna-config /home/ubuntu/Music/again.wav" \
