@@ -246,13 +246,14 @@ The myna dictation HUD renderer.
 fn activate_hosted(app: &adw::Application, host: Option<host::Kind>, profile: Profile) -> bool {
     let hud = HudWindow::new(app, profile);
     // Escape is held for the daemon while a dictation is processed, here
-    // on X11 and by the shell extension on GNOME.
+    // on X11, by the shell extension on GNOME and by myna-hud-host on
+    // Plasma Wayland (it says so in MYNA_HUD_ESCAPE).
     let session = myna_platform::Session::detect(&myna_platform::SessionEnv::from_process());
     let escape = std::rc::Rc::new(myna_hud::session_keys::Escape::new(
         myna_hud::session_keys::for_session(profile, session.kind),
         std::sync::Arc::new(myna_hud::session_keys::report_press),
     ));
-    hud.set_escape_hint(escape.can_hint(profile));
+    hud.set_escape_hint(escape.can_hint(profile) || myna_hud::session_keys::host_holds_escape());
     app.connect_shutdown({
         let escape = std::rc::Rc::clone(&escape);
         move |_| escape.release()

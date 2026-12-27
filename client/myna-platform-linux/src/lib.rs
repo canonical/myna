@@ -12,6 +12,8 @@ pub mod command;
 pub mod components;
 #[cfg(feature = "inject")]
 pub mod inject;
+#[cfg(feature = "session-keys")]
+pub mod session_keys;
 
 /// The `GLib` log domain of the backends' messages.
 #[cfg(feature = "components")]

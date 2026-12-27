@@ -17,7 +17,7 @@ use myna_platform::{Session, SessionEnv, SessionKind};
 
 use super::launch::{Child, is_executable};
 use super::machine::{Action, EXIT_CANNOT_HOST, Event, Machine, Note};
-use super::{DAEMON_BUS_NAME, DAEMON_OBJECT_PATH, launch};
+use super::{DAEMON_BUS_NAME, DAEMON_OBJECT_PATH, escape, launch};
 
 struct Supervisor {
     what: Child,
@@ -32,6 +32,8 @@ struct Supervisor {
     quitting: bool,
     /// The daemon owns its bus name, as of the last time that changed.
     daemon_up: bool,
+    /// Escape, held for this child's pill: only the HUD's supervisor has it.
+    escape: Option<Rc<escape::Hold>>,
     main_loop: glib::MainLoop,
     /// Every supervisor of this host, this one too: the loop ends when all
     /// of them have.
@@ -195,6 +197,10 @@ fn spawn(shared: &Shared) {
     let args: Vec<&std::ffi::OsStr> = command.iter().map(std::ffi::OsStr::new).collect();
     let launcher = gio::SubprocessLauncher::new(gio::SubprocessFlags::NONE);
     launcher.setenv("GSK_RENDERER", shared.borrow().what.renderer(), false);
+    // Only a host that holds Escape says so: the pill hints at a key that works.
+    if shared.borrow().escape.is_some() {
+        launcher.setenv("MYNA_HUD_ESCAPE", "host", true);
+    }
     match launcher.spawn(&args) {
         Ok(child) => {
             {
@@ -236,13 +242,15 @@ fn spawn(shared: &Shared) {
 /// Supervise until SIGTERM/SIGINT; returns the process exit code.
 pub fn run() -> i32 {
     let env = SessionEnv::from_process();
-    let kind = Session::detect(&env).kind;
+    let session = Session::detect(&env);
+    let kind = session.kind;
     let main_loop = glib::MainLoop::new(None, false);
     let all: Rc<RefCell<Vec<Weak<RefCell<Supervisor>>>>> = Rc::default();
     let grace = std::env::var("MYNA_HUD_HOST_GRACE_MS")
         .ok()
         .and_then(|ms| ms.parse().ok());
     let mut supervisors: Vec<Shared> = Vec::new();
+    let hold = escape::Hold::for_session(&session);
     for what in [Child::Hud, Child::Captions] {
         // A wrong override is a configuration error whichever daemon
         // appears: say so now rather than when the first one does.
@@ -268,6 +276,7 @@ pub fn run() -> i32 {
             started: std::time::Instant::now(),
             quitting: false,
             daemon_up: false,
+            escape: hold.clone().filter(|_| what == Child::Hud),
             main_loop: main_loop.clone(),
             all: Rc::clone(&all),
         }));
@@ -280,6 +289,7 @@ pub fn run() -> i32 {
     let supervisors: Rc<[Shared]> = supervisors.into();
 
     let (owned, lost) = (Rc::clone(&supervisors), Rc::clone(&supervisors));
+    let (hold_up, hold_down) = (hold.clone(), hold.clone());
     let _watch = gio::bus_watch_name(
         gio::BusType::Session,
         DAEMON_BUS_NAME,
@@ -292,18 +302,28 @@ pub fn run() -> i32 {
                     feed(shared, Event::NameOwned);
                 }
             }
+            if let Some(hold) = &hold_up {
+                hold.follow(&conn);
+            }
         },
         move |_, _| {
             for shared in lost.iter() {
                 shared.borrow_mut().daemon_up = false;
                 feed(shared, Event::NameLost);
             }
+            if let Some(hold) = &hold_down {
+                hold.forget();
+            }
         },
     );
 
     for signal in [libc::SIGTERM, libc::SIGINT] {
         let supervisors = Rc::clone(&supervisors);
+        let hold = hold.clone();
         glib::unix_signal_add_local(signal, move || {
+            if let Some(hold) = &hold {
+                hold.release();
+            }
             end(&supervisors);
             ControlFlow::Break
         });
