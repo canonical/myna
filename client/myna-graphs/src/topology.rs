@@ -15,22 +15,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::text::{Class, Tongue};
 
-/// What a control link announces.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum EventKind {
-    Skip,
-    Level,
-    Start,
-    Stop,
-}
-
 /// What a link carries; two modalities never convert into each other
 /// without a node the user placed.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum PortType {
     Audio { rate_hz: u32, channels: u8 },
     Text(Tongue),
-    Events(EventKind),
 }
 
 impl PortType {
@@ -46,7 +36,7 @@ impl PortType {
     pub fn text(&self) -> Option<&Tongue> {
         match self {
             PortType::Text(tongue) => Some(tongue),
-            PortType::Audio { .. } | PortType::Events(_) => None,
+            PortType::Audio { .. } => None,
         }
     }
 }
@@ -56,7 +46,6 @@ impl fmt::Display for PortType {
         match self {
             PortType::Audio { rate_hz, channels } => write!(f, "audio {rate_hz} Hz x{channels}"),
             PortType::Text(tongue) => write!(f, "text {tongue}"),
-            PortType::Events(kind) => write!(f, "events {kind:?}"),
         }
     }
 }
@@ -293,8 +282,6 @@ mod tests {
         }));
         assert!(!audio.accepts(&text("en")));
         assert!(!text("en").accepts(&audio));
-        assert!(PortType::Events(EventKind::Skip).accepts(&PortType::Events(EventKind::Skip)));
-        assert!(!PortType::Events(EventKind::Skip).accepts(&PortType::Events(EventKind::Stop)));
     }
 
     #[test]
