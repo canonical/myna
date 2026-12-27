@@ -114,6 +114,7 @@ from myna.testbed.keyword_bias import (
 )
 from myna.testbed.language_guard import (
     Detect,
+    GuardRest,
     LanguageGuard,
     notice,
     whisper_detector,
@@ -1369,6 +1370,7 @@ class ParakeetAdapter:
         self._guard_model = language_guard_model
         self._detector = language_detector
         self._burst_detector: Detect | None = None
+        self._rest = GuardRest()
 
     async def _new_guard(self, config: SessionConfig, emit: EventSink) -> LanguageGuard | None:
         """A listener for one session, when a language detector is configured
@@ -1385,7 +1387,7 @@ class ParakeetAdapter:
             except Exception:
                 logging.getLogger(__name__).exception("language guard unavailable")
                 self._guard_model = None
-        if self._detector is None:
+        if self._detector is None or not self._rest.due(config.language):
             return None
         silent = config.commit is None
 
@@ -1403,6 +1405,7 @@ class ParakeetAdapter:
             burst_detect=self._burst_detector,
             silent=silent,
             on_flag=tell if silent else None,
+            on_heard=self._rest.heard,
         )
 
     @property
@@ -1465,6 +1468,7 @@ class ParakeetAdapter:
 
         async with self._model_lock:
             self._model = None
+        self._rest.reset()
         if self._guard_model:
             self._detector = None
             self._burst_detector = None

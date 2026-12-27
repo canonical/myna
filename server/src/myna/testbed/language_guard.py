@@ -56,6 +56,15 @@ _FRAME = 480
 _SUSTAIN = 100
 _SUSTAIN_LOUD = 50
 
+# A language heard in this many sessions in a row, with no long pause between
+# them, is the one the speaker is using: the next sessions skip the detector,
+# and one in PROBE_EVERY listens again, so a switch to a language Parakeet
+# cannot follow is flagged within PROBE_EVERY - 1 sessions at the latest. A
+# pause of REST_S, or another language chosen, starts the count over.
+CONFIRMED_AFTER = 3
+PROBE_EVERY = 4
+REST_S = 60.0
+
 PARAKEET_LANGUAGES = frozenset(
     [
         "bg",
@@ -202,6 +211,50 @@ def whisper_detector(model_dir: str, threads: int = 1) -> Detect:
     return detect
 
 
+class GuardRest:
+    """Which sessions of a server need the detector.
+
+    Most speakers keep one language. After ``CONFIRMED_AFTER`` sessions whose
+    first window was inside Parakeet's languages, sessions skip the detector
+    (it costs the decode of a batch push about 50 ms on a lab machine), except
+    one in ``PROBE_EVERY``. A flag, a first window outside Parakeet's
+    languages, a pause of ``REST_S`` or a different language setting makes
+    every session listen again."""
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
+        self.reset()
+
+    def reset(self) -> None:
+        self._confirmed = 0
+        self._skipped = 0
+        self._language: str | None = None
+        self._last: float | None = None
+
+    def due(self, language: str | None) -> bool:
+        """Whether a session starting now needs the detector."""
+        now = self._clock()
+        if language != self._language or (self._last is not None and now - self._last > REST_S):
+            self.reset()
+            self._language = language
+        self._last = now
+        if self._confirmed < CONFIRMED_AFTER:
+            return True
+        if self._skipped < PROBE_EVERY - 1:
+            self._skipped += 1
+            return False
+        self._skipped = 0
+        return True
+
+    def heard(self, inside: bool) -> None:
+        """What a session's first window was: inside Parakeet's languages or not."""
+        if inside:
+            self._confirmed += 1
+        else:
+            self._confirmed = 0
+            self._skipped = 0
+
+
 class LanguageGuard:
     """One session's listener: feed it the audio, read ``language`` later."""
 
@@ -212,6 +265,7 @@ class LanguageGuard:
         burst_detect: Detect | None = None,
         silent: bool = False,
         on_flag: Callable[[str], Awaitable[None]] | None = None,
+        on_heard: Callable[[bool], None] | None = None,
     ) -> None:
         """``silent``: the session shows no text for the flagged speech (a
         dictation, where text lands in someone's field); ``on_flag`` hears the
@@ -226,6 +280,7 @@ class LanguageGuard:
         self._fed = 0
         self.silent = silent
         self._on_flag = on_flag
+        self._on_heard = on_heard
         self._buffer = np.zeros(0, dtype=np.int16)
         self._speech_from: int | None = None
         self._started = False
@@ -285,6 +340,8 @@ class LanguageGuard:
             # Two windows must name the same language outside Parakeet's: a
             # first one inside it settles the verdict, and the second costs
             # as much again.
+            if self._on_heard is not None:
+                self._on_heard(heard[0][0] in PARAKEET_LANGUAGES)
             if heard[0][0] not in PARAKEET_LANGUAGES:
                 with zone("guard.detect"):
                     heard.append(detect(windows[1].astype(np.float32) / 32768.0))
