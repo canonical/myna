@@ -207,6 +207,9 @@ assert_soon "the daemon is idle after it" "$LIB && dictation_state_is idle"
 evidence sameagain
 
 step 3b3 "Transcribe: allowed, a recording is saved"
+# The server's journal is the only observable of which model heard a file: the
+# job's result (FileResult) names no engine, the saved text is plain, and a
+# file job is not a dictation, so it has no Past dictations entry to read.
 before=$(on "sudo journalctl -u snap.myna-whisper.server.service --no-pager | grep -c 'Processing audio with duration 00:28'" 2>/dev/null || echo 0)
 shot waitfor:Diagnostics "tab:Transcribe" \
     "sh:./myna-config /home/ubuntu/Music/again.wav" \
