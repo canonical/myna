@@ -55,6 +55,10 @@ on:
       upgrade_channel:
         type: string
         default: ""
+      gated:
+        description: The caller gates on this run and calls e2e-report.yml itself, so no report job holds its check
+        type: boolean
+        default: false
       suites:
         description: Run only the shards holding these suites (space separated; ready-targeted.yml)
         type: string
@@ -93,6 +97,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read
       pull-requests: read
     outputs:
       run: ${{ steps.paths.outputs.run }}
@@ -108,9 +113,23 @@ jobs:
             run=false
           elif [ -n "$PR" ]; then
             gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename' > files
-            grep -qE '^(client|[a-z]+-snap|myna-config-deb|extensions|e2e-tests|tests/lib|server/src)/|^server/(pyproject\.toml|uv\.lock)$|^dev/(parakeet/|nemotron/|indicconformer/|stage-|model-pin\.sh$|myna-models$)|^\.github/(workflows/(e2e|ready|snaps)\.yml$|actions/sbuild-chroot/)' files || run=false
+            grep -qE '^(client|[a-z]+-snap|myna-config-deb|extensions|e2e-tests|tests/lib|server/src)/|^server/(pyproject\.toml|uv\.lock)$|^dev/(parakeet/|nemotron/|indicconformer/|stage-|model-pin\.sh$|myna-models$)|^\.github/(workflows/(e2e|e2e-report|ready|snaps)\.yml$|actions/sbuild-chroot/)' files || run=false
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
+      # The tools' own tests gate here, first, so a broken tool stops the
+      # matrix at once instead of after it.
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            e2e-tests
+            .github/workflows
+      - run: |
+          python3 -I e2e-tests/tools/test_inconclusive.py
+          python3 -I e2e-tests/tools/test_gallery.py
+          python3 -I e2e-tests/tools/test_suite_notes.py
+          python3 -I e2e-tests/tools/test_shards.py
+          python3 -I e2e-tests/tools/test_targeted.py
+          python3 -I e2e-tests/tools/test_gate_path.py
 
   # With `suites`, the matrix keys that cover only the shards holding them
   # (e2e-tests/tools/targeted.py); nothing otherwise.
@@ -987,14 +1006,13 @@ jobs:
           if-no-files-found: ignore
 
   e2e-result:
-    if: always()
+    if: always() && !inputs.gated
     needs: [changes, e2e, backends-build, myna-snap]
     name: ${{ github.event_name == 'pull_request' && !inputs.full && 'e2e-fast-result' || 'e2e-result' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
-      actions: read
     steps:
       - env:
           CHANGES: ${{ needs.changes.result }}
@@ -1006,141 +1024,18 @@ jobs:
           echo "changes=$CHANGES run=$RUN e2e=$E2E backends-build=$BUILD myna-snap=$MYNA"
           [ "$CHANGES" = success ] || exit 1
           [ "$RUN" = false ] || { [ "$E2E" = success ] && [ "$BUILD" = success ] && [ "$MYNA" = success ]; }
-      - if: always()
-        uses: actions/checkout@v6
-        with:
-          sparse-checkout: |
-            e2e-tests
-            .github/workflows
-      - if: always()
-        run: python3 -I e2e-tests/tools/test_inconclusive.py
-      # The page's own tests, here beside the shards' end and not in the
-      # gallery job, which ends the run.
-      - if: always()
-        run: |
-          python3 -I e2e-tests/tools/test_gallery.py
-          python3 -I e2e-tests/tools/test_suite_notes.py
-          python3 -I e2e-tests/tools/test_shards.py
-          python3 -I e2e-tests/tools/test_targeted.py
-      - if: always() && needs.changes.outputs.run == 'true'
-        uses: actions/download-artifact@v8
-        continue-on-error: true
-        with:
-          pattern: inconclusive-*
-          path: inconclusive/current
-          merge-multiple: true
-      - if: always() && needs.changes.outputs.run == 'true'
-        name: List the inconclusive suites
-        env:
-          GH_TOKEN: ${{ github.token }}
-          NIGHTLY: ${{ github.event_name == 'schedule' && github.ref == 'refs/heads/main' }}
-        run: |
-          mkdir -p inconclusive/current
-          previous=()
-          if [ "$NIGHTLY" = true ]; then
-            ids=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow e2e.yml --branch main --event schedule --status completed --limit 3 \
-              --json databaseId --jq '.[].databaseId')
-            for id in $ids; do
-              [ "$id" != "$GITHUB_RUN_ID" ] || continue
-              [ "${#previous[@]}" -lt 4 ] || break
-              mkdir -p "inconclusive/$id"
-              gh run download "$id" --repo "$GITHUB_REPOSITORY" --pattern 'inconclusive-*' --dir "inconclusive/$id" || true
-              previous+=(--previous "inconclusive/$id")
-            done
-          fi
-          python3 -I e2e-tests/tools/inconclusive.py result inconclusive/current "${previous[@]}" --summary "$GITHUB_STEP_SUMMARY"
 
-  # Nightly (and on dispatch): the Xubuntu and Kubuntu screenshots of this run
-  # beside the last approved run's. "Approved" is the newest green scheduled or
-  # dispatched run on main that kept its screenshots; re-baselining is
-  # dispatching E2E on main. Nothing is asserted here: the page is for a human.
-  # Every screenshot of the run on one page, which GitHub opens in the browser
-  # because it is uploaded unzipped: the link is in the run's summary.
-  gallery:
-    if: ${{ !cancelled() && needs.e2e.result != 'skipped' }}
-    needs: e2e
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+  # The lists and pages for people, which gate nothing: e2e-report.yml. A
+  # caller that gates (ready.yml, ready-targeted.yml) passes gated
+  # and calls it beside the gate, so a queued report never holds its check.
+  report:
+    if: ${{ !cancelled() && !inputs.gated }}
+    needs: [changes, e2e]
     permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: screenshots-*
-          path: shots
-      # The runner image's package index serves the install; `update` only
-      # when it does not (it cost 8 to 39 s of a page that ends the run).
-      - run: sudo apt-get install -y -q webp || { sudo apt-get update -q && sudo apt-get install -y -q webp; }
-      - name: Build the page
-        run: |
-          python3 -I e2e-tests/tools/gallery.py --shots shots --out screenshots.html \
-            --title "Myna screenshots: run $GITHUB_RUN_ID" --run "$GITHUB_RUN_ID" --commit "$GITHUB_SHA"
-      - uses: actions/upload-artifact@v7
-        id: page
-        with:
-          # An unzipped upload takes its file's name; said here so it stays unique.
-          name: screenshots.html
-          path: screenshots.html
-          archive: false
-          overwrite: true
-          retention-days: 30
-      - env:
-          PAGE: ${{ steps.page.outputs.artifact-url }}
-        run: echo "### [All screenshots, desktops side by side]($PAGE)" >> "$GITHUB_STEP_SUMMARY"
-
-  contact-sheet:
-    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && !inputs.upgrade_channel }}
-    needs: e2e
-    strategy:
-      fail-fast: false
-      matrix:
-        set: ["xubuntu-noble", "kde-resolute"]
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
       actions: read
-    env:
-      GH_TOKEN: ${{ github.token }}
-      SET: ${{ matrix.set }}
-      NAME: screenshots-${{ matrix.set }}
-    steps:
-      - uses: actions/checkout@v6
-      - run: python3 -I e2e-tests/tools/test_contact_sheet.py
-      - uses: actions/download-artifact@v8
-        continue-on-error: true
-        with:
-          pattern: ${{ env.NAME }}-*
-          merge-multiple: true
-          path: current
-      - name: Download the last approved run's screenshots
-        run: |
-          mkdir -p baseline
-          ids=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow e2e.yml --branch main --status success --limit 30 \
-            --json databaseId,event --jq '.[] | select(.event == "schedule" or .event == "workflow_dispatch") | .databaseId')
-          for id in $ids; do
-            [ "$id" != "$GITHUB_RUN_ID" ] || continue
-            # A run keeps one artifact per shard (an older one, a single
-            # screenshots-<set>); with several, gh puts each in its own folder.
-            if gh run download "$id" --repo "$GITHUB_REPOSITORY" --pattern "$NAME*" --dir baseline; then
-              for d in baseline/"$NAME"-*; do
-                [ -d "$d" ] || continue
-                cp -r "$d"/. baseline/ && rm -rf "$d"
-              done
-              echo "baseline: run $id" | tee -a "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-            rm -rf baseline; mkdir baseline
-          done
-          echo "No baseline yet: no green scheduled run on main kept $NAME." | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Build the sheet
-        run: |
-          mkdir -p current sheet
-          python3 -I e2e-tests/tools/contact-sheet.py --current current --baseline baseline \
-            --out sheet/index.html --title "$SET: run $GITHUB_RUN_ID vs the last approved run" | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: contact-sheet-${{ matrix.set }}
-          retention-days: 14
-          path: sheet/index.html
+      contents: read
+    uses: ./.github/workflows/e2e-report.yml
+    with:
+      ran: ${{ needs.changes.outputs.run }}
+      e2e_result: ${{ needs.e2e.result }}
+      upgrade_channel: ${{ inputs.upgrade_channel }}

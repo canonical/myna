@@ -83,11 +83,23 @@ jobs:
     uses: ./.github/workflows/e2e.yml
     with:
       full: true
+      gated: true
       suites: ${{ inputs.suites }}
       targets: ${{ inputs.targets }}
       coverage: ${{ inputs.coverage }}
       repeat: ${{ inputs.repeat }}
       max_parallel: ${{ inputs.max_parallel }}
+
+  # Beside the gate, not before it: targeted-result does not need it.
+  report:
+    if: ${{ !cancelled() }}
+    needs: [e2e]
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/e2e-report.yml
+    with:
+      e2e_result: ${{ needs.e2e.result }}
 
   targeted-result:
     if: always()

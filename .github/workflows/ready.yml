@@ -45,7 +45,19 @@ jobs:
     uses: ./.github/workflows/e2e.yml
     with:
       full: true
+      gated: true
       coverage: ${{ inputs.coverage || false }}
+
+  # Beside the gate, not before it: ready-result does not need it.
+  report:
+    if: ${{ !cancelled() && needs.e2e.result != 'skipped' }}
+    needs: [e2e]
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/e2e-report.yml
+    with:
+      e2e_result: ${{ needs.e2e.result }}
 
   # Myna installed with `make install` where there is no snapd, on every
   # desktop the E2E matrix runs (e2e-tests/native/).

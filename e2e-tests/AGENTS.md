@@ -126,7 +126,7 @@ and Plasma. `run-suite.sh` moves them to `.run/artifacts/screenshots/<suite>/`; 
 workflow uploads them as `screenshots-<desktop>-<release>-<shard>` (30 days), beside
 the whole `.run/artifacts/` upload.
 
-The `gallery` job of every E2E run puts all of them on one page and links it
+The `gallery` job (`e2e-report.yml`) of every E2E run puts all of them on one page and links it
 from the run's summary: `screenshots.html` is uploaded unzipped, so GitHub
 opens it in the browser. `tools/gallery.py` builds it on the viewer
 `tools/gallery.html`: arrow keys flick through the screenshots and the
@@ -185,7 +185,7 @@ with UTC times). A suite that still fails after the retry is classified by
 stall, a kernel `hrtimer: interrupt took` line or 5 % guest steal within 3 s, the
 suite is INCONCLUSIVE - neither passed nor failed. Its job passes with a
 `::warning::` and a summary line, the `inconclusive-<set>` artifact keeps the record,
-and `e2e-result` lists it and fails a nightly on main when one suite was
+and the `inconclusive` job of `e2e-report.yml` lists it and fails a nightly on main when one suite was
 inconclusive three nights running, so a code regression that loses audio cannot
 hide behind the host. A dictation FAIL that follows a starved guest (10 % steal for
 2 s, or kswapd busy, in the minute before) stays a FAIL, and `classified.txt` gets a
@@ -802,7 +802,9 @@ baseline.
   their own Xvfb, an `on_vm` arm in `lib.sh`; shared packages go in `user-data.common`.
 - The full matrix (GNOME on noble, resolute and stonking, Xubuntu on noble,
   Kubuntu on resolute and stonking) runs nightly, by hand and once per merge
-  candidate (`ready.yml`), gathered into `e2e-result`. It passes when they all
+  candidate (`ready.yml`), gathered into `e2e-result` (in `ready.yml` and
+  `ready-targeted.yml` the caller's own result is the gate, one fan-in, and the lists
+  and pages of `e2e-report.yml` run beside it: `tools/test_gate_path.py`). It passes when they all
   pass, or when the change touches none of the paths the `changes` job lists.
   A pull request's own pushes run GNOME on resolute alone, reported as
   `e2e-fast-result`; a draft's run none. Other Xubuntu releases are not in
