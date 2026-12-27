@@ -101,6 +101,8 @@ T_IDLE=$(on 'date +%s.%N' | tr -d '\r')
 # Settings, where the onboarding ended, is the active window; a person goes on to the app they dictate into.
 on 'pkill -x myna-config; true' >/dev/null 2>&1
 assert_dict "the plain field is focused" 'field_focus plain'
+# shellcheck disable=SC2016 # expands in the VM
+dict 'field_is active true || { echo "FIELDDIAG state: $(cat $FIELD_STATE)"; tail -n 20 $HOME/myna-shot/out/field-app.log | sed "s/^/FIELDDIAG log: /"; echo "FIELDDIAG procs: $(pgrep -a -u $USER -f field-app | tr "\n" ";")"; }' 2>&1 | sed 's/^/DIAG /'
 # Xfce and KDE draw the pill with the HUD host; GNOME's shell extension is not
 # in the VM. Start the host so the cold press has a pill to screenshot.
 case $DESKTOP in
