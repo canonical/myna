@@ -46,8 +46,25 @@ revision_of() { # SNAP: the revision the release published, or nothing
     for pair in $RELEASED; do [ "${pair%%=*}" = "$1" ] && echo "${pair#*=}"; done
 }
 
+# speak: one dictation as a person does it: the press, the sentence through
+# the virtual microphone once recording, a pause, the stop.
+speak() {
+    dict dictation_toggle
+    assert_dict "recording" 'dictation_await_recording 60'
+    dict 'sleep 1'
+    assert_dict "the sentence played" 'timeout 120 pw-cat --playback --target $MIC_SINK myna-shot/en-sentence.wav'
+    dict 'sleep 2'
+    dict dictation_toggle
+}
+# said: the sentence is in the field, or what is there instead, for the log.
+said() { # DESCRIPTION SECONDS
+    dict "heard() { field_get plain | grep -qiE 'quick brown fox.*lazy dog'; }; wait_until $2 heard" >/dev/null 2>&1
+    assert_dict "$1" 'field_get plain | grep -qiE "quick brown fox.*lazy dog"'
+    echo "typed: $(dict 'field_get plain' 2>&1 | head -c 300)"
+}
+
 on 'mkdir -p myna-shot/out'
-lxc file push --uid 1000 --gid 1000 "$REPO/tests/spread/adapter-smoke/fixture.wav" "$VM/home/ubuntu/myna-shot/speech.wav"
+lxc file push --uid 1000 --gid 1000 "$REPO/e2e-tests/tools/en-sentence.wav" "$VM/home/ubuntu/myna-shot/en-sentence.wav"
 
 echo "-- 1. v0.3.3's myna and backend, with a user's state"
 assert_on "precondition: myna is the store's" "snap list myna | awk 'NR == 2 && \$3 !~ /^x/' | grep -q ."
@@ -95,18 +112,13 @@ assert_on "the released keys are stored" \
 assert_on "v0.3.3's daemon is restarted onto them" 'systemctl --user restart snap.myna.myna.service'
 assert_on "the daemon is idle again" "$LIB; wait_until 60 dictation_state_is idle"
 assert_on "the virtual microphone is made the default source" "$LIB; mic_make_default"
-dict 'mic_start myna-shot/speech.wav'
 assert_dict "the virtual keyboard is up" 'keys_start'
 dict 'key escape'
 assert_dict "the field app is up" 'field_start'
 assert_dict "the field is focused and the window active" 'field_focus plain'
-dict dictation_toggle
-assert_dict "recording" 'wait_until 20 dictation_state_is recording'
-sleep 4
-dict dictation_toggle
+speak
 assert_dict "idle after the stop" 'wait_until 120 dictation_state_is idle'
-dict 'heard() { field_get plain | grep -qiE "quick brown fox.*lazy dog"; }; wait_until 120 heard' >/dev/null 2>&1
-assert_dict "v0.3.3's daemon with Parakeet typed the clip's words" 'field_get plain | grep -qiE "quick brown fox.*lazy dog"'
+said "v0.3.3's daemon with Parakeet typed the sentence" 120
 dict "field_get plain > myna-shot/out/typed-before" || true
 on "cp $STORE myna-shot/out/keyfile-before" || true
 assert_on "the keyfile holds what was written" "grep -q \"^vocabulary=\\['Kubernetes', 'Canonical', 'Myna'\\]\" $STORE && grep -q '^silence-timeout=uint32 45' $STORE"
@@ -114,7 +126,6 @@ assert_on "the keyfile holds what was written" "grep -q \"^vocabulary=\\['Kubern
 echo "-- 2. the tree's snap and deb go in, with no one to answer"
 lxc file push "$E2E_MYNA_SNAP" "$VM/root/myna.snap"
 lxc file push "$E2E_MYNA_DEB" "$VM/root/myna-config.deb"
-dict 'mic_stop' >/dev/null 2>&1
 on 'systemctl --user stop snap.myna.myna.service; pkill -x myna-hud || true; pkill -x myna-hud-host || true' >/dev/null 2>&1
 on 'rm -f myna-shot/out/prompts.log; ( for _ in $(seq 600); do pgrep -ax "pkexec|zenity|gnome-software|update-manager|polkit-gnome-authentication-agent-1" >> myna-shot/out/prompts.log; sleep 0.5; done ) >/dev/null 2>&1 & echo $! > myna-shot/out/prompt-watch.pid'
 if lxc exec "$VM" -- timeout 600 snap install --dangerous /root/myna.snap </dev/null >/dev/null 2>&1; then
@@ -183,7 +194,6 @@ assert_on "no stored setup appeared that the person never made" \
 
 echo "-- 4. a dictation, and Settings"
 assert_on "the virtual microphone is the default source" "$LIB; mic_make_default"
-dict 'mic_start myna-shot/speech.wav'
 assert_dict "the field is focused and the window active" 'field_focus plain'
 assert_dict "the field starts empty" 'field_clear'
 now() { date +%s.%N; }
@@ -201,15 +211,15 @@ dict dictation_toggle
 dict 'wait_until 90 dictation_state_is recording' >/dev/null 2>&1
 t1=$(now)
 within "the new daemon is recording after the press" 10 "$t0" "$t1"
-sleep 3
+dict 'sleep 1'
+assert_dict "the sentence played" 'timeout 120 pw-cat --playback --target $MIC_SINK myna-shot/en-sentence.wav'
+dict 'sleep 2'
 dict dictation_toggle
 t2=$(now)
-dict 'heard() { field_get plain | grep -qiE "quick brown fox.*lazy dog"; }; wait_until 120 heard' >/dev/null 2>&1
+said "the tree's daemon with the tree's Parakeet typed the sentence" 120
 t3=$(now)
-assert_dict "the tree's daemon with the tree's Parakeet typed the clip's words" 'field_get plain | grep -qiE "quick brown fox.*lazy dog"'
 within "the words are in the field after the stop (the model loads cold)" 90 "$t2" "$t3"
 assert_dict "idle after the stop" 'wait_until 20 dictation_state_is idle'
-dict 'mic_stop' >/dev/null 2>&1
 assert_apt "gdb is there for Settings' critical trap" gdb
 on 'cp /usr/bin/myna-config myna-shot/myna-config' >/dev/null 2>&1
 S=shots/upgrade-from-release
