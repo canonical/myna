@@ -22,7 +22,7 @@ mod support;
 
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use x11rb::connection::Connection;
 use x11rb::protocol::Event;
@@ -289,6 +289,14 @@ fn expected(size: Size, reserved: i32) -> Point {
     placement(area, size, BOTTOM_MARGIN)
 }
 
+fn current_size(conn: &RustConnection, window: Window) -> Size {
+    let g = conn.get_geometry(window).unwrap().reply().unwrap();
+    Size {
+        width: g.width.into(),
+        height: g.height.into(),
+    }
+}
+
 fn root_position(conn: &RustConnection, root: Window, window: Window) -> Point {
     let at = conn
         .translate_coordinates(window, root, 0, 0)
@@ -376,12 +384,28 @@ fn assert_mapped_window_contract(
         vec![0],
         "a zero user time refuses focus on map"
     );
-    let target = expected(first.size, 49);
-    assert_eq!(first.position, target, "mapped away from bottom-centre");
-    // Wherever the manager put it, it ends up there.
-    wait_until("the mapped HUD is in place", || {
-        root_position(conn, root, first.window) == target
+    // The size GTK settles on once mapped. The map request carries a
+    // provisional size that differs by a couple of pixels with the host's
+    // fonts and theme, and the HUD places the window for the final one: wait
+    // for a size that holds still and the position that goes with it.
+    let last = std::cell::Cell::new((
+        Size {
+            width: 0,
+            height: 0,
+        },
+        Instant::now(),
+    ));
+    wait_until("the mapped HUD has settled", || {
+        let size = current_size(conn, first.window);
+        if size != last.get().0 {
+            last.set((size, Instant::now()));
+        }
+        last.get().1.elapsed() > Duration::from_millis(500)
+            && root_position(conn, root, first.window) == expected(size, 49)
     });
+    let settled = last.get().0;
+    let target = expected(settled, 49);
+    assert_eq!(first.position, target, "mapped away from bottom-centre");
 
     // After the map: input refused, sticky asked for, skip hints, no input.
     wait_until("WM_HINTS refuse input", || {
@@ -475,7 +499,7 @@ fn the_hud_hosts_itself_on_x11() {
 
     // A taller panel while mapped: the HUD follows the work area.
     set_panel(&conn, &atoms, root, panel, 100);
-    let target = expected(first.size, 100);
+    let target = expected(current_size(&conn, first.window), 100);
     wait_until("the HUD follows the new work area", || {
         root_position(&conn, root, first.window) == target
     });
