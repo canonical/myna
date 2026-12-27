@@ -1127,6 +1127,8 @@ export class OverlayHost {
         if (quitIdle) {
             this._log('renderer quit when idle; starting it when there is a pill to show');
             this._waitingForWork = true;
+            // It may have decided to quit just as a dictation began.
+            this._onDaemonProperties();
             return;
         }
         this._scheduleRestart(/* expected= */ false, uptimeMs);
