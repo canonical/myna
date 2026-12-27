@@ -47,7 +47,7 @@ def run_with_daemon(already):
     server.write_text(SERVER)
     script = textwrap.dedent(
         f"""
-        python3 -I {server} {' '.join(already)} &
+        python3 -I {server} {" ".join(already)} &
         pid=$!
         for _ in $(seq 50); do
             gdbus call --session --dest com.canonical.Myna.Dictation \\

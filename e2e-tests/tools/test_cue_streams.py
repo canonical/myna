@@ -39,7 +39,7 @@ class CueStreams(unittest.TestCase):
 
     def test_a_cue_name_on_a_link_is_not_a_node(self):
         text = (
-            'added:\n\tid: 80\n\ttype: PipeWire:Interface:Link/3\n'
+            "added:\n\tid: 80\n\ttype: PipeWire:Interface:Link/3\n"
             '\tproperties:\n\t\tnode.name = "myna-cue"\n'
         )
         self.assertEqual(cue_streams.count(text), 0)
