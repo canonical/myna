@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Myna's perf gate every night
+
+[Timer]
+# After the lab's VM refresh (03:00), which loads the machine; the script also
+# waits for the perf-gate lock and retries when the preflight finds it busy.
+OnCalendar=*-*-* 05:30
+Persistent=true
+
+[Install]
+WantedBy=timers.target

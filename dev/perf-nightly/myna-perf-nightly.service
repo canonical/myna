@@ -1,0 +1,8 @@
+[Unit]
+Description=Myna perf gate (dev/perf-nightly/perf-nightly.sh)
+
+[Service]
+Type=oneshot
+ExecStart=%h/myna-perf-nightly/bin/perf-nightly.sh
+TimeoutStartSec=8h
+Nice=0
