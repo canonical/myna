@@ -30,6 +30,18 @@ dict() { on "$LIB; $1"; }
 assert_dict() { # description command
     if dict "$2" >/dev/null 2>&1; then echo "PASS: $1"; else echo "FAIL: $1"; FAILED=1; fi
 }
+# focus_or_stop DESCRIPTION COMMAND: assert the field can be focused, and end the suite
+# when it cannot: every step after this waits out its own timeout on a field
+# that never takes the focus (a red run spent 14 minutes of one shard on that),
+# and says nothing more than this FAIL.
+focus_or_stop() {
+    if dict "$2" >/dev/null 2>&1; then echo "PASS: $1"; return; fi
+    echo "FAIL: $1"
+    echo "FAIL: the field cannot be focused, so no case can run: stopping the suite"
+    evidence stopped
+    dict 'dictation_state_is recording && dictation_toggle; daemon_debug off; true' >/dev/null 2>&1
+    exit 1
+}
 evidence() {
     dict "cd myna-shot/out
         cp field.json \"field-$1.json\" 2>/dev/null
@@ -42,7 +54,7 @@ evidence() {
 # start_on SOURCE: a dictation that hears SOURCE.
 start_on() {
     assert_dict "the field is cleared" 'field_clear'
-    assert_dict "the plain field is focused afresh" 'field_focus other && field_focus plain'
+    focus_or_stop "the plain field is focused afresh" 'field_focus other && field_focus plain'
     assert_dict "$1 is the default source" "default_source_set $1; default_source_is $1"
     assert_dict "recording" 'dictation_start 15'
     assert_dict "the audio of $1 reaches the daemon" 'wait_until 10 dictation_hears_audio'
@@ -56,7 +68,7 @@ next_dictation() {
     assert_dict "$label: the field is cleared" 'field_clear'
     # Refocused: GNOME Shell keeps a cleared field's old surrounding text
     # until focus moves, so a dictation straight after would open with a space.
-    assert_dict "$label: the plain field is focused afresh" 'field_focus other && field_focus plain'
+    focus_or_stop "$label: the plain field is focused afresh" 'field_focus other && field_focus plain'
     assert_dict "$label: the next dictation records" 'dictation_start 20'
     assert_dict "$label: the next dictation hears audio" 'wait_until 10 dictation_hears_audio'
     assert_dict "$label: the next dictation types its first words" "wait_until 15 field_is plain '$FIRST'"
@@ -95,7 +107,7 @@ assert_on "precondition: the backend is the fake" \
 assert_on "the virtual microphone is made the default source" "$LIB; mic_make_default"
 dict 'mic_start myna-shot/speech.wav'
 assert_dict "the field app is up" 'field_start'
-assert_dict "the field is focused and the window active" 'field_focus plain'
+focus_or_stop "the field is focused and the window active" 'field_focus plain'
 assert_dict "the daemon logs at the debug tier" 'daemon_debug on'
 
 echo "-- 1. the microphone dictated on is unplugged"
