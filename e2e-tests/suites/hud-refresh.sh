@@ -54,10 +54,12 @@ echo "-- 1. a refresh is refused while the HUD shows the pill"
 dict dictation_toggle
 assert_dict "recording" 'wait_until 10 dictation_state_is recording'
 assert_dict "the pill shows" 'wait_until 10 pill_shows'
-if on 'sudo snap install --dangerous /root/myna.snap' 2>&1 | tee /dev/stderr | grep -q 'has running apps'; then
-    echo "PASS: snapd refuses the revision while the HUD runs"
+refused=$(on 'sudo snap install --dangerous /root/myna.snap 2>&1')
+echo "$refused"
+if grep -q 'has running apps' <<<"$refused"; then
+    echo "PASS: snapd refuses the revision while an app runs"
 else
-    echo "FAIL: snapd refuses the revision while the HUD runs"; FAILED=1
+    echo "FAIL: snapd refuses the revision while an app runs"; FAILED=1
 fi
 dict dictation_toggle
 assert_dict "idle after the stop" 'wait_until 30 dictation_state_is idle'
