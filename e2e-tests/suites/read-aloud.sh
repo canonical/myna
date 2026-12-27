@@ -78,7 +78,6 @@ assert_dict "the virtual microphone is made the default source" 'mic_make_defaul
 # shellcheck disable=SC2016 # expands in the VM
 dict 'mic_start myna-shot/speech.wav; echo "$(date +%T.%N) mic start" >> myna-shot/out/said.log'
 assert_dict "the virtual keyboard is up" 'keys_start'
-dict 'key escape'
 assert_dict "the field app is up" 'field_start'
 assert_on "the Interpreter is stored and in use" \
     "$EDIT add '$INTERPRETER' set active-dictation-graph \"'interpreter'\""

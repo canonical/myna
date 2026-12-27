@@ -115,7 +115,6 @@ assert_soon "the daemon lists Clean and tidy's three steps" \
 assert_dict "the virtual microphone is made the default source" 'mic_make_default'
 dict 'mic_start myna-shot/speech.wav'
 assert_dict "the virtual keyboard is up" 'keys_start'
-dict 'key escape'
 assert_dict "the field app is up" 'field_start'
 assert_dict "the field is focused and the window active" 'field_clear && field_focus other && field_focus plain'
 # The HUD as the desktop hosts it: GNOME's shell extension is in the deb, which

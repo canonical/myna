@@ -65,7 +65,6 @@ assert_dict "the virtual microphone is the default source" \
     'mic_make_default; default_source_is myna-e2e-mic'
 dict 'mic_start myna-shot/speech.wav'
 assert_dict "the virtual keyboard is up" 'keys_start'
-dict 'key escape'
 assert_dict "the field app is up" 'field_start'
 assert_dict "the field is focused and the window active" 'field_focus plain'
 assert_dict "precondition: fcitx5 has the focused field" 'field_fresh'

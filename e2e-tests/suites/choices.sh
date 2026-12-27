@@ -115,7 +115,6 @@ assert_soon "the daemon is up" "$LIB && dictation_state_is idle"
 assert_dict "the virtual microphone is made the default source" 'mic_make_default'
 dict 'mic_start myna-shot/speech.wav'
 assert_dict "the virtual keyboard is up" 'keys_start'
-dict 'key escape'
 assert_dict "the field app is up" 'field_start'
 # Xfce's and Plasma's clipboard owner is the HUD, which the deb's autostart
 # entry hosts at the next login; the session predates the deb.

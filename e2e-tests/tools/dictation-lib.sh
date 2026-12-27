@@ -233,7 +233,25 @@ keys_start() {
     # shellcheck disable=SC2024 # the log belongs to the user
     sudo setsid python3 "$HOME/myna-shot/uinput-keys.py" "$KEYS_FIFO" \
         >"$HOME/myna-shot/out/uinput.log" 2>&1 </dev/null &
-    wait_until 20 grep -qx ready "$HOME/myna-shot/out/uinput.log"
+    wait_until 20 grep -qx ready "$HOME/myna-shot/out/uinput.log" && overview_leave
+}
+# overview_leave: GNOME starts a session in the Activities Overview (noble's
+# shell reports OverviewActive true on a fresh login), where a new window is
+# not focused and a typed path goes to the Overview's search. Leaves it, and
+# does nothing where the Overview is not showing, so keys_start and field_focus
+# can say it every time and no suite needs a keystroke of its own for it.
+overview_leave() {
+    session_env
+    [[ ${XDG_CURRENT_DESKTOP:-} == *GNOME* ]] || return 0
+    local shell=(gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell)
+    "${shell[@]}" --method org.freedesktop.DBus.Properties.Get org.gnome.Shell OverviewActive 2>/dev/null \
+        | grep -q true || return 0
+    "${shell[@]}" --method org.freedesktop.DBus.Properties.Set org.gnome.Shell OverviewActive '<false>' >/dev/null
+    wait_until 10 overview_gone
+}
+overview_gone() {
+    gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell \
+        --method org.freedesktop.DBus.Properties.Get org.gnome.Shell OverviewActive | grep -q false
 }
 # shellcheck disable=SC2016 # expands in the inner shell
 key() {
@@ -855,6 +873,7 @@ field_has_once() { [ "$(field_get "$1" | grep -oiE -- "$2" | wc -l)" = 1 ]; }
 # Focus a field and wait until the toolkit confirms the window is the active
 # one and the field holds the focus.
 field_focus() {
+    overview_leave
     field_action focus "$1"
     wait_until 20 field_is focus "$1" && wait_until 20 field_is active true
 }

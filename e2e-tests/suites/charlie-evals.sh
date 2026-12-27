@@ -51,8 +51,6 @@ done 3< "$OUT/cases"
 assert_on "the settings schemas are compiled" 'glib-compile-schemas myna-shot/schemas'
 assert_dict "the virtual microphone is made the default source" 'mic_make_default'
 assert_dict "the virtual keyboard is up" 'keys_start'
-# GNOME starts in the Overview, where a new window is not focused.
-dict 'key escape'
 assert_dict "the field app is up" 'field_start'
 
 # shellcheck disable=SC2016 # expands in the VM

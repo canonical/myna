@@ -165,7 +165,6 @@ assert_dict "the HUD is registered with the daemon" 'wait_until 60 hud_registere
 assert_dict "the toast watch is up" 'notify_watch_start'
 assert_dict "the virtual microphone is made the default source" 'mic_make_default'
 assert_dict "the virtual keyboard is up" 'keys_start'
-dict 'key escape'
 assert_dict "the field app is up" 'field_start'
 # tools/en-sentence.wav: a person, recorded for this. Parakeet now and then
 # heard "a quick round thought" in espeak-ng's voice on CI's guests.

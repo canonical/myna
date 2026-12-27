@@ -78,7 +78,6 @@ assert_on "precondition: the speech backend is the fake" \
 assert_dict "the virtual microphone is made the default source" 'mic_make_default'
 dict 'mic_start myna-shot/speech.wav'
 assert_dict "the virtual keyboard is up" 'keys_start'
-dict 'key escape'
 assert_dict "the field app is up" 'field_start'
 assert_dict "the plain field is focused" 'field_focus plain'
 assert_soon "the daemon is idle" "$LIB && dictation_state_is idle"

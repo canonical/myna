@@ -122,7 +122,6 @@ assert_on "the daemon is restarted on the new connection" \
 assert_soon "the daemon lists the text steps" "$MODELS | grep -q text.punctuation && $MODELS | grep -q text.numbers"
 assert_dict "the virtual microphone is made the default source" 'mic_make_default'
 assert_dict "the virtual keyboard is up" 'keys_start'
-dict 'key escape'
 assert_dict "the daemon logs at the debug tier" 'daemon_debug on'
 assert_dict "the field app is up" 'field_start'
 use "the Clean and tidy setup is in use" "$TIDY"

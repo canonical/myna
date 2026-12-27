@@ -40,7 +40,6 @@ assert_on "precondition: the daemon is idle" "$LIB; wait_until 20 dictation_stat
 assert_on "the virtual microphone is made the default source" "$LIB; mic_make_default"
 dict 'mic_start myna-shot/speech.wav'
 assert_dict "the virtual keyboard is up" 'keys_start'
-dict 'key escape'
 assert_dict "the field app is up" 'field_start'
 assert_dict "the field is focused and the window active" 'field_focus plain'
 

@@ -63,8 +63,6 @@ lxc file push --uid 1000 --gid 1000 "$REPO/tests/spread/adapter-smoke/fixture.wa
 assert_on "the virtual microphone is made the default source" "$LIB; mic_make_default"
 dict 'mic_start myna-shot/speech.wav'
 assert_dict "the virtual keyboard is up" 'keys_start'
-# GNOME starts in the Overview, where a new window is not focused.
-dict 'key escape'
 assert_dict "the daemon logs at the debug tier" 'daemon_debug on'
 assert_dict "the field app is up" 'field_start'
 assert_dict "the field is focused and the window active" 'field_focus plain'
