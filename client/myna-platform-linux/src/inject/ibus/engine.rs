@@ -98,17 +98,19 @@ impl EngineState {
     /// The engine a dead predecessor displaced and never handed back, taken
     /// once: for a daemon that finds `myna-stt` global as it starts.
     pub(super) fn left_behind(&self) -> Option<String> {
-        let name = self
-            .displaced
+        self.displaced
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take();
-        if name.is_some() {
-            if let Some(path) = &self.record {
-                drop(std::fs::remove_file(path));
-            }
+            .take()
+    }
+
+    /// The engine `left_behind` named is back: end the predecessor's record.
+    /// Only now, so a daemon killed between taking the engine and setting it
+    /// leaves its successor the record again.
+    pub(super) fn handed_back(&self) {
+        if let Some(path) = &self.record {
+            drop(std::fs::remove_file(path));
         }
-        name
     }
 
     /// Write the engine about to be displaced down before it is, so a daemon
