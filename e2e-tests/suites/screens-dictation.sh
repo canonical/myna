@@ -161,7 +161,7 @@ shot --polkit allow \
     "click:Preview sound style" "waitfor:Finish dictating to preview sounds" shot:$S/04-busy.png \
     "$(poll "$(answered com.canonical.Myna.Dictation.Error.Busy)")" \
     || { echo "the busy refusal failed" >&2; FAILED=1; }
-assert_dict "the dictation ends" 'dictation_idle 60'
+assert_dict "the dictation ends" 'dictation_stop; wait_until 60 dictation_state_is idle'
 assert_on "the daemon refused the preview as busy, by its error name" \
     "$(answered com.canonical.Myna.Dictation.Error.Busy)"
 shot --polkit allow \
