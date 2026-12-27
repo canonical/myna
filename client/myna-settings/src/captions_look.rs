@@ -145,10 +145,6 @@ impl Look {
         self.fade.unwrap_or(true)
     }
 
-    pub fn is_default(&self) -> bool {
-        *self == Self::default()
-    }
-
     /// The colours of the words, `None` while neither tint nor opacity is
     /// set. `fallback` is the tint of the surface that draws it.
     pub fn palette(&self, fallback: Rgb) -> Option<Palette> {
@@ -335,10 +331,10 @@ mod tests {
     #[test]
     fn nothing_set_is_the_look_before_settings_existed() {
         let look = Look::default();
-        assert!(look.is_default());
+        assert_eq!(look, Look::default());
         assert_eq!(look.palette(SHELL_TINT), None);
         assert_eq!(look.to_wire(), "{}");
-        assert!(!tint("#ffffff").is_default());
+        assert_ne!(tint("#ffffff"), Look::default());
     }
 
     #[test]
