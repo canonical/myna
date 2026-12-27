@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
+use gio::glib::prelude::ToVariant;
 use gio::glib::{self, ControlFlow};
 use myna_platform::session::wayland_socket;
 use myna_platform::{Session, SessionEnv, SessionKind};
