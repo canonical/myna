@@ -38,6 +38,7 @@ exec "$SNAP/bin/python3" -m myna.server \
     --restart-if-late-device /dev/nvidia-uvm \
     --also-cpu \
     --model "${MODEL_DIR:?MODEL_DIR unset - is a model component installed? try: myna-parakeet.parakeet use-model parakeet-tdt-0.6b-v3-fp32}" \
+    --preload \
     --idle-action unload \
     --language-guard-model "$SNAP/usr/share/myna/language-detector" \
     "${flags[@]}" \
