@@ -111,6 +111,15 @@ mod tests {
 
     const OVERRIDE_ENV: &str = "MYNA_HUD_BINARY";
 
+    #[test]
+    fn each_child_has_its_own_idle_exit_variable() {
+        assert_eq!(Child::Hud.idle_exit_env(), myna_core::idle_exit::HUD_ENV);
+        assert_eq!(
+            Child::Captions.idle_exit_env(),
+            myna_core::idle_exit::CAPTIONS_ENV
+        );
+    }
+
     fn env(pairs: &'static [(&str, &str)]) -> impl Fn(&str) -> Option<String> + use<> {
         move |name| {
             pairs

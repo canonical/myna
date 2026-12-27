@@ -472,16 +472,15 @@ impl Boxes {
     /// Quit once no box has been up for the period the launcher asked for.
     fn quit_when_idle(&self) {
         let Some(after) = self.idle_exit else { return };
-        if !self.up.borrow().is_empty() {
-            self.empty_since.set(None);
-            return;
-        }
-        let since = self
-            .empty_since
-            .get()
-            .unwrap_or_else(std::time::Instant::now);
-        self.empty_since.set(Some(since));
-        if since.elapsed() >= after {
+        let mut since = self.empty_since.get();
+        let due = myna_core::idle_exit::idle_for(
+            &mut since,
+            !self.up.borrow().is_empty(),
+            std::time::Instant::now(),
+            after,
+        );
+        self.empty_since.set(since);
+        if due {
             myna_core::info_log!("captions", "no captions for {after:?}: exiting");
             self.stopped.set(true);
             self.app.quit();
