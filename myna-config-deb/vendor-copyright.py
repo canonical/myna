@@ -3,6 +3,7 @@
 vendored crate from its Cargo.toml (authors, license), then one standalone
 License stanza per licence that any crate's expression names. Deterministic
 for a given vendor tree."""
+
 import re
 import sys
 import tomllib
@@ -58,9 +59,7 @@ for crate in sorted(vendor.iterdir()):
     expression = dep5_expression(spdx)
     authors = meta.get("authors") or [f"The {meta['name']} developers"]
     stanzas.append(
-        f"Files: vendor/{crate.name}/*\n"
-        f"Copyright: {' / '.join(authors)}\n"
-        f"License: {expression}\n"
+        f"Files: vendor/{crate.name}/*\nCopyright: {' / '.join(authors)}\nLicense: {expression}\n"
     )
     for atom in atoms(expression):
         first_crate.setdefault(atom, []).append(crate)
@@ -73,7 +72,9 @@ for atom in sorted(set(first_crate) - defined):
     out.append(f"License: {atom}")
     base, _, exception = atom.partition(" with ")
     if atom in COMMON:
-        out.append(f" On Debian systems the full text of the {atom} licence is in\n /usr/share/common-licenses/{COMMON[atom]}.")
+        out.append(
+            f" On Debian systems the full text of the {atom} licence is in\n /usr/share/common-licenses/{COMMON[atom]}."
+        )
     elif exception and base in COMMON:
         # Reference the base text, embed only the exception paragraph: lintian
         # rejects a copy of the full Apache-2.0 text in debian/copyright.
@@ -84,25 +85,42 @@ for atom in sorted(set(first_crate) - defined):
                     crate / n
                     for n in ["LICENSE", "LICENSE-Apache-2.0_WITH_LLVM-exception"]
                     if (crate / n).exists()
-                    and any("exception" in l.lower() and l.startswith("---") for l in (crate / n).read_text(errors="replace").splitlines())
+                    and any(
+                        "exception" in l.lower() and l.startswith("---")
+                        for l in (crate / n).read_text(errors="replace").splitlines()
+                    )
                 ),
                 None,
             )
             if path:
                 break
         else:
-            raise SystemExit(f"no exception text found for {atom} in {[c.name for c in first_crate[atom]]}")
+            raise SystemExit(
+                f"no exception text found for {atom} in {[c.name for c in first_crate[atom]]}"
+            )
         text = path.read_text(errors="replace").splitlines()
-        start = next(i for i, l in enumerate(text) if "exception" in l.lower() and l.startswith("---"))
-        out.append(f" On Debian systems the full text of the {base} licence is in\n /usr/share/common-licenses/{COMMON[base]}.\n .")
+        start = next(
+            i for i, l in enumerate(text) if "exception" in l.lower() and l.startswith("---")
+        )
+        out.append(
+            f" On Debian systems the full text of the {base} licence is in\n /usr/share/common-licenses/{COMMON[base]}.\n ."
+        )
         out.append("\n".join(" " + (l.rstrip() or ".") for l in text[start:]))
     else:
         for crate in first_crate[atom]:
-            path = next((crate / n for n in FILES.get(atom, ["LICENSE"]) if (crate / n).exists()), None)
+            path = next(
+                (crate / n for n in FILES.get(atom, ["LICENSE"]) if (crate / n).exists()), None
+            )
             if path:
                 break
         else:
-            raise SystemExit(f"no licence file found for {atom} in {[c.name for c in first_crate[atom]]}")
-        out.append("\n".join(" " + (l.rstrip() or ".") for l in path.read_text(errors="replace").splitlines()))
+            raise SystemExit(
+                f"no licence file found for {atom} in {[c.name for c in first_crate[atom]]}"
+            )
+        out.append(
+            "\n".join(
+                " " + (l.rstrip() or ".") for l in path.read_text(errors="replace").splitlines()
+            )
+        )
     out.append("")
 print("\n".join(out))

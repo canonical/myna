@@ -9,7 +9,12 @@ export RUSTFLAGS = --remap-path-prefix=$(CURDIR)=/usr/src/$(DEB_SOURCE)-$(DEB_VE
 export CARGO_INCREMENTAL = 0
 # The release profile strips debuginfo at link since cargo 1.77 unless the
 # profile asks for it, so RUSTFLAGS alone leaves the dbgsym empty. A build that
-# makes no dbgsym (noautodbgsym) does not pay for it.
+# makes no dbgsym (noautodbgsym) does not pay for it. The edge PPA's builds make
+# none: a commit's dbgsym is 80 MiB per series and architecture, and Superseded
+# files count against its 8 GiB until Launchpad removes them.
+ifneq (,$(findstring ~edge,$(DEB_VERSION)))
+export DEB_BUILD_OPTIONS += noautodbgsym
+endif
 ifeq ($(filter noautodbgsym,$(DEB_BUILD_OPTIONS)),)
 export CARGO_PROFILE_RELEASE_DEBUG = 2
 endif

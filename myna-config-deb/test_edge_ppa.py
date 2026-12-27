@@ -88,6 +88,41 @@ class EdgeTest(unittest.TestCase):
         doomed = edge.prunable(found, keep=1)
         self.assertEqual(sorted(n for n, _, _ in doomed), [1])
 
+    def test_superseded_binaries_are_pruned_per_series_and_arch(self):
+        class Bin:
+            status = "Superseded"
+
+            def __init__(self, n, series, arch):
+                self.binary_package_version = f"0.3.3+git{n}.abc-0ubuntu1~24.04~edge1"
+                self.distro_arch_series_link = (
+                    f"https://api.launchpad.net/devel/ubuntu/{series}/{arch}"
+                )
+
+        class Archive:
+            pubs = [Bin(n, "noble", a) for n in (1, 2, 3, 4) for a in ("amd64", "arm64")]
+
+            def getPublishedBinaries(self, status):
+                assert status == "Superseded"
+                return self.pubs
+
+        found = edge.held_binaries(Archive())
+        self.assertEqual({edge.series_of(p) for _, _, p in found}, {"noble"})
+        doomed = edge.prunable(found, keep=2)
+        self.assertEqual(sorted({n for n, _, _ in doomed}), [1, 2])
+        self.assertEqual(len(doomed), 4)
+
+    def test_the_failure_says_what_launchpad_does_with_a_rejected_upload(self):
+        class Archive:
+            authorized_size = 8192
+
+            def getPublishedBinaries(self, status):
+                return [1, 2, 3]
+
+        text = edge.why(Archive())
+        self.assertIn("8192 MiB quota", text)
+        self.assertIn("3 Superseded binary publications", text)
+        self.assertIn("mailed to the signer", text)
+
     def test_missing_uploads(self):
         wanted = [("noble", "v1"), ("resolute", "v1")]
         self.assertEqual(edge.missing(wanted, {("noble", "v1")}), [("resolute", "v1")])

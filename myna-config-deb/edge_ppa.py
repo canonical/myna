@@ -46,7 +46,11 @@ def superseded(publications, keep):
 
 
 def series_of(pub):
-    return pub.distro_series_link.rsplit("/", 1)[-1]
+    """The series of a source publication, or of a binary one (whose link ends in the arch)."""
+    link = getattr(pub, "distro_series_link", None)
+    if link is None:
+        link = pub.distro_arch_series_link.rsplit("/", 1)[0]
+    return link.rsplit("/", 1)[-1]
 
 
 def prunable(found, keep):
@@ -106,7 +110,19 @@ def held(archive):
     found = []
     for status in HELD:
         for pub in archive.getPublishedSources(source_name=SOURCE, status=status):
-            found.append((commit_number(pub.source_package_version), pub.source_package_version, pub))
+            found.append(
+                (commit_number(pub.source_package_version), pub.source_package_version, pub)
+            )
+    return found
+
+
+def held_binaries(archive):
+    """The Superseded binary publications (myna-config and its dbgsym, each arch) as
+    [(commit number, version, ref)]: they count against the quota until Launchpad removes them,
+    a day on, and a run of main commits makes more of them than that day clears."""
+    found = []
+    for pub in archive.getPublishedBinaries(status="Superseded"):
+        found.append((commit_number(pub.binary_package_version), pub.binary_package_version, pub))
     return found
 
 
@@ -114,11 +130,32 @@ def prune(args):
     archive = ppa(login_owner())
     found = held(archive)
     doomed = prunable(found, args.keep)
-    print(f"edge_ppa: {len(found)} held publications, deleting {len(doomed)}, keeping {args.keep} commits")
+    print(
+        f"edge_ppa: {len(found)} held publications, deleting {len(doomed)}, keeping {args.keep} commits"
+    )
     for _, version, pub in doomed:
         print(f"  {series_of(pub)} {version}")
         if not args.dry_run:
             pub.requestDeletion(removal_comment="superseded by a newer main commit")
+    binaries = prunable(held_binaries(archive), args.keep)
+    shown = binaries[: args.max_binaries]
+    print(f"edge_ppa: {len(binaries)} superseded binaries to delete, deleting {len(shown)}")
+    for _, _, pub in shown:
+        if not args.dry_run:
+            pub.requestDeletion(removal_comment="superseded by a newer main commit")
+
+
+def why(archive):
+    """What the PPA shows of a rejected upload: nothing, since Launchpad rejects an over-quota or
+    badly signed upload before it has a queue row and mails the signing key's address."""
+    superseded_binaries = sum(1 for _ in archive.getPublishedBinaries(status="Superseded"))
+    return (
+        "edge_ppa: Launchpad lists no queue row for them: an upload it rejects (over the "
+        f"{archive.authorized_size} MiB quota, an orig tarball that differs from the one already "
+        "uploaded, an unknown signing key) is mailed to the signer and never queued. "
+        f"The archive holds {superseded_binaries} Superseded binary publications, which count "
+        "against the quota until Launchpad removes them."
+    )
 
 
 def wait(args):
@@ -145,8 +182,10 @@ def wait(args):
         if time.time() > deadline:
             sys.exit(
                 "edge_ppa: not published after "
-                f"{args.minutes} min (rejected? over quota?): "
+                f"{args.minutes} min: "
                 + ", ".join(f"{s} {v}" for s, v in left)
+                + "\n"
+                + why(archive)
             )
         time.sleep(60)
 
@@ -157,6 +196,9 @@ def main(argv=None):
     p = sub.add_parser("prune")
     p.add_argument("--keep", type=int, default=3, help="newest commits to keep")
     p.add_argument("--dry-run", action="store_true")
+    p.add_argument(
+        "--max-binaries", type=int, default=400, help="superseded binaries deleted per run"
+    )
     p.set_defaults(fn=prune)
     w = sub.add_parser("wait")
     w.add_argument("uploaded")
