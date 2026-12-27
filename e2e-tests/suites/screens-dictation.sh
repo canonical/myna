@@ -152,14 +152,16 @@ assert_on "the keyfile holds marimba" "$(stored sound-set "'marimba'")"
 assert_on "the daemon accepted the preview of the chosen set" "$(answered ok)"
 
 step 4 "Preview while dictating, and with no daemon, is a toast"
-assert_dict "the plain field is focused again" 'field_focus plain'
+# The press comes first, into the field app: with Settings in front a press is
+# refused on Xfce (no text field focused).
+assert_dict "recording, with the field app focused" \
+    'field_focus plain && dictation_toggle && wait_until 20 dictation_state_is recording'
 shot --polkit allow \
     waitfor:Diagnostics \
-    "sh:bash -c '$INLIB; dictation_toggle; wait_until 20 dictation_state_is recording'" \
     "click:Preview sound style" "waitfor:Finish dictating to preview sounds" shot:$S/04-busy.png \
     "$(poll "$(answered com.canonical.Myna.Dictation.Error.Busy)")" \
-    "sh:bash -c '$INLIB; dictation_toggle; wait_until 60 dictation_state_is idle'" \
     || { echo "the busy refusal failed" >&2; FAILED=1; }
+assert_dict "the dictation ends" 'dictation_idle 60'
 assert_on "the daemon refused the preview as busy, by its error name" \
     "$(answered com.canonical.Myna.Dictation.Error.Busy)"
 shot --polkit allow \
