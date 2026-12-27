@@ -2,7 +2,8 @@
 # Lab probe (--snapshot rig, whose image has the PipeWire microphone): the "Listening" toast on Plasma wears Settings' icon, and goes
 # when the daemon is stopped mid-dictation. Push myna-desktop, the schema
 # XML, com.canonical.Myna.Config.desktop and .svg, desktop-lib.sh and
-# field-app.py and myna-server.tar (`tar -C server/src -cf myna-server.tar myna`).
+# field-app.py and myna-server.tar (`tar -C server/src -cf myna-server.tar myna`),
+# and on noble dev/compat/sitecustomize.py.
 cd ~/lab || exit 1
 # shellcheck source=dev/lab/probes/desktop-lib.sh
 source ./desktop-lib.sh
@@ -22,7 +23,11 @@ sleep 2
 # shellcheck disable=SC2024
 python3 -c "import websockets, numpy" 2>/dev/null || sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q python3-websockets python3-numpy >out/apt.log 2>&1
 mkdir -p srv && tar -xf myna-server.tar -C srv
-PYTHONPATH=$PWD/srv python3 -m myna.server --adapter fake --transcript "hello there" --socket "$PWD/fake.sock" >out/server.log 2>&1 &
+# Pushed beside it on noble, whose websockets 10.4 the server needs this for: dev/compat/sitecustomize.py.
+mkdir -p srv-compat && { mv sitecustomize.py srv-compat/ 2>/dev/null || true; }
+pypath=$PWD/srv
+python3 -c 'import websockets.asyncio.server' 2>/dev/null || pypath+=:$PWD/srv-compat
+PYTHONPATH=$pypath python3 -m myna.server --adapter fake --transcript "hello there" --socket "$PWD/fake.sock" >out/server.log 2>&1 &
 for _ in $(seq 100); do test -S fake.sock && break; sleep 0.2; done
 wpctl status | sed -n "/Sources/,/Filters/p" >out/sources.log 2>&1; systemctl --user is-active pipewire wireplumber >>out/sources.log 2>&1
 systemd-run --user --unit=lab-daemon --setenv=GSETTINGS_SCHEMA_DIR="$PWD/schemas" \
