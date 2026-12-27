@@ -84,6 +84,7 @@ THRESHOLDS = {
     "client_cpu_s_per_audio_s": 0.10,
     "client_instructions_per_audio_s": 0.10,
     "client_memory_mb": 0.15,
+    "client_voluntary_switches_per_audio_s": 0.15,
 }
 SESSION_TIMEOUT_S = 900
 CLIENT_JOURNEYS = {"dictation-streaming", "dictation-batch", "transcribe"}
@@ -100,6 +101,7 @@ DICTATION = [
     "voluntary_switches_per_audio_s",
     "memory_peak_mb",
     *CLIENT,
+    "client_voluntary_switches_per_audio_s",
 ]
 # Per journey, the metrics that are judged. The file journey's latency is one
 # clip's wall time, which rtf already says.
@@ -143,7 +145,12 @@ JUDGED = {
 }
 # Below this a latency or count is quantisation, not a measurement: a +20%
 # threshold on 0.003 s would flag a timer tick.
-FLOORS = {"latency_median": 0.02, "latency_p95": 0.02, "voluntary_switches_per_audio_s": 1.0}
+FLOORS = {
+    "latency_median": 0.02,
+    "latency_p95": 0.02,
+    "voluntary_switches_per_audio_s": 1.0,
+    "client_voluntary_switches_per_audio_s": 1.0,
+}
 
 
 def percentile(values: list[float], q: float) -> float:
@@ -248,7 +255,9 @@ def summarise(reps: list[dict[str, Any]], memory_peak_mb: float) -> dict[str, fl
             "client_instructions_per_audio_s": per_audio("client_instructions"),
             "client_memory_mb": max(r["client_memory_mb"] for r in reps),
         }
-        # Recorded, not judged: where the client's CPU time goes.
+        # Recorded, not judged: where the client's CPU time goes. The blocking
+        # waits are judged (the level meter's wakeups cost 50% of them and
+        # 15% of the CPU, which the CPU limit alone let through for a week).
         for key, name in (
             ("client_user_s", "client_user_cpu_s_per_audio_s"),
             ("client_system_s", "client_system_cpu_s_per_audio_s"),

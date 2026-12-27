@@ -34,7 +34,7 @@
       "wer": 0.0959
     },
     "dictation-streaming": {
-      "client_cpu_s_per_audio_s": 0.005875471085120209,
+      "client_cpu_s_per_audio_s": 0.00583,
       "client_instructions_per_audio_s": 12915352.046783626,
       "client_memory_mb": 10.2265625,
       "latency_median": 0.24576091766357422,
@@ -46,7 +46,8 @@
       "voluntary_switches_per_audio_s": 19.899285250162443,
       "memory_peak_mb": 1507.83984375,
       "clips": 1,
-      "repeats": 4
+      "repeats": 4,
+      "client_voluntary_switches_per_audio_s": 131.773879
     },
     "batch": {
       "latency_median": 0.2109630459744949,
@@ -107,6 +108,7 @@
   },
   "floor_of": [
     "c0565b6fc+stream-final",
-    "5d0a7cf1"
+    "5d0a7cf1",
+    "e35f3d52e+client"
   ]
 }
