@@ -1649,22 +1649,10 @@ struct FakeIbus {
     switches: Arc<std::sync::atomic::AtomicU32>,
     refusals: u32,
     taker: Option<&'static str>,
-    active: Vec<&'static str>,
 }
 
 #[zbus::interface(name = "org.freedesktop.IBus")]
 impl FakeIbus {
-    fn list_active_engines(&self) -> Vec<OwnedValue> {
-        self.active
-            .iter()
-            .map(|name| {
-                Value::from(("IBusEngineDesc", empty_attach(), (*name).to_owned()))
-                    .try_into()
-                    .unwrap()
-            })
-            .collect()
-    }
-
     #[expect(clippy::unused_self, reason = "zbus interface method requires &self")]
     fn register_component(&self, component: OwnedValue) {
         drop(component);
@@ -1705,14 +1693,13 @@ struct Rig {
 
 /// The injector connected to a [`FakeIbus`].
 async fn injector_on(refusals: u32, taker: Option<&'static str>) -> Rig {
-    injector_with(Some("xkb:us::eng"), &["xkb:us::eng"], refusals, taker, None).await
+    injector_with(Some("xkb:us::eng"), refusals, taker, None).await
 }
 
 /// The injector connected to a [`FakeIbus`] whose global engine is `global`
-/// and whose active engines are `active`, with its state in `record`.
+/// with its state in `record`.
 async fn injector_with(
     global: Option<&str>,
-    active: &[&'static str],
     refusals: u32,
     taker: Option<&'static str>,
     record: Option<std::path::PathBuf>,
@@ -1725,7 +1712,6 @@ async fn injector_with(
         switches: Arc::clone(&switches),
         refusals,
         taker,
-        active: active.to_vec(),
     };
     let daemon = zbus::conn::Builder::address(address.as_str())
         .unwrap()
@@ -2034,7 +2020,7 @@ async fn a_press_on_a_stale_engine_hands_back_the_last_real_one() {
             path.file_name().unwrap().to_string_lossy()
         ));
         std::fs::write(&last, "xkb:fr::fra").unwrap();
-        let mut rig = injector_with(stale, &["xkb:us::eng"], 0, None, Some(path)).await;
+        let mut rig = injector_with(stale, 0, None, Some(path)).await;
         release(&mut rig).await;
         assert_eq!(
             rig.global.lock().unwrap().as_deref(),
@@ -2042,22 +2028,6 @@ async fn a_press_on_a_stale_engine_hands_back_the_last_real_one() {
             "{stale:?}"
         );
     }
-}
-
-/// With no record either, the first engine the daemon lists is the person's.
-#[tokio::test]
-async fn a_press_with_no_record_hands_back_the_first_active_engine() {
-    let path = record_file("no-record");
-    let mut rig = injector_with(
-        None,
-        &[ENGINE_NAME, "xkb:de::deu", "xkb:us::eng"],
-        0,
-        None,
-        Some(path),
-    )
-    .await;
-    release(&mut rig).await;
-    assert_eq!(rig.global.lock().unwrap().as_deref(), Some("xkb:de::deu"));
 }
 
 /// A real engine overwrites the last-known record, and a hand-back does not
@@ -2087,18 +2057,12 @@ async fn release(rig: &mut Rig) {
     }
 }
 
-/// A press that finds no engine global and none on record waits for the one
-/// the Shell is about to name, and hands that back, not the first the daemon
-/// lists: the wrong layout is worse than none.
+/// With no engine of theirs global and none on record there is nothing
+/// to hand back: a guess can be the wrong layout, which is worse than none.
 #[tokio::test]
-async fn a_press_with_no_engine_yet_hands_back_the_one_the_shell_names_next() {
-    let path = record_file("shell-next");
-    let mut rig = injector_with(None, &["xkb:fr::fra", "xkb:us::eng"], 0, None, Some(path)).await;
-    let global = Arc::clone(&rig.global);
-    tokio::spawn(async move {
-        tokio::time::sleep(Duration::from_millis(20)).await;
-        *global.lock().unwrap() = Some("xkb:us::eng".into());
-    });
+async fn a_press_with_no_engine_and_no_record_hands_back_nothing() {
+    let path = record_file("nothing");
+    let mut rig = injector_with(None, 0, None, Some(path)).await;
     release(&mut rig).await;
-    assert_eq!(rig.global.lock().unwrap().as_deref(), Some("xkb:us::eng"));
+    assert_eq!(rig.global.lock().unwrap().as_deref(), Some(ENGINE_NAME));
 }
