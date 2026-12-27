@@ -73,6 +73,12 @@ pub struct HudWindow {
     /// mid-flight (a visible descriptor arrives within `FADE_MS`) does not
     /// go on to unmap a now-visible window.
     pending_hidden: Cell<bool>,
+    /// How long a hidden pill may sit idle before the process quits, set by
+    /// a launcher that will start it again on demand. See [`Self::set_idle_exit`].
+    idle_exit: RefCell<Option<(Duration, Rc<dyn Fn()>)>>,
+    /// Bumped by every descriptor, so a quit timer armed for an earlier idle
+    /// stretch does nothing once the pill has shown again.
+    idle_generation: Cell<u32>,
     /// The in-process host, where the HUD hosts itself ([`crate::host`]).
     host: RefCell<Option<Rc<dyn Host>>>,
 }
@@ -135,6 +141,8 @@ impl HudWindow {
             pill,
             draft,
             pending_hidden: Cell::new(false),
+            idle_exit: RefCell::new(None),
+            idle_generation: Cell::new(0),
             host: RefCell::new(None),
         });
 
@@ -196,6 +204,31 @@ impl HudWindow {
         self.fit_size();
         self.set_hidden_faded(hidden);
         self.apply_input_region();
+        self.arm_idle_exit(hidden);
+    }
+
+    /// Quit once the pill has stayed hidden for `after`. Only for a launcher
+    /// that starts the HUD again when the daemon next has something to show:
+    /// a process left running keeps snapd from refreshing the snap it is in.
+    pub fn set_idle_exit(self: &Rc<Self>, after: Duration, quit: impl Fn() + 'static) {
+        let quit: Rc<dyn Fn()> = Rc::new(quit);
+        self.idle_exit.replace(Some((after, quit)));
+        self.arm_idle_exit(self.pending_hidden.get());
+    }
+
+    fn arm_idle_exit(self: &Rc<Self>, hidden: bool) {
+        let generation = self.idle_generation.get().wrapping_add(1);
+        self.idle_generation.set(generation);
+        let Some((after, quit)) = self.idle_exit.borrow().clone().filter(|_| hidden) else {
+            return;
+        };
+        let this = Rc::clone(self);
+        glib::timeout_add_local_once(after, move || {
+            if this.idle_generation.get() == generation {
+                myna_core::info_log!("hud", "idle for {:?}: exiting", after);
+                quit();
+            }
+        });
     }
 
     /// What the daemon is doing; a long step takes the label, and the
