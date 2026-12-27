@@ -419,7 +419,7 @@ impl Pill {
         for class in PILL_COLOR_CLASSES {
             self.pill.remove_css_class(class);
         }
-        if let Some(class) = pill_color_class(descriptor.key, descriptor.severity) {
+        if let Some(class) = pill_color_class(descriptor.severity) {
             self.pill.add_css_class(class);
         }
 

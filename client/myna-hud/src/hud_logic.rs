@@ -70,7 +70,7 @@ pub fn icon_for_severity(severity: Option<Severity>) -> &'static str {
 /// is listening. Every other state gets no colour override - the label alone
 /// is enough to distinguish those (FR-005).
 ///
-pub fn pill_color_class(key: DictationState, severity: Option<Severity>) -> Option<&'static str> {
+pub fn pill_color_class(severity: Option<Severity>) -> Option<&'static str> {
     match severity {
         Some(Severity::Recoverable) => Some("myna-hud-severity-recoverable"),
         Some(Severity::Critical) => Some("myna-hud-severity-critical"),
@@ -82,8 +82,10 @@ pub fn pill_color_class(key: DictationState, severity: Option<Severity>) -> Opti
 /// before applying the current one (avoids stale classes lingering across
 /// states).
 ///
-pub const PILL_COLOR_CLASSES: [&str; 2] =
-    ["myna-hud-severity-recoverable", "myna-hud-severity-critical"];
+pub const PILL_COLOR_CLASSES: [&str; 2] = [
+    "myna-hud-severity-recoverable",
+    "myna-hud-severity-critical",
+];
 
 /// Which wave-ribbon lifecycle phase ([`crate::ribbon`]) a state transition
 /// forces, or `None` when the ribbon manages its own phase internally

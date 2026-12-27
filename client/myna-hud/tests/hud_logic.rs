@@ -57,31 +57,20 @@ fn x19_icon_by_severity() {
 #[test]
 fn color_classes() {
     assert_eq!(
-        pill_color_class(DictationState::Notice, Some(Severity::Recoverable)),
+        pill_color_class(Some(Severity::Recoverable)),
         Some("myna-hud-severity-recoverable"),
         "recoverable → orange colour class"
     );
     assert_eq!(
-        pill_color_class(DictationState::Error, Some(Severity::Critical)),
+        pill_color_class(Some(Severity::Critical)),
         Some("myna-hud-severity-critical"),
         "critical → red colour class"
     );
     assert_eq!(
-        pill_color_class(DictationState::Loading, None),
+        pill_color_class(None),
         None,
-        "a cold load looks like listening: no tint"
+        "no severity, no tint: a cold load looks like listening"
     );
-    for key in [
-        DictationState::Recording,
-        DictationState::Transcribing,
-        DictationState::Finalizing,
-    ] {
-        assert_eq!(
-            pill_color_class(key, None),
-            None,
-            "{key:?} → no colour override"
-        );
-    }
     assert!(
         PILL_COLOR_CLASSES.contains(&"myna-hud-severity-recoverable")
             && PILL_COLOR_CLASSES.contains(&"myna-hud-severity-critical"),
