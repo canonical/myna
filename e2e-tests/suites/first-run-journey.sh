@@ -129,12 +129,12 @@ COLD=$(dict '
     shot=0
     while kill -0 $clip 2>/dev/null; do
         if [ '"$HUD"' = 1 ] && [ $shot = 0 ]; then
-            sleep 1.5; CHECKPOINT_SUITE=first-run-journey checkpoint 01-cold-load; shot=1
+            (sleep 1.5; CHECKPOINT_SUITE=first-run-journey checkpoint 01-cold-load) & shotpid=$!; shot=1
         fi
         echo "PILL $(dictation_prop State) $(dictation_prop AudioRms) $(dictation_prop StatusMessage)"
         sleep 0.25
     done
-    wait $clip; echo "CLIP_DONE"' 2>&1 | tr -d '\r')
+    wait $clip; [ -z "${shotpid:-}" ] || wait $shotpid; echo "CLIP_DONE"' 2>&1 | tr -d '\r')
 printf "%s\n" "$COLD" | awk '{print "COLD " $0}'
 T_PRESS=$(echo "$COLD" | awk '/^PRESS_AT/ {print $2}')
 T_REC=$(echo "$COLD" | awk '/^RESPONDED_AT/ {print $2}')
