@@ -41,6 +41,7 @@ use gtk4 as gtk;
 use x11rb::connection::Connection;
 use x11rb::protocol::Event;
 use x11rb::protocol::shape::{ConnectionExt as _, SK, SO};
+use x11rb::protocol::xinput::{self, ConnectionExt as _, XIEventMask};
 use x11rb::protocol::xproto::{
     AtomEnum, ChangeWindowAttributesAux, ClientMessageEvent, ClipOrdering, ConfigureWindowAux,
     ConnectionExt as _, EventMask, GetPropertyReply, PropMode, Window,
@@ -119,6 +120,10 @@ pub struct X11Host {
     monitor: Cell<Option<usize>>,
     /// A layout under the content is waiting to be followed by a good one.
     undersized: Cell<bool>,
+    /// Told whether the pointer is over the pill while it is mapped.
+    hud: Weak<HudWindow>,
+    /// The pointer was last found over the pill.
+    over: Cell<bool>,
 }
 
 impl X11Host {
@@ -147,6 +152,14 @@ impl X11Host {
             .ok_or(HostError::NotX11)?
             .root;
         let atoms = Atoms::new(&conn)?.reply()?;
+        // XI2 says nothing until the version is asked; a server without it
+        // only loses the hover dim.
+        if conn.xinput_xi_query_version(2, 0)?.reply().is_err() {
+            myna_core::info_log!(
+                "hud-x11",
+                "no XInput 2: the pill will not dim under the pointer"
+            );
+        }
         let host = Rc::new(Self {
             conn,
             atoms,
@@ -156,6 +169,8 @@ impl X11Host {
             display,
             monitor: Cell::new(None),
             undersized: Cell::new(false),
+            hud: Rc::downgrade(hud),
+            over: Cell::new(false),
         });
         host.claim().map_err(HostError::X)?;
         host.watch(&surface);
@@ -199,6 +214,14 @@ impl X11Host {
         self.window.connect_map(move |_| {
             if let Some(host) = weak.upgrade() {
                 host.report(host.after_map());
+                host.report(host.watch_pointer(true));
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+        self.window.connect_unmap(move |_| {
+            if let Some(host) = weak.upgrade() {
+                host.report(host.watch_pointer(false));
             }
         });
 
@@ -246,6 +269,57 @@ impl X11Host {
                 }
             },
         );
+    }
+
+    /// Ask the server for the pointer's raw motion while the pill is mapped,
+    /// and not otherwise, so a hidden pill costs no wakeups. The pill is
+    /// click-through and never hears the pointer, and GNOME's extension does
+    /// the same from the Shell.
+    fn watch_pointer(&self, on: bool) -> XResult<()> {
+        let mask = if on {
+            vec![XIEventMask::RAW_MOTION]
+        } else {
+            Vec::new()
+        };
+        self.conn.xinput_xi_select_events(
+            self.root,
+            &[xinput::EventMask {
+                deviceid: u16::from(xinput::Device::ALL_MASTER),
+                mask,
+            }],
+        )?;
+        self.conn.flush()?;
+        myna_core::info_log!(
+            "hud-x11",
+            "pointer watch: {}",
+            if on { "on" } else { "off" }
+        );
+        if on {
+            self.follow_pointer()
+        } else {
+            self.set_over(false);
+            Ok(())
+        }
+    }
+
+    /// Whether the pointer is over the pill now.
+    fn follow_pointer(&self) -> XResult<()> {
+        let over = match self.window_rect(self.xid)? {
+            Some(frame) => ewmh::point_in(self.pointer()?, frame),
+            None => false,
+        };
+        self.set_over(over);
+        Ok(())
+    }
+
+    fn set_over(&self, over: bool) {
+        if self.over.replace(over) == over {
+            return;
+        }
+        myna_core::info_log!("hud-x11", "pointer over the pill: {over}");
+        if let Some(hud) = self.hud.upgrade() {
+            hud.set_pointer_over(over);
+        }
     }
 
     /// GTK checks an allocation against the content only in its debug
@@ -302,6 +376,7 @@ impl X11Host {
     fn pump(&self) -> XResult<()> {
         loop {
             let mut moved = false;
+            let mut pointer_moved = false;
             while let Some(event) = self.conn.poll_for_event()? {
                 #[expect(
                     clippy::wildcard_enum_match_arm,
@@ -319,8 +394,12 @@ impl X11Host {
                         self.refuse_pointer()?;
                         moved = true;
                     }
+                    Event::XinputRawMotion(_) => pointer_moved = true,
                     _ => {}
                 }
+            }
+            if pointer_moved && self.window.is_mapped() {
+                self.follow_pointer()?;
             }
             if !moved || !self.window.is_mapped() {
                 return Ok(());

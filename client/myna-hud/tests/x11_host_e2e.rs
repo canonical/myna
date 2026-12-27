@@ -29,7 +29,7 @@ use x11rb::protocol::Event;
 use x11rb::protocol::shape::{ConnectionExt as _, SK};
 use x11rb::protocol::xproto::{
     AtomEnum, ChangeWindowAttributesAux, ConfigureWindowAux, ConnectionExt as _, CreateWindowAux,
-    EventMask, MapState, PropMode, Window, WindowClass,
+    EventMask, MOTION_NOTIFY_EVENT, MapState, PropMode, Window, WindowClass,
 };
 use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
@@ -556,4 +556,87 @@ fn an_unknown_host_is_a_usage_error() {
         .expect("run myna-hud");
     assert_eq!(output.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&output.stderr).contains("unknown host mutter"));
+}
+
+/// A real device motion (XTEST), which the server reports as raw motion;
+/// a warp does not.
+fn move_pointer(conn: &RustConnection, root: Window, x: i16, y: i16) {
+    use x11rb::protocol::xtest::ConnectionExt as _;
+    conn.xtest_fake_input(MOTION_NOTIFY_EVENT, 0, 0, root, x, y, 0)
+        .unwrap();
+    conn.flush().unwrap();
+}
+
+/// The pill is click-through, so the host looks for the pointer over it and
+/// dims the pill, as GNOME's extension does.
+#[test]
+fn the_x11_host_dims_the_pill_under_the_pointer() {
+    let bus = PrivateBus::spawn().expect("dbus-daemon (the workshop installs it)");
+    let headless = Headless::spawn(&format!("{}x{}x24", SCREEN.width, SCREEN.height))
+        .expect("Xvfb (the workshop installs it)");
+    let (conn, screen) = x11rb::connect(Some(&headless.display)).expect("connect to Xvfb");
+    let root = conn.setup().roots[screen].root;
+    let atoms = Atoms::new(&conn).unwrap().reply().unwrap();
+    let seen = window_manager(&headless.display, atoms);
+    let publisher = dictation::serve(&bus.address, "recording");
+
+    let log = std::env::temp_dir().join(format!("myna-hud-hover-{}.log", std::process::id()));
+    let stderr = std::fs::File::create(&log).expect("a log file");
+    let mut hud = Hud(Command::new(env!("CARGO_BIN_EXE_myna-hud"))
+        .args(["--host", "x11"])
+        .env("DBUS_SESSION_BUS_ADDRESS", &bus.address)
+        .env("DISPLAY", &headless.display)
+        .env("GIO_USE_VFS", "local")
+        .env_remove("WAYLAND_DISPLAY")
+        .env("GDK_BACKEND", "x11")
+        .env_remove("GDK_SCALE")
+        .stdout(Stdio::null())
+        .stderr(stderr)
+        .spawn()
+        .expect("spawn myna-hud"));
+
+    let mut messages = Vec::new();
+    let mapped = next_map(&seen, &mut messages);
+    let size = current_size(&conn, mapped.window);
+    let at = root_position(&conn, root, mapped.window);
+    let said = |what: &str| std::fs::read_to_string(&log).is_ok_and(|text| text.contains(what));
+
+    move_pointer(
+        &conn,
+        root,
+        i16::try_from(at.x + size.width / 2).unwrap(),
+        i16::try_from(at.y + size.height / 2).unwrap(),
+    );
+    wait_until("the pointer over the pill is noticed", || {
+        said("pointer over the pill: true")
+    });
+
+    move_pointer(&conn, root, 5, 5);
+    wait_until("the pointer leaving the pill is noticed", || {
+        said("pointer over the pill: false")
+    });
+
+    // Hidden, the pill is not watched: nothing asks the server for the
+    // pointer, and the pointer over where it was is not news.
+    dictation::publish(&publisher, "idle", "");
+    wait_until("the watch ends with the pill", || {
+        said("pointer watch: off")
+    });
+    let heard = std::fs::read_to_string(&log)
+        .unwrap()
+        .matches("pointer over")
+        .count();
+    move_pointer(
+        &conn,
+        root,
+        i16::try_from(at.x + size.width / 2).unwrap(),
+        i16::try_from(at.y + size.height / 2).unwrap(),
+    );
+    std::thread::sleep(Duration::from_millis(500));
+    let after = std::fs::read_to_string(&log).unwrap();
+    assert_eq!(after.matches("pointer over").count(), heard, "{after}");
+
+    let status = hud.terminate();
+    assert_eq!(status.code(), Some(0), "myna-hud exited {status}");
+    drop(std::fs::remove_file(&log));
 }

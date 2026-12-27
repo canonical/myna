@@ -174,3 +174,14 @@ fn docks_elsewhere_are_ignored() {
         area
     );
 }
+
+#[test]
+fn a_point_is_over_a_frame_on_its_top_left_edges_and_not_its_far_ones() {
+    use myna_hud::host::ewmh::point_in;
+    let frame = rect(100, 200, 50, 30);
+    assert!(point_in(Point { x: 100, y: 200 }, frame));
+    assert!(point_in(Point { x: 149, y: 229 }, frame));
+    assert!(!point_in(Point { x: 150, y: 210 }, frame));
+    assert!(!point_in(Point { x: 120, y: 230 }, frame));
+    assert!(!point_in(Point { x: 99, y: 210 }, frame));
+}
