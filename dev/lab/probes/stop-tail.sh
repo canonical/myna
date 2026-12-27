@@ -27,6 +27,8 @@ python3 -c 'import numpy, websockets' 2>/dev/null ||
 mkdir -p out tree/dev tree/client/data/glib-2.0/schemas tree/target/debug
 tar xzf srv.tgz -C tree
 mv dev-up.sh tree/dev/ && mv ./*.gschema.xml tree/client/data/glib-2.0/schemas/
+# Pushed beside it on noble, whose websockets 10.4 the server needs this for: dev/compat/sitecustomize.py.
+mkdir -p tree/dev/compat && { mv sitecustomize.py tree/dev/compat/ 2>/dev/null || true; }
 cp myna-desktop tree/target/debug/ && chmod +x tree/dev/dev-up.sh tree/target/debug/myna-desktop
 
 fq=(); if [ "$LAB_DESKTOP" = kde ]; then

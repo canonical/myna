@@ -417,6 +417,11 @@ lint = "S603"
 why = "The argument vector runs the gate's own session driver without a shell; no remote command input."
 
 [[python.approved]]
+path = "dev/test_websockets_legacy.py"
+lint = "PT009"
+why = "Runs under stdlib python3 -I -m unittest without pytest."
+
+[[python.approved]]
 path = "dev/test_soak.py"
 lint = "PT009"
 why = "Runs under stdlib python3 -I -m unittest without pytest."

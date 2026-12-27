@@ -200,7 +200,11 @@ cmd_up() {
         entry=$STATE/backends/myna-dev-backend
         printf 'PROVIDER_ID=myna-dev-backend\nROLE=speech\nUNIX_SOCKET=myna.sock\n' \
             >"$entry/provider.env"
-        start_unit myna-dev-backend "PYTHONPATH=$ROOT/server/src" -- \
+        # A system python3 with websockets before 13 (Ubuntu 24.04) gets the
+        # aliases of dev/compat to the module names the server imports.
+        local pypath=$ROOT/server/src
+        "$py" -c 'import websockets.asyncio.server' 2>/dev/null || pypath+=:$ROOT/dev/compat
+        start_unit myna-dev-backend "PYTHONPATH=$pypath" -- \
             "$py" -m myna.server --adapter "$backend" --socket "$entry/myna.sock" ${backend_args[@]+"${backend_args[@]}"}
         wait_for 100 test -S "$entry/myna.sock" || die_unit myna-dev-backend "backend made no socket"
     fi

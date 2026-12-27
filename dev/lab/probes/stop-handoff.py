@@ -10,7 +10,10 @@ import sys
 import time
 import wave
 
-from websockets.asyncio.client import unix_connect
+try:
+    from websockets.asyncio.client import unix_connect
+except ImportError:  # websockets before 13 (Ubuntu 24.04)
+    from websockets.client import unix_connect
 
 from myna.core import AudioFormat, SessionConfig
 from myna.core import wire_ie115 as w
