@@ -1,0 +1,46 @@
+# Error-rate ceilings in percent for `myna-bench summarize --gate`: CER for
+# zh, ja and ko, WER for the rest. Ten clips a language puts several points
+# of noise on each cell, so these catch a broken language, not a small
+# regression; tighten them from real nightly numbers.
+myna-parakeet: {en: 25, de: 25, fr: 25, es: 25, it: 25, ru: 25}
+myna-funasr: {zh: 20, ja: 20, ko: 20}
+myna-indicconformer: {hi: 25}
+
+# Finalize latency in seconds, per machine (hostname) and row: latency only
+# compares on one machine. Two runs on 2026-11-24 (45355217601, 45361197241)
+# agreed within 3% on the 60-clip rows, so those sit at 1.25x the slower
+# run; rows of 10-30 clips, and a machine with one run so far, at 1.5x.
+# p95 only where a row times the 60 clips it needs.
+latency:
+  hp-elitedesk-805-g8-small-form-factor-pc-c28937:
+    myna-parakeet/cpu/parakeet-tdt-0.6b-v3/batch: {median: 0.45, p95: 1.0}
+    myna-parakeet/cpu/parakeet-tdt-0.6b-v3/streaming@realtime: {median: 0.4, p95: 0.8}
+    myna-funasr/cpu/sensevoice/batch: {median: 0.55}
+    myna-indicconformer/cpu/indicconformer-hi/batch: {median: 0.5}
+    myna-indicconformer/cpu/indicconformer-hi/streaming@realtime: {median: 0.5}
+  hp-z2-mini-g9-workstation-desktop-pc-c29946:
+    myna-parakeet/cpu/parakeet-tdt-0.6b-v3/batch: {median: 0.28, p95: 0.6}
+    myna-parakeet/cpu/parakeet-tdt-0.6b-v3/streaming@realtime: {median: 0.25, p95: 0.42}
+    myna-funasr/cpu/sensevoice/batch: {median: 0.55}
+    myna-indicconformer/cpu/indicconformer-hi/batch: {median: 0.36}
+    myna-indicconformer/cpu/indicconformer-hi/streaming@realtime: {median: 0.35}
+  hp-z2-sff-g8-workstation-c28727:
+    myna-parakeet/cpu/parakeet-tdt-0.6b-v3/batch: {median: 0.3, p95: 0.82}
+    myna-parakeet/cpu/parakeet-tdt-0.6b-v3/streaming@realtime: {median: 0.26, p95: 0.5}
+    myna-funasr/cpu/sensevoice/batch: {median: 0.45}
+    myna-indicconformer/cpu/indicconformer-hi/batch: {median: 0.41}
+    myna-indicconformer/cpu/indicconformer-hi/streaming@realtime: {median: 0.41}
+  papat:
+    myna-parakeet/cpu/parakeet-tdt-0.6b-v3/batch: {median: 0.9, p95: 2.0}
+    myna-parakeet/cpu/parakeet-tdt-0.6b-v3/streaming@realtime: {median: 1.3, p95: 2.7}
+    myna-funasr/cpu/sensevoice/batch: {median: 1.1}
+    myna-indicconformer/cpu/indicconformer-hi/batch: {median: 0.95}
+    myna-indicconformer/cpu/indicconformer-hi/streaming@realtime: {median: 0.9}
+  # Machine 2 of the arm64 queues (202204-30167). One run, 2026-12-08 (job
+  # 04ebd4b3), at 1.5x; every row sits inside papat's ceilings.
+  kopter:
+    myna-parakeet/cpu/parakeet-tdt-0.6b-v3/batch: {median: 0.9, p95: 2.0}
+    myna-parakeet/cpu/parakeet-tdt-0.6b-v3/streaming@realtime: {median: 0.85, p95: 1.8}
+    myna-funasr/cpu/sensevoice/batch: {median: 0.9}
+    myna-indicconformer/cpu/indicconformer-hi/batch: {median: 0.9}
+    myna-indicconformer/cpu/indicconformer-hi/streaming@realtime: {median: 0.9}

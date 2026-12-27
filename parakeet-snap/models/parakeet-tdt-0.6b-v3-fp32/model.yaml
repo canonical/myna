@@ -5,8 +5,9 @@ quantization: float32
 capabilities:
   - realtime-transcription
 disk-size: 3.7G
-# Peak VRAM over a 302 s streamed dictation, RTX 4080.
-required-memory: 3.6G
+# Peak VRAM of the fp16 encoder over a 302 s streamed dictation, RTX 3050
+# (tests/testflinger/vram_peak.py): 2986 MiB, against 4014 MiB for fp32.
+required-memory: 3.2G
 # NeMo's own export of NVIDIA's checkpoint (CC-BY-4.0), made by
 # dev/parakeet/export_parakeet_onnx.py at a pinned revision.
 components:
