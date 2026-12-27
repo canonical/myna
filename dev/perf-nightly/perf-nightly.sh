@@ -4,7 +4,8 @@
 # performance (restored afterwards). The verdict lands in
 # $ROOT/results/latest.json, which ~/myna-plan/nightly.py reads over ssh.
 #
-# Exit 0 when a verdict was recorded (green, red or refused); 1 when the run
+# Exit 0 when a verdict was recorded (green, red or refused by the gate); 3 when
+# the corpus is missing (it is never downloaded from here); 1 when the run
 # itself broke (fetch, build, lock, gate crash), so `systemctl --user --failed`
 # shows it. latest.json says which in either case.
 set -euo pipefail
@@ -52,6 +53,14 @@ fi
 
 step=start
 trap 'rc=$?; [ $rc -eq 0 ] || { [ -s "$RUN" ] || record error "failed at: $step (exit $rc)"; }' EXIT
+
+# Never download the corpus from here: make perf-gate would fetch FLEURS when it
+# is missing. Refuse (exit 3, "not fit") until someone seeds it on purpose.
+if [ ! -s "$TREE/corpus/perf-src/manifest.json" ]; then
+  trap - EXIT
+  record refused "the FLEURS corpus is missing ($TREE/corpus/perf-src): seed it once with make perf-gate in the tree"
+  exit 3
+fi
 
 step="fetch $URL"
 [ -d "$TREE/.git" ] || git clone -q --no-checkout "$URL" "$TREE"
