@@ -117,15 +117,16 @@ shot --polkit allow \
     || { echo "the Dictation tab did not show its rows" >&2; FAILED=1; }
 
 step 2 "Sounds off greys Preview, and the daemon follows"
+on 'rm -f myna-shot/out/cues-off.txt myna-shot/out/cues-on.txt' >/dev/null 2>&1
 assert_dict "the PipeWire monitor is up" 'cue_watch_start; wait_until 10 sh -c "[ -s $CUE_LOG ]"'
 shot --polkit allow \
     waitfor:Diagnostics "enabled:Preview sound style" \
     "click:Sounds on start, stop and error@$SW" \
     "$(poll "$(stored sounds false)")" "disabled:Preview sound style" shot:$S/02-sounds-off.png \
-    "sh:bash -c '$INLIB; sleep 2; cue_mark; dictate_once; sleep 1; cues_since_mark > \$HOME/myna-shot/out/cues-off.txt'" \
+    "sh:bash -c '$INLIB; sleep 2; cue_mark && dictate_once && sleep 1 && cues_since_mark > \$HOME/myna-shot/out/cues-off.txt'" \
     "click:Sounds on start, stop and error@$SW" \
     "$(poll "! $(stored sounds false)")" "enabled:Preview sound style" \
-    "sh:bash -c '$INLIB; sleep 2; cue_mark; dictate_once; sleep 1; cues_since_mark > \$HOME/myna-shot/out/cues-on.txt'" \
+    "sh:bash -c '$INLIB; sleep 2; cue_mark && dictate_once && sleep 1 && cues_since_mark > \$HOME/myna-shot/out/cues-on.txt'" \
     || { echo "the Sounds switch failed" >&2; FAILED=1; }
 assert_on "with sounds off a dictation played no cue" '[ "$(cat myna-shot/out/cues-off.txt)" = 0 ]'
 assert_on "with sounds on it played cues" '[ "$(cat myna-shot/out/cues-on.txt)" -ge 1 ]'
@@ -145,7 +146,7 @@ assert_on "the daemon accepted the preview of the chosen set" "$(answered ok)"
 step 4 "Preview while dictating, and with no daemon, is a toast"
 shot --polkit allow \
     waitfor:Diagnostics \
-    "sh:bash -c '$INLIB; dictation_toggle; dictation_await_recording 30'" \
+    "sh:bash -c '$INLIB; field_focus plain; dictation_toggle; wait_until 20 dictation_state_is recording'" \
     "click:Preview sound style" "waitfor:Finish dictating to preview sounds" shot:$S/04-busy.png \
     "$(poll "$(answered com.canonical.Myna.Dictation.Error.Busy)")" \
     "sh:bash -c '$INLIB; dictation_toggle; wait_until 60 dictation_state_is idle'" \
