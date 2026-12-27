@@ -157,6 +157,56 @@ fn commit_pieces_count_utf16_units_whole_characters() {
     assert_eq!(commit_pieces("ab𝄞", 3), ["ab", "𝄞"]);
 }
 
+/// Whatever text arrives, the pieces are exactly it, in order, and none is
+/// longer than the limit in UTF-16 units.
+#[test]
+fn commit_pieces_lose_nothing_and_respect_the_limit_for_odd_text() {
+    let samples = [
+        "e\u{301}e\u{301}e\u{301}e\u{301}e\u{301}e\u{301}",
+        "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467} \u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}",
+        "\u{5e9}\u{5dc}\u{5d5}\u{5dd} \u{5e2}\u{5d5}\u{5dc}\u{5dd} \u{202e}abc\u{202c} \u{5e9}",
+        "\u{1f1fa}\u{1f1f8}\u{1f1ec}\u{1f1e7}\u{1f1eb}\u{1f1f7}",
+        "line\nline\r\nline\n\n",
+        "   ",
+        "\u{2003}\u{2003}x\u{2003}\u{2003}",
+    ];
+    for sample in samples {
+        for limit in 2..=12 {
+            let text = sample.repeat(6);
+            let pieces = commit_pieces(&text, limit);
+            assert_eq!(pieces.concat(), text, "{sample:?} at {limit}");
+            for piece in &pieces {
+                assert!(
+                    piece.encode_utf16().count() <= limit,
+                    "{piece:?} over {limit} in {sample:?}"
+                );
+            }
+        }
+    }
+}
+
+/// A character wider than the limit cannot be cut: it goes whole, and the
+/// rest still follows. The walk never stands still.
+#[test]
+fn commit_pieces_always_make_progress() {
+    assert_eq!(
+        commit_pieces("\u{1d11e}\u{1d11e}", 1),
+        ["\u{1d11e}", "\u{1d11e}"]
+    );
+    assert_eq!(commit_pieces("a\u{1d11e}b", 0), ["a", "\u{1d11e}", "b"]);
+}
+
+/// A commit that has to be cut keeps a combining mark, a joined emoji and a
+/// flag with the character it belongs to when the text offers a place that
+/// does not split them.
+#[test]
+fn commit_pieces_do_not_split_what_reads_as_one_character() {
+    let family = "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}";
+    let text = format!("ab{family}");
+    assert_eq!(commit_pieces(&text, 9), ["ab", family]);
+    assert_eq!(commit_pieces("abe\u{301}", 3), ["ab", "e\u{301}"]);
+}
+
 fn engine(state: &Arc<EngineState>) -> EngineObject {
     EngineObject {
         state: Arc::clone(state),

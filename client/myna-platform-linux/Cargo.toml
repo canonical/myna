@@ -9,7 +9,7 @@ description = "Linux desktop backends for the myna-platform contracts, free of a
 [features]
 default = []
 # Text injection into the focused application: IBus and fcitx5.
-inject = ["dep:myna-core", "dep:myna-clock", "dep:tokio", "dep:async-trait", "dep:futures-util", "dep:serde", "dep:zbus", "dep:myna-settings"]
+inject = ["dep:myna-core", "dep:myna-clock", "dep:tokio", "dep:async-trait", "dep:futures-util", "dep:serde", "dep:zbus", "dep:myna-settings", "dep:unicode-segmentation"]
 # Global shortcut bindings: GNOME media-keys, Xfce xfconf, Plasma kglobalaccel.
 activation = ["dep:gio", "dep:myna-freedesktop", "dep:xkeysym", "dep:myna-core"]
 # Desktop pieces Myna needs: the GNOME extension, Xfce and Plasma IBus setup.
@@ -29,6 +29,7 @@ futures-util = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 thiserror = { workspace = true, optional = true }
+unicode-segmentation = { version = "1", optional = true }
 gio = { workspace = true, optional = true }
 libc = { version = "0.2", optional = true }
 zbus = { version = "5", optional = true }
