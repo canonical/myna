@@ -112,7 +112,7 @@ mod tests {
         assert!(!query(&path, "myna"), "let go");
         server
             .join()
-            .map_err(|_| std::io::Error::other("the stand-in snapd panicked"))??;
+            .map_err(|_panic| std::io::Error::other("the stand-in snapd panicked"))??;
         drop(std::fs::remove_file(&path));
         assert!(!query(&path, "myna"), "no snapd");
         Ok(())
