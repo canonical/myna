@@ -17,9 +17,7 @@ def missing_prerequisite():
     for tool in ("dbus-run-session", "gdbus", "python3"):
         if shutil.which(tool) is None:
             return f"{tool} is not installed"
-    probe = subprocess.run(
-        ["python3", "-I", "-c", "import gi"], capture_output=True, check=False
-    )
+    probe = subprocess.run(["python3", "-I", "-c", "import gi"], capture_output=True, check=False)
     return None if probe.returncode == 0 else "python3 has no PyGObject (gi)"
 
 
@@ -57,9 +55,7 @@ SERVER = textwrap.dedent(
 
 
 def run_with_daemon(already):
-    tmp_path = Path(
-        tempfile.mkdtemp(prefix="hud-clients-", dir=os.environ.get("TMPDIR"))
-    )
+    tmp_path = Path(tempfile.mkdtemp(prefix="hud-clients-", dir=os.environ.get("TMPDIR")))
     server = tmp_path / "daemon.py"
     server.write_text(SERVER)
     script = textwrap.dedent(
