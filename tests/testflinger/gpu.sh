@@ -59,12 +59,10 @@ for engine in ${GPU_ENGINES:-whisper parakeet}; do
         rc=1
         if [ "$leg" = 124 ] || [ "$leg" = 137 ]; then
             {
-                echo "gate leg $engine timed out (rc $leg); what it was doing:"
-                ps -eo pid,ppid,user,stat,wchan:24,etime,args --sort=start_time | tail -n 60
-                timeout 20 nvidia-smi || echo "nvidia-smi: rc $?"
+                echo "gate leg $engine timed out (rc $leg)"
+                "$HERE/stall-dump.sh"
                 journalctl -u "snap.myna-$engine.server.service" --no-pager -n 80 || true
                 user journalctl --user --no-pager -o cat -n 80 || true
-                dmesg | tail -n 40 || true
             } >"$W/$engine.timeout.out" 2>&1
         fi
     }

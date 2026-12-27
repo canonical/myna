@@ -48,9 +48,17 @@ test_data:
     (while sleep 300; do echo "heartbeat $(date -Is)"; done) &
     HB=$!
     ssh -n $D hostname > artifacts/machine
+    # A suite that outlives its own limit (its processes in uninterruptible
+    # sleep ignore timeout) is looked at from here before the job's limit
+    # takes the machine away.
+    (
+        sleep $((__TEST_SECS__ + 300))
+        timeout 180 ssh -n -o ConnectTimeout=20 $D 'sudo myna/tests/testflinger/stall-dump.sh' > artifacts/stall.log 2>&1
+    ) &
+    WD=$!
     ssh -n $D 'sudo MYNA_NPU_KEYWORDS=__KEYWORDS__ timeout --kill-after=60 __TEST_SECS__ myna/tests/testflinger/__SUITE__.sh' 2>&1 | tee artifacts/__SUITE__.log
     rc=${PIPESTATUS[0]}
-    kill $HB
+    kill $HB $WD
     scp "$D:myna/tests/testflinger/out/*.jsonl" "$D:myna/tests/testflinger/out/*.out" \
         "$D:myna/tests/testflinger/out/daemon.log" artifacts/ || true
     exit $rc
