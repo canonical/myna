@@ -98,7 +98,7 @@ if [ "$OWN" = 0 ]; then echo "PASS: no prompt beyond snapd's"; else echo "FAIL: 
 echo "-- 3. the first dictation, as soon as the model is ready"
 assert_dict "the daemon is idle" 'wait_until 90 dictation_state_is idle'
 T_IDLE=$(on 'date +%s.%N' | tr -d '\r')
-assert_dict "the plain field is focused" 'field_focus plain'
+assert_dict "the plain field is focused" 'field_focus other && field_focus plain'
 # Xfce and KDE draw the pill with the HUD host; GNOME's shell extension is not
 # in the VM. Start the host so the cold press has a pill to screenshot.
 case $DESKTOP in
