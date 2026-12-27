@@ -13,6 +13,7 @@ Solid arrows are Cargo dependencies. Dashed arrows are runtime integration bound
 flowchart TB
     subgraph workspace["client/ Cargo workspace"]
         core["myna-core<br/>pure wire, audio, diff, locale"]
+        clock["myna-clock<br/>the one source of timers"]
         graphs["myna-graphs<br/>processing graphs, topology, solver, text_wire, step_options"]
         settings["myna-settings<br/>GSettings/GIO store, history, session locale"]
         platform["myna-platform<br/>desktop-neutral contracts"]
@@ -32,12 +33,16 @@ flowchart TB
         diarization["myna-diarization<br/>speaker provider"]
 
         graphs --> core
+        clock --> core
         settings --> core
         settings --> graphs
         audio --> core
         audio --> graphs
+        audio --> clock
         orchestrator --> core
+        orchestrator --> clock
         providers --> core
+        providers --> clock
         providers --> graphs
         providers --> settings
         providers --> platform
@@ -49,6 +54,10 @@ flowchart TB
         cli --> orchestrator
         cli --> providers
         cli --> platformlinux
+        cli --> clock
+        cli --> graphs
+        cli --> platform
+        cli --> settings
         desktop --> core
         desktop --> graphs
         desktop --> settings
@@ -57,12 +66,16 @@ flowchart TB
         desktop --> providers
         desktop --> platform
         desktop --> platformlinux
+        desktop --> clock
         platformlinux --> platform
         platformlinux --> freedesktop
         platformlinux --> core
+        platformlinux --> clock
         platformlinux --> settings
         freedesktop --> platform
         hud --> freedesktop
+        hud --> core
+        hud --> platform
         captions --> core
         captions --> settings
         config --> control
@@ -84,6 +97,7 @@ flowchart TB
         text --> graphs
         piper --> core
         diarization --> core
+        diarization --> clock
     end
 
     pipewire["PipeWire"] -.->|"capture and device discovery"| audio
