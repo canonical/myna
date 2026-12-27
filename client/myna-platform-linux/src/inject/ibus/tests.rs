@@ -2102,28 +2102,3 @@ async fn a_press_with_no_engine_and_no_record_hands_back_nothing() {
     release(&mut rig).await;
     assert_eq!(rig.global.lock().unwrap().as_deref(), Some(ENGINE_NAME));
 }
-
-/// A restart that owes nothing still gives the last real engine back to a
-/// person left on `myna-stt` or none, and leaves a real engine alone.
-#[tokio::test]
-async fn a_restart_hands_the_last_engine_to_a_person_left_on_none() {
-    for (global, expected) in [
-        (Some(ENGINE_NAME), "xkb:fr::fra"),
-        (None, "xkb:fr::fra"),
-        (Some("xkb:de::deu"), "xkb:de::deu"),
-    ] {
-        let path = record_file("startup");
-        let last = path.with_file_name(format!(
-            "{}-last",
-            path.file_name().unwrap().to_string_lossy()
-        ));
-        std::fs::write(&last, format!("{DEAD_PID} xkb:fr::fra")).unwrap();
-        let rig = injector_with(global, 0, None, Some(path)).await;
-        rig.injector.restore_stale_engine().await;
-        assert_eq!(
-            rig.global.lock().unwrap().as_deref(),
-            Some(expected),
-            "{global:?}"
-        );
-    }
-}

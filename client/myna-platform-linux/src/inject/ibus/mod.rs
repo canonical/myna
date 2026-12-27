@@ -291,16 +291,11 @@ async fn hand_back(conn: &Connection, engine: &str) {
 /// global left it owed. The connection is otherwise opened by the first
 /// press, and until then `IBus` has no global engine at all.
 pub async fn recover_after_crash() {
-    let state = EngineState::persistent();
-    if !state.owes_a_hand_back() && state.last_user_engine().is_none() {
+    if !EngineState::persistent().owes_a_hand_back() {
         return;
     }
     match discover_address() {
-        Ok(address) => {
-            if let Ok(injector) = IbusInjector::connect_to(address).await {
-                injector.restore_stale_engine().await;
-            }
-        }
+        Ok(address) => drop(IbusInjector::connect_to(address).await),
         Err(why) => myna_core::dbg_log!("inject", "IBus: no engine to hand back yet ({why})"),
     }
 }
@@ -361,16 +356,6 @@ impl IbusInjector {
             state.handed_back();
         }
         Ok(Self { conn, state })
-    }
-
-    /// A daemon killed with nothing owed can still leave `myna-stt` or none
-    /// global, where the person cannot type until their next dictation. Hand
-    /// the last engine of theirs back then, and only then: a real engine
-    /// global is theirs, and is never taken over.
-    pub async fn restore_stale_engine(&self) {
-        if let Some(last) = self.state.last_user_engine() {
-            hand_back(&self.conn, &last).await;
-        }
     }
 
     /// The active global engine's name.
