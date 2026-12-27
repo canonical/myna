@@ -13,8 +13,8 @@ mod support;
 
 use std::time::{Duration, Instant};
 
-use myna_hud::clipboard::X11Clipboard;
-use myna_platform::clipboard::Clipboard;
+use myna_hud::clipboard::{Owner, X11Clipboard};
+use myna_platform::clipboard::{Clipboard, ClipboardError};
 use myna_platform::conformance::clipboard::{Fixture, run};
 use support::Headless;
 use x11rb::connection::Connection;
@@ -180,4 +180,40 @@ fn a_text_is_taken_up_to_a_mebibyte_and_refused_beyond() {
     let owner = X11Clipboard::connect(Some(&xvfb.display)).unwrap();
     owner.set(&"a".repeat(1 << 20)).unwrap();
     assert!(owner.set(&"a".repeat((1 << 20) + 1)).is_err());
+}
+
+/// The X server goes away and another comes up (Xwayland restarting): the
+/// copy that finds the old connection dead lands on a new one, and the next
+/// copy needs none.
+#[test]
+fn a_copy_after_the_x_server_restarted_reconnects() {
+    let first = Headless::spawn("640x480x24").expect("Xvfb");
+    let second = Headless::spawn("640x480x24").expect("Xvfb");
+    let displays = std::cell::RefCell::new(vec![first.display.clone(), second.display.clone()]);
+    let mut owner = Owner::new(|| {
+        let display = displays.borrow_mut().remove(0);
+        X11Clipboard::connect(Some(&display))
+    });
+    owner.set("one").unwrap();
+    let reader = Reader::connect(&first.display);
+    assert_eq!(reader.paste(reader.utf8), b"one");
+    drop(reader);
+    drop(first);
+
+    let mut tried = 0;
+    let landed = loop {
+        match owner.set("two") {
+            Ok(()) => break true,
+            Err(ClipboardError::Unavailable(_)) if tried < 50 => {
+                tried += 1;
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            Err(e) => panic!("{e}"),
+        }
+    };
+    assert!(landed);
+    let reader = Reader::connect(&second.display);
+    assert_eq!(reader.paste(reader.utf8), b"two");
+    owner.set("three").unwrap();
+    assert_eq!(reader.paste(reader.utf8), b"three");
 }
