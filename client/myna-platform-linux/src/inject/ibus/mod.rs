@@ -255,43 +255,15 @@ async fn global_engine_of(conn: &Connection) -> Result<Option<String>, InjectErr
     })
 }
 
-/// The names `IBus` lists as active (its `preload-engines`), in order.
-async fn active_engines(conn: &Connection) -> Vec<String> {
-    let Ok(msg) = call(conn, "ListActiveEngines", &()).await else {
-        return Vec::new();
-    };
-    let Ok(engines) = msg.body().deserialize::<Vec<OwnedValue>>() else {
-        return Vec::new();
-    };
-    engines
-        .into_iter()
-        .filter_map(|engine| engine_name(&Value::from(engine)))
-        .collect()
-}
-
-fn engine_name(desc: &Value<'_>) -> Option<String> {
-    if let Value::Value(inner) = desc {
-        return engine_name(inner);
-    }
-    let Value::Structure(desc) = desc else {
-        return None;
-    };
-    match desc.fields().get(2) {
-        Some(Value::Str(name)) => Some(name.to_string()),
-        _ => None,
-    }
-}
-
-/// The engine an activation owes the person: the one global if it is theirs;
+/// The engine an activation owes the person: the one global if it is theirs,
 /// else the last one of theirs seen, so a stale `myna-stt` or none left by a
-/// crash is never where they stay; else the first the daemon lists active.
-fn user_engine(global: Option<&str>, last: Option<String>, active: &[String]) -> Option<String> {
-    let real = |n: &str| !n.is_empty() && n != ENGINE_NAME;
+/// crash is never where they stay. With neither there is nothing to give
+/// back: a guess can be the wrong layout.
+fn user_engine(global: Option<&str>, last: Option<String>) -> Option<String> {
     global
-        .filter(|n| real(n))
+        .filter(|n| !n.is_empty() && *n != ENGINE_NAME)
         .map(str::to_owned)
         .or(last)
-        .or_else(|| active.iter().find(|n| real(n)).cloned())
 }
 
 /// Hand `engine` back to the person after a daemon died with ours global:
@@ -331,9 +303,6 @@ pub async fn recover_after_crash() {
 /// How often and how long apart a restart checks that the person's engine
 /// stayed global.
 const HAND_BACK_TRIES: u32 = 3;
-/// How long a press with no engine of the person's to restore waits before
-/// reading the global engine a second time.
-const PRIOR_ENGINE_SETTLE: Duration = Duration::from_millis(100);
 const HAND_BACK_SETTLE: Duration = Duration::from_millis(300);
 
 /// `IBus` engine-over-`zbus` injector (the shipped backend).
@@ -468,30 +437,10 @@ impl Injector for IbusInjector {
     /// can only restore an input method the connection was able to read.
     async fn acquire(&mut self) -> Result<Box<dyn Target>, InjectError> {
         // Read before the switch; recorded once it has succeeded.
-        let mut before = self.global_engine().await;
+        let before = self.global_engine().await;
 
         call(&self.conn, "RegisterComponent", &(ibus_component(),)).await?;
-        let real = |name: &Option<String>| {
-            name.as_deref()
-                .is_some_and(|n| !n.is_empty() && n != ENGINE_NAME)
-        };
-        let mut displaced = if real(&before) {
-            before.clone()
-        } else if let Some(last) = self.state.last_user_engine() {
-            Some(last)
-        } else {
-            // No engine of theirs is global and none was ever seen: the Shell
-            // may be just about to name theirs, as it does right after IBus
-            // starts. Ask once more before guessing from the active list.
-            myna_clock::sleep(PRIOR_ENGINE_SETTLE).await;
-            let again = self.global_engine().await;
-            if real(&again) {
-                before = again.clone();
-                again
-            } else {
-                user_engine(None, None, &active_engines(&self.conn).await)
-            }
-        };
+        let mut displaced = user_engine(before.as_deref(), self.state.last_user_engine());
         let mut switch = 1;
         let (lease, focus_received) = loop {
             // The switch answering is no proof it stuck: an engine made global
