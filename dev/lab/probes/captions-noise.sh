@@ -52,6 +52,8 @@ fi
 # The tree's daemon, as dev/dev-up.sh starts it, in place of the snap's.
 mkdir -p tree/dev tree/client/data/glib-2.0/schemas tree/target/debug
 mv dev-up.sh tree/dev/ && mv ./*.gschema.xml tree/client/data/glib-2.0/schemas/
+# Pushed beside it on noble, whose websockets 10.4 the server needs this for: dev/compat/sitecustomize.py.
+mkdir -p tree/dev/compat && { mv sitecustomize.py tree/dev/compat/ 2>/dev/null || true; }
 cp myna-desktop tree/target/debug/ && chmod +x tree/dev/dev-up.sh tree/target/debug/myna-desktop
 MYNA_DEV_TARGET=$PWD/tree/target tree/dev/dev-up.sh up --no-build --no-config > out/dev-up.log 2>&1 || { cat out/dev-up.log; exit 1; }
 
