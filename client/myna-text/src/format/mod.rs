@@ -15,6 +15,8 @@ use crate::models::Manifest;
 use crate::provider::{Model, Output, Params, Refused};
 
 mod address;
+#[cfg(test)]
+mod cases;
 mod emoji;
 mod number;
 
