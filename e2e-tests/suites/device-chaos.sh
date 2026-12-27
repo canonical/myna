@@ -130,7 +130,7 @@ dict 'pipewire_restart' >/dev/null 2>&1
 after pipewire-restart 20 '' 'audio service restarted'
 
 echo "-- 6. the graph has no source and no sink"
-dict 'systemctl --user stop wireplumber; sleep 1; mic_stop; for id in $(pw-dump | jq -r ".[]|select((.info.props[\"media.class\"]//\"\")|test(\"^Audio/(Source|Sink)\"))|.id"); do pw-cli destroy $id; done; pw-dump | jq -r ".[]|select(.info.props[\"media.class\"]//empty|test(\"^Audio/\"))|[.id,.info.props[\"media.class\"],.info.props[\"node.name\"]]|@tsv"' 2>&1 | sed 's/^/  [no-source graph] /'
+dict 'systemctl --user stop wireplumber pipewire-pulse.socket pipewire-pulse; sleep 1; mic_stop; for id in $(pw-dump | jq -r ".[]|select((.info.props[\"media.class\"]//\"\")|test(\"^Audio/(Source|Sink)\"))|.id"); do pw-cli destroy $id; done; pw-dump | jq -r ".[]|select(.info.props[\"media.class\"]//empty|test(\"^Audio/\"))|[.id,.info.props[\"media.class\"],.info.props[\"node.name\"]]|@tsv"' 2>&1 | sed 's/^/  [no-source graph] /'
 assert_dict "no source and no sink is left" '! pw-dump | jq -e ".[]|select((.info.props[\"media.class\"]//\"\")|test(\"^Audio/(Source|Sink)\"))" >/dev/null'
 assert_dict "the field is cleared" 'field_clear'
 dict 'dictation_toggle; true' >/dev/null 2>&1
