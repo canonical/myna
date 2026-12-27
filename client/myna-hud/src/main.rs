@@ -48,6 +48,24 @@ enum Mode {
 
 #[expect(
     clippy::print_stderr,
+    reason = "a HUD with no display has only stderr to say why"
+)]
+fn log_missing_display() {
+    let env = |name: &str| std::env::var(name).unwrap_or_else(|_| "unset".into());
+    let socket = std::env::var("WAYLAND_DISPLAY").ok().map(|display| {
+        let dir = env("XDG_RUNTIME_DIR");
+        std::path::Path::new(&dir).join(display).exists()
+    });
+    eprintln!(
+        "myna-hud: no display (WAYLAND_DISPLAY={} socket_exists={socket:?} DISPLAY={} XDG_RUNTIME_DIR={})",
+        env("WAYLAND_DISPLAY"),
+        env("DISPLAY"),
+        env("XDG_RUNTIME_DIR"),
+    );
+}
+
+#[expect(
+    clippy::print_stderr,
     reason = "CLI entrypoint prints argument and session-compatibility errors to stderr"
 )]
 fn main() -> glib::ExitCode {
@@ -120,17 +138,7 @@ fn main() -> glib::ExitCode {
             return glib::ExitCode::new(EXIT_WRONG_SESSION);
         }
     } else {
-        let env = |name: &str| std::env::var(name).unwrap_or_else(|_| "unset".into());
-        let socket = std::env::var("WAYLAND_DISPLAY").ok().map(|display| {
-            let dir = env("XDG_RUNTIME_DIR");
-            std::path::Path::new(&dir).join(display).exists()
-        });
-        eprintln!(
-            "myna-hud: no display (WAYLAND_DISPLAY={} socket_exists={socket:?} DISPLAY={} XDG_RUNTIME_DIR={})",
-            env("WAYLAND_DISPLAY"),
-            env("DISPLAY"),
-            env("XDG_RUNTIME_DIR"),
-        );
+        log_missing_display();
     }
     let app = adw::Application::builder()
         .application_id(APP_ID)
