@@ -16,6 +16,7 @@ use gio::glib::{self, ControlFlow};
 use myna_platform::session::wayland_socket;
 use myna_platform::{Session, SessionEnv, SessionKind};
 
+use super::daemon_yield::{self, Do, Input, Yield};
 use super::launch::{Child, is_executable};
 use super::machine::{Action, EXIT_CANNOT_HOST, Event, Machine, Note};
 use super::{DAEMON_BUS_NAME, DAEMON_OBJECT_PATH, escape, launch, snapd};
@@ -312,6 +313,7 @@ pub fn run() -> i32 {
         check_held(&polled);
         ControlFlow::Continue
     });
+    let _fast = ask_while_aside(&supervisors);
     let asked = Rc::clone(&supervisors);
     let (hold_up, hold_down) = (hold.clone(), hold.clone());
     let _watch = gio::bus_watch_name(
@@ -460,6 +462,12 @@ fn recheck(shared: &Shared) {
     });
 }
 
+thread_local! {
+    /// The daemon stepping aside for a held refresh, and the host's clock.
+    static ASIDE: RefCell<(Yield, std::time::Instant)> =
+        RefCell::new((Yield::new(), std::time::Instant::now()));
+}
+
 /// Say to every supervisor whether snapd holds a refresh of the snap back, as
 /// far as its daemon is the snap's.
 fn tell_held(supervisors: &[Shared], held: bool) {
@@ -470,6 +478,76 @@ fn tell_held(supervisors: &[Shared], held: bool) {
             quiet_check(shared);
         }
     }
+    step_aside(supervisors, held);
+}
+
+/// Stop the daemon once nothing else of the snap runs and snapd holds a
+/// refresh back, and start it again when no refresh comes (see
+/// [`daemon_yield`]).
+fn step_aside(supervisors: &[Shared], held: bool) {
+    let snap = supervisors.iter().all(|s| s.borrow().snap);
+    let input = Input {
+        held: held && snap,
+        children_gone: !supervisors.is_empty()
+            && supervisors.iter().all(|s| s.borrow().machine.parked()),
+        daemon_up: supervisors.iter().any(|s| s.borrow().daemon_up),
+    };
+    let act = ASIDE.with(|a| {
+        let (state, start) = &mut *a.borrow_mut();
+        state.decide(start.elapsed(), input)
+    });
+    match act {
+        Some(Do::Stop) => {
+            let Some(hud) = supervisors.iter().find(|s| s.borrow().what == Child::Hud) else {
+                ASIDE.with(|a| a.borrow_mut().0.cancel());
+                return;
+            };
+            read_wants(hud, |_, wants| {
+                if wants {
+                    ASIDE.with(|a| a.borrow_mut().0.cancel());
+                } else {
+                    systemctl("stop");
+                }
+            });
+        }
+        Some(Do::Start) => systemctl("start"),
+        None => {}
+    }
+}
+
+/// Ask snapd often while the daemon is stepped aside, to see the hold end.
+fn ask_while_aside(supervisors: &Rc<[Shared]>) -> glib::SourceId {
+    let supervisors = Rc::clone(supervisors);
+    glib::timeout_add_local(daemon_yield::FAST_POLL, move || {
+        if ASIDE.with(|a| a.borrow().0.aside()) {
+            check_held(&supervisors);
+        }
+        ControlFlow::Continue
+    })
+}
+
+/// `systemctl --user VERB` on the daemon's unit, off the main loop.
+fn systemctl(verb: &'static str) {
+    log(&format!(
+        "{verb} {} for the held refresh",
+        daemon_yield::UNIT
+    ));
+    glib::spawn_future_local(async move {
+        let ok = gio::spawn_blocking(move || {
+            std::process::Command::new("systemctl")
+                .args(["--user", verb, daemon_yield::UNIT])
+                .status()
+                .is_ok_and(|s| s.success())
+        })
+        .await
+        .unwrap_or(false);
+        if !ok {
+            log(&format!(
+                "systemctl --user {verb} {} failed",
+                daemon_yield::UNIT
+            ));
+        }
+    });
 }
 
 /// Ask snapd, off the main loop, and tell the supervisors what it says.
