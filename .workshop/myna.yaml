@@ -412,11 +412,14 @@ actions:
     export MYNA_CONFIG_GTK_TESTS=1 MYNA_HUD_GTK_TESTS=1
     # A mutant that loops and allocates (`+=` to `-=` in address_path took
     # 64 GB and OOMed the machine, 2026-12-16) ends as a failed test instead.
-    # Every process below inherits the cap.
+    # Every process below inherits the cap. No fixed --timeout: cargo-mutants
+    # takes the baseline's own time, times five, for each mutant, and a fixed
+    # 120 s failed the baseline of a diff that reaches the GTK suites. Pass
+    # --timeout N after the action's name to fix it for one run.
     ulimit -v $((12 * 1024 * 1024))
     cd /project/client
     exec /project/dev/gated-tests.sh \
-      xvfb-run -a -s "-screen 0 1024x768x24" cargo mutants --timeout 120 "$@"
+      xvfb-run -a -s "-screen 0 1024x768x24" cargo mutants "$@"
   # mutmut (server dev group; config in server/pyproject.toml [tool.mutmut]).
   # Scope with mutant-name globs, e.g. `myna.core.session*`. Copies the tree
   # into server/mutants/ (gitignored) and runs pytest there.
