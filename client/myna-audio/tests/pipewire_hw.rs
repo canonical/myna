@@ -258,22 +258,31 @@ impl SilentDaemon {
     }
 
     /// Resolves once capture has connected and is waiting on discovery. The
-    /// returned connection must outlive the wait.
+    /// returned connection must outlive the wait. The accept is polled, not
+    /// parked on a blocking thread: a capture that never connects fails the
+    /// test, where a parked accept would keep the runtime from shutting down.
     #[expect(
         clippy::used_underscore_binding,
         reason = "_listener is kept alive on SilentDaemon to hold the socket open"
     )]
     async fn connected(&self) -> std::os::unix::net::UnixStream {
-        let listener = self._listener.try_clone().expect("clone listener");
-        tokio::time::timeout(
-            Duration::from_secs(2),
-            tokio::task::spawn_blocking(move || listener.accept()),
-        )
-        .await
-        .expect("capture never connected")
-        .expect("accept task")
-        .expect("accept")
-        .0
+        self._listener
+            .set_nonblocking(true)
+            .expect("poll the silent socket");
+        let deadline = Instant::now() + Duration::from_secs(2);
+        loop {
+            match self._listener.accept() {
+                Ok((conn, _)) => {
+                    conn.set_nonblocking(false).expect("blocking connection");
+                    return conn;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    assert!(Instant::now() < deadline, "capture never connected");
+                    myna_clock::sleep(Duration::from_millis(10)).await;
+                }
+                Err(e) => panic!("accept: {e}"),
+            }
+        }
     }
 }
 
@@ -551,6 +560,32 @@ async fn silent_daemon_faults_at_the_discovery_deadline() {
         "a daemon that never answers is the audio service, not a device: {states:?}"
     );
     assert!(!states.contains(&CaptureHealth::Capturing));
+    let (chunks, fault) = drain_with_timeout(stream, Duration::from_secs(1)).await;
+    assert!(chunks.is_empty());
+    assert_eq!(fault.map(CaptureHealth::Faulted).as_ref(), states.last());
+}
+
+/// `PipeWire` going away under a wired stream is a restart of the audio service,
+/// told at once and not at the link deadline.
+#[tokio::test]
+async fn a_daemon_that_goes_away_under_a_wired_stream_is_a_restart() {
+    skip_unless_enabled!();
+    let mut daemon = NoSmDaemon::spawn();
+    let source = unlinkable_source(&daemon);
+    let health = source.health();
+    let stream = Box::new(source).capture();
+    stream_node_registered(&daemon.remote()).await;
+    daemon.stop();
+
+    let (states, took) = health_to_end(health, Duration::from_secs(8)).await;
+    assert!(took < Duration::from_secs(2), "told after {took:?}");
+    assert!(
+        matches!(
+            states.last(),
+            Some(CaptureHealth::Faulted(CaptureError::ServiceRestarted(_)))
+        ),
+        "got: {states:?}"
+    );
     let (chunks, fault) = drain_with_timeout(stream, Duration::from_secs(1)).await;
     assert!(chunks.is_empty());
     assert_eq!(fault.map(CaptureHealth::Faulted).as_ref(), states.last());

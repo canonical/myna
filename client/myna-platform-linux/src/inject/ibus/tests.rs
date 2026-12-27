@@ -157,6 +157,15 @@ fn commit_pieces_count_utf16_units_whole_characters() {
     assert_eq!(commit_pieces("ab𝄞", 3), ["ab", "𝄞"]);
 }
 
+/// A grapheme longer than the limit is cut between characters, and the first
+/// piece takes as many as fit: a man, a joiner and a woman in a limit of 3
+/// units are the man and the joiner, then the woman.
+#[test]
+fn commit_pieces_fill_a_piece_cut_out_of_a_long_grapheme() {
+    let family = "\u{1f468}\u{200d}\u{1f469}";
+    assert_eq!(commit_pieces(family, 3), ["\u{1f468}\u{200d}", "\u{1f469}"]);
+}
+
 /// Whatever text arrives, the pieces are exactly it, in order, and none is
 /// longer than the limit in UTF-16 units.
 #[test]
@@ -1372,6 +1381,26 @@ fn a_terminal_is_given_a_line_break_only_when_the_user_allows_it() {
     assert_eq!(ct(10).fold("ls -l", breaks(false, true)), "ls -l");
     assert_eq!(ct(1).fold("Hi\n\nthere", Breaks::default()), "Hi  there");
     assert_eq!(ct(0).fold("Hi\n\nthere", Breaks::default()), "Hi\n\nthere");
+}
+
+/// Text with no line break in it goes through untouched, borrowed and not
+/// copied, in a single-line field and in a chat field with breaks off.
+#[test]
+fn text_without_a_line_break_is_not_copied_by_the_fold() {
+    let off = Breaks {
+        chat: false,
+        terminal: false,
+    };
+    let single_line = ContentType {
+        purpose: 1,
+        hints: 0,
+    };
+    for content in [single_line, ContentType::default()] {
+        assert!(matches!(
+            content.fold("no breaks here", off),
+            std::borrow::Cow::Borrowed("no breaks here")
+        ));
+    }
 }
 
 /// A dictated line break is one break, whichever way it is spelled.

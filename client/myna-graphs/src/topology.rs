@@ -9,7 +9,6 @@
 //! input, which is what the solver walks.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
@@ -37,15 +36,6 @@ impl PortType {
         match self {
             PortType::Text(tongue) => Some(tongue),
             PortType::Audio { .. } => None,
-        }
-    }
-}
-
-impl fmt::Display for PortType {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            PortType::Audio { rate_hz, channels } => write!(f, "audio {rate_hz} Hz x{channels}"),
-            PortType::Text(tongue) => write!(f, "text {tongue}"),
         }
     }
 }
