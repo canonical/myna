@@ -165,6 +165,10 @@ lint-boundary: ## No snap knowledge (SNAP_*, /snap/, modelctl, snap run) in code
 lint-clock: ## No timer taken straight from tokio::time in client code: myna_clock holds waits to real time
 	python3 dev/checks/clock_timers.py
 
+.PHONY: lint-default-context
+lint-default-context: ## No daemon or settings-store loop on the process default main context: a keyfile backend is not thread-safe
+	python3 dev/checks/default_context.py
+
 .PHONY: lint-conflict-markers
 lint-conflict-markers: ## No half-resolved merge conflict marker in a tracked text file
 	python3 dev/checks/conflict_markers.py

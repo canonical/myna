@@ -497,6 +497,11 @@ lint = "PT009"
 why = "Runs under stdlib python3 -I -m unittest without pytest."
 
 [[python.approved]]
+path = "dev/checks/test_default_context.py"
+lint = "PT009"
+why = "Runs under stdlib python3 -I -m unittest without pytest."
+
+[[python.approved]]
 path = "dev/checks/test_conflict_markers.py"
 lint = "PT009"
 why = "Runs under stdlib python3 -I -m unittest without pytest."

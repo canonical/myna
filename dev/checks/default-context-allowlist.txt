@@ -1,0 +1,4 @@
+# Daemon and settings-store files that iterate the process default main context.
+# `<path> <reason>`: the reason is a task id (~/myna-plan/tasks) saying why the
+# file may, and what makes it safe beside backends made on other threads.
+# An entry whose file no longer does fails the gate: delete it.
