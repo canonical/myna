@@ -1,7 +1,7 @@
 // The daemon stepping aside for a held refresh: the same rules as
 // client/myna-config/src/hud_host/daemon_yield.rs.
 import GLib from 'gi://GLib';
-import {COOL_MS, DaemonYield, GRACE_MS, STUCK_MS, UNIT, othersAlive} from '../daemonYield.js';
+import {COOL_MS, DaemonYield, GRACE_MS, STUCK_MS, UNIT, othersAlive, scanOthers} from '../daemonYield.js';
 
 let failures = 0;
 const ok = (cond, what) => {
@@ -52,6 +52,9 @@ const s = n => n * 1000;
     ok(y.decide(s(10), {...held, others: true}) === null && !y.aside, 'another app alive: the daemon stays');
     ok(y.decide(s(15), held) === 'stop', 'gone at the next look');
 }
+ok(!othersAlive([`/c/app.slice/${UNIT}/cgroup.procs`, '/c/app.slice/snap.other.x.service/cgroup.procs']),
+    'the daemon and another snap are not others');
+ok(othersAlive(['/c/app.slice/snap.myna.myna-9.scope/cgroup.procs']), 'a myna command with a process is');
 {
     const root = GLib.dir_make_tmp('myna-cg-XXXXXX');
     const cgroup = (name, procs) => {
@@ -61,11 +64,21 @@ const s = n => n * 1000;
     };
     cgroup(UNIT, '100\n');
     cgroup('snap.myna.hud-1.scope', '');
-    cgroup('snap.other.thing.service', '5\n');
-    ok(!othersAlive(root), 'the daemon, an empty scope and another snap are not others');
-    cgroup('snap.myna.myna-9.scope', '200\n');
-    ok(othersAlive(root), 'a myna command with a process is');
-    ok(!othersAlive(`${root}/missing`), 'no such tree');
+    const loop = GLib.MainLoop.new(null, false);
+    const answers = [];
+    scanOthers(root, a => {
+        answers.push(a);
+        cgroup('snap.myna.myna-9.scope', '200\n');
+        scanOthers(root, b => {
+            answers.push(b);
+            scanOthers(`${root}/missing`, c => {
+                answers.push(c);
+                loop.quit();
+            });
+        });
+    });
+    loop.run();
+    ok(answers.join() === 'false,true,false', `scanning a tree: ${answers}`);
     GLib.spawn_command_line_sync(`rm -rf ${root}`);
 }
 if (failures > 0)
