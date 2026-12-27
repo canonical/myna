@@ -120,7 +120,7 @@ run_case() {
     else
         kill -9 "$pid"
         {
-            echo "after the kill: engine=$(engine) file=$(cat "$XDG_RUNTIME_DIR/myna-ibus-displaced" 2>&1)"
+            echo "after the kill: ibus=$(pgrep -u "$USER" -x ibus-daemon | tr "\n" " ") engine=$(engine) file=$(cat "$XDG_RUNTIME_DIR/myna-ibus-displaced" 2>&1)"
             sleep 2
             echo "2 s on: engine=$(engine) file=$(cat "$XDG_RUNTIME_DIR/myna-ibus-displaced" 2>&1) daemon=$(unit_pid myna-dev-daemon)"
         } > "out/diag-$victim-$point.txt" &
@@ -168,11 +168,15 @@ run_case() {
         hud) wait_until 10 pgrep -u "$USER" -x myna-hud >/dev/null && info+=("hud-respawned") || info+=("hud-not-respawned") ;;
     esac
     eng1=$(engine)
+    # noble's ibus-daemon 1.5.29 segfaults when its client is killed at the press: say so, it is no Myna fault.
+    pgrep -u "$USER" -x ibus-daemon >/dev/null || flags+=("ibus-daemon-gone(segfaults:$(sudo -n dmesg 2>/dev/null | grep -c 'ibus-daemon.*segfault'))")
     [ "$eng0" = "$eng1" ] || flags+=("engine:${eng0:-none}->${eng1:-none}")
     printf '%s %s recovered=%.1fs %s\n' "$victim" "$point" "$recovered" "${flags[*]:-ok} ${info[*]}" | tee -a out/cases.txt
     [ ${#flags[@]} -eq 0 ] || FAILS=$((FAILS + 1))
     journalctl --user -u myna-dev-daemon -u myna-dev-backend --no-pager -o short-precise \
         > "out/journal-$victim-$point.log" 2>&1
+    journalctl --user --no-pager -o short-precise --since "-90s" > "out/user-journal-$victim-$point.log" 2>&1
+    sudo -n dmesg 2>&1 | tail -30 > "out/kernel-$victim-$point.txt"
     wait_until 30 dictation_state_is idle
     if [ "$victim" = host ]; then
         # No autostart brings the host back inside a session: a person logs in again.
