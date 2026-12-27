@@ -111,8 +111,10 @@ export class SnapdWatch {
      * @param {function(boolean): void} deps.onChange
      * @param {string} [deps.name]
      * @param {number} [deps.seconds]
+     * @param {function(boolean): void} [deps.onAnswer] - every answer, changed or not.
      */
-    constructor({socketPath, onChange, name = SNAP_NAME, seconds = POLL_SECONDS}) {
+    constructor({socketPath, onChange, onAnswer = null, name = SNAP_NAME, seconds = POLL_SECONDS}) {
+        this._onAnswer = onAnswer;
         this._socketPath = socketPath;
         this._onChange = onChange;
         this._name = name;
@@ -145,12 +147,21 @@ export class SnapdWatch {
         }
     }
 
+    /** Ask now, out of turn. */
+    askNow() {
+        if (!this._stopped)
+            this._ask();
+    }
+
     _ask() {
         queryHeld(this._socketPath, this._name, held => {
-            if (this._stopped || held === this._held)
+            if (this._stopped)
                 return;
-            this._held = held;
-            this._onChange(held);
+            if (held !== this._held) {
+                this._held = held;
+                this._onChange(held);
+            }
+            this._onAnswer?.(held);
         });
     }
 }

@@ -1,0 +1,50 @@
+// The daemon stepping aside for a held refresh: the same rules as
+// client/myna-config/src/hud_host/daemon_yield.rs.
+import {COOL_MS, DaemonYield, GRACE_MS, STUCK_MS} from '../daemonYield.js';
+
+let failures = 0;
+const ok = (cond, what) => {
+    if (cond) {
+        print(`ok - ${what}`);
+    } else {
+        print(`not ok - ${what}`);
+        failures++;
+    }
+};
+const held = {held: true, childrenGone: true, daemonUp: true};
+const s = n => n * 1000;
+
+{
+    const y = new DaemonYield();
+    ok(y.decide(s(1), {held: false, childrenGone: true, daemonUp: true}) === null, 'nothing held leaves the daemon');
+    ok(y.decide(s(2), {...held, childrenGone: false}) === null, 'a renderer still up leaves it');
+    ok(!y.aside, 'resident');
+}
+{
+    const y = new DaemonYield();
+    ok(y.decide(s(10), held) === 'stop', 'held and idle stops it');
+    ok(y.aside, 'aside');
+    ok(y.decide(s(15), {...held, daemonUp: false}) === null, 'not stopped twice');
+    ok(y.decide(s(16), held) === null && !y.aside, 'the daemon coming back ends the wait');
+}
+{
+    const y = new DaemonYield();
+    y.decide(s(10), held);
+    const gone = {held: false, childrenGone: true, daemonUp: false};
+    ok(y.decide(s(20), gone) === null, 'hold let go: grace starts');
+    ok(y.decide(s(20) + GRACE_MS - 1, gone) === null, 'snapd may be starting it');
+    ok(y.decide(s(20) + GRACE_MS, gone) === 'start', 'started after the grace');
+    ok(!y.aside, 'resident again');
+}
+{
+    const y = new DaemonYield();
+    y.decide(s(10), held);
+    const down = {...held, daemonUp: false};
+    ok(y.decide(s(10) + STUCK_MS - 1, down) === null, 'still waiting');
+    ok(y.decide(s(10) + STUCK_MS, down) === 'start', 'a refresh that never comes: started');
+    ok(y.decide(s(200), held) === null, 'resting');
+    ok(y.decide(s(10) + STUCK_MS + COOL_MS, held) === null, 'the rest ends here');
+    ok(y.decide(s(11) + STUCK_MS + COOL_MS, held) === 'stop', 'free to step aside again');
+}
+if (failures > 0)
+    imports.system.exit(1);
