@@ -54,10 +54,12 @@ if [ "${1:-}" = measure ]; then
   sampler() {
     set +e +o pipefail # an empty grep is the quiet case, not an error
     while :; do
-      ps -eo pcpu,pid,cmd --sort=-pcpu | awk 'NR>1 && $1>40' |
-        grep -vE "perf_gate|myna.server|myna-desktop|myna-bench|myna.benchmarker|perf stat|perf_session|pipewire|wireplumber|ibus|dbus|Xvfb|gtk|python3? -I|ps -eo|awk|myna transcribe|/release/myna|make perf-gate" |
+      # top's second sample is CPU over the last 2 s; ps's pcpu is a lifetime
+      # average, which a brand-new pgrep inflates past any threshold.
+      top -bc -n 2 -d 2 -w 512 |
+        awk '/^top -/{n++} n==2 && $1 ~ /^[0-9]+$/ && $9+0>40 {c=""; for(i=12;i<=NF;i++) c=c" "$i; print $9, $1 c}' |
+        grep -vE "perf_gate|myna.server|myna-desktop|myna-bench|myna.benchmarker|perf stat|perf_session|pipewire|wireplumber|ibus|dbus|Xvfb|gtk|python3? -I|myna transcribe|/release/myna|make perf-gate|top -bc|awk" |
         sed "s/^/$(date +%T) /" | cut -c1-170 >>"$1"
-      sleep 5
     done
   }
   history=$ROOT/results/perf-history.jsonl
