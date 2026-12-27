@@ -23,6 +23,16 @@ use tokio::time::Instant;
 /// An early fire shorter than this is rounding, not a leap.
 const SLACK: Duration = Duration::from_millis(20);
 
+/// Consecutive ticks on time, by the clock of the OS, after which an
+/// [`Interval`] stops registering a backstop for every tick.
+const RELAX_AFTER: u32 = 10;
+
+/// How often a relaxed [`Interval`] checks that its timer is still ticking.
+#[cfg(not(test))]
+const RELAXED: Duration = Duration::from_secs(1);
+#[cfg(test)]
+const RELAXED: Duration = Duration::from_millis(250);
+
 /// Sleep for `duration`, however the timer clock moves.
 pub async fn sleep(duration: Duration) {
     sleep_after(duration, tokio::time::sleep(duration)).await;
@@ -149,6 +159,12 @@ pub struct Interval {
     tokio: tokio::time::Interval,
     first: bool,
     armed: Option<(Instant, Backstop)>,
+    /// When the last tick was taken, on the clock of the OS.
+    last: std::time::Instant,
+    /// Consecutive ticks that came when due.
+    healthy: u32,
+    /// The relaxed check, kept armed across ticks.
+    watch: Option<Backstop>,
 }
 
 impl std::fmt::Debug for Interval {
@@ -173,22 +189,42 @@ pub fn interval(period: Duration) -> Interval {
         tokio,
         first: true,
         armed: None,
+        last: std::time::Instant::now(),
+        healthy: 0,
+        watch: None,
     }
 }
 
 impl Interval {
     /// Wait for the next tick. Dropping the future loses no tick.
+    ///
+    /// Each tick starts with a backstop on the clock thread, so that a leap of
+    /// the runtime's clock cannot hold it up. That costs the clock thread two
+    /// wakeups a tick, which a meter ticking at 20 Hz pays all through a
+    /// dictation. After [`RELAX_AFTER`] ticks that came on time the interval
+    /// trusts its timer instead, and one backstop every [`RELAXED`] checks that
+    /// it is still ticking: a stalled timer is found within that, and the
+    /// interval goes back to a backstop per tick until it ticks on time again.
     pub async fn tick(&mut self) {
+        if std::mem::take(&mut self.first) {
+            self.tokio.tick().await;
+            self.last = std::time::Instant::now();
+            return;
+        }
+        if self.healthy >= RELAX_AFTER {
+            self.relaxed_tick().await;
+        } else {
+            self.strict_tick().await;
+        }
+    }
+
+    async fn strict_tick(&mut self) {
         let Self {
             period,
             tokio,
-            first,
             armed,
+            ..
         } = self;
-        if std::mem::take(first) {
-            tokio.tick().await;
-            return;
-        }
         let (since, backstop) = armed.get_or_insert_with(|| {
             tokio.reset();
             (Instant::now(), backstop(*period))
@@ -205,7 +241,72 @@ impl Interval {
             }
         }
         *armed = None;
+        let taken = self.last.elapsed();
+        self.last = std::time::Instant::now();
+        if self.on_time(taken) {
+            self.healthy += 1;
+            if self.healthy == RELAX_AFTER {
+                self.tokio.reset();
+            }
+        } else {
+            self.healthy = 0;
+        }
     }
+
+    async fn relaxed_tick(&mut self) {
+        loop {
+            let Self {
+                period,
+                tokio,
+                last,
+                watch,
+                ..
+            } = self;
+            let watch = watch.get_or_insert_with(|| backstop(RELAXED));
+            tokio::select! {
+                biased;
+                _ = tokio.tick() => {
+                    let taken = last.elapsed();
+                    if early(*period, taken) {
+                        // The timer fired early: wait out the rest on a thread.
+                        os_sleep(period.saturating_sub(taken)).await;
+                        self.restart();
+                    } else {
+                        *last = std::time::Instant::now();
+                    }
+                    return;
+                }
+                () = &mut *watch => {
+                    self.watch = None;
+                    if self.last.elapsed() > self.period * 2 {
+                        // Nothing ticked for a while: the timer is stalled.
+                        self.restart();
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    /// A tick taken `taken` after the last one is on time when it is between
+    /// half a period and two. The timer ticks on a grid, so a tick taken late
+    /// makes the next one come early by as much; that is jitter, not a fault.
+    fn on_time(&self, taken: Duration) -> bool {
+        !early(self.period, taken) && taken <= self.period * 2
+    }
+
+    /// Back to a backstop per tick, counting from this tick.
+    fn restart(&mut self) {
+        self.healthy = 0;
+        self.watch = None;
+        self.tokio.reset();
+        self.last = std::time::Instant::now();
+    }
+}
+
+/// A tick taken less than half a period after the last one.
+fn early(period: Duration, taken: Duration) -> bool {
+    taken < period / 2
 }
 
 /// The wait ran out.
@@ -219,15 +320,6 @@ impl std::fmt::Display for Elapsed {
 }
 
 impl std::error::Error for Elapsed {}
-
-/// Wait `duration` on a thread of the OS: unlike every tokio timer it does not
-/// depend on the runtime's clock. For a cadence a user sees (the level meter),
-/// which one reading of the clock ahead of the rest would freeze: a timer
-/// registered at that reading falls due its distance later, 30 s in a VM that
-/// thawed (suspend-resume e2e, run 51850391344).
-pub async fn wait_on_thread(duration: Duration) {
-    os_sleep(duration).await;
-}
 
 /// Fires once `duration` has gone by on the clock of the clock thread, which
 /// no reading taken by a runtime thread can move.
@@ -541,5 +633,58 @@ mod tests {
         );
         sleep(Duration::from_millis(50)).await;
         assert!(began.elapsed() >= Duration::from_millis(150));
+    }
+
+    #[tokio::test]
+    async fn a_relaxed_interval_keeps_one_check_instead_of_one_per_tick() {
+        let mut every = interval(Duration::from_millis(20));
+        every.tick().await;
+        for _ in 0..=RELAX_AFTER {
+            every.tick().await;
+        }
+        assert!(every.healthy >= RELAX_AFTER, "{}", every.healthy);
+        for _ in 0..10 {
+            every.tick().await;
+            assert!(every.watch.is_some());
+        }
+        assert!(every.healthy >= RELAX_AFTER, "{}", every.healthy);
+    }
+
+    #[tokio::test]
+    async fn a_tick_delivered_late_makes_the_next_one_early_and_that_is_jitter() {
+        let every = interval(Duration::from_millis(60));
+        // The timer ticks on a grid: 25 ms late, the next one is 35 ms behind.
+        assert!(!early(every.period, Duration::from_millis(35)));
+        assert!(every.on_time(Duration::from_millis(35)));
+        // A timer that fired with a clock that leapt ahead is early.
+        assert!(early(every.period, Duration::from_millis(5)));
+        assert!(!every.on_time(Duration::from_millis(5)));
+        assert!(!every.on_time(Duration::from_millis(121)));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_relaxed_interval_finds_a_timer_that_stopped_and_ticks_on() {
+        let mut every = interval(Duration::from_millis(50));
+        every.healthy = RELAX_AFTER;
+        every.first = false;
+        every.last = Real::now();
+        every.tokio.reset();
+        // The runtime's timers stand still while real time goes by.
+        let held = hold_the_runtime_clock(WAIT * 4);
+        let began = Real::now();
+        every.tick().await;
+        assert!(began.elapsed() < WAIT * 3, "{:?}", began.elapsed());
+        assert_eq!(every.healthy, 0);
+        // And from then on a backstop per tick keeps it at its period.
+        let began = Real::now();
+        every.tick().await;
+        every.tick().await;
+        assert!(
+            began.elapsed() >= Duration::from_millis(100),
+            "{:?}",
+            began.elapsed()
+        );
+        assert!(began.elapsed() < WAIT * 2, "{:?}", began.elapsed());
+        drop(held);
     }
 }
