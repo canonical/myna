@@ -1315,6 +1315,42 @@ async fn loss_is_reported_to_a_stream_taken_afterwards() {
     assert_eq!(live.next().await, Some(FocusEvent::FocusOut));
 }
 
+/// A field that was only passed through leaves no content type behind: the
+/// next field is judged by its own, never by a password field's.
+#[tokio::test(start_paused = true)]
+async fn an_unnamed_focus_that_leaves_forgets_its_content_type() {
+    let state = engine_state();
+    let lease = state.mint();
+    let engine = engine(&state);
+    engine.focus_in();
+    assert!(state.focus_arrived(lease).await);
+    let secure = ContentType {
+        purpose: PURPOSE_PASSWORD,
+        hints: 0,
+    };
+    state.set_content_type(secure);
+    assert!(state.content_type().is_secure());
+
+    engine.focus_out_id(FAKE.into());
+    assert_eq!(state.content_type(), ContentType::default());
+}
+
+/// The input method going away ends whichever lease is current, and a
+/// stream that was already waiting says so.
+#[tokio::test(start_paused = true)]
+async fn losing_the_input_method_ends_the_current_lease_and_tells_its_stream() {
+    let state = engine_state();
+    let lease = state.mint();
+    engine(&state).focus_in_id(FIELD.into(), "app".into());
+    let mut live = state.loss(lease);
+    assert!(FutureExt::now_or_never(live.next()).is_none());
+
+    state.lose_any();
+    assert!(!state.holds(lease));
+    assert_eq!(live.next().await, Some(FocusEvent::FocusOut));
+    assert_eq!(state.before_cursor(lease), None);
+}
+
 /// I5/FR-021: which content types `acquire`, `commit` and `set_preedit`
 /// refuse.
 #[test]
