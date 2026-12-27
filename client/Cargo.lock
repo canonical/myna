@@ -1598,6 +1598,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "x11rb",
+ "zbus",
 ]
 
 [[package]]
@@ -1714,6 +1715,7 @@ dependencies = [
  "myna-core",
  "myna-freedesktop",
  "myna-platform",
+ "myna-platform-linux",
  "tokio",
  "x11rb",
  "zbus",
