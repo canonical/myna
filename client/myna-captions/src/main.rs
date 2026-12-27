@@ -409,6 +409,10 @@ struct Boxes {
     last: RefCell<String>,
     wire: RefCell<String>,
     stopped: Cell<bool>,
+    /// Quit after this long with no box up, for a launcher that starts the
+    /// process again when a setup turns captions on.
+    idle_exit: Option<std::time::Duration>,
+    empty_since: Cell<Option<std::time::Instant>>,
 }
 
 impl Boxes {
@@ -462,6 +466,26 @@ impl Boxes {
             }
             stays
         });
+        self.quit_when_idle();
+    }
+
+    /// Quit once no box has been up for the period the launcher asked for.
+    fn quit_when_idle(&self) {
+        let Some(after) = self.idle_exit else { return };
+        if !self.up.borrow().is_empty() {
+            self.empty_since.set(None);
+            return;
+        }
+        let since = self
+            .empty_since
+            .get()
+            .unwrap_or_else(std::time::Instant::now);
+        self.empty_since.set(Some(since));
+        if since.elapsed() >= after {
+            myna_core::info_log!("captions", "no captions for {after:?}: exiting");
+            self.stopped.set(true);
+            self.app.quit();
+        }
     }
 
     /// The daemon is there: the boxes can ask it for older words.
@@ -664,6 +688,8 @@ fn activate(app: &adw::Application, host: Option<host::Kind>) -> Rc<Boxes> {
         last: RefCell::default(),
         wire: RefCell::default(),
         stopped: Cell::new(false),
+        idle_exit: myna_core::idle_exit::requested(myna_core::idle_exit::CAPTIONS_ENV),
+        empty_since: Cell::new(None),
     });
     // Words age, and a farewell ends, without the daemon saying anything.
     glib::timeout_add_local(std::time::Duration::from_millis(250), {
