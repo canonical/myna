@@ -40,6 +40,8 @@ S=shots/setups
 # shellcheck disable=SC2016 # expands in the VM
 STORE='$HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
 # shellcheck disable=SC2016 # expands in the VM
+EDIT="python3 -I myna-shot/graphs-edit.py $STORE"
+# shellcheck disable=SC2016 # expands in the VM
 DOCS='$HOME/Documents/Myna'
 # shellcheck disable=SC2016 # expands in the VM, whose steps run in myna-shot
 INLIB='. $HOME/myna-shot/dictation-lib.sh'
@@ -122,6 +124,7 @@ assert_on "precondition: no file or captions setup yet" \
 # Files are written through the document portal, so no plug is ever connected.
 assert_on "precondition: the dictations plug is not connected" "! $DICTATIONS"
 assert_on "the dictation language is English" "snap run myna.config set language en"
+assert_on "the record is on, so each dictation names the model that heard it" "$EDIT set processing-history true"
 assert_dict "the virtual microphone is made the default source" 'mic_make_default'
 dict 'mic_start myna-shot/speech.wav'
 assert_dict "the virtual keyboard is up" 'keys_start'
@@ -218,7 +221,7 @@ shot waitfor:Diagnostics "tab:Transcribe" \
     "waitfor:Saved to ~/Documents/Myna/again.txt" shot:$S/06-saved.png \
     || { echo "the file did not save" >&2; FAILED=1; }
 assert_on "the text is in Documents/Myna" "grep -qiE '$CLIP_WORDS' $DOCS/again.txt"
-assert_on "Whisper, not Parakeet, transcribed it" \
+assert_soon "Whisper, not Parakeet, transcribed it" \
     "[ \$($WHISPER_HEARD) -gt ${before:-0} ]"
 assert_soon "the daemon never recorded for it and is idle" "$LIB && dictation_state_is idle"
 evidence transcribed
