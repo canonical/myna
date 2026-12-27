@@ -502,6 +502,25 @@ pill_shows() {
 # of the pill. Read from the daemon's own D-Bus reply (tools/hud-clients.py).
 hud_registered() { [ "$(python3 -I "$HOME/myna-shot/hud-clients.py" 2>/dev/null)" -ge 1 ] 2>/dev/null; }
 
+# The cue streams the daemon opened (client/myna-audio/src/playback.rs): a
+# pw-mon capture from `cue_watch_start` on, `cue_mark` to start counting at
+# now, `cues_since_mark` for the myna-cue nodes added since.
+CUE_LOG=$HOME/myna-shot/out/pw-mon.log
+cue_watch_start() {
+    mkdir -p "$HOME/myna-shot/out"
+    : > "$CUE_LOG"
+    session_env
+    setsid pw-mon >"$CUE_LOG" 2>&1 </dev/null &
+    sleep 1
+}
+cue_mark() { wc -c < "$CUE_LOG" > "$HOME/myna-shot/cue.mark"; }
+cues_since_mark() { python3 -I "$HOME/myna-shot/cue-streams.py" "$CUE_LOG" "$(cat "$HOME/myna-shot/cue.mark")"; }
+# One press and one stop, as a person does them.
+dictate_once() {
+    dictation_toggle && wait_until 20 dictation_state_is recording \
+        && dictation_toggle && wait_until 60 dictation_state_is idle
+}
+
 # The daemon's State property as it changed, from `state_watch_start` on:
 # `state_mark`, then `state_entered NAME` counts how often it became NAME.
 STATE_LOG=$HOME/myna-shot/out/state.log

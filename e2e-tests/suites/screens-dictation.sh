@@ -8,9 +8,11 @@
 #
 #   1. every row of the Settings group is there, named, and the page has no
 #      unnamed control; Escape and Back return from the editor and Plugins
-#   2. Sounds off greys Preview and the daemon logs it; back on re-enables
-#   3. Sound style Marimba lands in the keyfile and the daemon logs it live;
-#      Preview calls the daemon's PreviewSounds with that set
+#   2. Sounds off greys Preview and a dictation then plays no cue stream into
+#      PipeWire; back on re-enables and a dictation plays them
+#   3. Sound style Marimba lands in the keyfile; Preview calls the daemon's
+#      PreviewSounds with that set (the cue streams of two sets look alike
+#      in PipeWire, so that the daemon switched sets live is not proven)
 #   4. Preview while dictating is refused by the daemon and shows a toast;
 #      with the daemon stopped it is a toast too
 #   5. Indicator style, When to transcribe and Stop after silence land in the
@@ -112,16 +114,18 @@ shot --polkit allow \
     || { echo "the Dictation tab did not show its rows" >&2; FAILED=1; }
 
 step 2 "Sounds off greys Preview, and the daemon follows"
+assert_dict "the PipeWire monitor is up" 'cue_watch_start; wait_until 10 sh -c "[ -s $CUE_LOG ]"'
 shot --polkit allow \
     waitfor:Diagnostics "enabled:Preview sound style" \
     "click:Sounds on start, stop and error@$SW" \
     "$(poll "$(stored sounds false)")" "disabled:Preview sound style" shot:$S/02-sounds-off.png \
-    "$(poll "$(logged 'sounds -> false (live)')")" \
+    "sh:bash -c '$INLIB; sleep 2; cue_mark; dictate_once; sleep 1; cues_since_mark > \$HOME/myna-shot/out/cues-off.txt'" \
     "click:Sounds on start, stop and error@$SW" \
     "$(poll "! $(stored sounds false)")" "enabled:Preview sound style" \
+    "sh:bash -c '$INLIB; sleep 2; cue_mark; dictate_once; sleep 1; cues_since_mark > \$HOME/myna-shot/out/cues-on.txt'" \
     || { echo "the Sounds switch failed" >&2; FAILED=1; }
-assert_on "the daemon logged sounds off, live" "$(logged 'sounds -> false (live)')"
-assert_on "and logged them on again" "$(logged 'sounds -> true (live)')"
+assert_on "with sounds off a dictation played no cue" '[ "$(cat myna-shot/out/cues-off.txt)" = 0 ]'
+assert_on "with sounds on it played cues" '[ "$(cat myna-shot/out/cues-on.txt)" -ge 1 ]'
 
 step 3 "Sound style Marimba, and Preview plays that set"
 on "setsid -f dbus-monitor --session > $MON 2>&1 </dev/null" >/dev/null 2>&1
@@ -129,12 +133,10 @@ mapfile_pick PICK_MARIMBA "Sound style" 3
 shot --polkit allow \
     waitfor:Diagnostics "${PICK_MARIMBA[@]}" \
     "$(poll "$(stored sound-set "'marimba'")")" shot:$S/03-marimba.png \
-    "$(poll "$(logged 'sound set -> marimba (live)')")" \
     "click:Preview sound style" \
     "$(poll "$(answered ok)")" \
     || { echo "Sound style or Preview failed" >&2; FAILED=1; }
 assert_on "the keyfile holds marimba" "$(stored sound-set "'marimba'")"
-assert_on "the daemon switched sets live" "$(logged 'sound set -> marimba (live)')"
 assert_on "the daemon accepted the preview of the chosen set" "$(answered ok)"
 
 step 4 "Preview while dictating, and with no daemon, is a toast"
