@@ -339,6 +339,7 @@ impl IbusInjector {
         // `IBus` dropped it and brings it back once our factory is up again.
         if let Some(left) = state.left_behind() {
             hand_back(&conn, &left).await;
+            state.handed_back();
         }
         Ok(Self { conn, state })
     }
