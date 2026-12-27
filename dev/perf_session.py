@@ -114,6 +114,16 @@ def field_events(log: Path) -> list[tuple[float, str]]:
     return out
 
 
+def settled(
+    events: list[tuple[float, str]], stopped: float, now: float, quiet: float = 2.0
+) -> bool:
+    """Whether a session's field has been still for ``quiet`` seconds since the
+    stop: a change that came long before the stop (the text of a long clip stops
+    growing while it is still being spoken) says nothing about the final text,
+    which lands after the stop."""
+    return bool(events) and now - max(events[-1][0], stopped) > quiet
+
+
 def profile_marks(session: int, stop_mono: int, stopped: float, last: float, first: float) -> None:
     """Under ``make profile``: this session's stop poke and field changes on the
     ``CLOCK_MONOTONIC`` the daemon and the backend stamp their zones with."""
@@ -128,7 +138,14 @@ def profile_marks(session: int, stop_mono: int, stopped: float, last: float, fir
             ("harness.field_final", last),
         ):
             stamp = stop_mono if name == "harness.stop_poke" else int(wall * 1e9) + skew
-            row = {"p": os.getpid(), "t": 0, "n": name, "s": stamp, "d": 0, "session": session}
+            row = {
+                "p": os.getpid(),
+                "t": 0,
+                "n": name,
+                "s": stamp,
+                "d": 0,
+                "session": session,
+            }
             f.write(json.dumps(row) + "\n")
 
 
@@ -177,8 +194,9 @@ def soak(args, daemon, *, control_toggle, field, log) -> int:
                     stopped = control_toggle()
                     while True:
                         events = [e for e in field_events(log) if e[0] > started]
-                        # Text first (a slow backend answers late), then two quiet seconds.
-                        if events and time.time() > stopped and time.time() - events[-1][0] > 2:
+                        # Text first (a slow backend answers late), then two quiet seconds
+                        # counted from the stop at the earliest.
+                        if settled(events, stopped, time.time()):
                             break
                         if time.time() > stopped + 16:
                             break

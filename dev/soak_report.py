@@ -55,9 +55,34 @@ def drift(
             # A handful of descriptors or threads is noise, not a leak.
             small = metric != "rss_kb" and abs(b - a) < 3
             out.append(
-                (series[-1]["comm"], pid, metric, a, b, change, change > limit and not small)
+                (
+                    series[-1]["comm"],
+                    pid,
+                    metric,
+                    a,
+                    b,
+                    change,
+                    change > limit and not small,
+                )
             )
     return out
+
+
+def empty_clips(path: Path, limit: float = 0.05) -> list[tuple[str, int, int]]:
+    """Clips whose sessions read empty more often than ``limit``: (clip, empty,
+    total). A clip that reads empty every time is a driver or backend finding,
+    and every other number of the soak is suspect until it is explained."""
+    seen: dict[str, list[int]] = {}
+    for line in path.read_text().splitlines():
+        if not line.startswith("{"):
+            continue
+        row = json.loads(line)
+        if "clip" not in row:
+            continue
+        counts = seen.setdefault(row["clip"], [0, 0])
+        counts[1] += 1
+        counts[0] += not row.get("chars")
+    return [(clip, e, n) for clip, (e, n) in seen.items() if e / n > limit]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -65,6 +90,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("samples", type=Path)
     ap.add_argument("--warmup", type=float, default=1800)
     ap.add_argument("--window", type=float, default=1800)
+    ap.add_argument("--sessions", type=Path, help="sessions.jsonl: flag clips that read empty")
     ap.add_argument("--limit", type=float, default=0.05)
     args = ap.parse_args(argv)
     rows = load(args.samples)
@@ -78,7 +104,10 @@ def main(argv: list[str] | None = None) -> int:
         print(
             f"{comm[:24]:24} {pid:>7} {metric:8} {early:>10.0f} {late:>10.0f} {change:>+8.1%}{flag}"
         )
-    return 1 if any(row[-1] for row in table) else 0
+    bad = empty_clips(args.sessions) if args.sessions and args.sessions.exists() else []
+    for clip, empty, total in bad:
+        print(f"{clip}: empty in {empty} of {total} sessions  <-- over")
+    return 1 if bad or any(row[-1] for row in table) else 0
 
 
 if __name__ == "__main__":
