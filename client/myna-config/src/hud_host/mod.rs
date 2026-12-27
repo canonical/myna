@@ -9,5 +9,6 @@ pub mod escape;
 pub mod launch;
 pub mod machine;
 pub mod run;
+pub mod snapd;
 
 pub use myna_control::daemon_packaging::{DAEMON_BUS_NAME, DAEMON_OBJECT_PATH};

@@ -28,6 +28,7 @@ import {HoverFade} from './hoverFade.js';
 import {initialState, planRestart} from './respawn.js';
 import {readPackaging} from './daemonPackaging.js';
 import {resolveHudLaunch} from './resolve.js';
+import {SNAPD_SOCKET, SOCKET_ENV, SnapdWatch, pollSeconds} from './snapdWatch.js';
 import {IDLE_EXIT_ENV, IDLE_EXIT_SECONDS, quitWhenIdle, wantsPill} from './idleExit.js';
 import {
     HUD_DESKTOP_ID,
@@ -161,6 +162,8 @@ export class OverlayHost {
         this._restartTimeoutId = 0;
         this._askedIdleExit = false;
         this._waitingForWork = false;
+        this._refreshHeld = false;
+        this._snapdWatch = null;
         this._launchedAtMs = 0;
         this._announcer = null;
 
@@ -216,6 +219,8 @@ export class OverlayHost {
     disable() {
         this._shutdown.unwatch();
         this._unwatchDaemon();
+        this._snapdWatch?.stop();
+        this._snapdWatch = null;
         this._registration.unregister();
         this._stopRenderer();
     }
@@ -404,6 +409,10 @@ export class OverlayHost {
             this._spawnPrivileged();
             return;
         }
+        // A snap's renderer is what snapd can hold a refresh of; a test says so
+        // by naming a stand-in snapd.
+        if (launch.source === 'snap' || GLib.getenv(SOCKET_ENV))
+            this._watchSnapd();
 
         if (launch.argv === null) {
             this._log(
@@ -422,8 +431,12 @@ export class OverlayHost {
             const launcher = new Gio.SubprocessLauncher({
                 flags: Gio.SubprocessFlags.NONE,
             });
-            launcher.setenv(IDLE_EXIT_ENV, String(IDLE_EXIT_SECONDS), true);
-            this._askedIdleExit = true;
+            // Resident, unless snapd is holding a refresh of the snap for the
+            // renderer: then it quits at its next hidden moment and is
+            // started again when the daemon has something to show.
+            this._askedIdleExit = this._refreshHeld;
+            if (this._askedIdleExit)
+                launcher.setenv(IDLE_EXIT_ENV, String(IDLE_EXIT_SECONDS), true);
             ({client, subprocess} = launchTrustedClient({
                 WaylandClient: Meta.WaylandClient,
                 context: global.context,
@@ -1125,6 +1138,11 @@ export class OverlayHost {
         this._announcer?.disable();
         this._announcer = null;
         if (quitIdle) {
+            if (!this._refreshHeld) {
+                this._log('renderer quit when idle after the refresh landed; starting it again');
+                this._spawn();
+                return;
+            }
             this._log('renderer quit when idle; starting it when there is a pill to show');
             this._waitingForWork = true;
             // It may have decided to quit just as a dictation began.
@@ -1134,11 +1152,57 @@ export class OverlayHost {
         this._scheduleRestart(/* expected= */ false, uptimeMs);
     }
 
+    /** The renderer is a snap's: ask snapd whether it holds a refresh back. */
+    _watchSnapd() {
+        if (this._snapdWatch)
+            return;
+        this._snapdWatch = new SnapdWatch({
+            socketPath: GLib.getenv(SOCKET_ENV) || SNAPD_SOCKET,
+            seconds: pollSeconds(),
+            onChange: held => this._onRefreshHeld(held),
+        });
+        this._snapdWatch.start();
+    }
+
+    /** snapd started or stopped holding a refresh back for the renderer.
+     * Held: it goes at the next moment the pill is hidden, and comes back
+     * for each dictation, quitting again when idle, until the refresh has
+     * landed. Not held: resident again. */
+    _onRefreshHeld(held) {
+        this._refreshHeld = held;
+        this._log(held
+            ? 'snapd holds a refresh for the renderer; it quits when idle'
+            : 'no refresh held; the renderer stays up');
+        if (held)
+            this._quitIfHidden();
+        else if (this._waitingForWork && this._proxy.present) {
+            this._waitingForWork = false;
+            this._spawn();
+        }
+    }
+
+    /** Take a renderer that was not asked to quit idle down, if nothing shows. */
+    _quitIfHidden() {
+        if (!this._subprocess || this._askedIdleExit || this._privileged)
+            return;
+        const cached = name => this._proxy.proxy.get_cached_property(name)?.unpack() ?? null;
+        if (wantsPill(cached('State'), cached('Activity')))
+            return;
+        this._log('hiding the renderer for the held refresh');
+        this._stopRenderer();
+        this._waitingForWork = true;
+    }
+
     /** The daemon's state or activity changed: start the renderer that quit
      * idle if there is now something to show. The registration stays, so the
      * daemon does not fall back to a notification across the launch. */
     _onDaemonProperties() {
-        if (!this._waitingForWork || !this._proxy.present)
+        if (!this._waitingForWork) {
+            if (this._refreshHeld)
+                this._quitIfHidden();
+            return;
+        }
+        if (!this._proxy.present)
             return;
         const cached = name => this._proxy.proxy.get_cached_property(name)?.unpack() ?? null;
         if (!wantsPill(cached('State'), cached('Activity')))
