@@ -92,20 +92,24 @@ class EdgeTest(unittest.TestCase):
         class Bin:
             status = "Superseded"
 
-            def __init__(self, n, series, arch):
+            def __init__(self, n, series, arch, name="myna-config"):
+                self.binary_package_name = name
                 self.binary_package_version = f"0.3.3+git{n}.abc-0ubuntu1~24.04~edge1"
                 self.distro_arch_series_link = (
                     f"https://api.launchpad.net/devel/ubuntu/{series}/{arch}"
                 )
 
         class Archive:
-            pubs = [Bin(n, "noble", a) for n in (1, 2, 3, 4) for a in ("amd64", "arm64")]
+            pubs = [Bin(n, "noble", a) for n in (1, 2, 3, 4) for a in ("amd64", "arm64")] + [
+                Bin(1, "noble", "amd64", "myna-config-dbgsym")
+            ]
 
             def getPublishedBinaries(self, status):
                 assert status == "Superseded"
                 return self.pubs
 
         found = edge.held_binaries(Archive())
+        self.assertEqual(len(found), 8)
         self.assertEqual({edge.series_of(p) for _, _, p in found}, {"noble"})
         doomed = edge.prunable(found, keep=2)
         self.assertEqual(sorted({n for n, _, _ in doomed}), [1, 2])

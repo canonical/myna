@@ -117,11 +117,14 @@ def held(archive):
 
 
 def held_binaries(archive):
-    """The Superseded binary publications (myna-config and its dbgsym, each arch) as
+    """The Superseded binary publications (the debs, each arch; Launchpad removes their dbgsym in its own time) as
     [(commit number, version, ref)]: they count against the quota until Launchpad removes them,
     a day on, and a run of main commits makes more of them than that day clears."""
     found = []
     for pub in archive.getPublishedBinaries(status="Superseded"):
+        # Launchpad refuses to delete a ddeb on its own (HTTP 400); it removes the ones of a deleted deb on its own schedule.
+        if pub.binary_package_name.endswith("-dbgsym"):
+            continue
         found.append((commit_number(pub.binary_package_version), pub.binary_package_version, pub))
     return found
 
