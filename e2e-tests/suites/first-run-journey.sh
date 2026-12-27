@@ -99,9 +99,15 @@ echo "-- 3. the first dictation, as soon as the model is ready"
 assert_dict "the daemon is idle" 'wait_until 90 dictation_state_is idle'
 T_IDLE=$(on 'date +%s.%N' | tr -d '\r')
 assert_dict "the plain field is focused" 'field_focus plain'
+T_PRESS=$(on 'date +%s.%N' | tr -d '\r')
 dict dictation_toggle
 assert_dict "recording" 'dictation_await_recording 30'
 T_REC=$(on 'date +%s.%N' | tr -d '\r')
+# Everything the user session logged from just before the press to recording:
+# where the first press's seconds went.
+echo "== the user journal around the first press (press at $T_PRESS)"
+on "journalctl --user --since @$(python3 -c "print($T_PRESS - 3)") --until @$(python3 -c "print($T_REC + 1)") -o short-precise --no-pager | cut -c1-230 | tail -n 160" | sed 's/^/FIRSTPRESS /'
+
 # shellcheck disable=SC2016 # expands in the VM
 assert_dict "the clip played" 'timeout 120 pw-cat --playback --target $MIC_SINK myna-shot/en-sentence.wav'
 dict dictation_toggle
