@@ -40,8 +40,6 @@ S=shots/setups
 # shellcheck disable=SC2016 # expands in the VM
 STORE='$HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
 # shellcheck disable=SC2016 # expands in the VM
-EDIT="python3 -I myna-shot/graphs-edit.py $STORE"
-# shellcheck disable=SC2016 # expands in the VM
 DOCS='$HOME/Documents/Myna'
 # shellcheck disable=SC2016 # expands in the VM, whose steps run in myna-shot
 INLIB='. $HOME/myna-shot/dictation-lib.sh'
@@ -209,10 +207,7 @@ assert_soon "the daemon is idle after it" "$LIB && dictation_state_is idle"
 evidence sameagain
 
 step 3b3 "Transcribe: allowed, a recording is saved"
-# shellcheck disable=SC2016 # expands in the VM
-WHISPER_HEARD='jq -r .model $HOME/snap/myna/common/.config/glib-2.0/settings/history.jsonl 2>/dev/null | grep -c "^myna-whisper$"'
-assert_on "the record is on, so each dictation names the model that heard it" "$EDIT set processing-history true"
-before=$(on "$WHISPER_HEARD" 2>/dev/null | head -1)
+before=$(on "sudo journalctl -u snap.myna-whisper.server.service --no-pager | grep -c 'Processing audio with duration 00:28'" 2>/dev/null || echo 0)
 shot waitfor:Diagnostics "tab:Transcribe" \
     "sh:./myna-config /home/ubuntu/Music/again.wav" \
     "waitfor:again.wav" \
@@ -221,8 +216,8 @@ shot waitfor:Diagnostics "tab:Transcribe" \
     "waitfor:Saved to ~/Documents/Myna/again.txt" shot:$S/06-saved.png \
     || { echo "the file did not save" >&2; FAILED=1; }
 assert_on "the text is in Documents/Myna" "grep -qiE '$CLIP_WORDS' $DOCS/again.txt"
-assert_soon "Whisper, not Parakeet, transcribed it" \
-    "[ \$($WHISPER_HEARD) -gt ${before:-0} ]"
+assert_on "Whisper, not Parakeet, transcribed it" \
+    "[ \$(sudo journalctl -u snap.myna-whisper.server.service --no-pager | grep -c 'Processing audio with duration 00:28') -gt ${before:-0} ]"
 assert_soon "the daemon never recorded for it and is idle" "$LIB && dictation_state_is idle"
 evidence transcribed
 
