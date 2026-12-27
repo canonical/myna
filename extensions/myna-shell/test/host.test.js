@@ -125,18 +125,16 @@ function eq(name, a, b) {
     plan = planRestart(state, {expected: true, uptimeMs: 5000});
     check('an expected exit does not restart', !plan.restart);
 
-    // A permanently-crashing renderer eventually goes dormant, not looping.
+    // A permanently-crashing renderer slows down, it never gives up.
     state = initialState();
-    let dormant = false;
+    let slow = false;
     for (let i = 0; i < 10; i++) {
         plan = planRestart(state, {expected: false, uptimeMs: 10});
         state = {consecutiveFailures: plan.consecutiveFailures};
-        if (plan.dormant) {
-            dormant = true;
-            break;
-        }
+        check(`failure ${i + 1} still restarts`, plan.restart);
+        slow = slow || plan.slow;
     }
-    check('a permanently-crashing renderer goes dormant, not into a crash loop', dormant);
+    check('a permanently-crashing renderer slows down, not into a crash loop', slow);
 }
 
 // --- The cancellable exit-watch pattern host.js uses ---------------------
@@ -166,10 +164,10 @@ async function watchExit(subprocess, cancellable) {
     // budget is for crash loops, and a `snap stop myna` is not one.
     const afterStop = planRestart(initialState(), {expected: true, uptimeMs: 5000});
     check('XH14 a vanished daemon stops the renderer without respawning',
-        !afterStop.restart && !afterStop.dormant);
+        !afterStop.restart && !afterStop.slow);
 
     // And a daemon that comes back gets a clean slate, so a renderer that
-    // crashed against the previous one is not already part-way to dormant.
+    // crashed against the previous one is not already part-way to the slow retry.
     const crashed = planRestart(initialState(), {expected: false, uptimeMs: 10});
     check('XH14 ... and the crash tally is non-zero before a restart',
         crashed.consecutiveFailures > 0);

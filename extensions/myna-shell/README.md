@@ -75,7 +75,9 @@ publishes it as `myna_hud.desktop`), or `myna-hud` on the `PATH` for a native
 daemon. A daemon that publishes no `Packaging` is a release older than the
 property, which was always the snap. `$MYNA_HUD_BINARY` (a locally built
 binary) overrides all of them for development. If none resolves, the
-extension logs once and stays dormant — it never crash-loops.
+extension logs once and stays dormant — it never crash-loops. A renderer
+that is found but keeps failing is retried for as long as the daemon is up:
+five fast retries, then every 30 s doubling to 5 min, logged once.
 
 The privileged path is also why the renderer needs a desktop entry for a
 shell it is not started by: snapd starts it from outside the Shell's
@@ -184,7 +186,7 @@ switched off and on again.
 - `resolve.js` — pure launch resolution (`$MYNA_HUD_BINARY` → the
   daemon's published packaging).
 - `snapAdapter.js` — everything the extension knows about the snap.
-- `respawn.js` — pure respawn policy (bounded backoff → dormancy).
+- `respawn.js` — pure respawn policy (fast backoff, then a slow capped retry).
 - `dockStrutsConsumer.js` — follows `Main.layoutManager.dashToDockStruts`
   (the dash-to-dock reserved-extent export) so the pill is never covered by
   an auto-hide bottom dock.

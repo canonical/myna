@@ -12,6 +12,8 @@ import {
     HEALTHY_UPTIME_MS,
     MAX_BACKOFF_MS,
     RESTART_BUDGET,
+    SLOW_BASE_BACKOFF_MS,
+    SLOW_MAX_BACKOFF_MS,
     initialState,
     planRestart,
 } from '../respawn.js';
@@ -37,7 +39,7 @@ function eq(name, actual, expected) {
     const first = planRestart(initialState(), {expected: false, uptimeMs: 200});
     check('XH3 an unexpected exit restarts', first.restart === true);
     eq('XH3 the first retry waits the base backoff', first.delayMs, BASE_BACKOFF_MS);
-    check('XH3 never dormant on the first failure', first.dormant === false);
+    check('XH3 the first failure is a fast retry', first.slow === false);
 }
 
 // --- XH3: backoff grows, but stays bounded -------------------------------
@@ -57,12 +59,50 @@ function eq(name, actual, expected) {
     check('XH3 backoff never exceeds the cap',
         delays.every(d => d <= MAX_BACKOFF_MS));
 
-    // One more failure past the budget: stop trying, go dormant.
-    const exhausted = planRestart(state, {expected: false, uptimeMs: 100});
-    check('XH3 a permanently-crashing binary stops being retried',
-        exhausted.restart === false);
-    check('XH3 ... and is reported as dormant (log once, degrade quietly)',
-        exhausted.dormant === true);
+    // Past the budget: never dormant, a slow capped retry that says so once.
+    const slow = [];
+    for (let i = 0; i < 12; i++) {
+        const plan = planRestart(state, {expected: false, uptimeMs: 100});
+        slow.push(plan);
+        state = {consecutiveFailures: plan.consecutiveFailures};
+    }
+    check('XH3 a failing renderer is retried forever, never dormant',
+        slow.every(p => p.restart === true));
+    eq('XH3 the first slow retry waits 30 s', slow[0].delayMs, SLOW_BASE_BACKOFF_MS);
+    eq('XH3 the slow retry doubles', slow[1].delayMs, 2 * SLOW_BASE_BACKOFF_MS);
+    check('XH3 the slow retry is capped at 5 min',
+        slow.every(p => p.delayMs <= SLOW_MAX_BACKOFF_MS) &&
+        slow[slow.length - 1].delayMs === SLOW_MAX_BACKOFF_MS);
+    eq('XH3 the state change is announced once',
+        slow.filter(p => p.enteredSlow).length, 1);
+    check('XH3 ... on the first slow retry', slow[0].enteredSlow);
+}
+
+// --- XH3: a display that is 20 s late still gets a HUD, soon after ---------
+
+{
+    // The renderer dies 1 s after each launch until the display is up at
+    // t = 20 s; the first launch after that one succeeds.
+    const DISPLAY_UP_MS = 20000;
+    let now = 0;
+    let state = initialState();
+    let launches = 0;
+    let appearedAt = null;
+    while (appearedAt === null && now < 3600000) {
+        launches++;
+        if (now >= DISPLAY_UP_MS) {
+            appearedAt = now;
+            break;
+        }
+        now += 1000;
+        const plan = planRestart(state, {expected: false, uptimeMs: 1000});
+        state = {consecutiveFailures: plan.consecutiveFailures};
+        check(`late display: failure ${launches} is retried`, plan.restart);
+        now += plan.delayMs;
+    }
+    check('late display: the HUD appears', appearedAt !== null);
+    check(`late display: ... within 30 s of the display (waited ${(appearedAt - DISPLAY_UP_MS) / 1000} s)`,
+        appearedAt - DISPLAY_UP_MS <= 30000);
 }
 
 // --- XH3: an expected exit is never restarted ----------------------------
@@ -70,7 +110,7 @@ function eq(name, actual, expected) {
 {
     const stopped = planRestart({consecutiveFailures: 3}, {expected: true, uptimeMs: 5000});
     check('XH3 disable()/shutdown never respawns', stopped.restart === false);
-    check('XH3 ... and is not dormancy either', stopped.dormant === false);
+    check('XH3 ... and is not a slow retry either', stopped.slow === false);
     eq('XH3 an expected exit clears the tally', stopped.consecutiveFailures, 0);
 }
 
@@ -80,7 +120,7 @@ function eq(name, actual, expected) {
     const afterLongRun = planRestart(
         {consecutiveFailures: RESTART_BUDGET},
         {expected: false, uptimeMs: HEALTHY_UPTIME_MS + 1});
-    check('XH3 a crash after a healthy run is a fresh incident, not dormancy',
+    check('XH3 a crash after a healthy run is a fresh incident, not a slow retry',
         afterLongRun.restart === true);
     eq('XH3 ... and its tally restarts at one', afterLongRun.consecutiveFailures, 1);
     eq('XH3 ... with the base backoff again', afterLongRun.delayMs, BASE_BACKOFF_MS);

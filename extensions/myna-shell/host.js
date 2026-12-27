@@ -1124,12 +1124,10 @@ export class OverlayHost {
         const plan = planRestart(this._restartState, {expected, uptimeMs});
         this._restartState = {consecutiveFailures: plan.consecutiveFailures};
 
-        if (plan.dormant) {
-            this._giveUp();
+        if (plan.enteredSlow) {
             this._log(
                 `renderer failed ${plan.consecutiveFailures} times; ` +
-                'giving up (dormant) — will retry on next enable');
-            return;
+                'retrying every 30 s to 5 min while the daemon is up');
         }
         if (!plan.restart)
             return;
