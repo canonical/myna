@@ -134,8 +134,18 @@ macro_rules! skip_unless_ibus {
 static DAEMON: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// Hold the daemon for the rest of the case.
+///
+/// The daemon keeps the engine it displaced, and the last real one it saw, in
+/// the session's runtime directory. A case starts without what an earlier one
+/// left there, as a fresh login would.
 async fn exclusive() -> tokio::sync::MutexGuard<'static, ()> {
-    DAEMON.lock().await
+    let guard = DAEMON.lock().await;
+    if let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR").filter(|d| !d.is_empty()) {
+        for name in ["myna-ibus-displaced", "myna-ibus-displaced-last"] {
+            drop(std::fs::remove_file(std::path::Path::new(&dir).join(name)));
+        }
+    }
+    guard
 }
 
 /// What the daemon delivered to a field.

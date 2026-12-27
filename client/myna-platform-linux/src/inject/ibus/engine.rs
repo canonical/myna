@@ -34,6 +34,10 @@ pub(super) struct EngineState {
     owner: u32,
 }
 
+/// How long after its last real engine a dead daemon's record may be handed
+/// back.
+const LAST_ENGINE_LIFETIME: std::time::Duration = std::time::Duration::from_secs(600);
+
 /// A record: the pid that wrote it and the engine, `PID NAME`.
 fn read_record(path: &std::path::Path) -> Option<(u32, String)> {
     let text = std::fs::read_to_string(path).ok()?;
@@ -144,16 +148,25 @@ impl EngineState {
         }
     }
 
-    /// The last real engine the person had, if any was ever seen.
+    /// The last real engine a daemon that has since died had, if it is recent:
+    /// what a restart after a crash may give back to a person whose engine
+    /// `IBus` dropped. Never one this process wrote, nor one from another live
+    /// daemon, nor an old one: the person may have left that layout since.
     pub(super) fn last_user_engine(&self) -> Option<String> {
-        let text = std::fs::read_to_string(self.last.as_ref()?).ok()?;
-        let name = text.trim();
-        (!name.is_empty() && name != ENGINE_NAME).then(|| name.to_owned())
+        let path = self.last.as_ref()?;
+        let age = std::fs::metadata(path)
+            .ok()?
+            .modified()
+            .ok()?
+            .elapsed()
+            .ok()?;
+        let (pid, name) = read_record(path)?;
+        (age <= LAST_ENGINE_LIFETIME && pid != self.owner && !process_lives(pid)).then_some(name)
     }
 
     fn keep(&self, name: &str) {
         if let Some(path) = &self.last {
-            drop(std::fs::write(path, name));
+            drop(std::fs::write(path, format!("{} {name}", self.owner)));
         }
         if let Some(path) = &self.record {
             drop(std::fs::write(path, format!("{} {name}", self.owner)));

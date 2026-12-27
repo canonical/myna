@@ -2019,7 +2019,7 @@ async fn a_press_on_a_stale_engine_hands_back_the_last_real_one() {
             "{}-last",
             path.file_name().unwrap().to_string_lossy()
         ));
-        std::fs::write(&last, "xkb:fr::fra").unwrap();
+        std::fs::write(&last, format!("{DEAD_PID} xkb:fr::fra")).unwrap();
         let mut rig = injector_with(stale, 0, None, Some(path)).await;
         release(&mut rig).await;
         assert_eq!(
@@ -2035,19 +2035,55 @@ async fn a_press_on_a_stale_engine_hands_back_the_last_real_one() {
 #[test]
 fn the_last_real_engine_is_overwritten_by_real_ones_only() {
     let path = record_file("last");
-    let state = EngineState::with_record(Some(path.clone()));
-    assert_eq!(state.last_user_engine(), None);
-    state.note(Some(USER_ENGINE));
-    state.note(Some(ENGINE_NAME));
-    state.note(Some(""));
-    state.note(None);
-    assert_eq!(state.last_user_engine().as_deref(), Some(USER_ENGINE));
-    state.displace(Some(USER_ENGINE.into()));
-    state.reclaim(Retired::Held);
-    state.handed_back();
-    assert_eq!(state.last_user_engine().as_deref(), Some(USER_ENGINE));
-    state.note(Some("xkb:fr::fra"));
-    assert_eq!(state.last_user_engine().as_deref(), Some("xkb:fr::fra"));
+    let dead = EngineState::with_owner(Some(path.clone()), DEAD_PID);
+    let successor = || EngineState::with_record(Some(path.clone()));
+    assert_eq!(successor().last_user_engine(), None);
+    dead.note(Some(USER_ENGINE));
+    dead.note(Some(ENGINE_NAME));
+    dead.note(Some(""));
+    dead.note(None);
+    assert_eq!(successor().last_user_engine().as_deref(), Some(USER_ENGINE));
+    dead.displace(Some(USER_ENGINE.into()));
+    dead.reclaim(Retired::Held);
+    dead.handed_back();
+    assert_eq!(successor().last_user_engine().as_deref(), Some(USER_ENGINE));
+    dead.note(Some("xkb:fr::fra"));
+    assert_eq!(
+        successor().last_user_engine().as_deref(),
+        Some("xkb:fr::fra")
+    );
+}
+
+/// Only a crash's successor is owed the last engine: not the process that
+/// wrote it (another test, or a person who has changed layout since), not
+/// a daemon that still lives, and not a record from long ago.
+#[test]
+fn the_last_engine_is_owed_only_to_the_successor_of_a_dead_daemon_soon_after() {
+    let path = record_file("last-scope");
+    let owner = std::process::id();
+    let own = EngineState::with_owner(Some(path.clone()), owner);
+    own.note(Some("xkb:fr::fra"));
+    assert_eq!(own.last_user_engine(), None, "its own record");
+    assert_eq!(
+        EngineState::with_owner(Some(path.clone()), owner + 1).last_user_engine(),
+        None,
+        "a live daemon's record"
+    );
+    EngineState::with_owner(Some(path.clone()), DEAD_PID).note(Some("xkb:fr::fra"));
+    let last = path.with_file_name(format!(
+        "{}-last",
+        path.file_name().unwrap().to_string_lossy()
+    ));
+    let successor = EngineState::with_record(Some(path));
+    assert_eq!(successor.last_user_engine().as_deref(), Some("xkb:fr::fra"));
+    let old = std::time::SystemTime::now() - Duration::from_secs(3600);
+    std::fs::File::options()
+        .write(true)
+        .open(&last)
+        .unwrap()
+        .set_modified(old)
+        .unwrap();
+    assert_eq!(successor.last_user_engine(), None, "an hour-old record");
 }
 
 /// One dictation: acquire, then release, which hands the engine back.
