@@ -7,6 +7,7 @@
 cd ~/lab || exit 1
 # shellcheck source=dev/lab/probes/desktop-lib.sh
 source ./desktop-lib.sh
+[ "$LAB_DESKTOP" = kde ] || { echo "toast.sh: the Listening toast is Plasma-only; skipping on $LAB_DESKTOP"; exit 0; }
 mkdir -p schemas ~/.local/share/applications ~/.local/share/icons/hicolor/scalable/apps
 mv ./*.gschema.xml schemas/ && glib-compile-schemas schemas
 cp com.canonical.Myna.Config.desktop ~/.local/share/applications/
