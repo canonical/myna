@@ -237,7 +237,7 @@ def test_a_stream_steps_each_full_chunk_after_a_zero_pre_cache():
     np.testing.assert_array_equal(second, [2, 3, 4, 5, 6])  # frames 1-5
     assert steps[1][1]["cache_last_channel_len"][0] == 1  # the first step's caches came back in
     assert text == " a a a a a a"
-    assert stream.finish().startswith(" a")
+    assert stream.finish_timed()[0].startswith(" a")
 
 
 def test_a_stream_holds_back_a_partial_chunk():

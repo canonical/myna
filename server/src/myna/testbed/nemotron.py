@@ -422,15 +422,8 @@ class Stream:
         words = timed_tokens_to_words(self.model.pieces, timed, max_t)
         return detokenize(self.model.pieces, tokens), words
 
-    def finish(self) -> str:
-        text, _ = self.finish_timed()
-        return text
-
     def finish_timed(self) -> tuple[str, list[Segment]]:
         return self.feed_timed(np.zeros(int(FLUSH_S * RATE), np.float32), count_audio=False)
-
-    def _step(self) -> list[int]:
-        return [tok for tok, _, _ in self._step_timed()]
 
     def _step_timed(self) -> list[tuple[int, float, float]]:
         shape = self.model.shape
