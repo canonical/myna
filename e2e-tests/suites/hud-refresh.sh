@@ -23,8 +23,9 @@
 #      revision goes in over the installed one, with nothing killed by hand
 #   4. a dictation brings the pill back (timed), and it quits again after
 #   5. the refresh let go: the HUD is resident again
-#   6. the hold again, then let go with no refresh: the daemon stepped aside
-#      for it and is started again, and a dictation lands
+#   6. the hold again: the daemon stays while another app of the snap runs,
+#      steps aside once none does, and is started again when the hold is let
+#      go with no refresh; a dictation then lands
 # shellcheck disable=SC2016 # the commands expand in the VM
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
@@ -134,8 +135,15 @@ assert_dict "the HUD logged no GTK critical" 'hud_log_clean'
 evidence 5
 
 echo "-- 6. held, then let go without a refresh: the daemon comes back by itself"
+# Another app of the snap, as a `myna` command left open in a terminal: with
+# it running the daemon is not what holds the refresh, so it stays.
+dict 'setsid snap run --shell myna -c "sleep 600" >/dev/null 2>&1 </dev/null & echo $! > myna-shot/sleeper.pid
+    wait_until 20 sh -c "pgrep -u $USER -f \"[s]leep 600\""'
 dict "touch $SNAPD.held"
 assert_dict "the HUD goes" "$GONE"
+dict 'sleep 20'
+assert_dict "the daemon stays while another app of the snap runs" 'pgrep -u "$USER" -x myna-desktop'
+dict 'pkill -u "$USER" -f "[s]leep 600"; true'
 assert_dict "the daemon steps aside" 'wait_until 60 sh -c "! pgrep -u $USER -x myna-desktop"'
 assert_dict "a press meanwhile fails cleanly, the daemon being away" \
     '! gdbus call --session --dest com.canonical.Myna.Dictation --object-path /com/canonical/Myna/Dictation --method com.canonical.Myna.Dictation.Toggle'
