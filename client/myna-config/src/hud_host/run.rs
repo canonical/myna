@@ -83,6 +83,7 @@ fn perform(shared: &Shared, action: Action) {
         Action::Register => tell_daemon(shared, "RegisterClient"),
         Action::Unregister => tell_daemon(shared, "UnregisterClient"),
         Action::Spawn => spawn(shared),
+        Action::Recheck => recheck(shared),
         Action::Terminate => {
             if let Some(child) = &shared.borrow().child {
                 child.send_signal(libc::SIGTERM);
@@ -207,9 +208,7 @@ fn spawn(shared: &Shared) {
     if shared.borrow().escape.is_some() {
         launcher.setenv("MYNA_HUD_ESCAPE", "host", true);
     }
-    if shared.borrow().what == Child::Hud {
-        launcher.setenv("MYNA_HUD_IDLE_EXIT_S", IDLE_EXIT_S, true);
-    }
+    launcher.setenv(shared.borrow().what.idle_exit_env(), IDLE_EXIT_S, true);
     match launcher.spawn(&args) {
         Ok(child) => {
             {
@@ -278,11 +277,7 @@ pub fn run() -> i32 {
             what,
             machine: {
                 let machine = grace.map_or_else(Machine::new, |ms| Machine::new().with_grace(ms));
-                if what == Child::Hud {
-                    machine.quitting_when_idle()
-                } else {
-                    machine
-                }
+                machine.quitting_when_idle()
             },
             kind,
             conn: None,
@@ -317,9 +312,7 @@ pub fn run() -> i32 {
                     shared.borrow_mut().conn = Some(conn.clone());
                     shared.borrow_mut().daemon_up = true;
                     feed(shared, Event::NameOwned);
-                    if shared.borrow().what == Child::Hud {
-                        follow_work(shared, &conn);
-                    }
+                    follow_work(shared, &conn);
                 }
             }
             if let Some(hold) = &hold_up {
@@ -355,27 +348,30 @@ pub fn run() -> i32 {
     0
 }
 
-/// Whether a daemon's changed properties say a pill is wanted: a state other
-/// than idle, or an activity.
-fn wanted(changed: &glib::VariantDict) -> bool {
-    let state = changed.lookup::<String>("State").ok().flatten();
-    if state.is_some_and(|state| state != "idle") {
-        return true;
+/// Whether the daemon's properties, as changed or as read, say `what` has
+/// something to show: for the pill a state other than idle or an activity,
+/// for the captions a setup with captions on screen.
+fn wanted(what: Child, props: &glib::VariantDict) -> bool {
+    let text = |name| props.lookup::<String>(name).ok().flatten();
+    match what {
+        Child::Hud => {
+            text("State").is_some_and(|state| state != "idle")
+                || text("Activity")
+                    .and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok())
+                    .is_some_and(|a| a.get("kind").is_some_and(serde_json::Value::is_string))
+        }
+        Child::Captions => text("Captions")
+            .and_then(|json| serde_json::from_str::<Vec<serde_json::Value>>(&json).ok())
+            .is_some_and(|boxes| {
+                boxes
+                    .iter()
+                    .any(|b| b.get("overlay").and_then(serde_json::Value::as_bool) != Some(false))
+            }),
     }
-    changed
-        .lookup::<String>("Activity")
-        .ok()
-        .flatten()
-        .and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok())
-        .is_some_and(|activity| {
-            activity
-                .get("kind")
-                .is_some_and(serde_json::Value::is_string)
-        })
 }
 
-/// Feed [`Event::Wanted`] whenever the daemon's properties change to want a
-/// pill, for a HUD that quit idle and waits to be started.
+/// Feed [`Event::Wanted`] whenever the daemon's properties change to want
+/// what `shared` runs, for a child that quit idle and waits to be started.
 fn follow_work(shared: &Shared, conn: &gio::DBusConnection) {
     let weak = Rc::downgrade(shared);
     let id = conn.subscribe_to_signal(
@@ -393,12 +389,44 @@ fn follow_work(shared: &Shared, conn: &gio::DBusConnection) {
             else {
                 return;
             };
-            if wanted(&changed) {
+            let what = shared.borrow().what;
+            if wanted(what, &changed) {
                 feed(&shared, Event::Wanted);
             }
         },
     );
     shared.borrow_mut().work = Some(id);
+}
+
+/// A child just quit idle: read what the daemon wants now, since a change
+/// between its decision and its exit came while nothing was listening.
+fn recheck(shared: &Shared) {
+    let Some(conn) = shared.borrow().conn.clone() else {
+        return;
+    };
+    let weak = Rc::downgrade(shared);
+    conn.call(
+        Some(DAEMON_BUS_NAME),
+        DAEMON_OBJECT_PATH,
+        "org.freedesktop.DBus.Properties",
+        "GetAll",
+        Some(&(escape::INTERFACE,).to_variant()),
+        None,
+        gio::DBusCallFlags::NONE,
+        2000,
+        gio::Cancellable::NONE,
+        move |reply| {
+            let Some(shared) = weak.upgrade() else { return };
+            let all = reply
+                .ok()
+                .and_then(|r| r.get::<(glib::VariantDict,)>())
+                .map(|(all,)| all);
+            let what = shared.borrow().what;
+            if all.is_some_and(|all| wanted(what, &all)) {
+                feed(&shared, Event::Wanted);
+            }
+        },
+    );
 }
 
 /// Stop what the host runs and leave.
