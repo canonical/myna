@@ -306,7 +306,12 @@ dictation; with nothing held they stay resident and the pill costs nothing. A
 sideloaded snap has no store refresh to wait for, so `tools/fake-snapd.py`
 answers for snapd (`MYNA_SNAPD_SOCKET`, polled every `MYNA_SNAPD_POLL_S`;
 `SOCKET.held` holds the refresh). The suite prints the press-to-pill times with
-nothing held and with a refresh held.
+nothing held and with a refresh held. With the HUD and the captions window
+parked the host also stops the daemon's unit (`hud_host/daemon_yield.rs`, and
+`daemonYield.js` in the Shell), because snapd retries a held refresh only when
+every cgroup of the snap has ended, services included; snapd starts the daemon
+on the new revision, and the host starts it when the hold is let go without a
+refresh (after 20 s) or the refresh does not come (2 minutes).
 
 On Plasma the Qt field app keeps `other` in a window of its own, so the
 focus-loss cases move focus between windows. Inside one window, Qt's

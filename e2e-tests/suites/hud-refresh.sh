@@ -23,6 +23,8 @@
 #      revision goes in over the installed one, with nothing killed by hand
 #   4. a dictation brings the pill back (timed), and it quits again after
 #   5. the refresh let go: the HUD is resident again
+#   6. the hold again, then let go with no refresh: the daemon stepped aside
+#      for it and is started again, and a dictation lands
 # shellcheck disable=SC2016 # the commands expand in the VM
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
@@ -107,6 +109,8 @@ t0=$(date +%s)
 assert_dict "the HUD process exits" "$GONE"
 assert_dict "the captions window's process exits too" 'wait_until 60 sh -c "! pgrep -u $USER -x myna-captions"'
 echo "  both gone $(($(date +%s) - t0)) s after snapd held the refresh"
+assert_dict "the daemon steps aside too, the last thing in snapd's way" \
+    'wait_until 60 sh -c "! pgrep -u $USER -x myna-desktop"'
 assert_dict "the host is still up" 'pgrep -u "$USER" -x myna-hud-host'
 assert_dict "a pill is still registered with the daemon" 'hud_registered'
 assert_on "the sideloaded revision is installed over the running one" \
@@ -128,6 +132,22 @@ assert_dict "the HUD is back without a dictation" 'wait_until 60 pgrep -u "$USER
 assert_dict "the pill is registered" 'wait_until 30 hud_registered'
 assert_dict "the HUD logged no GTK critical" 'hud_log_clean'
 evidence 5
+
+echo "-- 6. held, then let go without a refresh: the daemon comes back by itself"
+dict "touch $SNAPD.held"
+assert_dict "the HUD goes" "$GONE"
+assert_dict "the daemon steps aside" 'wait_until 60 sh -c "! pgrep -u $USER -x myna-desktop"'
+assert_dict "a press meanwhile fails cleanly, the daemon being away" \
+    '! gdbus call --session --dest com.canonical.Myna.Dictation --object-path /com/canonical/Myna/Dictation --method com.canonical.Myna.Dictation.Toggle'
+dict "rm -f $SNAPD.held"
+assert_dict "the daemon is started again by the host" 'wait_until 90 pgrep -u "$USER" -x myna-desktop'
+assert_dict "the daemon is idle" 'wait_until 60 dictation_state_is idle'
+assert_dict "the field is cleared" 'field_clear'
+assert_dict "the plain field is focused afresh" 'field_focus other && field_focus plain'
+dict dictation_toggle
+assert_dict "recording" 'wait_until 15 dictation_state_is recording'
+dict dictation_toggle
+assert_dict "idle after the stop" 'wait_until 30 dictation_state_is idle'
 
 dict 'mic_stop' >/dev/null 2>&1
 suite_status
