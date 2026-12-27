@@ -2,9 +2,12 @@
 Description=Run Myna's perf gate every night
 
 [Timer]
-# After the lab's VM refresh (03:00), which loads the machine; the script also
-# waits for the perf-gate lock and retries when the preflight finds it busy.
-OnCalendar=*-*-* 05:30
+# Charles' hourly restic backup runs hh:00 to about hh:12 and the lab's VM
+# refresh 03:00-03:40; the gate takes about 35 minutes, so it starts at 04:14 and
+# is done before the 05:00 backup. The script also samples for foreign load and
+# redoes a run that saw some, waits for the perf-gate lock and retries when
+# the preflight finds the machine busy.
+OnCalendar=*-*-* 04:14
 Persistent=true
 
 [Install]

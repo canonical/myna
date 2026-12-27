@@ -47,10 +47,51 @@ if [ "${1:-}" = measure ]; then
   trap restore_governors EXIT
   sudo -n cpupower frequency-set -g performance >/dev/null
   cd "$TREE"
+  # Other work on this machine (Charles' hourly restic backup, a lab VM, a
+  # compile) moves the numbers, and a red from load is worse than none. Sample
+  # every process over 40% CPU that is not the gate's own while it runs; a
+  # run that saw one is thrown away, history row included, and redone.
+  sampler() {
+    set +e +o pipefail # an empty grep is the quiet case, not an error
+    while :; do
+      ps -eo pcpu,pid,cmd --sort=-pcpu | awk 'NR>1 && $1>40' |
+        grep -vE "perf_gate|myna.server|myna-desktop|myna-bench|myna.benchmarker|perf stat|perf_session|pipewire|wireplumber|ibus|dbus|Xvfb|gtk|python3? -I|ps -eo|awk|myna transcribe|/release/myna|make perf-gate" |
+        sed "s/^/$(date +%T) /" | cut -c1-170 >>"$1"
+      sleep 5
+    done
+  }
+  history=$ROOT/results/perf-history.jsonl
+  attempt=$ROOT/results/perf-history.attempt.jsonl
+  foreign=$ROOT/results/foreign.txt
   exec_rc=0
-  make perf-gate PERF_GATE_ARGS="--bin-dir $CARGO_TARGET_DIR/release --guard-model $GUARD \
-    ${PERF_GATE_EXTRA:-} --history $ROOT/results/perf-history.jsonl --result $RUN --label nightly-$(date +%F)" || exec_rc=$?
-  exit "$exec_rc"
+  for try in $(seq "${PERF_NIGHTLY_ATTEMPTS:-3}"); do
+    while systemctl --user is-active --quiet backup.service; do sleep 20; done
+    cp -f "$history" "$attempt" 2>/dev/null || : >"$attempt"
+    : >"$foreign"
+    sampler "$foreign" &
+    samp=$!
+    exec_rc=0
+    make perf-gate PERF_GATE_ARGS="--bin-dir $CARGO_TARGET_DIR/release --guard-model $GUARD \
+      ${PERF_GATE_EXTRA:-} --history $attempt --result $RUN --label nightly-$(date +%F)" || exec_rc=$?
+    kill "$samp" 2>/dev/null || true
+    wait "$samp" 2>/dev/null || true
+    if [ ! -s "$foreign" ]; then
+      [ -f "$attempt" ] && mv -f "$attempt" "$history"
+      exit "$exec_rc"
+    fi
+    cp -f "$foreign" "$ROOT/results/foreign-$(date +%F)-try$try.txt"
+    rm -f "$RUN" "$attempt"
+    sleep 60
+  done
+  python3 -I - "$RUN" "${PERF_NIGHTLY_ATTEMPTS:-3}" <<'PY'
+import json, sys, time
+out, n = sys.argv[1:]
+json.dump(
+    {"status": "refused", "reason": f"foreign load in all {n} attempts (see results/foreign-*.txt): not judged",
+     "host": "chug", "when": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())},
+    open(out, "w"), indent=2)
+PY
+  exit 0
 fi
 
 step=start
