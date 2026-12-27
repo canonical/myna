@@ -317,11 +317,16 @@ def unnamed():
     app replaced since the walk found it answers nothing: it is gone, not
     unnamed."""
     bad = []
+    trail = []
     for n, depth in walk(app()):
         try:
             role = n.get_role_name()
+            del trail[depth:]
+            trail.extend([""] * (depth - len(trail)))
+            trail.append(f"[{role}] {n.get_name()!r}")
             if role in INTERACTIVE and not n.get_name() and not (n.get_description() or ""):
-                bad.append(f"[{role}] at depth {depth}")
+                under = " > ".join(t for t in trail[-5:-1] if t)
+                bad.append(f"[{role}] at depth {depth}" + (f" under {under}" if under else ""))
         except Exception:
             continue
     return bad
