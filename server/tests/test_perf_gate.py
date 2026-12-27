@@ -239,3 +239,26 @@ def test_a_changed_guard_model_refuses_instead_of_reading_as_drift(tmp_path, mon
     assert res["status"] == "refused"
     assert "not code drift" in res["reason"]
     assert not (tmp_path / "h.jsonl").exists()
+
+
+def test_the_clients_cpu_split_and_switches_are_recorded_per_audio_second():
+    rep = {
+        "latencies": [0.2],
+        "audio_s": 30.0,
+        "cpu_s": 30.0,
+        "instructions": 1e9,
+        "context_switches": 10.0,
+        "wall_s": 31.0,
+        "client_cpu_s": 0.2,
+        "client_instructions": 4e8,
+        "client_memory_mb": 10.0,
+        "client_user_s": 0.15,
+        "client_system_s": 0.05,
+        "client_voluntary_switches": 600.0,
+        "client_involuntary_switches": 30.0,
+    }
+    out = perf_gate.summarise([rep], 1.0)
+    assert out["client_system_cpu_s_per_audio_s"] == pytest.approx(0.05 / 30)
+    assert out["client_voluntary_switches_per_audio_s"] == pytest.approx(20.0)
+    assert out["client_involuntary_switches_per_audio_s"] == pytest.approx(1.0)
+    assert "client_user_cpu_s_per_audio_s" not in perf_gate.THRESHOLDS

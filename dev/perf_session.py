@@ -31,7 +31,7 @@ import wave
 from pathlib import Path
 
 import soak_sample
-from perf_gate import Perf, cgroup_dir, cpu_seconds, memory_peak_mb
+from perf_gate import Perf, cgroup_dir, cpu_seconds, cpu_split, memory_peak_mb
 
 BUS_NAME = "com.canonical.Myna.Dictation"
 FIELD = """\
@@ -334,6 +334,7 @@ def main(argv: list[str] | None = None) -> int:
             dperf, sperf = Perf(daemon.pid), Perf(args.server_pid)
             perfs.extend([dperf, sperf])
             d0, s0 = cpu_seconds(dcg), cpu_seconds(scg)
+            du0, dsys0 = cpu_split(dcg)
             started = time.time()
             toggle()
             time.sleep(1.0)
@@ -368,6 +369,7 @@ def main(argv: list[str] | None = None) -> int:
                 )
             wall = time.time() - started
             d_cpu, s_cpu = cpu_seconds(dcg) - d0, cpu_seconds(scg) - s0
+            du1, dsys1 = cpu_split(dcg)
             dc, sc = dperf.stop(), sperf.stop()
             return {
                 "latencies": [max(events[-1][0] - stopped, 0.0)],
@@ -379,6 +381,10 @@ def main(argv: list[str] | None = None) -> int:
                 "wall_s": wall,
                 "client_cpu_s": d_cpu,
                 "client_instructions": dc["instructions"],
+                "client_user_s": du1 - du0,
+                "client_system_s": dsys1 - dsys0,
+                "client_voluntary_switches": dc["voluntary_switches"],
+                "client_involuntary_switches": dc["involuntary_switches"],
                 "client_context_switches": dc.get("context-switches", 0.0),
                 "client_memory_mb": memory_peak_mb(dcg),
                 "wer": 0.0,
