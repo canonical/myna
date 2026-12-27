@@ -48,6 +48,12 @@ step() { echo "-- $1. $2"; }
 # stored KEY VALUE: the keyfile holds KEY=VALUE.
 stored() { printf 'grep -qFx "%s=%s" %s' "$1" "$2" "$KEYFILE"; }
 logged() { printf "%s | grep -qF '%s'" "$DAEMON" "$1"; }
+# What the daemon answered to Settings' PreviewSounds calls, read from the
+# session bus (tools/preview-reply.py), not from the daemon's own log.
+# shellcheck disable=SC2016 # expands in the VM
+MON='$HOME/myna-shot/out/preview.mon'
+# shellcheck disable=SC2016 # expands in the VM
+answered() { printf "python3 -I \$HOME/myna-shot/preview-reply.py %s marimba | grep -qxF '%s'" "$MON" "$1"; }
 MENU=("click:Main Menu")
 # A combo row opens its list on a click; Down moves from the shown choice.
 pick() { # row downs
@@ -118,27 +124,29 @@ assert_on "the daemon logged sounds off, live" "$(logged 'sounds -> false (live)
 assert_on "and logged them on again" "$(logged 'sounds -> true (live)')"
 
 step 3 "Sound style Marimba, and Preview plays that set"
+on "setsid -f dbus-monitor --session > $MON 2>&1 </dev/null" >/dev/null 2>&1
 mapfile_pick PICK_MARIMBA "Sound style" 3
 shot --polkit allow \
     waitfor:Diagnostics "${PICK_MARIMBA[@]}" \
     "$(poll "$(stored sound-set "'marimba'")")" shot:$S/03-marimba.png \
     "$(poll "$(logged 'sound set -> marimba (live)')")" \
     "click:Preview sound style" \
-    "$(poll "$(logged 'PreviewSounds marimba -> Ok')")" \
+    "$(poll "$(answered ok)")" \
     || { echo "Sound style or Preview failed" >&2; FAILED=1; }
 assert_on "the keyfile holds marimba" "$(stored sound-set "'marimba'")"
 assert_on "the daemon switched sets live" "$(logged 'sound set -> marimba (live)')"
-assert_on "the daemon played the preview" "$(logged 'PreviewSounds marimba -> Ok')"
+assert_on "the daemon accepted the preview of the chosen set" "$(answered ok)"
 
 step 4 "Preview while dictating, and with no daemon, is a toast"
 shot --polkit allow \
     waitfor:Diagnostics \
     "sh:bash -c '$INLIB; dictation_toggle; wait_until 20 dictation_state_is recording'" \
     "click:Preview sound style" "waitfor:Finish dictating to preview sounds" shot:$S/04-busy.png \
-    "$(poll "$(logged 'PreviewSounds marimba -> Err(Busy')")" \
+    "$(poll "$(answered com.canonical.Myna.Dictation.Error.Busy)")" \
     "sh:bash -c '$INLIB; dictation_toggle; wait_until 60 dictation_state_is idle'" \
     || { echo "the busy refusal failed" >&2; FAILED=1; }
-assert_on "the daemon refused the preview as busy" "$(logged 'PreviewSounds marimba -> Err(Busy')"
+assert_on "the daemon refused the preview as busy, by its error name" \
+    "$(answered com.canonical.Myna.Dictation.Error.Busy)"
 shot --polkit allow \
     waitfor:Diagnostics "sh:systemctl --user stop snap.myna.myna.service" \
     "click:Preview sound style" "waitfor:Myna is not running" shot:$S/05-not-running.png \
