@@ -45,7 +45,16 @@ if [ "$ACTION" = run ]; then
     rsync -a "${extra[@]}" "$HOST:$ROOT/run/flatpak/push/"
 fi
 rc=0
-ssh "$HOST" "cd $SRC && LAB_PROBE_TIMEOUT=${LAB_PROBE_TIMEOUT:-900} FP_BASE=${FP_BASE:-} FP_GNOME=${FP_GNOME:-} FP_PREBUILT=${FP_PREBUILT:-} FP_SRC=${FP_SRC:-} flock -s ~/perf-gate.lock bash dev/lab/flatpak-vm.sh $ACTION $DESKTOP $RELEASE $PROBE" || rc=$?
+# Nothing starts on the lab host while an exclusive perf run is wanted
+# (~/perf-gate.want-x): wait for it to go, take the shared lock, and give the
+# turn back (exit 75, try again) if the want appeared meanwhile.
+remote="cd $SRC && LAB_PROBE_TIMEOUT=${LAB_PROBE_TIMEOUT:-900} FP_BASE=${FP_BASE:-} FP_GNOME=${FP_GNOME:-} FP_PREBUILT=${FP_PREBUILT:-} FP_SRC=${FP_SRC:-}"
+while :; do
+    while ssh "$HOST" "[ -e ~/perf-gate.want-x ]"; do sleep 20; done
+    rc=0
+    ssh "$HOST" "$remote flock -s ~/perf-gate.lock bash -c '[ ! -e ~/perf-gate.want-x ] || exit 75; exec bash dev/lab/flatpak-vm.sh $ACTION $DESKTOP $RELEASE $PROBE'" || rc=$?
+    [ "$rc" = 75 ] || break
+done
 if [ "$ACTION" = run ]; then
     out=${MYNA_LAB_OUT:-$HOME/.cache/agent-tmp/myna/lab}/flatpak/$DESKTOP-$RELEASE
     mkdir -p "$out"

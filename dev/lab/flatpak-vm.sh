@@ -100,6 +100,8 @@ build)
     tar -C "$HERE/../.." --exclude=./client/target --exclude=./flatpak/build --exclude=./.git -cf "$RUN/tree.tar" .
     lxc file push -q "$RUN/tree.tar" "$RUN/uv" "$VM/home/ubuntu/"
     lxc exec "$VM" -- install -m755 /home/ubuntu/uv /usr/local/bin/uv
+    # A paused VM wakes with the clock it slept at, and apt refuses newer Release files.
+    lxc exec "$VM" -- date -s "@$(date +%s)" >/dev/null
     # A run that died inside the network cut leaves the VM without a route.
     on_vm "$VM" 'ip route show default | grep -q . || sudo ip route add $(head -n 1 ~/route.txt)'
     on_vm "$VM" 'df -h / | tail -n 1; sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q flatpak-builder python3-packaging git \
