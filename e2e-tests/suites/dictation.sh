@@ -13,6 +13,8 @@
 #   3. focus moved away mid-utterance: the rest is dropped, nothing lands in
 #      the field that took the focus (on Plasma a field in another window:
 #      see tools/field-app.py)
+#   3b. the same when the focus goes to a window with no text field, as when a
+#      person opens another application: the dictation ends on every desktop
 #   4. the bound key (a virtual keyboard, tools/uinput-keys.py, presses it on
 #      the real seat) starts and stops a dictation
 #   5. the key held 2 s (past the focus wait and the 1 s blip grace, deep
@@ -116,6 +118,19 @@ assert_dict "the utterance ends on the focus loss" 'wait_until 10 dictation_stat
 assert_dict "the rest of the transcript was dropped" \
     "sleep 2; field_is plain '$FIRST' && field_is other ''"
 evidence 3
+
+echo "-- 3b. a window with no text field takes the focus mid-utterance"
+assert_dict "the field is cleared" 'field_clear'
+assert_dict "the plain field is focused" 'field_focus plain'
+dict dictation_toggle
+assert_dict "the first segment lands while recording" "wait_until 10 field_is plain '$FIRST'"
+assert_dict "another window, with no text field, takes the focus" \
+    'other_window_start && wait_until 20 field_is active false'
+assert_dict "the utterance ends on the focus loss" 'wait_until 20 dictation_state_is idle'
+assert_dict "the rest of the transcript was dropped" "sleep 2; field_is plain '$FIRST'"
+dict 'other_window_stop'
+assert_dict "the plain field is focused afresh" 'field_focus other && field_focus plain'
+evidence 3b
 
 echo "-- 4. the bound key starts and stops a dictation"
 dict 'session_env; bind_toggle_key "<Super>j"'
