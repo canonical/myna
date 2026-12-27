@@ -52,6 +52,9 @@ pub enum Action {
     CancelRestart,
     ArmKill(u64),
     CancelKill,
+    /// The child quit idle: look at what the daemon wants now, in case it
+    /// changed between the child's decision and its exit.
+    Recheck,
     /// Logged once per cause.
     Log(Note),
 }
@@ -277,7 +280,7 @@ impl Machine {
                 }
                 if self.quits_idle && code == Some(0) {
                     self.parked = true;
-                    return vec![];
+                    return vec![Action::Recheck];
                 }
                 let uptime = now_ms.saturating_sub(since_ms);
                 if uptime >= HEALTHY_UPTIME_MS {
@@ -324,7 +327,7 @@ mod tests {
             code: Some(0),
             now_ms: 30_000,
         });
-        assert_eq!(actions, <[Action; 0]>::default());
+        assert_eq!(actions, [Action::Recheck]);
         assert!(!m.has_child());
     }
 

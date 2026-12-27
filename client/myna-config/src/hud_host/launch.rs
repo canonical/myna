@@ -26,6 +26,14 @@ impl Child {
         }
     }
 
+    /// The variable that asks the child to quit when it has nothing to show.
+    pub fn idle_exit_env(self) -> &'static str {
+        match self {
+            Self::Hud => "MYNA_HUD_IDLE_EXIT_S",
+            Self::Captions => "MYNA_CAPTIONS_IDLE_EXIT_S",
+        }
+    }
+
     /// The variable naming a binary to run instead of the packaged one.
     pub fn override_env(self) -> &'static str {
         self.program().override_env()
