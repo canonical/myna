@@ -1882,7 +1882,21 @@ fn a_successor_gets_the_engine_a_dead_daemon_displaced() {
     let successor = EngineState::with_record(Some(path.clone()));
     assert_eq!(successor.left_behind().as_deref(), Some(USER_ENGINE));
     assert_eq!(successor.left_behind(), None);
+    assert!(path.exists(), "the record went before the engine was set");
+    successor.handed_back();
     assert!(!path.exists(), "the record outlived its hand-back");
+}
+
+/// A restart killed after taking the engine and before setting it must not
+/// lose it: the next restart still finds the record.
+#[test]
+fn a_restart_killed_mid_hand_back_leaves_the_record_to_the_next() {
+    let path = record_file("midhandback");
+    EngineState::with_owner(Some(path.clone()), DEAD_PID).displace(Some(USER_ENGINE.into()));
+    let killed = EngineState::with_owner(Some(path.clone()), DEAD_PID - 1);
+    assert_eq!(killed.left_behind().as_deref(), Some(USER_ENGINE));
+    let next = EngineState::with_record(Some(path.clone()));
+    assert_eq!(next.left_behind().as_deref(), Some(USER_ENGINE));
 }
 
 /// A restarted daemon knows at startup, without consuming the record, that it
