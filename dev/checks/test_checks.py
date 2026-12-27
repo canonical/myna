@@ -18,12 +18,16 @@ ROOT = Path(__file__).resolve().parents[2]
 class ChecksTests(unittest.TestCase):
     def test_selection(self):
         self.assertEqual(check.select([], None), [])
-        self.assertEqual(check.select(["docs/guide.md", "client/README.md"], None), [])
+        self.assertEqual(
+            check.select(["docs/guide.md", "client/README.md"], None), ["lint-conflict-markers"]
+        )
         self.assertEqual(check.select(None, None), list(check.CHECKS))
         self.assertNotIn("lint-shell", check.select(["dev/a.py"], None))
         self.assertIn("lint-client-deps", check.select(["client/a.rs"], None))
         self.assertIn("lint-client-deps", check.select(["client/Cargo.lock"], None))
         self.assertIn("lint-workflows", check.select([".github/workflows/ci.yml"], None))
+        self.assertIn("lint-conflict-markers", check.select(["docs/a.md"], None))
+        self.assertIn("lint-conflict-markers", check.select(["client/a.rs"], None))
         self.assertIn("lint-client", check.select(["client/a.rs"], None))
         self.assertNotIn("lint-server", check.select(["client/a.rs"], None))
         self.assertIn("lint-server", check.select(["dev/a.py"], None))

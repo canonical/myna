@@ -442,6 +442,11 @@ lint = "S607"
 why = "git and make are deliberately resolved from the operator-controlled PATH."
 
 [[python.approved]]
+path = "dev/checks/conflict_markers.py"
+lint = "S607"
+why = "git is deliberately resolved from the operator-controlled PATH; the argv is fixed."
+
+[[python.approved]]
 path = "dev/checks/boundary.py"
 lint = "S607"
 why = "git is deliberately resolved from the operator-controlled PATH; the argv is fixed."
@@ -468,6 +473,11 @@ why = "Runs under stdlib python3 -I -m unittest without pytest."
 
 [[python.approved]]
 path = "dev/checks/test_clock_timers.py"
+lint = "PT009"
+why = "Runs under stdlib python3 -I -m unittest without pytest."
+
+[[python.approved]]
+path = "dev/checks/test_conflict_markers.py"
 lint = "PT009"
 why = "Runs under stdlib python3 -I -m unittest without pytest."
 
