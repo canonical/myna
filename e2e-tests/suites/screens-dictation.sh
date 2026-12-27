@@ -153,17 +153,22 @@ assert_on "the daemon accepted the preview of the chosen set" "$(answered ok)"
 
 step 4 "Preview while dictating, and with no daemon, is a toast"
 # The press comes first, into the field app: with Settings in front a press is
-# refused on Xfce (no text field focused).
-assert_dict "recording, with the field app focused" \
-    'field_focus plain && dictation_toggle && wait_until 20 dictation_state_is recording'
-shot --polkit allow \
-    waitfor:Diagnostics \
-    "click:Preview sound style" "waitfor:Finish dictating to preview sounds" shot:$S/04-busy.png \
-    "$(poll "$(answered com.canonical.Myna.Dictation.Error.Busy)")" \
-    || { echo "the busy refusal failed" >&2; FAILED=1; }
-assert_dict "the dictation ends" 'dictation_stop; wait_until 60 dictation_state_is idle'
-assert_on "the daemon refused the preview as busy, by its error name" \
-    "$(answered com.canonical.Myna.Dictation.Error.Busy)"
+# refused on Xfce (no text field focused). On Xfce a dictation also ends the
+# moment Settings takes the focus (FocusOut), so the daemon is idle again when
+# Preview is clicked and the busy refusal cannot be shown there; the daemon's
+# own bus test (client/myna-desktop/tests/dbus_hw.rs) covers it by name.
+if [ "$DESKTOP" != xubuntu ]; then
+    assert_dict "recording, with the field app focused" \
+        'field_focus plain && dictation_toggle && wait_until 20 dictation_state_is recording'
+    shot --polkit allow \
+        waitfor:Diagnostics \
+        "click:Preview sound style" "waitfor:Finish dictating to preview sounds" shot:$S/04-busy.png \
+        "$(poll "$(answered com.canonical.Myna.Dictation.Error.Busy)")" \
+        || { echo "the busy refusal failed" >&2; FAILED=1; }
+    assert_dict "the dictation ends" 'dictation_stop; wait_until 60 dictation_state_is idle'
+    assert_on "the daemon refused the preview as busy, by its error name" \
+        "$(answered com.canonical.Myna.Dictation.Error.Busy)"
+fi
 shot --polkit allow \
     waitfor:Diagnostics "sh:systemctl --user stop snap.myna.myna.service" \
     "click:Preview sound style" "waitfor:Myna is not running" shot:$S/05-not-running.png \
