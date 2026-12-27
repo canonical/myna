@@ -7,7 +7,7 @@
 //! that does not know it leaves the child resident, which is what an older
 //! launcher gets from a newer child.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// `MYNA_HUD_IDLE_EXIT_S`: how long the pill stays hidden before the HUD quits.
 pub const HUD_ENV: &str = "MYNA_HUD_IDLE_EXIT_S";
@@ -28,9 +28,51 @@ pub fn requested(var: &str) -> Option<Duration> {
     parse(std::env::var(var).ok().as_deref())
 }
 
+/// Track how long `busy` has been false: true once it has been so for
+/// `after`. `since` is the caller's memory of when it began.
+pub fn idle_for(since: &mut Option<Instant>, busy: bool, now: Instant, after: Duration) -> bool {
+    if busy {
+        *since = None;
+        return false;
+    }
+    now.saturating_duration_since(*since.get_or_insert(now)) >= after
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn idle_is_counted_from_when_the_work_stopped() {
+        let (start, after) = (Instant::now(), Duration::from_secs(20));
+        let mut since = None;
+        assert!(!idle_for(&mut since, false, start, after));
+        assert!(!idle_for(
+            &mut since,
+            false,
+            start + Duration::from_secs(19),
+            after
+        ));
+        assert!(idle_for(
+            &mut since,
+            false,
+            start + Duration::from_secs(20),
+            after
+        ));
+        assert!(!idle_for(
+            &mut since,
+            true,
+            start + Duration::from_secs(30),
+            after
+        ));
+        assert_eq!(since, None, "work starts the count again");
+        assert!(!idle_for(
+            &mut since,
+            false,
+            start + Duration::from_secs(31),
+            after
+        ));
+    }
 
     #[test]
     fn whole_seconds_or_nothing() {

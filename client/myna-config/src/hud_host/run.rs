@@ -659,3 +659,45 @@ fn await_display(
         }
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn props(pairs: &[(&str, &str)]) -> glib::VariantDict {
+        let dict = glib::VariantDict::new(None);
+        for (name, value) in pairs {
+            dict.insert_value(name, &value.to_variant());
+        }
+        dict
+    }
+
+    #[test]
+    fn the_pill_is_wanted_by_a_state_or_an_activity() {
+        assert!(!wanted(Child::Hud, &props(&[])));
+        assert!(!wanted(Child::Hud, &props(&[("State", "idle")])));
+        assert!(wanted(Child::Hud, &props(&[("State", "recording")])));
+        assert!(wanted(
+            Child::Hud,
+            &props(&[("Activity", r#"{"kind":"download"}"#)])
+        ));
+        assert!(!wanted(Child::Hud, &props(&[("Activity", "{}")])));
+        assert!(!wanted(Child::Hud, &props(&[("Activity", "not json")])));
+    }
+
+    #[test]
+    fn captions_are_wanted_by_a_box_that_is_not_switched_off() {
+        assert!(!wanted(Child::Captions, &props(&[])));
+        assert!(!wanted(Child::Captions, &props(&[("Captions", "[]")])));
+        assert!(!wanted(Child::Captions, &props(&[("Captions", "oops")])));
+        assert!(!wanted(
+            Child::Captions,
+            &props(&[("Captions", r#"[{"overlay":false}]"#)])
+        ));
+        assert!(wanted(
+            Child::Captions,
+            &props(&[("Captions", r#"[{"overlay":false},{"id":"a"}]"#)])
+        ));
+        assert!(!wanted(Child::Captions, &props(&[("State", "recording")])));
+    }
+}
