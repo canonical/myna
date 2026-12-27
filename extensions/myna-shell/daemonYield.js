@@ -22,14 +22,8 @@ export const COOL_MS = 30 * 60_000;
 /** How often snapd is asked while the daemon is stepped aside. */
 export const FAST_POLL_SECONDS = 5;
 
-/** `MYNA_CGROUP_ROOT` names another tree to look in, for a test. */
-export const CGROUP_ENV = 'MYNA_CGROUP_ROOT';
-
 /** The user manager's cgroup, where `snap run` puts an app's scope. */
 export function cgroupRoot(getenv = GLib.getenv) {
-    const root = getenv(CGROUP_ENV);
-    if (root)
-        return root;
     const uid = /^\/run\/user\/(\d+)/.exec(getenv('XDG_RUNTIME_DIR') ?? '')?.[1];
     return uid ? `/sys/fs/cgroup/user.slice/user-${uid}.slice/user@${uid}.service` : null;
 }

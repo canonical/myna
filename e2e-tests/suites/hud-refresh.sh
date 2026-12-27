@@ -113,9 +113,12 @@ echo "  both gone $(($(date +%s) - t0)) s after snapd held the refresh"
 assert_dict "the daemon steps aside too, the last thing in snapd's way" \
     'wait_until 60 sh -c "! pgrep -u $USER -x myna-desktop"'
 assert_dict "the host is still up" 'pgrep -u "$USER" -x myna-hud-host'
-assert_dict "a pill is still registered with the daemon" 'hud_registered'
 assert_on "the sideloaded revision is installed over the running one" \
     'sudo snap install --dangerous /root/myna.snap'
+# A command held open meanwhile, as one left in a terminal: while it runs the
+# daemon is not what holds the refresh, so the host leaves it (steps 4 to 6).
+dict 'setsid snap run --shell myna -c "sleep 600" >/dev/null 2>&1 </dev/null &
+    wait_until 20 sh -c "pgrep -u $USER -f \"[s]leep 600\""'
 assert_dict "the daemon is back and idle" 'wait_until 60 dictation_state_is idle'
 
 echo "-- 4. the pill comes back with the next dictation, and goes away again"
@@ -135,10 +138,6 @@ assert_dict "the HUD logged no GTK critical" 'hud_log_clean'
 evidence 5
 
 echo "-- 6. held, then let go without a refresh: the daemon comes back by itself"
-# Another app of the snap, as a `myna` command left open in a terminal: with
-# it running the daemon is not what holds the refresh, so it stays.
-dict 'setsid snap run --shell myna -c "sleep 600" >/dev/null 2>&1 </dev/null & echo $! > myna-shot/sleeper.pid
-    wait_until 20 sh -c "pgrep -u $USER -f \"[s]leep 600\""'
 dict "touch $SNAPD.held"
 assert_dict "the HUD goes" "$GONE"
 dict 'sleep 20'

@@ -42,17 +42,11 @@ pub enum Do {
     Start,
 }
 
-/// `MYNA_CGROUP_ROOT` names another tree to look in, for a test.
-pub const CGROUP_ENV: &str = "MYNA_CGROUP_ROOT";
-
-/// The user manager's cgroup, where `snap run` puts an app's scope.
+/// The user manager's cgroup for a runtime dir, where `snap run` puts an
+/// app's scope.
 #[must_use]
-pub fn cgroup_root() -> Option<PathBuf> {
-    if let Some(root) = std::env::var_os(CGROUP_ENV).filter(|r| !r.is_empty()) {
-        return Some(PathBuf::from(root));
-    }
-    let runtime = std::env::var("XDG_RUNTIME_DIR").ok()?;
-    let uid = runtime.strip_prefix("/run/user/")?;
+pub fn user_cgroup(runtime_dir: &str) -> Option<PathBuf> {
+    let uid = runtime_dir.strip_prefix("/run/user/")?;
     Some(PathBuf::from(format!(
         "/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service"
     )))
@@ -99,7 +93,10 @@ pub enum Others {
 impl Others {
     #[must_use]
     pub fn look(held: bool) -> Self {
-        if held && cgroup_root().is_some_and(|r| others_alive(&r)) {
+        let root = std::env::var("XDG_RUNTIME_DIR")
+            .ok()
+            .and_then(|dir| user_cgroup(&dir));
+        if held && root.is_some_and(|r| others_alive(&r)) {
             Self::Running
         } else {
             Self::Absent
@@ -250,6 +247,16 @@ mod tests {
             Some(Do::Stop),
             "gone at the next look"
         );
+    }
+
+    #[test]
+    fn the_cgroup_is_the_user_managers() {
+        assert_eq!(
+            user_cgroup("/run/user/1000").unwrap().to_str(),
+            Some("/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service")
+        );
+        assert_eq!(user_cgroup("/tmp/x"), None);
+        assert_eq!(Others::look(false), Others::Absent);
     }
 
     #[test]
