@@ -16,7 +16,10 @@
 #   4. Preview while dictating is refused by the daemon and shows a toast;
 #      with the daemon stopped it is a toast too
 #   5. Indicator style, When to transcribe and Stop after silence land in the
-#      keyfile, the daemon logging the live ones
+#      keyfile, and the daemon serves the indicator style to the HUD (its
+#      HudStyle property); the silence timeout has no observable but the
+#      keyfile short of waiting it out, so that the daemon takes it live is
+#      not proven here
 #   6. the keyboard shortcut row records keys and the desktop binds them
 #   7. the main menu: About names the snap's version; Report an Issue hands
 #      the desktop the issue form with the diagnostics report prefilled
@@ -36,7 +39,6 @@ S=shots/screens-dictation
 KEYFILE='$HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
 # shellcheck disable=SC2016 # expands in the VM
 URIS='$HOME/myna-shot/out/uris.txt'
-DAEMON='journalctl --user -u snap.myna.myna.service --no-pager'
 # shellcheck disable=SC2016 # expands in the VM, whose steps run in myna-shot
 INLIB='. $HOME/myna-shot/dictation-lib.sh'
 
@@ -49,7 +51,8 @@ SW=switch
 step() { echo "-- $1. $2"; }
 # stored KEY VALUE: the keyfile holds KEY=VALUE.
 stored() { printf 'grep -qFx "%s=%s" %s' "$1" "$2" "$KEYFILE"; }
-logged() { printf "%s | grep -qF '%s'" "$DAEMON" "$1"; }
+# hud_style_is NICK: the daemon's HudStyle property, which it pushes to the HUD.
+hud_style_is() { printf "bash -c '%s; [ \"\$(dictation_prop HudStyle)\" = %s ]'" "$INLIB" "$1"; }
 # What the daemon answered to Settings' PreviewSounds calls, read from the
 # session bus (tools/preview-reply.py), not from the daemon's own log.
 # shellcheck disable=SC2016 # expands in the VM
@@ -161,17 +164,16 @@ mapfile_pick PICK_RIBBON "Indicator style" 1
 # The silence row is a spin row; reached from Preview by the keyboard.
 shot --polkit allow \
     waitfor:Diagnostics "${PICK_RIBBON[@]}" \
-    "$(poll "$(stored hud-style "'ribbon'")")" "$(poll "$(logged 'hud-style -> ribbon (live')")" \
+    "$(poll "$(stored hud-style "'ribbon'")")" "$(poll "$(hud_style_is ribbon)")" \
     "click:When to transcribe@combo box" wait:1 key:Up key:Return "$(poll "$(stored streaming-mode "'streaming'")")" \
     "click:Sound style@combo box" wait:1 key:Escape wait:1 key:Tab wait:0.3 key:Tab wait:0.3 key:ctrl+a type:45 key:Tab \
-    "$(poll "$(stored silence-timeout 45)")" "$(poll "$(logged 'silence timeout -> ')")" \
+    "$(poll "$(stored silence-timeout 45)")" \
     shot:$S/06-rows-changed.png \
     || { echo "a Dictation row did not land" >&2; FAILED=1; }
 assert_on "the indicator style is ribbon in the keyfile" "$(stored hud-style "'ribbon'")"
-assert_on "the daemon pushed it to the HUD live" "$(logged 'hud-style -> ribbon (live')"
+assert_on "the daemon serves it to the HUD live" "$(hud_style_is ribbon)"
 assert_on "When to transcribe is stored" "$(stored streaming-mode "'streaming'")"
 assert_on "the silence timeout is 45 in the keyfile" "$(stored silence-timeout 45)"
-assert_on "the daemon took the silence timeout live" "$(logged 'silence timeout -> ')"
 
 step 6 "the keyboard shortcut row records keys"
 shot --polkit allow \
