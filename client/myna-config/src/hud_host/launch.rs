@@ -31,6 +31,17 @@ impl Child {
         self.program().override_env()
     }
 
+    /// The GSK renderer the child draws with unless the session names one.
+    /// GTK's default Vulkan renderer probes /etc/vulkan, and lavapipe's
+    /// worker threads crashed the pill, taking the X11 clipboard with it.
+    /// The pill's ribbon is a GL area; the captions window is flat colour.
+    pub fn renderer(self) -> &'static str {
+        match self {
+            Self::Hud => "ngl",
+            Self::Captions => "cairo",
+        }
+    }
+
     /// What the logs call it.
     pub fn name(self) -> &'static str {
         match self {

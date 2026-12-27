@@ -193,7 +193,9 @@ fn spawn(shared: &Shared) {
         }
     };
     let args: Vec<&std::ffi::OsStr> = command.iter().map(std::ffi::OsStr::new).collect();
-    match gio::Subprocess::newv(&args, gio::SubprocessFlags::NONE) {
+    let launcher = gio::SubprocessLauncher::new(gio::SubprocessFlags::NONE);
+    launcher.setenv("GSK_RENDERER", shared.borrow().what.renderer(), false);
+    match launcher.spawn(&args) {
         Ok(child) => {
             {
                 let mut sup = shared.borrow_mut();
