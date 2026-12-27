@@ -99,6 +99,17 @@ echo "-- 3. the first dictation, as soon as the model is ready"
 assert_dict "the daemon is idle" 'wait_until 90 dictation_state_is idle'
 T_IDLE=$(on 'date +%s.%N' | tr -d '\r')
 assert_dict "the plain field is focused" 'field_focus plain'
+# Xfce and KDE draw the pill with the HUD host; GNOME's shell extension is not
+# in the VM. Start the host so the cold press has a pill to screenshot.
+case $DESKTOP in
+    gnome) HUD=0 ;;
+    *)
+        HUD=1
+        dict journal_mark
+        assert_dict "the HUD host runs the HUD" 'hud_host_start'
+        assert_dict "the HUD is registered with the daemon" 'wait_until 30 hud_registered'
+        ;;
+esac
 T_PRESS=$(on 'date +%s.%N' | tr -d '\r')
 dict dictation_toggle
 # The press must answer at once: capture opens and the indicator shows loading
@@ -118,8 +129,11 @@ on "journalctl --user --since @$(python3 -c "print($T_PRESS - 3)") --until @$(py
 # shellcheck disable=SC2016 # expands in the VM
 assert_dict "the clip played while the pill said Listening and the level moved" '
     timeout 120 pw-cat --playback --target $MIC_SINK myna-shot/en-sentence.wav & clip=$!
-    bad=0; peak=0
+    bad=0; peak=0; shot=0
     while kill -0 $clip 2>/dev/null; do
+        if [ '"$HUD"' = 1 ] && [ $shot = 0 ]; then
+            sleep 1.5; CHECKPOINT_SUITE=first-run-journey checkpoint 01-cold-load; shot=1
+        fi
         msg=$(dictation_prop StatusMessage); rms=$(dictation_prop AudioRms)
         [ "$msg" = Listening ] || { bad=1; echo "pill said: $msg"; }
         peak=$(python3 -c "print(max($peak, ${rms:-0}))")
