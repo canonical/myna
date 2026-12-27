@@ -309,7 +309,7 @@ pre-release check of `.kb/releasing.md`; `upgrade` above stays the proof of
 the store's own refresh.
 
 The `upgrade-from-release` suite (opt-in: `E2E_UPGRADE_FROM_RELEASE`, set for a
-dispatch that names it and the Sunday nightly; same inputs, plus `E2E_PARAKEET_SNAP` and
+dispatch that names it and the nightly; same inputs, plus `E2E_PARAKEET_SNAP` and
 `E2E_PARAKEET_COMP`) is `upgrade-state` for a
 stable user: the image's myna and its connected backend are put back to the
 store revisions v0.3.3 published (the `RELEASED` table in the suite, read

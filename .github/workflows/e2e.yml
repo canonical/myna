@@ -831,7 +831,6 @@ jobs:
           [ -f image-pull.rc ] || { echo "the image pull never finished"; exit 1; }
           [ "$(cat image-pull.rc)" != 0 ] || echo "imported=1" >> "$GITHUB_OUTPUT"
       - run: |
-          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$(date -u +%u)" = 7 ]; then export E2E_UPGRADE_FROM_RELEASE=1; fi
           make e2e E2E_RELEASE=${{ matrix.release }} E2E_DESKTOP=${{ matrix.desktop }} \
               E2E_ARGS="--binary $PWD/config-binary/myna-config ${{ inputs.upgrade_channel && '' || format('--shard {0}', matrix.shard) }}" \
               ${{ inputs.upgrade_channel && 'SUITES=upgrade' || '' }}
@@ -840,8 +839,8 @@ jobs:
           E2E_COVERAGE: ${{ inputs.coverage && '1' || '' }}
           # a11y-audit is opt-in: the nightly, or a dispatch that names it.
           E2E_A11Y: ${{ (github.event_name == 'schedule' || contains(inputs.suites, 'a11y-audit')) && '1' || '' }}
-          # upgrade-from-release is opt-in: a dispatch that names it, or the Sunday nightly.
-          E2E_UPGRADE_FROM_RELEASE: ${{ contains(inputs.suites, 'upgrade-from-release') && '1' || '' }}
+          # upgrade-from-release is opt-in: the nightly, or a dispatch that names it.
+          E2E_UPGRADE_FROM_RELEASE: ${{ (github.event_name == 'schedule' || contains(inputs.suites, 'upgrade-from-release')) && '1' || '' }}
           E2E_POOL: e2e
           E2E_UPGRADE_CHANNEL: ${{ inputs.upgrade_channel }}
           E2E_BACKEND_CHANNEL: ${{ needs.backends.outputs.channel }}
