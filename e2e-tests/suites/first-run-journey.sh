@@ -143,10 +143,9 @@ if python3 -c "import sys; sys.exit(0 if $PRESS_S < 0.5 else 1)"; then echo "PAS
 PILLS=$(echo "$COLD" | grep -c '^PILL ' || true)
 WAIT_LABELS=$(echo "$COLD" | grep '^PILL ' | grep -vc ' Listening$' || true)
 PEAK=$(echo "$COLD" | awk '/^PILL / && $3 > m {m = $3} END {print m + 0}')
-# Onboarding installs Myna from the store channel, so the daemon here is the
-# channel's, not the tree's: the label is reported, and becomes a gate once the
-# channel carries "Listening" during the load.
-if [ "$PILLS" -gt 0 ] && [ "$WAIT_LABELS" = 0 ]; then echo "PASS: the pill said Listening in all $PILLS samples"; else echo "NOTE: the channel's daemon still labels the load ($WAIT_LABELS of $PILLS samples not Listening)"; fi
+# Onboarding installs Myna from the store channel, so the label is the
+# channel's: it must say Listening from the press, the load included.
+if [ "$PILLS" -gt 0 ] && [ "$WAIT_LABELS" = 0 ]; then echo "PASS: the pill said Listening in all $PILLS samples"; else echo "FAIL: the pill did not say Listening in $WAIT_LABELS of $PILLS samples"; FAILED=1; fi
 if python3 -c "import sys; sys.exit(0 if $PEAK > 0.01 else 1)"; then echo "PASS: the level meter moved (peak $PEAK)"; else echo "FAIL: the level meter never moved (peak $PEAK)"; FAILED=1; fi
 # Everything the user session logged from just before the press: where the
 # first press's seconds went.
