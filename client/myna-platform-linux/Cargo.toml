@@ -39,7 +39,7 @@ zbus = { version = "5", optional = true }
 xkeysym = { version = "0.2", optional = true }
 
 [dev-dependencies]
-myna-platform-linux = { path = ".", features = ["inject", "activation", "components", "test-support"] }
+myna-platform-linux = { path = ".", features = ["inject", "activation", "components", "test-support", "session-keys"] }
 myna-core = { path = "../myna-core" }
 myna-freedesktop = { path = "../myna-freedesktop", features = ["testing"] }
 myna-platform = { path = "../myna-platform", features = ["conformance"] }
