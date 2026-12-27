@@ -326,6 +326,19 @@ def unnamed():
     return bad
 
 
+def settled_unnamed(timeout=4.0):
+    """`unnamed`, asked again for a few seconds while it finds any: a widget
+    the app has just made answers an empty name until its accessible label is
+    applied (a read-only report view did, once in eight runs of the captions
+    suite), and a missing name stays missing."""
+    deadline = time.monotonic() + timeout
+    bad = unnamed()
+    while bad and time.monotonic() < deadline:
+        time.sleep(0.4)
+        bad = unnamed()
+    return bad
+
+
 # Widgets that take the keyboard by Tab. A radio button, tab or list row is
 # reached by the arrow keys within its group and is not asked for here.
 TAB_STOPS = (
@@ -970,7 +983,7 @@ def run_step(step):
         wait_for(arg)
         wait_until(f"{arg!r} disabled", lambda arg=arg: not is_sensitive(arg))
     elif verb == "unnamed":
-        bad = unnamed()
+        bad = settled_unnamed()
         if bad:
             sys.exit("shot-driver: interactive widgets without a name: " + "; ".join(bad))
     elif verb == "invalid":

@@ -178,6 +178,23 @@ class Unnamed(Patched):
         self.assertEqual(self.check(Node("label")), [])
 
 
+class SettledUnnamed(Patched):
+    def asks(self, *answers):
+        left = list(answers)
+        self.patch("unnamed", lambda: left.pop(0) if len(left) > 1 else left[0])
+        self.patch(
+            "time", types.SimpleNamespace(monotonic=iter(range(100)).__next__, sleep=lambda _: None)
+        )
+
+    def test_a_name_that_arrives_late_is_not_reported(self):
+        self.asks(["[text] at depth 3"], [])
+        self.assertEqual(driver.settled_unnamed(timeout=5), [])
+
+    def test_a_name_that_never_comes_is_reported(self):
+        self.asks(["[text] at depth 3"])
+        self.assertEqual(driver.settled_unnamed(timeout=5), ["[text] at depth 3"])
+
+
 class Press(Patched):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
