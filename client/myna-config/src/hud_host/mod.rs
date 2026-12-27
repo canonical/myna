@@ -5,6 +5,7 @@
 //! (`extensions/myna-shell/host.js`) elsewhere, started by an XDG autostart
 //! entry.
 
+pub mod daemon_yield;
 pub mod escape;
 pub mod launch;
 pub mod machine;

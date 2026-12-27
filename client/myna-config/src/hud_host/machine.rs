@@ -147,6 +147,10 @@ impl Machine {
     }
 
     /// Whether a HUD process exists (running or being stopped).
+    pub fn parked(&self) -> bool {
+        self.parked
+    }
+
     pub fn has_child(&self) -> bool {
         matches!(self.child, Child::Running { .. } | Child::Stopping { .. })
     }
