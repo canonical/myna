@@ -65,6 +65,14 @@ pub fn monitor_at(point: Point, monitors: &[Rect]) -> Option<usize> {
     })
 }
 
+/// Whether `point` is inside `frame`, as the shell extension asks of the pill.
+pub fn point_in(point: Point, frame: Rect) -> bool {
+    point.x >= frame.x
+        && point.x < frame.x + frame.width
+        && point.y >= frame.y
+        && point.y < frame.y + frame.height
+}
+
 /// The centre of a window at `origin` of size `size`.
 pub fn centre(origin: Point, size: Size) -> Point {
     Point {

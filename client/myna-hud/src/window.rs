@@ -58,6 +58,10 @@ pub(crate) const FADE_MS: u64 = 100;
 /// Drives the fade above - `opacity: 0`, transitioned by `style.css`.
 pub(crate) const FADE_HIDDEN_CLASS: &str = "myna-hud-fade-hidden";
 
+/// Set while the pointer is over the pill, which is click-through and so never
+/// sees it itself: the host tells the pill (style.css dims it).
+const HOVER_CLASS: &str = "myna-hud-hover";
+
 /// The HUD pill overlay window.
 pub struct HudWindow {
     window: gtk::ApplicationWindow,
@@ -166,6 +170,17 @@ impl HudWindow {
     /// Hand the window's map cycle to an in-process host.
     pub fn set_host(&self, host: Rc<dyn Host>) {
         self.host.replace(Some(host));
+    }
+
+    /// Dim the pill while the pointer is over it, so it never masks the text
+    /// being dictated into.
+    pub fn set_pointer_over(&self, over: bool) {
+        let widget = self.pill.widget();
+        if over {
+            widget.add_css_class(HOVER_CLASS);
+        } else {
+            widget.remove_css_class(HOVER_CLASS);
+        }
     }
 
     /// The underlying window, for the application to present.
