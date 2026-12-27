@@ -4,7 +4,7 @@
 # myna: store
 # backends: store
 # opt-in
-# requires: E2E_MYNA_SNAP E2E_MYNA_DEB E2E_PARAKEET_SNAP E2E_PARAKEET_COMP
+# requires: E2E_UPGRADE_FROM_RELEASE E2E_MYNA_SNAP E2E_MYNA_DEB E2E_PARAKEET_SNAP E2E_PARAKEET_COMP
 # A user's state through an upgrade from the last release, v0.3.3, to the
 # tree. upgrade-state starts from the image's store revisions (current edge),
 # which carry every setting, graph and history format added since; a stable
@@ -24,6 +24,10 @@
 #      key appeared that the person did not ask for
 #   4. a dictation lands in the field through the new daemon within the same
 #      bounds as upgrade-state, and Settings opens onto its main window
+# Opt-in: E2E_UPGRADE_FROM_RELEASE=1, which e2e.yml sets for a dispatch that
+# names the suite and for the Sunday nightly; .kb/releasing.md has it before
+# a tag. It downloads v0.3.3's Parakeet and model (about 40 s) and runs
+# about 3.5 minutes beside the shard's other suites.
 # shellcheck disable=SC2016 # the commands expand in the VM
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
