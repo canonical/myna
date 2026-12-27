@@ -249,7 +249,15 @@ class Server:
     memory.peak are the server's alone. It publishes a share, so ``self.dir``
     is a provider directory the client binaries discover it in."""
 
-    def __init__(self, tree: Path, python: str, model: Path, guard: Path, streaming: bool) -> None:
+    def __init__(
+        self,
+        tree: Path,
+        python: str,
+        model: Path,
+        guard: Path,
+        streaming: bool,
+        device: str = "cpu",
+    ) -> None:
         self.dir = Path(tempfile.mkdtemp(prefix="perf-gate-", dir=os.environ.get("TMPDIR")))
         self.share = self.dir / "share"
         self.share.mkdir()
@@ -264,6 +272,8 @@ class Server:
             "--socket",
             str(self.socket),
             "--streaming" if streaming else "--no-streaming",
+            "--device",
+            device,
             "--share-provider",
             "--provider-id",
             "myna-parakeet",
@@ -775,6 +785,14 @@ def main(argv: list[str] | None = None) -> int:
         help="a FLEURS en_us manifest dir, from myna-bench download-corpus"
         " --preset fleurs-test:en_us --out DIR",
     )
+    ap.add_argument("--device", choices=("cpu", "cuda"), default="cpu", help="the server's device")
+    ap.add_argument(
+        "--serve",
+        choices=("journey", "streaming"),
+        default="journey",
+        help="journey: a batch journey gets a batch server; streaming: one streaming server"
+        " serves every journey, as the product runs it (batch sessions commit at the end)",
+    )
     ap.add_argument("--clips", type=int, default=20)
     ap.add_argument("--file-seconds", type=float, default=300.0)
     ap.add_argument("--repeats", type=int, default=3)
@@ -809,10 +827,28 @@ def main(argv: list[str] | None = None) -> int:
     wanted = args.journeys.split(",")
     bins = binaries(tree, args.bin_dir) if set(wanted) & CLIENT_JOURNEYS else args.bin_dir
     current: dict[str, dict[str, float]] = {}
-    for mode, names in (
-        (True, ["streaming", "streaming-long", "dictation-streaming"]),
-        (False, ["batch", "file", "dictation-batch", "transcribe"]),
-    ):
+    groups = (
+        [
+            (
+                True,
+                [
+                    "streaming",
+                    "streaming-long",
+                    "dictation-streaming",
+                    "batch",
+                    "file",
+                    "dictation-batch",
+                    "transcribe",
+                ],
+            )
+        ]
+        if args.serve == "streaming"
+        else [
+            (True, ["streaming", "streaming-long", "dictation-streaming"]),
+            (False, ["batch", "file", "dictation-batch", "transcribe"]),
+        ]
+    )
+    for mode, names in groups:
         names = [n for n in names if n in wanted]
         if not names:
             continue
@@ -820,7 +856,9 @@ def main(argv: list[str] | None = None) -> int:
             f"perf-gate: server {'streaming' if mode else 'batch'} from {tree} ({rev})",
             flush=True,
         )
-        server = Server(tree, args.python, args.model, args.guard_model, streaming=mode)
+        server = Server(
+            tree, args.python, args.model, args.guard_model, streaming=mode, device=args.device
+        )
         try:
             for name in names:
                 if name.startswith("dictation"):

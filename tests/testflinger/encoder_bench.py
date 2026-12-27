@@ -5,7 +5,9 @@ per dir (an fp32 and an fp16 one) inside ``flock ~/perf-gate.lock``:
 
     encoder_bench.py --model DIR --wav CLIP.wav [--seconds 2,5,10,15] [--runs 30]
 
-Prints the median milliseconds per run for each length.
+Prints the median milliseconds per run for each length, back to back, with the
+engine's arena shrinkage, and with an 80 ms gap between runs as a decode leaves
+the GPU (milliseconds).
 """
 
 from __future__ import annotations
@@ -20,7 +22,12 @@ from pathlib import Path
 import numpy as np
 import onnxruntime as ort
 
-from myna.testbed.parakeet import CUDA_PROVIDER, bucketed_features, model_files
+from myna.testbed.parakeet import (
+    CUDA_PROVIDER,
+    bucketed_features,
+    encoder_run_options,
+    model_files,
+)
 
 
 def main() -> None:
@@ -53,13 +60,23 @@ def main() -> None:
         frames = sec * 100
         x = bucketed_features(np.tile(feats, (1, 1, -(-frames // feats.shape[-1])))[..., :frames])
         feed = {"audio_signal": x, "length": np.array([frames - 37], dtype=np.int64)}
-        times = []
-        for i in range(args.runs + 2):
-            t = time.perf_counter()
-            enc.run(["outputs", "encoded_lengths"], feed)
-            if i >= 2:
-                times.append((time.perf_counter() - t) * 1000)
-        sys.stdout.write(f"{sec:3d} s  {statistics.median(times):6.1f} ms\n")
+        line = f"{sec:3d} s"
+        shrink = encoder_run_options(ort, "cuda")
+        for label, run_options, gap in (
+            ("back-to-back", None, 0.0),
+            ("shrink", shrink, 0.0),
+            ("gap 80 ms", None, 0.08),
+            ("gap 80 ms + shrink", shrink, 0.08),
+        ):
+            times = []
+            for i in range(args.runs + 2):
+                time.sleep(gap)
+                t = time.perf_counter()
+                enc.run(["outputs", "encoded_lengths"], feed, run_options)
+                if i >= 2:
+                    times.append((time.perf_counter() - t) * 1000)
+            line += f"  {label} {statistics.median(times):6.1f}"
+        sys.stdout.write(line + "\n")
 
 
 main()

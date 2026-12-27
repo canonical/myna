@@ -66,6 +66,9 @@ async def main() -> None:
     ap.add_argument("--modes", default="batch,streaming")
     ap.add_argument("--bucket", type=int, help="CUDA_BUCKET_FRAMES (1 = no padding)")
     ap.add_argument("--texts", type=Path, help="write the transcripts here as JSON")
+    ap.add_argument(
+        "--passes", type=int, default=1, help="run the clips this often, report the last"
+    )
     ap.add_argument("--latencies", type=Path, help="write every clip's final latency here as JSON")
     args = ap.parse_args()
     if args.bucket:
@@ -77,7 +80,8 @@ async def main() -> None:
         adapter = ParakeetAdapter(args.model, device=args.device, streaming=mode == "streaming")
         realtime = mode == "streaming"
         await one(adapter, clips[0], False)
-        got = [await one(adapter, c, realtime) for c in clips[1:]]
+        for _ in range(args.passes):
+            got = [await one(adapter, c, realtime) for c in clips[1:]]
         texts[mode] = [t for _, t in got]
         latencies[mode] = [t for t, _ in got]
         lat = sorted(latencies[mode])
