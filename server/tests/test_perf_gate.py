@@ -262,3 +262,12 @@ def test_the_clients_cpu_split_and_switches_are_recorded_per_audio_second():
     assert out["client_voluntary_switches_per_audio_s"] == pytest.approx(20.0)
     assert out["client_involuntary_switches_per_audio_s"] == pytest.approx(1.0)
     assert "client_user_cpu_s_per_audio_s" not in perf_gate.THRESHOLDS
+
+
+def test_the_daemons_blocking_waits_are_judged_so_a_wakeup_regression_is_red():
+    base = {"dictation-streaming": {"client_voluntary_switches_per_audio_s": 131.8}}
+    near = {"dictation-streaming": {"client_voluntary_switches_per_audio_s": 144.5}}
+    bad = {"dictation-streaming": {"client_voluntary_switches_per_audio_s": 176.7}}
+    assert perf_gate.compare(near, base) == []
+    (breach,) = perf_gate.compare(bad, base)
+    assert breach.startswith("dictation-streaming client_voluntary_switches_per_audio_s")
