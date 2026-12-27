@@ -29,6 +29,7 @@ import {initialState, planRestart} from './respawn.js';
 import {readPackaging} from './daemonPackaging.js';
 import {resolveHudLaunch} from './resolve.js';
 import {SNAPD_SOCKET, SOCKET_ENV, SnapdWatch, pollSeconds} from './snapdWatch.js';
+import {DaemonYield, FAST_POLL_SECONDS, UNIT as DAEMON_UNIT} from './daemonYield.js';
 import {IDLE_EXIT_ENV, IDLE_EXIT_SECONDS, quitWhenIdle, wantsPill} from './idleExit.js';
 import {
     HUD_DESKTOP_ID,
@@ -164,6 +165,8 @@ export class OverlayHost {
         this._waitingForWork = false;
         this._refreshHeld = false;
         this._snapdWatch = null;
+        this._daemonYield = new DaemonYield();
+        this._fastPollId = 0;
         this._launchedAtMs = 0;
         this._announcer = null;
 
@@ -221,6 +224,10 @@ export class OverlayHost {
         this._unwatchDaemon();
         this._snapdWatch?.stop();
         this._snapdWatch = null;
+        if (this._fastPollId) {
+            GLib.source_remove(this._fastPollId);
+            this._fastPollId = 0;
+        }
         this._registration.unregister();
         this._stopRenderer();
     }
@@ -1160,6 +1167,7 @@ export class OverlayHost {
             socketPath: GLib.getenv(SOCKET_ENV) || SNAPD_SOCKET,
             seconds: pollSeconds(),
             onChange: held => this._onRefreshHeld(held),
+            onAnswer: held => this._stepAside(held),
         });
         this._snapdWatch.start();
     }
@@ -1178,6 +1186,45 @@ export class OverlayHost {
         else if (this._waitingForWork && this._proxy.present) {
             this._waitingForWork = false;
             this._spawn();
+        }
+    }
+
+    /** Stop the daemon once nothing else of the snap runs and snapd holds a
+     * refresh back, and start it again when no refresh comes (daemonYield.js). */
+    _stepAside(held) {
+        const act = this._daemonYield.decide(GLib.get_monotonic_time() / 1000, {
+            held,
+            childrenGone: !this._subprocess && this._waitingForWork,
+            daemonUp: this._proxy.present,
+        });
+        if (this._daemonYield.aside && !this._fastPollId) {
+            this._fastPollId = GLib.timeout_add_seconds(
+                GLib.PRIORITY_DEFAULT, FAST_POLL_SECONDS, () => {
+                    this._snapdWatch?.askNow();
+                    if (this._daemonYield.aside)
+                        return GLib.SOURCE_CONTINUE;
+                    this._fastPollId = 0;
+                    return GLib.SOURCE_REMOVE;
+                });
+        }
+        if (act === 'stop') {
+            const cached = name => this._proxy.proxy?.get_cached_property(name)?.unpack() ?? null;
+            if (wantsPill(cached('State'), cached('Activity')))
+                this._daemonYield.cancel();
+            else
+                this._systemctl('stop');
+        } else if (act === 'start') {
+            this._systemctl('start');
+        }
+    }
+
+    _systemctl(verb) {
+        this._log(`${verb} ${DAEMON_UNIT} for the held refresh`);
+        try {
+            Gio.Subprocess.new(['systemctl', '--user', verb, DAEMON_UNIT],
+                Gio.SubprocessFlags.NONE);
+        } catch (e) {
+            this._log(`systemctl --user ${verb} ${DAEMON_UNIT} failed: ${e.message}`);
         }
     }
 
