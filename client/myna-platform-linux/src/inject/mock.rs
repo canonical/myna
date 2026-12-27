@@ -37,16 +37,10 @@ pub struct InjectorLog {
     /// Every `set_preedit` call, in order, whether or not the field showed it
     /// (volatile, never also in `commits`).
     pub preedits: Vec<String>,
-    /// Interleaved commit/preedit call order (`"commit"` / `"preedit"`),
-    /// so tests can assert a pending commit always lands *before* the preedit
-    /// tail that follows it.
-    pub order: Vec<&'static str>,
     /// Number of `acquire` calls.
     pub acquires: usize,
     /// Number of targets released, each restoring the prior engine once (I11).
     pub releases: usize,
-    /// Number of `activated` calls on held targets.
-    pub activations: usize,
     /// Number of signals through [`Injector::activation`].
     pub acquire_activations: usize,
 }
@@ -363,7 +357,6 @@ impl Target for MockTarget {
         }
         let refusal = self.refusal();
         let mut log = self.log.lock().unwrap();
-        log.order.push("commit");
         if let Some(err) = refusal {
             log.refused.push(text.to_string());
             Err(err)
@@ -378,7 +371,6 @@ impl Target for MockTarget {
         {
             let mut log = self.log.lock().unwrap();
             log.preedits.push(text.to_string());
-            log.order.push("preedit");
         }
         if self.capabilities.preedit && self.refusal().is_none() {
             self.field.shown.lock().unwrap().preedit = text.to_string();
@@ -386,7 +378,6 @@ impl Target for MockTarget {
     }
 
     fn activated(&self) {
-        self.log.lock().unwrap().activations += 1;
         let id = self.id;
         self.field
             .lease
