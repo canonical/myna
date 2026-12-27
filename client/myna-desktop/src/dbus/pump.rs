@@ -28,40 +28,25 @@ fn clamp_level(level: f32) -> f64 {
 /// `AudioPeak`; on exit it publishes `0.0` for both (idle floor, P7).
 ///
 /// Cadence is driven by a timer, not by every stats change, so a burst of
-/// capture callbacks can never spam the bus (P6). Conflating by design — a VU
-/// wants the latest value, not history.
-pub async fn run(bus: SharedBus, stats: watch::Receiver<AudioStats>) {
-    run_every(bus, stats, myna_orchestrator::clock::wait_on_thread).await;
-}
-
-/// [`run`] with the wait between two publishes given: the cadence is a wait on
-/// a thread of the OS, so a tokio clock that is ahead of real time (a VM that
-/// was paused and thawed) cannot stop the levels for the length of the leap.
-async fn run_every<W, F>(bus: SharedBus, mut stats: watch::Receiver<AudioStats>, wait: W)
-where
-    W: Fn(Duration) -> F,
-    F: Future<Output = ()>,
-{
+/// capture callbacks can never spam the bus (P6) and a callback never wakes
+/// the pump; the end of the session is noticed on the next tick. The timer is
+/// `myna_clock`'s, so a leap of the runtime's clock (a VM that was paused and
+/// thawed) cannot stop the levels for the length of the leap. Conflating by
+/// design - a VU wants the latest value, not history.
+pub async fn run(bus: SharedBus, mut stats: watch::Receiver<AudioStats>) {
+    let mut every = myna_clock::interval(PUMP_INTERVAL);
     loop {
+        every.tick().await;
+        // The session's capture source dropped the sender: end, at floor.
+        if stats.has_changed().is_err() {
+            publish_levels(&bus, 0.0, 0.0).await;
+            return;
+        }
         let (rms, peak) = {
-            let s = *stats.borrow();
+            let s = *stats.borrow_and_update();
             (clamp_level(s.rms), clamp_level(s.peak))
         };
         publish_levels(&bus, rms, peak).await;
-        let mut tick = std::pin::pin!(wait(PUMP_INTERVAL));
-        // The session's capture source dropping the sender ends it, at floor;
-        // a change of the stats waits for the next tick, never publishes.
-        loop {
-            tokio::select! {
-                () = &mut tick => break,
-                changed = stats.changed() => {
-                    if changed.is_err() {
-                        publish_levels(&bus, 0.0, 0.0).await;
-                        return;
-                    }
-                }
-            }
-        }
     }
 }
 
