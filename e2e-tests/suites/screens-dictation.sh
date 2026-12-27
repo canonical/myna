@@ -152,23 +152,23 @@ assert_on "the keyfile holds marimba" "$(stored sound-set "'marimba'")"
 assert_on "the daemon accepted the preview of the chosen set" "$(answered ok)"
 
 step 4 "Preview while dictating, and with no daemon, is a toast"
-# The press comes first, into the field app: with Settings in front a press is
-# refused on Xfce (no text field focused). On Xfce a dictation also ends the
-# moment Settings takes the focus (FocusOut), so the daemon is idle again when
-# Preview is clicked and the busy refusal cannot be shown there; the daemon's
-# own bus test (client/myna-desktop/tests/dbus_hw.rs) covers it by name.
+# The busy refusal is the daemon's: asked over the bus, with no window moving
+# the focus, so it holds on every desktop. The press goes into the field app,
+# which Settings in front would refuse on Xfce (no text field focused).
+assert_dict "recording, with the field app focused" \
+    'field_focus plain && dictation_toggle && wait_until 20 dictation_state_is recording'
+assert_dict "PreviewSounds while recording is refused as busy, by its error name" \
+    'gdbus call --session --dest $DAEMON --object-path $DAEMON_PATH --method $DAEMON.PreviewSounds marimba 2>&1 | grep -q "Error.Busy"'
+# What Settings shows for it needs the dictation to outlive Settings taking the
+# focus, which a field-bound dictation does not on Xfce (FocusOut ends it).
 if [ "$DESKTOP" != xubuntu ]; then
-    assert_dict "recording, with the field app focused" \
-        'field_focus plain && dictation_toggle && wait_until 20 dictation_state_is recording'
     shot --polkit allow \
         waitfor:Diagnostics \
         "click:Preview sound style" "waitfor:Finish dictating to preview sounds" shot:$S/04-busy.png \
         "$(poll "$(answered com.canonical.Myna.Dictation.Error.Busy)")" \
-        || { echo "the busy refusal failed" >&2; FAILED=1; }
-    assert_dict "the dictation ends" 'dictation_stop; wait_until 60 dictation_state_is idle'
-    assert_on "the daemon refused the preview as busy, by its error name" \
-        "$(answered com.canonical.Myna.Dictation.Error.Busy)"
+        || { echo "the busy toast failed" >&2; FAILED=1; }
 fi
+assert_dict "the dictation ends" 'dictation_state_is recording && dictation_toggle; wait_until 60 dictation_state_is idle'
 shot --polkit allow \
     waitfor:Diagnostics "sh:systemctl --user stop snap.myna.myna.service" \
     "click:Preview sound style" "waitfor:Myna is not running" shot:$S/05-not-running.png \
