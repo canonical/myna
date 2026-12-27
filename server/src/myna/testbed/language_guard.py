@@ -62,7 +62,7 @@ _SUSTAIN_LOUD = 50
 # cannot follow is flagged within PROBE_EVERY - 1 sessions at the latest. A
 # pause of REST_S, or another language chosen, starts the count over.
 CONFIRMED_AFTER = 3
-PROBE_EVERY = 4
+PROBE_EVERY = 3
 REST_S = 60.0
 
 PARAKEET_LANGUAGES = frozenset(

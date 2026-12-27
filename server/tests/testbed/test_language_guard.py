@@ -398,7 +398,7 @@ def _sessions(rest, n, inside=True, language="en"):
 def test_a_language_heard_three_times_stops_being_listened_for_except_one_session_in_four():
     rest, _ = _rest()
     assert _sessions(rest, 3) == 3
-    assert [rest.due("en") for _ in range(8)] == [False, False, False, True] * 2
+    assert [rest.due("en") for _ in range(9)] == [False, False, True] * 3
 
 
 def test_a_first_window_outside_the_languages_makes_every_session_listen_again():
@@ -442,11 +442,11 @@ async def test_the_detector_rests_after_three_confirmed_sessions_and_a_switch_is
         assert texts(await run(adapter, tone(8.0), commit="end")) == ["words"]
     assert len(heard) == 3
     spoken[0] = "ko"
-    outcomes = [texts(await run(adapter, tone(8.0), commit="end")) for _ in range(3)]
-    # The detector rests for three sessions; Korean is typed as Parakeet hears it.
-    assert outcomes == [["words"]] * 3
+    outcomes = [texts(await run(adapter, tone(8.0), commit="end")) for _ in range(2)]
+    # The detector rests for two sessions; Korean is typed as Parakeet hears it.
+    assert outcomes == [["words"]] * 2
     assert len(heard) == 3
-    # The fourth listens, and says so, within PROBE_EVERY - 1 sessions of the switch.
+    # The third listens, and says so: at most PROBE_EVERY - 1 sessions go unheard.
     assert texts(await run(adapter, tone(8.0), commit="end")) == ["[Korean speech]"]
     assert len(heard) == 5  # first window and second window
 
