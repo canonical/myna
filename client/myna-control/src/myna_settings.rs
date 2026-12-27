@@ -380,7 +380,7 @@ struct PersistenceWork {
 
 #[derive(Debug)]
 struct PersistenceWriterInner {
-    sender: Mutex<Option<mpsc::Sender<PersistenceWork>>>,
+    sender: Mutex<Option<async_channel::Sender<PersistenceWork>>>,
     worker: Mutex<Option<std::thread::JoinHandle<()>>>,
 }
 
@@ -416,17 +416,36 @@ impl PersistenceWriter {
         F: FnOnce() -> Result<S, ClientSettingsError> + Send + 'static,
         S: ClientSettings + 'static,
     {
-        let (sender, receiver) = mpsc::channel::<PersistenceWork>();
+        let (sender, receiver) = async_channel::unbounded::<PersistenceWork>();
         let worker = std::thread::spawn(move || {
-            let settings = open();
-            while let Ok(work) = receiver.recv() {
-                let result = match &settings {
-                    Ok(settings) => work.request.persist(settings),
-                    Err(error) => Err(error.clone()),
-                };
-                if work.completion.send(result).is_err() {
-                    gio::glib::g_debug!(crate::LOG_DOMAIN, "settings persistence caller dropped");
-                }
+            // The keyfile backend watches its file on the thread-default
+            // context, so the worker owns one and serves its jobs from it:
+            // a reload of the file and a write never run at once.
+            let context = gio::glib::MainContext::new();
+            let ran = context.with_thread_default(|| {
+                let main_loop = gio::glib::MainLoop::new(Some(&context), false);
+                let quit = main_loop.clone();
+                let settings = open();
+                context.spawn_local(async move {
+                    while let Ok(work) = receiver.recv().await {
+                        let result = match &settings {
+                            Ok(settings) => work.request.persist(settings),
+                            Err(error) => Err(error.clone()),
+                        };
+                        if work.completion.send(result).is_err() {
+                            gio::glib::g_debug!(
+                                crate::LOG_DOMAIN,
+                                "settings persistence caller dropped"
+                            );
+                        }
+                    }
+                    drop(settings);
+                    quit.quit();
+                });
+                main_loop.run();
+            });
+            if ran.is_err() {
+                gio::glib::g_warning!(crate::LOG_DOMAIN, "settings persistence context busy");
             }
         });
         Self {
@@ -449,7 +468,7 @@ impl PersistenceWriter {
             .ok_or_else(persistence_queue_unavailable)?
             .as_ref()
             .ok_or_else(persistence_queue_unavailable)?
-            .send(PersistenceWork {
+            .try_send(PersistenceWork {
                 request,
                 completion,
             })
