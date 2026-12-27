@@ -4,12 +4,14 @@
 //! while [`Activity::wants_escape`] says a session needs it, and reports each
 //! press with `Escape()`. GNOME's shell extension does the same for the
 //! desktop (this process stands down there), and Wayland desktops that give
-//! a client no way to take a key get [`NoSessionKeys`].
+//! a client no way to take a key get [`NoSessionKeys`]; Plasma's Wayland
+//! session has kglobalacceld for it.
 
 use std::cell::RefCell;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use gtk4::{gio, glib};
 use myna_core::activity::Activity;
 use myna_platform::session_keys::{
     GrabError, Key, NoSessionKeys, SessionKeys, SessionKeysCapabilities,
@@ -176,11 +178,167 @@ impl SessionKeys for X11SessionKeys {
     }
 }
 
+/// Takes keys through kglobalacceld, the global shortcut service of Plasma
+/// (and Plasma's Wayland session, where no client may grab a key itself).
+/// Escape is registered as an action of a component of Myna's own for as
+/// long as the grab lasts, and unregistered with it, which gives the key
+/// back at once.
+#[derive(Debug, Default)]
+pub struct KdeSessionKeys;
+
+const KDE_SERVICE: &str = "org.kde.kglobalaccel";
+const KDE_PATH: &str = "/kglobalaccel";
+const KDE_INTERFACE: &str = "org.kde.KGlobalAccel";
+const KDE_COMPONENT: &str = "myna-session-keys";
+/// `Qt::Key_Escape`.
+const QT_KEY_ESCAPE: i32 = 0x0100_0000;
+/// `KGlobalAccel::SetPresent`: the shortcut is the action's active one.
+const SET_PRESENT: u32 = 2;
+
+fn kde_id() -> Vec<String> {
+    [KDE_COMPONENT, "skip", "Myna", "Skip the step"]
+        .map(str::to_owned)
+        .to_vec()
+}
+
+fn kde_call(
+    conn: &gio::DBusConnection,
+    path: &str,
+    interface: &str,
+    method: &str,
+    args: Option<&glib::Variant>,
+) -> Result<glib::Variant, glib::Error> {
+    conn.call_sync(
+        Some(KDE_SERVICE),
+        path,
+        interface,
+        method,
+        args,
+        None,
+        gio::DBusCallFlags::NONE,
+        2000,
+        gio::Cancellable::NONE,
+    )
+}
+
+impl KdeSessionKeys {
+    /// A HUD killed while it held Escape leaves it with kglobalacceld, which
+    /// keeps a dead holder's key: the next HUD gives it back at its start.
+    fn give_back_a_dead_holders_key() {
+        if !Self::reachable() {
+            return;
+        }
+        let Ok(conn) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else {
+            return;
+        };
+        let id = glib::Variant::from((kde_id(),));
+        // Registering first makes the call valid for a component that is gone.
+        drop(kde_call(
+            &conn,
+            KDE_PATH,
+            KDE_INTERFACE,
+            "doRegister",
+            Some(&id),
+        ));
+        drop(kde_call(
+            &conn,
+            KDE_PATH,
+            KDE_INTERFACE,
+            "unRegister",
+            Some(&id),
+        ));
+    }
+
+    /// Whether kglobalacceld answers this process: a confined process the
+    /// bus policy keeps from it, or a desktop without it, cannot hold a key.
+    fn reachable() -> bool {
+        static REACHABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *REACHABLE.get_or_init(|| {
+            gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
+                .and_then(|conn| kde_call(&conn, KDE_PATH, KDE_INTERFACE, "allComponents", None))
+                .is_ok()
+        })
+    }
+}
+
+impl SessionKeys for KdeSessionKeys {
+    fn capabilities(&self) -> SessionKeysCapabilities {
+        SessionKeysCapabilities {
+            grab: Self::reachable(),
+        }
+    }
+
+    fn grab(
+        &self,
+        key: Key,
+        on_press: Box<dyn Fn() + Send + Sync>,
+    ) -> Result<Subscription, GrabError> {
+        let Key::Escape = key;
+        let unavailable = |e: &dyn std::fmt::Display| GrabError::Unavailable(e.to_string());
+        let conn = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
+            .map_err(|e| unavailable(&e))?;
+        let id = glib::Variant::from((kde_id(),));
+        kde_call(&conn, KDE_PATH, KDE_INTERFACE, "doRegister", Some(&id))
+            .map_err(|e| unavailable(&e))?;
+        let give_back = {
+            let (conn, id) = (conn.clone(), id.clone());
+            move || {
+                if let Err(e) = kde_call(&conn, KDE_PATH, KDE_INTERFACE, "unRegister", Some(&id)) {
+                    myna_core::info_log!("hud-keys", "kglobalaccel unRegister: {e}");
+                }
+            }
+        };
+        let keys = glib::Variant::from((kde_id(), vec![QT_KEY_ESCAPE], SET_PRESENT));
+        let took = kde_call(&conn, KDE_PATH, KDE_INTERFACE, "setShortcut", Some(&keys))
+            .ok()
+            .and_then(|reply| reply.get::<(Vec<i32>,)>())
+            .is_some_and(|(held,)| held == [QT_KEY_ESCAPE]);
+        if !took {
+            give_back();
+            return Err(GrabError::Refused(
+                "kglobalacceld did not give Escape".into(),
+            ));
+        }
+        let component = kde_call(
+            &conn,
+            KDE_PATH,
+            KDE_INTERFACE,
+            "getComponent",
+            Some(&glib::Variant::from((KDE_COMPONENT,))),
+        )
+        .ok()
+        .and_then(|reply| reply.get::<(glib::variant::ObjectPath,)>())
+        .map(|(path,)| path);
+        let Some(component) = component else {
+            give_back();
+            return Err(unavailable(&"kglobalacceld has no component for Escape"));
+        };
+        // One signal per physical press: the service does not repeat a held
+        // key, and the release is a signal of its own.
+        let signal = conn.subscribe_to_signal(
+            Some(KDE_SERVICE),
+            Some("org.kde.kglobalaccel.Component"),
+            Some("globalShortcutPressed"),
+            Some(component.as_str()),
+            None,
+            gio::DBusSignalFlags::NONE,
+            move |_| on_press(),
+        );
+        Ok(Subscription::new(move || {
+            drop(signal);
+            give_back();
+        }))
+    }
+}
+
 /// The backend this session can have: the X server's where the session is
 /// X11 and no shell extension holds keys for it, none anywhere else.
 pub fn for_session(profile: Profile, kind: SessionKind) -> Box<dyn SessionKeys> {
     if profile != Profile::Gnome && kind == SessionKind::X11 {
         Box::new(X11SessionKeys::new(None))
+    } else if profile == Profile::Kde && kind == SessionKind::Wayland {
+        KdeSessionKeys::give_back_a_dead_holders_key();
+        Box::new(KdeSessionKeys)
     } else {
         Box::new(NoSessionKeys)
     }
@@ -212,6 +370,12 @@ impl Escape {
     /// the shell extension takes it.
     pub fn can_hint(&self, profile: Profile) -> bool {
         profile == Profile::Gnome || self.keys.capabilities().grab
+    }
+
+    /// Give the key back now, as the process ends: kglobalacceld keeps a
+    /// dead holder's key, so it must not be left to the exit.
+    pub fn release(&self) {
+        self.held.borrow_mut().take();
     }
 
     /// The daemon's activity changed: take Escape for a session that needs
@@ -323,6 +487,16 @@ mod tests {
     }
 
     #[test]
+    fn release_gives_the_key_back_as_the_process_ends() {
+        let (escape, grabs, drops) = escape(true);
+        escape.follow(Some(&doing(Kind::Step)));
+        escape.release();
+        assert_eq!((grabs.get(), drops.get()), (1, 1));
+        escape.release();
+        assert_eq!(drops.get(), 1, "given back once");
+    }
+
+    #[test]
     fn a_session_that_goes_back_to_listening_gives_it_back() {
         let (escape, grabs, drops) = escape(true);
         escape.follow(Some(&doing(Kind::Step)));
@@ -344,6 +518,6 @@ mod tests {
         let can = |p, k| for_session(p, k).capabilities().grab;
         assert!(can(Profile::Xfce, SessionKind::X11));
         assert!(!can(Profile::Gnome, SessionKind::X11), "the extension does");
-        assert!(!can(Profile::Kde, SessionKind::Wayland));
+        assert!(!can(Profile::Xfce, SessionKind::Wayland));
     }
 }

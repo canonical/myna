@@ -2,7 +2,8 @@
 """Fake Myna daemon for lab probes: one captions setup on the session bus.
 
 `Say(n, title)` shows n speakers (99: no captions at all); `Set(json)`
-sets the Captions property as given.
+sets the Captions property as given; `Act(state, json)` sets the State and the
+Activity; `Escape()` logs a press.
 """
 
 import json
@@ -33,6 +34,8 @@ XML = f"""<node><interface name="{NAME}">
 </method>
 <method name="Set"><arg type="s" direction="in"/></method>
 <method name="Look"><arg type="s" direction="in"/></method>
+<method name="Act"><arg type="s" direction="in"/><arg type="s" direction="in"/></method>
+<method name="Escape"/>
 <method name="Say"><arg type="u" direction="in"/><arg type="s" direction="in"/></method>
 </interface></node>"""
 TITLE = "A talk with seven speakers"
@@ -108,6 +111,24 @@ def call(
         )
         names = ("State", "StatusMessage", "Activity", "DraftText", "DraftTail")
         changed = {k: GLib.Variant("s", PROPS[k]) for k in names}
+        conn.emit_signal(
+            None,
+            path,
+            "org.freedesktop.DBus.Properties",
+            "PropertiesChanged",
+            GLib.Variant("(sa{sv}as)", (iface, changed, [])),
+        )
+        invocation.return_value(None)
+        return
+    if method == "Escape":
+        sys.stdout.write(f"escape {time.time():.2f}\n")
+        sys.stdout.flush()
+        invocation.return_value(None)
+        return
+    if method == "Act":
+        state, activity = params.unpack()
+        PROPS.update(State=state, Activity=activity)
+        changed = {k: GLib.Variant("s", PROPS[k]) for k in ("State", "Activity")}
         conn.emit_signal(
             None,
             path,
