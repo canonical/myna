@@ -1121,6 +1121,48 @@ async fn file_job_in(
     rx.try_recv().unwrap()
 }
 
+/// A file transcription is not a dictation: with the record on it leaves
+/// no entry, and the next dictation on the same pipeline still does.
+#[tokio::test]
+async fn a_file_job_leaves_the_history_untouched_and_a_dictation_still_writes_one() {
+    use crate::files::{FileJob, FileJobs};
+    let (dir, talk, sink) = granted("no-history", "talk.txt");
+    let path = dir.join("history.jsonl");
+    let files = std::sync::Arc::new(FileJobs::default());
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    files.announce_on(tx);
+    let mut graph = Graph::new("s", "S", Vec::new());
+    graph.outputs = vec![myna_graphs::graphs::Output {
+        sink,
+        steps: Vec::new(),
+    }];
+    let mut p = pipeline(None, Vec::new())
+        .await
+        .files(std::sync::Arc::clone(&files));
+    p.graph = tokio::sync::watch::channel(Some(graph)).1;
+    p.record_to = Some(path.clone());
+    p.history.set(Some(history::DEFAULT_KEEP_SECS));
+    let (read, _write) = std::os::unix::net::UnixStream::pair().unwrap();
+    assert!(files.submit(FileJob {
+        setup: "s".into(),
+        name: talk.to_string_lossy().into_owned(),
+        pcm: read.into(),
+    }));
+    p.prepare();
+    p.passed("One.");
+    p.finished(Ending::Typed, "").await;
+    assert!(rx.try_recv().unwrap().ok);
+    assert_eq!(history::read(&path).len(), 0);
+
+    p.prepare();
+    p.passed("Two.");
+    p.finished(Ending::Typed, "").await;
+    let entries = history::read(&path);
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].heard, "Two.");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// A file job that heard nothing, ended on the grace after Stop or on its own.
 async fn silent_file_job(gave_up: bool, tag: &str) -> crate::files::FileResult {
     use crate::files::{FileJob, FileJobs};

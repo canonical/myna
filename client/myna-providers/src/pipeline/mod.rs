@@ -626,8 +626,14 @@ impl Processor for Pipeline {
         if ending != Ending::Cancelled {
             self.deliver_outputs(&mut entry).await;
         }
+        // A file transcription is not a dictation: it has no model on the
+        // record (the file pipeline is not told which one served it) and
+        // stays out of Past dictations.
+        let file_job = self.file.is_some();
         self.finish_file_job(ending, &entry);
-        self.record_history(ending, entry, audio);
+        if !file_job {
+            self.record_history(ending, entry, audio);
+        }
     }
 }
 
