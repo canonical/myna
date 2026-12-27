@@ -25,6 +25,10 @@ pub(super) struct EngineState {
     /// back: `IBus` keeps `myna-stt` global with nobody behind it, and the
     /// person's own layout is never restored.
     record: Option<PathBuf>,
+    /// The last real engine the person had, kept beside `record`. Unlike it,
+    /// nothing deletes it: a press that finds no engine of theirs global (ours
+    /// left stale, or none) has this one to give back.
+    last: Option<PathBuf>,
     /// The process the record is written for: a record whose process lives
     /// belongs to a daemon that still owns the engine, not to a dead one.
     owner: u32,
@@ -79,10 +83,16 @@ impl EngineState {
             .and_then(|path| read_record(path))
             .filter(|(pid, _)| *pid != owner && !process_lives(*pid))
             .map(|(_, name)| name);
+        let last = record.as_ref().map(|path| {
+            let mut name = path.file_name().unwrap_or_default().to_owned();
+            name.push("-last");
+            path.with_file_name(name)
+        });
         Self {
             field: Arc::new(FieldState::new()),
             displaced: Mutex::new(left),
             record,
+            last,
             owner,
         }
     }
@@ -134,7 +144,17 @@ impl EngineState {
         }
     }
 
+    /// The last real engine the person had, if any was ever seen.
+    pub(super) fn last_user_engine(&self) -> Option<String> {
+        let text = std::fs::read_to_string(self.last.as_ref()?).ok()?;
+        let name = text.trim();
+        (!name.is_empty() && name != ENGINE_NAME).then(|| name.to_owned())
+    }
+
     fn keep(&self, name: &str) {
+        if let Some(path) = &self.last {
+            drop(std::fs::write(path, name));
+        }
         if let Some(path) = &self.record {
             drop(std::fs::write(path, format!("{} {name}", self.owner)));
         }

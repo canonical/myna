@@ -255,6 +255,45 @@ async fn global_engine_of(conn: &Connection) -> Result<Option<String>, InjectErr
     })
 }
 
+/// The names `IBus` lists as active (its `preload-engines`), in order.
+async fn active_engines(conn: &Connection) -> Vec<String> {
+    let Ok(msg) = call(conn, "ListActiveEngines", &()).await else {
+        return Vec::new();
+    };
+    let Ok(engines) = msg.body().deserialize::<Vec<OwnedValue>>() else {
+        return Vec::new();
+    };
+    engines
+        .into_iter()
+        .filter_map(|engine| engine_name(&Value::from(engine)))
+        .collect()
+}
+
+fn engine_name(desc: &Value<'_>) -> Option<String> {
+    if let Value::Value(inner) = desc {
+        return engine_name(inner);
+    }
+    let Value::Structure(desc) = desc else {
+        return None;
+    };
+    match desc.fields().get(2) {
+        Some(Value::Str(name)) => Some(name.to_string()),
+        _ => None,
+    }
+}
+
+/// The engine an activation owes the person: the one global if it is theirs;
+/// else the last one of theirs seen, so a stale `myna-stt` or none left by a
+/// crash is never where they stay; else the first the daemon lists active.
+fn user_engine(global: Option<&str>, last: Option<String>, active: &[String]) -> Option<String> {
+    let real = |n: &str| !n.is_empty() && n != ENGINE_NAME;
+    global
+        .filter(|n| real(n))
+        .map(str::to_owned)
+        .or(last)
+        .or_else(|| active.iter().find(|n| real(n)).cloned())
+}
+
 /// Hand `engine` back to the person after a daemon died with ours global:
 /// now if `IBus` names none or ours, and once more if it then brings ours
 /// back, which it does when our factory reappears.
@@ -426,7 +465,17 @@ impl Injector for IbusInjector {
         let before = self.global_engine().await;
 
         call(&self.conn, "RegisterComponent", &(ibus_component(),)).await?;
-        let mut displaced = before.clone();
+        let mut displaced = match before.as_deref() {
+            Some(name) if name != ENGINE_NAME && !name.is_empty() => before.clone(),
+            _ => {
+                let active = if self.state.last_user_engine().is_some() {
+                    Vec::new()
+                } else {
+                    active_engines(&self.conn).await
+                };
+                user_engine(before.as_deref(), self.state.last_user_engine(), &active)
+            }
+        };
         let mut switch = 1;
         let (lease, focus_received) = loop {
             // The switch answering is no proof it stuck: an engine made global
