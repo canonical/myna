@@ -34,7 +34,7 @@ step_hang_dump() {
         out=/home/ubuntu/myna-shot/out; mkdir -p "$out"
         f=$out/hang-$(date +%H%M%S).txt
         { echo "== step over '"$1"' s"; date; ps -eo pid,ppid,stat,wchan:28,etime,args --forest | grep -Ev '\[[^]]+\]$' | cut -c1-200
-          pkill -USR1 -f "[s]hot-driver.py"; sleep 2
+          pkill -USR1 -f "[s]hot-driver.py"; sleep 6
           echo "== driver stacks"; cat "$out/driver-stack.txt" 2>/dev/null; } > "$f" 2>&1
         chown ubuntu: "$f"
         pkill -x myna-config; pkill -f "[s]hot-driver.py"; true' || true

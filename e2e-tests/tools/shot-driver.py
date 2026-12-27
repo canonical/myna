@@ -870,12 +870,27 @@ def keep_tree(step, reason):
         print(f"shot-driver: no tree kept: {err}", flush=True)
 
 
+def keep_hang(_signum, _frame):
+    """What a step that ran too long was looking at: the Python stacks, the
+    widget tree and the screen, each kept on its own."""
+    try:
+        with open(os.path.join(OUT_DIR, "driver-stack.txt"), "w") as out:
+            faulthandler.dump_traceback(file=out, all_threads=True)
+    except Exception as err:
+        print(f"shot-driver: no stacks kept: {err}", flush=True)
+    keep_tree("a step that ran too long", "the watchdog asked")
+    try:
+        path = os.path.join(OUT_DIR, "hung.png")
+        subprocess.run(["import", "-window", "root", path], check=True, timeout=20)
+    except Exception as err:
+        print(f"shot-driver: no screenshot kept: {err}", flush=True)
+
+
 def main(steps):
     os.makedirs(OUT_DIR, exist_ok=True)
-    # The suite's step watchdog asks for the stacks with SIGUSR1.
-    faulthandler.register(
-        signal.SIGUSR1, file=open(os.path.join(OUT_DIR, "driver-stack.txt"), "w"), all_threads=True
-    )
+    # The suite's step watchdog asks for the stacks, the widgets and the
+    # screen with SIGUSR1.
+    signal.signal(signal.SIGUSR1, keep_hang)
     deadline = time.monotonic() + 30
     while app() is None:
         if time.monotonic() > deadline:
