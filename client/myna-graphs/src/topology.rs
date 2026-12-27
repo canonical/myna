@@ -251,11 +251,6 @@ impl Topology {
         let i = self.nodes.iter().position(|n| n.id == id)?;
         self.nodes.get((*self.parent.get(i)?)?)
     }
-
-    /// Whether any node takes `id`'s output.
-    pub fn is_connected(&self, id: &str) -> bool {
-        self.links.iter().any(|l| l.from == id)
-    }
 }
 
 #[cfg(test)]
@@ -337,7 +332,6 @@ mod tests {
         assert_eq!(order, ["a", "b", "d", "c"]);
         assert_eq!(topology.feeder("d").map(|n| n.id.as_str()), Some("b"));
         assert!(topology.feeder("a").is_none());
-        assert!(topology.is_connected("b") && !topology.is_connected("d"));
     }
 
     #[test]
