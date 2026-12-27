@@ -618,15 +618,6 @@ async def serve(args: argparse.Namespace) -> None:
 
     from myna.core import serve_unix, systemd_socket
 
-    if args.preload:
-        load = getattr(pool.default.adapter, "_load_model", None)
-        if load is None:
-            log.info("adapter=%s has nothing to preload", args.adapter)
-        else:
-            log.info("preloading adapter=%s model=%s", args.adapter, args.model or "(default)")
-            await load()
-            pool.default.life.mark_loaded()
-
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):
@@ -636,6 +627,7 @@ async def serve(args: argparse.Namespace) -> None:
     # the background: a session meanwhile waits on the verdict, not on the bind.
     verify = getattr(pool.default.adapter, "verify", None)
     verifying = asyncio.ensure_future(verify()) if verify is not None else None
+    preloading: asyncio.Future[None] | None = None
     try:
         monitors: list[asyncio.Future[None]] = []
         if (args.sleep_idle_seconds or 0) > 0:
@@ -662,6 +654,10 @@ async def serve(args: argparse.Namespace) -> None:
                 args.idle_action,
                 "yes" if inherited is not None else "no",
             )
+            # Serving first: a scan or a session arriving during the load is
+            # answered (a session waits on the model lock), not left to time out.
+            if args.preload:
+                preloading = asyncio.ensure_future(_preload(pool, args, log))
             await stop.wait()
 
         log.info("shutting down")
@@ -673,6 +669,10 @@ async def serve(args: argparse.Namespace) -> None:
             with contextlib.suppress(FileNotFoundError):
                 args.socket.unlink()
     finally:
+        if preloading is not None:
+            preloading.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await preloading
         if verifying is not None:
             verifying.cancel()
             with contextlib.suppress(asyncio.CancelledError):
@@ -684,6 +684,20 @@ async def serve(args: argparse.Namespace) -> None:
         # pipe is still open and a late SIGTERM can just end the process.
         for sig in (signal.SIGTERM, signal.SIGINT):
             loop.remove_signal_handler(sig)
+
+
+async def _preload(pool: ModelPool, args: argparse.Namespace, log: logging.Logger) -> None:
+    load = getattr(pool.default.adapter, "_load_model", None)
+    if load is None:
+        log.info("adapter=%s has nothing to preload", args.adapter)
+        return
+    log.info("preloading adapter=%s model=%s", args.adapter, args.model or "(default)")
+    try:
+        await load()
+    except Exception:
+        log.exception("preload failed; the first session will report it")
+        return
+    pool.default.life.mark_loaded()
 
 
 def _validate_streaming_args(args: argparse.Namespace) -> None:
