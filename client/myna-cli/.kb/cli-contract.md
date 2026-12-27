@@ -32,7 +32,7 @@ Exit status: 0 success, 1 the command ran and failed, 2 usage (unknown command o
 - New subcommands are a module under `src/cmd/`, a `USAGE` const and a row in `COMMANDS` in `main.rs`; they document their fields here.
 
 
-# Commands
+## Commands
 
 - `config list` - `keys`: array of entries.
 - `config get|set|reset <key>` - `entry`: `{key, value, type, default, set}`. `value` and `default` are JSON strings, booleans, numbers, or arrays for `as` and tuples; `type` is the GVariant type string; `set` is true when the user stored a value. `config reset --all` returns `reset`: the keys.
@@ -47,7 +47,7 @@ Exit status: 0 success, 1 the command ran and failed, 2 usage (unknown command o
 - `captions [--source id | --app name | --target node] [--partial] [--language code] [--seconds n] [--socket path] [--provider-dir dir]...` - a stream, the one command whose `--json` output is many lines. Each line is an envelope with `event`: `committed` or `partial` and `text` while listening, then one last `end` whose `text` is everything committed. `--source` is a captions setup, `--app` an `application.name`, `--target` a node; none listens to the default microphone. Without `--json`: one committed line each, partials as `~ text` with `--partial`.
 - `speak [--voice id] [--language code] [--speed f] [--wav path] [text...]` - text from the arguments, else stdin; `voice` (the id asked for or null), `wav` (path or null), `samples` and `rate` of what the voice sent. With `--wav` nothing is played.
 
-# The daemon
+## The daemon
 
 The CLI runs the core in-process and never goes through the daemon, so what happens when both are active is defined here:
 
