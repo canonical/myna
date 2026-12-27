@@ -457,6 +457,21 @@ lint = "S607"
 why = "git is deliberately resolved from the operator-controlled PATH; the argv is fixed."
 
 [[python.approved]]
+path = "dev/checks/modelctl_assume_yes.py"
+lint = "S603"
+why = "git ls-files with a fixed argv, no shell and no remote input."
+
+[[python.approved]]
+path = "dev/checks/modelctl_assume_yes.py"
+lint = "S607"
+why = "git is deliberately resolved from the operator-controlled PATH; the argv is fixed."
+
+[[python.approved]]
+path = "dev/checks/test_modelctl_assume_yes.py"
+lint = "PT009"
+why = "Runs under stdlib python3 -I -m unittest without pytest."
+
+[[python.approved]]
 path = "dev/checks/test_boundary.py"
 lint = "PT009"
 why = "Runs under stdlib python3 -I -m unittest without pytest."

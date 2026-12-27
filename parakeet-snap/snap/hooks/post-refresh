@@ -13,17 +13,17 @@ fi
 # Defaults for refreshes from revisions that predate the SilenceCut config
 # knobs. Preserve any user-set values.
 if ! modelctl get stream-arm-seconds >/dev/null 2>&1; then
-    modelctl set --package stream-arm-seconds="15"
+    modelctl set --package stream-arm-seconds="15" --assume-yes
 fi
 if ! modelctl get stream-silence-cut-seconds >/dev/null 2>&1; then
-    modelctl set --package stream-silence-cut-seconds="0.5"
+    modelctl set --package stream-silence-cut-seconds="0.5" --assume-yes
 fi
 if ! modelctl get stream-force-cut-seconds >/dev/null 2>&1; then
-    modelctl set --package stream-force-cut-seconds="60"
+    modelctl set --package stream-force-cut-seconds="60" --assume-yes
 fi
 if ! modelctl get stream-partial-cadence-seconds >/dev/null 2>&1; then
-    modelctl set --package stream-partial-cadence-seconds="0.5"
+    modelctl set --package stream-partial-cadence-seconds="0.5" --assume-yes
 fi
 if ! modelctl get stream-partial-tail-seconds >/dev/null 2>&1; then
-    modelctl set --package stream-partial-tail-seconds="0"
+    modelctl set --package stream-partial-tail-seconds="0" --assume-yes
 fi
