@@ -23,9 +23,15 @@ def _workflow(name: str) -> dict[Any, Any]:
     return loaded
 
 
+REPORT = "e2e-report.yml"
+
+
 def _called() -> list[str]:
+    """The workflows that make up the matrix; the report is not one of them, it gates nothing."""
     jobs = _workflow("ready.yml")["jobs"].values()
-    return [Path(job["uses"]).name for job in jobs if "uses" in job]
+    return [
+        Path(job["uses"]).name for job in jobs if "uses" in job and Path(job["uses"]).name != REPORT
+    ]
 
 
 def test_the_required_check_is_never_skipped_and_is_named_only_for_a_candidate() -> None:
@@ -33,8 +39,9 @@ def test_the_required_check_is_never_skipped_and_is_named_only_for_a_candidate()
     ready = _workflow("ready.yml")["jobs"]
     result = ready[REQUIRED]
     assert result["if"] == "always()"
-    callers = {name: job for name, job in ready.items() if "uses" in job}
+    callers = {name: job for name, job in ready.items() if "uses" in job and name != "report"}
     assert sorted(result["needs"]) == sorted(callers)
+    assert "report" not in result["needs"]
     (candidate,) = {job["if"] for job in callers.values()}
     wanted = f"&& '{REQUIRED}' || 'not a candidate' }}}}"
     assert result["name"].endswith(wanted)

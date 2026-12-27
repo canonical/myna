@@ -104,6 +104,8 @@ coverage-gate: ## The patch gate alone over the measured suites (CI `coverage` j
 	@set -o pipefail; { $(WS) py-cov 2>&1 | sed -u 's/^/[py-cov] /'; } & py=$$!; \
 	$(WS) cov --no-reports; rust=$$?; \
 	wait $$py; python=$$?; \
+	[ $$rust = 0 ] || echo "coverage-gate: the Rust run failed (exit $$rust): see its failures and the patch gate above" >&2; \
+	[ $$python = 0 ] || echo "coverage-gate: the Python suite failed (exit $$python): its FAILED lines are the [py-cov] ones above" >&2; \
 	[ $$rust = 0 ] && [ $$python = 0 ]
 # One after the other even under -j: cov-patch reads what exercise exports.
 	$(MAKE) exercise
