@@ -40,6 +40,11 @@ apps:
     extensions: [gnome]
     environment:
       NO_AT_BRIDGE: "1"
+      # GTK's Vulkan renderer probes /etc/vulkan, which the profile denies,
+      # and on a software rasteriser (lavapipe) its worker threads crashed
+      # the pill mid-session, taking the X11 clipboard it owns with it. The
+      # ribbon is a GL area, so use GL and leave Vulkan out.
+      GSK_RENDERER: ngl
     plugs:
       - wayland
       - x11

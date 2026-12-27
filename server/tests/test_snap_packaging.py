@@ -2026,6 +2026,17 @@ def _digested(snap: str) -> set[str]:
     return set(listing.split())
 
 
+def test_the_pill_and_the_captions_window_stay_off_the_vulkan_renderer() -> None:
+    """GTK's Vulkan renderer probes /etc/vulkan, which the profile denies, and
+    lavapipe's worker threads crashed the pill, dropping the X11 clipboard it
+    owns. The captions window draws with Cairo, the pill's GL ribbon with GL."""
+    recipe = (REPO_ROOT / "myna-snap/snap/snapcraft.yaml").read_text()
+    for app, renderer in (("hud", "ngl"), ("captions", "cairo")):
+        block = re.search(rf"^  {app}:\n(.*?)(?=^  \S)", recipe, re.S | re.M)
+        assert block, app
+        assert f"GSK_RENDERER: {renderer}" in block.group(1), app
+
+
 def test_the_myna_snap_digest_covers_what_it_builds_and_not_its_tests() -> None:
     files = _digested("myna")
     recipe = (REPO_ROOT / "myna-snap/snap/snapcraft.yaml").read_text()
