@@ -2,7 +2,7 @@
 //!
 //! A setup with a recorded shortcut starts a dictation with that setup, so
 //! the desktop is given one shortcut per setup, running the daemon's
-//! `ToggleSetup`. [`reconcile`] makes the desktop's match what the store
+//! `ToggleSetup`. [`reconcile_stored`] makes the desktop's match what the store
 //! says, whatever changed it.
 
 use myna_graphs::graphs::{Graphs, Kind, Trigger};
@@ -112,14 +112,10 @@ pub fn reconcile_stored(desktop: &dyn Activation, settings: &gio::Settings) -> V
     reconcile_keeping(desktop, &myna_settings::graphs::read(settings), &keep)
 }
 
-/// Bring `desktop`'s setup shortcuts to what `processing` stores. The ids of
-/// the setups it could not change.
-pub fn reconcile(desktop: &dyn Activation, processing: &Graphs) -> Vec<String> {
-    reconcile_keeping(desktop, processing, &[])
-}
-
-/// [`reconcile`], leaving the shortcuts of the setups in `keep` as they are:
-/// those stored that this Myna cannot show, and so are not in `processing`.
+/// Bring `desktop`'s setup shortcuts to what `processing` stores, leaving the
+/// shortcuts of the setups in `keep` as they are: those stored that this Myna
+/// cannot show, and so are not in `processing`. The ids of the setups it could
+/// not change.
 fn reconcile_keeping(
     desktop: &dyn Activation,
     processing: &Graphs,
