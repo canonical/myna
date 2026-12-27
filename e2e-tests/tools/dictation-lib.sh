@@ -858,6 +858,15 @@ field_focus() {
     field_action focus "$1"
     wait_until 20 field_is focus "$1" && wait_until 20 field_is active true
 }
+# A window with no text field, opened as a person opens another application:
+# it takes the focus from the field app. `other_window_stop` closes it.
+other_window_start() {
+    session_env
+    GTK_THEME=Adwaita setsid "$HOME/myna-shot/other-window.py" \
+        >"$HOME/myna-shot/out/other-window.log" 2>&1 </dev/null &
+    echo $! > "$HOME/myna-shot/other-window.pid"
+}
+other_window_stop() { kill "$(cat "$HOME/myna-shot/other-window.pid")" 2>/dev/null; true; }
 field_clear() { field_action clear; wait_until 5 field_is plain ""; }
 
 # orca_said FILE: the SPEECH OUTPUT lines of an Orca debug log as one line,

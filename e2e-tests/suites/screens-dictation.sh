@@ -159,8 +159,10 @@ assert_dict "recording, with the field app focused" \
     'field_focus plain && dictation_toggle && wait_until 20 dictation_state_is recording'
 assert_dict "PreviewSounds while recording is refused as busy, by its error name" \
     'gdbus call --session --dest $DAEMON --object-path $DAEMON_PATH --method $DAEMON.PreviewSounds marimba 2>&1 | grep -q "Error.Busy"'
-# What Settings shows for it needs the dictation to outlive Settings taking the
-# focus, which a field-bound dictation does not on Xfce (FocusOut ends it).
+# What Settings shows for it needs the dictation to outlive Settings opening.
+# On Xfce Settings runs in the real session and takes the focus, which ends a
+# field-bound dictation (as on every desktop, see dictation.sh 3b); on GNOME
+# and Plasma it runs under its own Xvfb and never does.
 if [ "$DESKTOP" != xubuntu ]; then
     shot --polkit allow \
         waitfor:Diagnostics \
