@@ -191,7 +191,7 @@ impl Rig {
         std::fs::write(
             &script,
             format!(
-                "#!/bin/sh\nLOG={}/log\necho \"start $*\" >> $LOG\n{body}\n",
+                "#!/bin/sh\nLOG={0}/log\necho \"start $*\" >> $LOG\necho \"${{GSK_RENDERER-unset}}\" > {0}/renderer\n{body}\n",
                 dir.display()
             ),
         )
@@ -201,7 +201,7 @@ impl Rig {
         std::fs::write(
             &captions,
             format!(
-                "#!/bin/sh\nLOG={}/captions-log\necho \"start $*\" >> $LOG\n{WELL_BEHAVED}\n",
+                "#!/bin/sh\nLOG={0}/captions-log\necho \"start $*\" >> $LOG\necho \"${{GSK_RENDERER-unset}}\" > {0}/captions-renderer\n{WELL_BEHAVED}\n",
                 dir.display()
             ),
         )
@@ -414,6 +414,21 @@ fn a_native_daemons_hud_is_the_myna_hud_beside_the_host() {
     rig.daemon_up();
     rig.wait_for("start", |log| Rig::count(log, "start") == 1);
     assert_eq!(rig.log()[1], "start --host x11", "{:?}", rig.log());
+}
+
+/// GTK's Vulkan renderer crashed the pill on a software rasteriser: the host
+/// starts each child on a GL or Cairo renderer, and leaves a session's own
+/// choice alone.
+#[test]
+fn the_children_are_started_on_a_renderer_that_is_not_vulkan() {
+    let rig = Rig::new("renderer", WELL_BEHAVED, "3000");
+    rig.daemon_up();
+    rig.wait_for("both start", |log| {
+        Rig::count(log, "start") == 1 && Rig::count(&rig.log_of("captions-log"), "start") == 1
+    });
+    rig.settle();
+    assert_eq!(rig.log_of("renderer"), ["ngl"]);
+    assert_eq!(rig.log_of("captions-renderer"), ["cairo"]);
 }
 
 /// A daemon released before the property reads as the snap: the host asks
