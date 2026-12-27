@@ -13,7 +13,8 @@
       "memory_peak_mb": 1592.765625,
       "clips": 20,
       "repeats": 3,
-      "wer": 0.05235
+      "wer": 0.05235,
+      "voluntary_switches_per_audio_s": 22.22693531283139
     },
     "dictation-streaming": {
       "client_cpu_s_per_audio_s": 0.005875471085120209,
@@ -27,7 +28,8 @@
       "context_switches_per_audio_s": 38.10916179337232,
       "memory_peak_mb": 1734.65625,
       "clips": 1,
-      "repeats": 4
+      "repeats": 4,
+      "voluntary_switches_per_audio_s": 20.01299545159194
     },
     "batch": {
       "latency_median": 0.2742,
@@ -39,7 +41,8 @@
       "memory_peak_mb": 1574.0,
       "clips": 20,
       "repeats": 3,
-      "wer": 0.05235
+      "wer": 0.05235,
+      "voluntary_switches_per_audio_s": 57.17921527041358
     },
     "file": {
       "latency_median": 6.970513470005244,
@@ -51,7 +54,8 @@
       "memory_peak_mb": 2030.20703125,
       "clips": 1,
       "repeats": 3,
-      "wer": 0.1072
+      "wer": 0.1072,
+      "voluntary_switches_per_audio_s": 11.52947286419112
     },
     "dictation-batch": {
       "client_cpu_s_per_audio_s": 0.00525462962962963,
@@ -65,7 +69,8 @@
       "context_switches_per_audio_s": 19.411955815464587,
       "memory_peak_mb": 2030.20703125,
       "clips": 1,
-      "repeats": 4
+      "repeats": 4,
+      "voluntary_switches_per_audio_s": 11.793372319688109
     },
     "transcribe": {
       "client_cpu_s_per_audio_s": 0.0002728609452090366,
@@ -79,7 +84,8 @@
       "context_switches_per_audio_s": 3.0024668917164377,
       "memory_peak_mb": 2030.20703125,
       "clips": 1,
-      "repeats": 3
+      "repeats": 3,
+      "voluntary_switches_per_audio_s": 3.99246948844456
     },
     "streaming-long": {
       "latency_median": 0.2498279040446505,
@@ -91,7 +97,8 @@
       "memory_peak_mb": 1732.19921875,
       "clips": 1,
       "repeats": 3,
-      "wer": 0.0959
+      "wer": 0.0959,
+      "voluntary_switches_per_audio_s": 20.24041585445094
     }
   }
 }
