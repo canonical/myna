@@ -1736,12 +1736,18 @@ async fn injector_with(
         .build()
         .await
         .unwrap();
-    let mut injector = IbusInjector::connect_to(address.parse().unwrap())
+    let state = Arc::new(EngineState::with_record(Some(record.unwrap_or_else(
+        || {
+            static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+            record_file(&format!(
+                "rig-{}",
+                NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            ))
+        },
+    ))));
+    let injector = IbusInjector::connect_with(address.parse().unwrap(), state)
         .await
         .unwrap();
-    if record.is_some() {
-        injector.state = Arc::new(EngineState::with_record(record));
-    }
     Rig {
         global,
         injector,
@@ -2079,4 +2085,20 @@ async fn release(rig: &mut Rig) {
     if let Ok(target) = rig.injector.acquire().await {
         drop(target.release().await);
     }
+}
+
+/// A press that finds no engine global and none on record waits for the one
+/// the Shell is about to name, and hands that back, not the first the daemon
+/// lists: the wrong layout is worse than none.
+#[tokio::test]
+async fn a_press_with_no_engine_yet_hands_back_the_one_the_shell_names_next() {
+    let path = record_file("shell-next");
+    let mut rig = injector_with(None, &["xkb:fr::fra", "xkb:us::eng"], 0, None, Some(path)).await;
+    let global = Arc::clone(&rig.global);
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        *global.lock().unwrap() = Some("xkb:us::eng".into());
+    });
+    release(&mut rig).await;
+    assert_eq!(rig.global.lock().unwrap().as_deref(), Some("xkb:us::eng"));
 }
