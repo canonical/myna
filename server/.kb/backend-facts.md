@@ -19,5 +19,5 @@ Read the top-level `.kb/agents.md` file before continuing below.
 
 # Important
 
-- Captions and dictation share the backend server and its idle clock: a captions session closes after ~5 s of silence (`client/myna-desktop/src/captions/`), and the model unloads after the backend's idle timeout.
+- Captions and dictation share the backend server and its idle clock: a captions session closes once its source stops delivering audio (the capture's 3 s `SILENCE_TIMEOUT` in `client/myna-audio/src/native/supervisor.rs`, read by `client/myna-desktop/src/captions/follow.rs` as `End::Quiet`), and the model unloads after the backend's idle timeout.
 - Captions setups offer only backends with `streaming` on in the speech model catalog (`client/.kb/model-recommendation.md`).
