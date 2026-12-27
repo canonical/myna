@@ -1775,6 +1775,7 @@ dependencies = [
  "serde_json",
  "thiserror",
  "tokio",
+ "unicode-segmentation",
  "xkeysym",
  "zbus",
 ]
