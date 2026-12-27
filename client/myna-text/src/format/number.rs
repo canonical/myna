@@ -253,7 +253,7 @@ fn hour_of_spoken_minutes(toks: &[Tok<'_>], at: usize) -> bool {
         };
         run.token.get(used) == Some(&(at - 1))
             && run.token.get(used + 1) == Some(&at)
-            && !SCALES.iter().any(|(w, _)| *w == run.words[used])
+            && !SCALES.iter().any(|(w, _)| Some(w) == run.words.get(used))
             && left_as_said(&run, used)
     })
 }
