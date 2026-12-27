@@ -43,6 +43,12 @@ Before step 3, prove that a person's data survives the upgrade to the commit abo
 3. It writes a user's state with the store's myna (the released settings keys, a vocabulary, a chosen speech model, an active custom setup, one real dictation for the history), sideloads the snap and installs the deb with nothing to answer, then reads every key back from the keyfile and from the new daemon, checks the old history is a prefix of the file, the connections are unchanged, a dictation through the custom setup lands, and Settings opens on its main window with the setup listed, no onboarding and no prompt.
 4. A red here blocks the tag. A key the new build renames or retypes needs a reader for the old spelling (`.kb/packaging-agnostic-core.md`, Compat), never a migration step that prompts.
 
+### From the last release
+
+`upgrade-state` starts from the image's current edge revisions. A stable user comes from the last release, which has none of the settings, graph and history formats added since. Before step 3 also run `upgrade-from-release` (opt-in: `E2E_UPGRADE_FROM_RELEASE`, set by a dispatch that names it and by the Sunday nightly): `gh workflow run ready-targeted.yml --ref BRANCH -f suites="upgrade-from-release" -f targets="gnome:resolute xubuntu:noble kde:resolute"`. It puts myna back to the revision the last release published (the `RELEASED` table in the suite, read from the tag's `snaps.yml` run), installs that release's Parakeet and its model component from the store as the backend, writes the keys that release knew and dictates real words, then sideloads the tree's myna snap, deb, Parakeet and component over it and dictates again. A red blocks the tag. When a release is cut, move the `RELEASED` table to its revisions (the publish jobs of the tag's run print `Revision N created for 'NAME'`).
+
+Cost, measured on run 52028505001: the suite takes 213 s, of which v0.3.3's Parakeet and its component download from the store in about 40 s; the whole targeted run took 35 minutes, mostly building the tree's snaps and the images, and each desktop's shard 12 to 23 minutes with its other suites.
+
 This does not replace `upgrade.sh`, the store's own refresh of a released candidate (step above, `edge/rc1`): a sideload keeps no store components and gets no store-granted connections.
 
 ## The edge PPA
