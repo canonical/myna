@@ -34,7 +34,8 @@ export class ClipboardOwner {
             return;
         this._enabled = true;
         this._proxy.whenReady(() => {
-            if (!this._enabled)
+            // Off and on again before the proxy existed queues two waiters.
+            if (!this._enabled || this._watch)
                 return;
             this._watched = this._proxy.proxy;
             this._watch = this._watched.connect('g-properties-changed',
