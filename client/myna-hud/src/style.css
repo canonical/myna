@@ -129,7 +129,7 @@ window.myna-hud-window {
  * palette and dark/light/high-contrast variants automatically. Backgrounds
  * are dark mixes with black (not just transparent) for readability on
  * light wallpapers, as the original custom rgba(58,40,10,0.88) /
- * rgba(58,12,12,0.88) did. Loading uses the accent colour. */
+ * rgba(58,12,12,0.88) did. */
 .myna-hud-pill.myna-hud-severity-recoverable {
     border: 1px solid var(--warning-bg-color);
     /* Solid, not translucent: mixing towards `transparent` (as a previous
@@ -154,14 +154,6 @@ window.myna-hud-window {
 .myna-hud-pill.myna-hud-severity-critical .myna-hud-icon,
 .myna-hud-pill.myna-hud-severity-critical .myna-hud-label {
     color: color-mix(in srgb, var(--error-bg-color) 60%, white);
-}
-
-.myna-hud-pill.myna-hud-phase-loading {
-    border: 1px solid color-mix(in srgb, var(--accent-bg-color) 55%, transparent);
-}
-
-.myna-hud-pill.myna-hud-phase-loading .myna-hud-icon {
-    color: var(--accent-color);
 }
 
 /* High-contrast legibility (FR-022): a brighter border/background so the

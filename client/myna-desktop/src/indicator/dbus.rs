@@ -217,7 +217,7 @@ impl DbusIndicator {
 impl Indicator for DbusIndicator {
     async fn set_state(&mut self, state: IndicatorState) {
         let wire = map_state(&state, self.readiness.ready_seen());
-        let status_message = status_message(&state, self.readiness.ready_seen());
+        let status_message = status_message(&state);
         let is_transient = wire == wire_state::NOTICE || wire == wire_state::ERROR;
         if let Some(activity) = &self.activity {
             activity.base(match state {
@@ -397,7 +397,6 @@ mod tests {
     #[test]
     fn publisher_owns_status_messages_for_every_visible_state() {
         let cases = [
-            (IndicatorState::Recording, false, "Loading model…"),
             (IndicatorState::Recording, true, "Listening"),
             (IndicatorState::Transcribing, true, "Transcribing"),
             (IndicatorState::Finalizing, true, "Finishing"),
@@ -414,9 +413,9 @@ mod tests {
         ];
         for (state, ready, expected) in cases {
             let wire = map_state(&state, ready);
-            assert_eq!(status_message(&state, ready), expected, "{wire}");
+            assert_eq!(status_message(&state), expected, "{wire}");
         }
-        assert_eq!(status_message(&IndicatorState::Hidden, false), "");
+        assert_eq!(status_message(&IndicatorState::Hidden), "");
     }
 
     /// Critical errors are published as `Error: <message>` (so the severity
@@ -424,11 +423,11 @@ mod tests {
     /// after the prefix; recoverable notices publish the reason verbatim.
     #[test]
     fn critical_errors_are_prefixed_notices_verbatim() {
-        let critical = status_message(&IndicatorState::critical("microphone unavailable"), true);
+        let critical = status_message(&IndicatorState::critical("microphone unavailable"));
         assert_eq!(critical, "Error: microphone unavailable");
-        let critical = status_message(&IndicatorState::critical("no backend is connected"), true);
+        let critical = status_message(&IndicatorState::critical("no backend is connected"));
         assert_eq!(critical, "Error: no backend is connected");
-        let notice = status_message(&IndicatorState::recoverable("No speech detected"), true);
+        let notice = status_message(&IndicatorState::recoverable("No speech detected"));
         assert_eq!(notice, "No speech detected", "notices are not prefixed");
     }
 
