@@ -191,6 +191,14 @@ run_case() {
     fi
 }
 
+# A pushed `cases.only` (lines of "VICTIM POINT") replaces the matrix: to repeat one case.
+if [ -s cases.only ]; then
+    while read -r v p; do run_case "$v" "$p"; done < cases.only
+    echo "$FAILS case(s) failed"
+    $DEVUP down >> out/dev-up.log 2>&1
+    [ "$FAILS" = 0 ]
+    exit
+fi
 victims="none daemon backend"
 [ $HUD = 0 ] || victims="$victims hud host"
 for v in $victims; do
