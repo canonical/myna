@@ -164,6 +164,16 @@ impl EngineState {
         (age <= LAST_ENGINE_LIFETIME && pid != self.owner && !process_lives(pid)).then_some(name)
     }
 
+    /// Whether this process has displaced an engine itself since it started:
+    /// what a predecessor left is then no longer for a hand-back to give
+    /// away, because ours is global on purpose.
+    pub(super) fn claimed_by_us(&self) -> bool {
+        self.last
+            .as_ref()
+            .and_then(|path| read_record(path))
+            .is_some_and(|(pid, _)| pid == self.owner)
+    }
+
     fn keep(&self, name: &str) {
         if let Some(path) = &self.last {
             drop(std::fs::write(path, format!("{} {name}", self.owner)));

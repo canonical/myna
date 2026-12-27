@@ -269,8 +269,15 @@ fn user_engine(global: Option<&str>, last: Option<String>) -> Option<String> {
 /// Hand `engine` back to the person after a daemon died with ours global:
 /// now if `IBus` names none or ours, and once more if it then brings ours
 /// back, which it does when our factory reappears.
-async fn hand_back(conn: &Connection, engine: &str) {
+///
+/// Stops as soon as this process has claimed the engine itself: a press that
+/// came while the tries were still going owns the global engine, and handing
+/// the person's back then ends its dictation.
+async fn hand_back(conn: &Connection, engine: &str, state: &EngineState) {
     for _ in 0..HAND_BACK_TRIES {
+        if state.claimed_by_us() {
+            return;
+        }
         let now = global_engine_of(conn).await.ok().flatten();
         if now
             .as_deref()
@@ -357,7 +364,7 @@ impl IbusInjector {
         // A predecessor that died mid-dictation left our engine global, or
         // `IBus` dropped it and brings it back once our factory is up again.
         if let Some(left) = state.left_behind() {
-            hand_back(&conn, &left).await;
+            hand_back(&conn, &left, &state).await;
             state.handed_back();
         }
         Ok(Self { conn, state })
@@ -369,7 +376,7 @@ impl IbusInjector {
     /// global is theirs, and is never taken over.
     pub async fn restore_stale_engine(&self) {
         if let Some(last) = self.state.last_user_engine() {
-            hand_back(&self.conn, &last).await;
+            hand_back(&self.conn, &last, &self.state).await;
         }
     }
 

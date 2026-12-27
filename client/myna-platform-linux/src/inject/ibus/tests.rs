@@ -2127,3 +2127,15 @@ async fn a_restart_hands_the_last_engine_to_a_person_left_on_none() {
         );
     }
 }
+
+/// A press that claims the engine while a startup hand-back is still
+/// retrying keeps it: the retries must not give the person's engine back
+/// in the middle of the dictation (the dictation suite's step 9).
+#[tokio::test]
+async fn a_hand_back_leaves_an_engine_this_process_claimed() {
+    let path = record_file("claimed");
+    let rig = injector_with(Some(ENGINE_NAME), 0, None, Some(path)).await;
+    rig.injector.state.note(Some("xkb:fr::fra"));
+    hand_back(&rig.injector.conn, "xkb:fr::fra", &rig.injector.state).await;
+    assert_eq!(rig.global.lock().unwrap().as_deref(), Some(ENGINE_NAME));
+}
