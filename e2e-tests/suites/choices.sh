@@ -43,7 +43,9 @@ STORE='$HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
 EDIT="python3 -I myna-shot/graphs-edit.py $STORE"
 PARAKEET='myna-parakeet:provider'
 WHISPER='myna-whisper:provider'
-WHISPER_RUNS="sudo journalctl -u snap.myna-whisper.server.service --no-pager | grep -c 'Processing audio'"
+# Dictations Whisper heard: the Past dictations record names the model.
+# shellcheck disable=SC2016 # expands in the VM
+WHISPER_RUNS='jq -r .model $HOME/snap/myna/common/.config/glib-2.0/settings/history.jsonl 2>/dev/null | grep -c "^myna-whisper$"'
 
 dict() { on "$LIB; $1"; }
 assert_dict() {
