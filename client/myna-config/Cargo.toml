@@ -34,7 +34,7 @@ myna-graphs = { path = "../myna-graphs" }
 myna-settings = { path = "../myna-settings" }
 myna-freedesktop = { path = "../myna-freedesktop" }
 myna-platform = { path = "../myna-platform" }
-myna-platform-linux = { path = "../myna-platform-linux", features = ["activation", "components"] }
+myna-platform-linux = { path = "../myna-platform-linux", features = ["activation", "components", "session-keys"] }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 # The HUD host's watch on the session's display, which dies with the session.
