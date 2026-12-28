@@ -438,6 +438,67 @@ def test_a_host_that_stays_down_is_given_up_on(tmp_path, monkeypatch):
     assert not list(tmp_path.glob("*.part"))
 
 
+def mirrored(monkeypatch, tmp_path, body=b"x" * 100, **routes):
+    """A mirror for https://example.invalid/x.tar.gz; routes map host to its failure or body."""
+    import hashlib
+
+    url = "https://example.invalid/x.tar.gz"
+    mirror = "https://mirror.invalid/x.tar.gz"
+    monkeypatch.setitem(corpus_english.MIRRORED, url, (mirror, hashlib.sha256(body).hexdigest()))
+    monkeypatch.setattr(corpus_english.time, "sleep", lambda s: None)
+    fetched = []
+
+    def urlopen(request, *a, **kw):
+        target = getattr(request, "full_url", request)
+        if getattr(request, "method", "GET") == "HEAD":
+            return FakeResponse(b"", length=len(body))
+        fetched.append(target)
+        got = routes["mirror" if target == mirror else "origin"]
+        if isinstance(got, BaseException):
+            raise got
+        return FakeResponse(got)
+
+    monkeypatch.setattr(corpus_english.urllib.request, "urlopen", urlopen)
+    return url, fetched
+
+
+def test_the_mirror_is_tried_first_and_openslr_is_left_alone(tmp_path, monkeypatch):
+    url, fetched = mirrored(monkeypatch, tmp_path, mirror=b"x" * 100, origin=http_error(503))
+
+    download(url, tmp_path / "x.tar.gz")
+
+    assert fetched == ["https://mirror.invalid/x.tar.gz"]
+
+
+def test_a_down_mirror_falls_back_to_openslr(tmp_path, monkeypatch, capsys):
+    url, fetched = mirrored(monkeypatch, tmp_path, mirror=http_error(404), origin=b"x" * 100)
+
+    download(url, tmp_path / "x.tar.gz")
+
+    assert fetched[-1] == url
+    assert "falling back" in capsys.readouterr().out
+    assert (tmp_path / "x.tar.gz").read_bytes() == b"x" * 100
+
+
+def test_a_mirror_with_other_bytes_is_not_trusted(tmp_path, monkeypatch):
+    url, fetched = mirrored(monkeypatch, tmp_path, mirror=b"y" * 100, origin=b"x" * 100)
+
+    download(url, tmp_path / "x.tar.gz")
+
+    assert (tmp_path / "x.tar.gz").read_bytes() == b"x" * 100
+    assert fetched[-1] == url
+
+
+def test_openslr_bytes_that_miss_the_pin_are_refused(tmp_path, monkeypatch):
+    url, _ = mirrored(monkeypatch, tmp_path, mirror=http_error(404), origin=b"z" * 100)
+
+    with pytest.raises(ValueError, match="pinned"):
+        download(url, tmp_path / "x.tar.gz")
+
+    assert not (tmp_path / "x.tar.gz").exists()
+    assert not list(tmp_path.glob("*.part"))
+
+
 # ─── open_split ──────────────────────────────────────────────────────────────
 
 

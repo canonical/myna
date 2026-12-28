@@ -39,6 +39,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import gzip
+import hashlib
 import json
 import subprocess
 import tarfile
@@ -56,6 +57,16 @@ from myna.testbed.corpus import stamp_corpus
 
 RATE = 16_000
 BASE_URL = "https://www.openslr.org/resources/12"
+# openslr.org answers 503 for hours at a time. Tarballs we mirror (same bytes,
+# CC-BY-4.0) are fetched from the mirror first and checked against the pinned
+# sha256, and openslr.org stays the fallback.
+MIRROR_URL = "https://github.com/canonical/myna/releases/download/corpus-librispeech-dev-clean"
+MIRRORED = {
+    f"{BASE_URL}/dev-clean.tar.gz": (
+        f"{MIRROR_URL}/dev-clean.tar.gz",
+        "76f87d090650617fca0cac8f88b9416e0ebf80350acb97b343a85fa903728ab3",
+    ),
+}
 LICENSE = "CC-BY-4.0"
 N_NOISE = 2
 
@@ -120,9 +131,21 @@ def download(url: str, dest: Path) -> Path:
         )
 
     part = dest.with_suffix(dest.suffix + ".part")
-    print(f"downloading {url}  ({(expected or 0) >> 20 or '~330'} MB)\n  -> {dest}")
+    mirror, pinned = MIRRORED.get(url, (None, None))
     try:
-        _fetch_with_retry(url, part)
+        if mirror:
+            print(f"downloading {mirror}\n  -> {dest}")
+            try:
+                _fetch_with_retry(mirror, part)
+                _check_sha256(part, pinned)
+            except (OSError, ValueError) as error:
+                print(f"\n  mirror failed ({error}); falling back to {url}")
+                mirror = None
+        if not mirror:
+            print(f"downloading {url}  ({(expected or 0) >> 20 or '~330'} MB)\n  -> {dest}")
+            _fetch_with_retry(url, part)
+            if pinned:
+                _check_sha256(part, pinned)
     except BaseException:
         # Includes KeyboardInterrupt: a half-written .part left behind is the
         # whole failure mode this function exists to prevent.
@@ -130,6 +153,15 @@ def download(url: str, dest: Path) -> Path:
         raise
     part.replace(dest)
     return dest
+
+
+def _check_sha256(path: Path, want: str) -> None:
+    digest = hashlib.sha256()
+    with path.open("rb") as f:
+        while block := f.read(1 << 20):
+            digest.update(block)
+    if digest.hexdigest() != want:
+        raise ValueError(f"sha256 {digest.hexdigest()} is not the pinned {want}")
 
 
 # The host answered 503 to two CI builds within the hour; it comes back.

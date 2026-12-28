@@ -120,15 +120,18 @@ jobs:
       - if: matrix.arch == 'amd64'
         name: Download LibriSpeech dev-clean
         run: |
-          url=https://www.openslr.org/resources/12/dev-clean.tar.gz
+          sha=76f87d090650617fca0cac8f88b9416e0ebf80350acb97b343a85fa903728ab3
           file=.cache/librispeech/dev-clean.tar.gz
           mkdir -p .cache/librispeech
-          want=$(curl -fsSI --retry 8 --retry-all-errors --retry-delay 15 "$url" | tr -d '\r' | sed -n 's/^[Cc]ontent-[Ll]ength: *//p')
-          [ -n "$want" ] || { echo "no size from $url"; exit 1; }
-          if [ "$(stat -c %s "$file" 2>/dev/null || echo 0)" != "$want" ]; then
-              curl -fL --retry 8 --retry-all-errors --retry-delay 15 -o "$file" "$url"
+          if ! echo "$sha  $file" | sha256sum -c --quiet 2>/dev/null; then
+              for url in \
+                  https://github.com/canonical/myna/releases/download/corpus-librispeech-dev-clean/dev-clean.tar.gz \
+                  https://www.openslr.org/resources/12/dev-clean.tar.gz; do
+                  curl -fL --retry 8 --retry-all-errors --retry-delay 15 -o "$file" "$url" || continue
+                  echo "$sha  $file" | sha256sum -c --quiet && break
+              done
           fi
-          [ "$(stat -c %s "$file")" = "$want" ]
+          echo "$sha  $file" | sha256sum -c
       - uses: actions/cache@v6
         with:
           path: ~/apt-archives
