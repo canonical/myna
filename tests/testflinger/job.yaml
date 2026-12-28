@@ -45,14 +45,27 @@ test_data:
         [ $up = 1 ] || { echo "no ssh after the reboot" >&2; exit 1; }
     fi
     # The sweep can be quiet for longer than output_timeout.
-    (while sleep 300; do echo "heartbeat $(date -Is)"; done) &
+    # Each side job ends its own sleep when killed: a sleep left behind keeps
+    # this script's output open, and the job then sits in 'test' with nothing
+    # to read until output_timeout ends it with no artifacts.
+    (
+        trap 'kill $s 2>/dev/null; exit 0' TERM
+        while :; do
+            sleep 300 & s=$!
+            wait $s
+            echo "heartbeat $(date -Is)"
+        done
+    ) &
     HB=$!
     ssh -n $D hostname > artifacts/machine
     # A suite that outlives its own limit (its processes in uninterruptible
     # sleep ignore timeout) is looked at from here before the job's limit
     # takes the machine away.
     (
-        sleep $((__TEST_SECS__ + 300))
+        exec >/dev/null 2>&1
+        trap 'kill $s 2>/dev/null; exit 0' TERM
+        sleep $((__TEST_SECS__ + 300)) & s=$!
+        wait $s
         timeout 180 ssh -n -o ConnectTimeout=20 $D 'sudo myna/tests/testflinger/stall-dump.sh' > artifacts/stall.log 2>&1
     ) &
     WD=$!
