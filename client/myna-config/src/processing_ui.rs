@@ -38,6 +38,12 @@ pub enum Action {
     Restart,
 }
 
+/// How long what the daemon stopped saying is believed to be coming back.
+#[cfg(not(test))]
+const GRACE: std::time::Duration = std::time::Duration::from_secs(5);
+#[cfg(test)]
+const GRACE: std::time::Duration = std::time::Duration::from_millis(400);
+
 pub struct ProcessingUi {
     pub(crate) settings: gio::Settings,
     /// The Dictation tab's navigation, and the others that hold setups.
@@ -56,6 +62,8 @@ pub struct ProcessingUi {
     /// is kept, so a press that began on it still lands.
     row_keys: RefCell<Vec<String>>,
     pub(crate) served: RefCell<Vec<Served>>,
+    /// What the daemon said it lost, waiting out [`GRACE`] before it counts.
+    settling: RefCell<std::collections::HashMap<&'static str, glib::SourceId>>,
     /// The speech models that offer a choice of engine, as the daemon
     /// last published them.
     pub(crate) engines: RefCell<Vec<myna_graphs::engines::ModelEngines>>,
@@ -98,7 +106,7 @@ pub struct ProcessingUi {
     pub(crate) model_hub: RefCell<Option<std::rc::Weak<dyn ModelHub>>>,
     /// What the daemon says each caption is doing; `None` when it says
     /// nothing (not running, or too old to publish it).
-    live: RefCell<Option<Vec<crate::captions_live::Live>>>,
+    pub(crate) live: RefCell<Option<Vec<crate::captions_live::Live>>>,
     /// The audio nodes a source chip lists; connected once, at startup.
     sources: RefCell<Option<Rc<dyn myna_control::sources::SourceCatalog>>>,
     /// Each model's name, whether in use and whether switching to, as the
@@ -210,6 +218,7 @@ impl ProcessingUi {
             rows: RefCell::default(),
             row_keys: RefCell::default(),
             served: RefCell::default(),
+            settling: RefCell::default(),
             engines: RefCell::default(),
             voices: RefCell::default(),
             diarizing: RefCell::default(),
@@ -291,11 +300,9 @@ impl ProcessingUi {
         myna_control::text_models::follow({
             let ui = Rc::downgrade(&ui);
             move |served| {
-                if let Some(ui) = ui.upgrade()
-                    && *ui.served.borrow() != served
-                {
-                    *ui.served.borrow_mut() = served;
-                    ui.refresh();
+                if let Some(ui) = ui.upgrade() {
+                    let gone = served.is_empty();
+                    ui.hear("served", |ui| &ui.served, served, gone);
                 }
             }
         });
@@ -304,10 +311,8 @@ impl ProcessingUi {
             move |json| {
                 if let Some(ui) = ui.upgrade() {
                     let voices = crate::voice_row::parse(json.as_deref());
-                    if *ui.voices.borrow() != voices {
-                        *ui.voices.borrow_mut() = voices;
-                        ui.refresh();
-                    }
+                    let gone = voices.is_empty();
+                    ui.hear("voices", |ui| &ui.voices, voices, gone);
                 }
             }
         });
@@ -322,10 +327,8 @@ impl ProcessingUi {
                         );
                     }
                     let diarizing = crate::diarization_row::parse(json.as_deref());
-                    if *ui.diarizing.borrow() != diarizing {
-                        *ui.diarizing.borrow_mut() = diarizing;
-                        ui.refresh();
-                    }
+                    let gone = diarizing.is_none();
+                    ui.hear("diarizing", |ui| &ui.diarizing, diarizing, gone);
                 }
             }
         });
@@ -905,6 +908,38 @@ impl ProcessingUi {
         *self.model_hub.borrow_mut() = Some(hub);
     }
 
+    /// Take in what the daemon says of `what`. Its saying nothing is held
+    /// for [`GRACE`] first: a daemon that restarts says nothing and then
+    /// everything again, and the pages must keep the widgets a press began
+    /// on through it.
+    pub(crate) fn hear<T: PartialEq + 'static>(
+        self: &Rc<Self>,
+        what: &'static str,
+        slot: fn(&Self) -> &RefCell<T>,
+        new: T,
+        gone: bool,
+    ) {
+        if let Some(waiting) = self.settling.borrow_mut().remove(what) {
+            waiting.remove();
+        }
+        if *slot(self).borrow() == new {
+            return;
+        }
+        if !gone {
+            *slot(self).borrow_mut() = new;
+            self.refresh();
+            return;
+        }
+        let ui = Rc::downgrade(self);
+        let id = glib::timeout_add_local_once(GRACE, move || {
+            let Some(ui) = ui.upgrade() else { return };
+            ui.settling.borrow_mut().remove(what);
+            *slot(&ui).borrow_mut() = new;
+            ui.refresh();
+        });
+        self.settling.borrow_mut().insert(what, id);
+    }
+
     /// The models or the one in use changed: redraw open setup editors when
     /// what their chips show did, not on every install percentage.
     pub fn models_changed(self: &Rc<Self>) {
@@ -1083,7 +1118,7 @@ impl ProcessingUi {
         clippy::too_many_lines,
         reason = "pre-existing long function; tracked for burn-down in split-config-monoliths-and-tighten-layering"
     )]
-    fn refresh(self: &Rc<Self>) {
+    pub(crate) fn refresh(self: &Rc<Self>) {
         let tabs = self.tabs.borrow().clone();
         for tab in tabs {
             tab.refresh(self);
