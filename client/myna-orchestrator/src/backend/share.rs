@@ -40,6 +40,7 @@ const SYSTEM_DIR: &str = "/run/myna/providers";
 pub struct ProviderDirs {
     dirs: Vec<PathBuf>,
     watch_mounts: bool,
+    picks_first: bool,
 }
 
 impl ProviderDirs {
@@ -47,6 +48,7 @@ impl ProviderDirs {
         Self {
             dirs,
             watch_mounts: false,
+            picks_first: false,
         }
     }
 
@@ -62,6 +64,16 @@ impl ProviderDirs {
     }
 
     fn discover_from(
+        flags: Vec<PathBuf>,
+        env: Option<&str>,
+        runtime: Option<&str>,
+        flatpak_id: Option<&str>,
+    ) -> Self {
+        let sandboxed = flatpak_id.is_some_and(|id| !id.is_empty());
+        Self::search(flags, env, runtime, flatpak_id).picking_first(sandboxed)
+    }
+
+    fn search(
         flags: Vec<PathBuf>,
         env: Option<&str>,
         runtime: Option<&str>,
@@ -103,12 +115,26 @@ impl ProviderDirs {
         self
     }
 
+    /// With several speech models serving and none asked for, take the first
+    /// in name order instead of failing. A packaging with no connect step (a
+    /// Flatpak starts every engine its user installed) has no other way to
+    /// choose; a setup that names a model still gets that one.
+    #[must_use]
+    pub fn picking_first(mut self, picks: bool) -> Self {
+        self.picks_first = picks;
+        self
+    }
+
     pub fn dirs(&self) -> &[PathBuf] {
         &self.dirs
     }
 
     pub fn watch_mounts(&self) -> bool {
         self.watch_mounts
+    }
+
+    pub fn picks_first(&self) -> bool {
+        self.picks_first
     }
 }
 
@@ -287,6 +313,7 @@ fn resolve_with(
     match (iter.next(), iter.next()) {
         (None, _) => Err(ResolveError::NotConnected(unusable)),
         (Some(only), None) => Ok(only),
+        (Some(first), Some(_)) if dirs.picks_first() => Ok(first),
         (Some(first), Some(second)) => Err(ResolveError::Ambiguous(
             [first, second]
                 .into_iter()
@@ -911,6 +938,41 @@ mod tests {
             "2 models are connected (myna-parakeet, myna-whisper); connect only one"
         );
         assert!(matches!(err, ResolveError::Ambiguous(names) if names.len() == 2));
+    }
+
+    /// A Flatpak has no connect step to choose with: with two engines
+    /// installed it dictates with the first by name, and a setup that names
+    /// the other still gets the other.
+    #[test]
+    fn a_sandbox_with_two_providers_takes_the_first() {
+        let path = tmpdir();
+        let _a = serving(&path, "provider", "myna-parakeet");
+        let _b = serving(&path, "provider-2", "myna-whisper");
+        let dir = ProviderDirs::from(path).picking_first(true);
+        assert_eq!(
+            super::resolve(&dir).expect("the first").id.as_deref(),
+            Some("myna-parakeet")
+        );
+        let asked = resolve_for(&dir, Some("myna-whisper")).expect("the one asked for");
+        assert_eq!(asked.id.as_deref(), Some("myna-whisper"));
+    }
+
+    #[test]
+    fn a_flatpak_picks_first_and_the_rest_do_not() {
+        let id =
+            |flatpak_id| ProviderDirs::discover_from(Vec::new(), None, Some("/rt"), flatpak_id);
+        assert!(id(Some("com.x.App")).picks_first());
+        assert!(!id(None).picks_first());
+        let flagged = ProviderDirs::discover_from(
+            vec![PathBuf::from("/d")],
+            None,
+            Some("/rt"),
+            Some("com.x.App"),
+        );
+        assert!(
+            flagged.picks_first(),
+            "a flag names where, not how to choose"
+        );
     }
 
     /// Shares are read in name order, so messages do not reshuffle with the
