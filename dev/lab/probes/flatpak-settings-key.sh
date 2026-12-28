@@ -8,7 +8,7 @@
 #       uinput-keys.py en-sentence.wav shot-driver.py steps.txt.
 #       Run with BINS="bin=myna-desktop:myna-desktop bin=myna-config:myna-config"
 #       FP_PREBUILT=1 FP_GNOME=50.
-# shellcheck disable=SC2012,SC2016,SC2086,SC2329 # ls of known names, remote quoting, word lists
+# shellcheck disable=SC2012,SC2016,SC2024,SC2086,SC2329 # ls of known names, remote quoting, word lists
 cd ~/lab || exit 1
 # shellcheck source=dev/lab/probes/flatpak-lib.sh
 source ./flatpak-lib.sh
@@ -18,6 +18,11 @@ OBJ=/com/canonical/Myna/Dictation
 session_env
 field_up
 chmod +x ./myna-desktop ./myna-config
+if [ ! -p keys.fifo ]; then
+    mkfifo keys.fifo
+    sudo setsid python3 uinput-keys.py keys.fifo > out/uinput.log 2>&1 < /dev/null &
+    for _ in $(seq 100); do grep -qx ready out/uinput.log 2>/dev/null && break; sleep 0.1; done
+fi
 prop() { gdbus call --session --dest $DAEMON --object-path $OBJ \
     --method org.freedesktop.DBus.Properties.Get $DAEMON "$1" 2>/dev/null | sed -E "s/^\(<'?([^'>]*)'?>,\)$/\1/"; }
 waiting() { local n=$1; shift; for _ in $(seq "$n"); do "$@" && return 0; sleep 1; done; return 1; }
@@ -44,7 +49,14 @@ OUT_DIR=$PWD/out APP_PID=$SETTINGS timeout 120 python3 shot-driver.py "${BEFORE[
 log "before: $(tail -n 4 out/settings-before.txt | tr '\n' ' ' | cut -c1-400)"
 grep -q "cannot set up the shortcut" out/settings-before.txt && fail "Settings still says the desktop cannot set up the shortcut"
 snapshot 2-before
-OUT_DIR=$PWD/out APP_PID=$SETTINGS timeout 60 python3 shot-driver.py activate:Set\ up > out/settings-press.txt 2>&1
+mapfile -t PRESS < <(cat steps-press.txt 2>/dev/null || echo "activate:Set up")
+if [ "${PRESS[0]}" = request ]; then
+    # Settings' first page is onboarding, which an image without IBus holds at
+    # its second step: ask as its button would.
+    gdbus call --session --dest $DAEMON --object-path $OBJ --method $DAEMON.RequestShortcut > out/settings-press.txt 2>&1
+else
+    OUT_DIR=$PWD/out APP_PID=$SETTINGS timeout 60 python3 shot-driver.py "${PRESS[@]}" > out/settings-press.txt 2>&1
+fi
 log "pressed Set up: exit $?"
 sleep 4
 snapshot 3-dialog
@@ -58,6 +70,21 @@ OUT_DIR=$PWD/out APP_PID=$SETTINGS timeout 120 python3 shot-driver.py "${AFTER[@
 grep -q "'Set up'" out/settings-after.txt && fail "Settings still offers Set up once the key is bound"
 grep -q "cannot set up the shortcut" out/settings-after.txt && fail "Settings says the desktop cannot set up the shortcut"
 log "after: $(tail -n 4 out/settings-after.txt | tr '\n' ' ' | cut -c1-400)"
+# The key does what the row says: a real Super+T reaches the daemon, with the
+# field focused and the clip playing, as in a dictation.
+key ctrl+w
+sleep 2
+mic_up en-sentence.wav
+clear_field
+snapshot 5-field
+key super+t
+waiting 30 state_is recording; log "Super+T -> state=$(prop State)"
+state_is recording || fail "Super+T did not start dictation: state=$(prop State)"
+key super+t
+waiting 30 state_is idle; log "Super+T again -> state=$(prop State)"
+sleep 2
+log "FIELD AFTER THE KEY PRESSES: '$(typed)'"
+mic_down
 journalctl --user --no-pager -o cat > out/journal.txt 2>&1
 flatpak kill "$APPID" 2>/dev/null
 log "done$([ "$FAILED" = 0 ] || echo ", with failures")"
