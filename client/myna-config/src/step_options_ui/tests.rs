@@ -611,18 +611,41 @@ fn tab_after_renaming_a_command_stays_on_its_row() {
     });
 }
 
+/// Run the main loop until `done`, which a fixed pump cannot promise on a
+/// loaded machine.
+fn until(what: &str, done: impl Fn() -> bool) {
+    let context = glib::MainContext::default();
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !done() {
+        assert!(std::time::Instant::now() < end, "never happened: {what}");
+        if !context.iteration(false) {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+}
+
 #[test]
 fn a_redraw_stays_scrolled_where_it_was() {
     crate::ui::on_gtk_thread(|| {
         let (ui, page, _) = setup(&[]);
         let window = shown(&ui, &page);
         window.set_default_size(800, 300);
-        pump(300);
         let scroll = scrolled(page.content.upcast_ref()).expect("a scrolled page");
-        scroll.vadjustment().set_value(200.0);
+        let adjustment = scroll.vadjustment();
+        // The window resizes when the display server says so, and a page
+        // that still fits clamps the scroll to the top.
+        until("the page scrolls by more than 200", || {
+            adjustment.upper() > adjustment.page_size() + 200.0
+        });
+        adjustment.set_value(200.0);
+        until("the page rests where it was scrolled", || {
+            (adjustment.value() - 200.0).abs() < 0.5
+        });
         click_into(&page, "opt-url");
-        let before = scroll.vadjustment().value();
-        assert!(before > 0.0);
+        until("the field is scrolled into view", || {
+            adjustment.value() > 0.0
+        });
+        let before = adjustment.value();
         page.change(Change::Set {
             key: "on".into(),
             value: "false".into(),
