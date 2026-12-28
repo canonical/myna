@@ -235,6 +235,39 @@ class Press(Patched):
         self.assertEqual(self.looked, 3)
 
 
+class PressUntilGone(Press):
+    def shows(self, *answers):
+        """What a lookup of the button finds after each press: a node while it
+        is there, None once it left."""
+        seen = iter(answers)
+        self.patch("find_spec", lambda _: next(seen))
+
+    def test_a_press_that_took_effect_is_not_repeated(self):
+        live = Node()
+        self.finds(live)
+        self.shows(live, None)
+        driver.press_until_gone("Remove Translation")
+        self.assertEqual((live.presses, self.looked), (1, 1))
+        self.assertFalse(self.log.exists())
+
+    def test_a_swallowed_press_is_pressed_again_and_logged(self):
+        first, second = Node(), Node()
+        self.finds(first, second)
+        self.shows(*[first] * 40, None)
+        driver.press_until_gone("Remove Translation")
+        self.assertEqual((first.presses, second.presses), (1, 1))
+        self.assertIn("press 1 of 3 took no effect", self.log.read_text())
+
+    def test_a_button_that_never_goes_fails_by_name(self):
+        nodes = [Node() for _ in range(3)]
+        self.finds(*nodes)
+        self.shows(*[nodes[0]] * 120)
+        with self.assertRaises(SystemExit) as stop:
+            driver.press_until_gone("Remove Translation")
+        self.assertIn("'Remove Translation'", str(stop.exception))
+        self.assertEqual([n.presses for n in nodes], [1, 1, 1])
+
+
 class FailedStep(Patched):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

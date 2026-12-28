@@ -229,7 +229,7 @@ step 8 "Plugins removes a whole add-on"
 shot --polkit allow --monitor "processing-addon-$REL" \
     waitfor:Diagnostics "waitfor:Add Setup" "click:Plugins@list item" \
     "waitfor:Remove Translation" shot:$S/11-addon.png \
-    "activate:Remove Translation" \
+    "activate-gone:Remove Translation" \
     "$(slowpoll "! snap list myna-translation")" \
     "gone:Remove Translation" "waitfor:Install Translation" shot:$S/13-addon-removed.png \
     || { echo "removing an add-on failed" >&2; FAILED=1; }
