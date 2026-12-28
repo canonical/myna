@@ -522,11 +522,18 @@ fn a_new_row_is_added_and_a_duplicate_is_flagged_as_typed() {
 
 /// `page` on screen, so its widgets can hold focus.
 fn shown(ui: &Rc<ProcessingUi>, page: &StepSettings) -> gtk::Window {
+    shown_at(ui, page, 900)
+}
+
+/// `shown`, with the window `height` tall from the first map. Resizing a
+/// window that is already up waits on the display server, which a loaded
+/// machine can take longer over than a test is willing to.
+fn shown_at(ui: &Rc<ProcessingUi>, page: &StepSettings, height: i32) -> gtk::Window {
     let nav = ui.nav();
     let window = gtk::Window::builder()
         .child(&nav)
         .default_width(800)
-        .default_height(900)
+        .default_height(height)
         .build();
     window.present();
     pump(500);
@@ -658,12 +665,10 @@ fn a_scroll_to_a_reachable_place_is_immediate() {
 fn a_redraw_stays_scrolled_where_it_was() {
     crate::ui::on_gtk_thread(|| {
         let (ui, page, _) = setup(&[]);
-        let window = shown(&ui, &page);
-        window.set_default_size(800, 300);
+        let window = shown_at(&ui, &page, 300);
         let scroll = scrolled(page.content.upcast_ref()).expect("a scrolled page");
         let adjustment = scroll.vadjustment();
-        // The window resizes when the display server says so, and a page
-        // that still fits clamps the scroll to the top.
+        // A page that still fits clamps the scroll to the top.
         until("the page scrolls by more than 200", || {
             adjustment.upper() > adjustment.page_size() + 200.0
         });
