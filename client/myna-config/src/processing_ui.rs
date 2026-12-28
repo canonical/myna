@@ -63,7 +63,10 @@ pub struct ProcessingUi {
     row_keys: RefCell<Vec<String>>,
     pub(crate) served: RefCell<Vec<Served>>,
     /// What the daemon said it lost, waiting out [`GRACE`] before it counts.
-    settling: RefCell<std::collections::HashMap<&'static str, glib::SourceId>>,
+    pub(crate) settling: RefCell<std::collections::HashMap<&'static str, glib::SourceId>>,
+    /// How many times the daemon has been heard of anything.
+    #[cfg(test)]
+    pub(crate) heard: Cell<u32>,
     /// The speech models that offer a choice of engine, as the daemon
     /// last published them.
     pub(crate) engines: RefCell<Vec<myna_graphs::engines::ModelEngines>>,
@@ -219,6 +222,8 @@ impl ProcessingUi {
             row_keys: RefCell::default(),
             served: RefCell::default(),
             settling: RefCell::default(),
+            #[cfg(test)]
+            heard: Cell::default(),
             engines: RefCell::default(),
             voices: RefCell::default(),
             diarizing: RefCell::default(),
@@ -919,6 +924,8 @@ impl ProcessingUi {
         new: T,
         gone: bool,
     ) {
+        #[cfg(test)]
+        self.heard.set(self.heard.get() + 1);
         if let Some(waiting) = self.settling.borrow_mut().remove(what) {
             waiting.remove();
         }

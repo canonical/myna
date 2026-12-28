@@ -6,7 +6,7 @@
 
 use crate::captions_live::{Live, Standing};
 use crate::processing_ui::ProcessingUi;
-use crate::processing_ui::tests::{all, installed, pump, settle};
+use crate::processing_ui::tests::{all, installed, pump, settle, settle_layout};
 use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;
@@ -14,10 +14,15 @@ use myna_graphs::graphs::{Graphs, Kind};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// Let the followers of the daemon's properties say their first word, which
-/// is that no daemon answers, before a test sets the state it audits.
-fn quiet() {
-    pump(1000);
+/// Wait for the followers of the daemon's properties to say their first
+/// word, which is that no daemon answers, before a test sets the state it
+/// audits.
+fn quiet(ui: &Rc<ProcessingUi>) {
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while ui.heard.get() < 3 && std::time::Instant::now() < end {
+        pump(10);
+    }
+    assert!(ui.heard.get() >= 3, "the daemon was not heard of");
 }
 
 /// What a person can press, flip or choose.
@@ -117,7 +122,7 @@ pub(crate) fn unrealized_during(place: &gtk::Widget, act: impl FnOnce()) -> Vec<
         .build();
     window.set_child(Some(place));
     window.present();
-    pump(400);
+    settle_layout(&window);
     let mut inside = Vec::new();
     all(place, &mut inside);
     let gone = Rc::new(RefCell::new(Vec::new()));
@@ -128,7 +133,7 @@ pub(crate) fn unrealized_during(place: &gtk::Widget, act: impl FnOnce()) -> Vec<
         widget.connect_unrealize(move |_| gone.borrow_mut().push(name.clone()));
     }
     act();
-    pump(400);
+    settle();
     let found = gone.borrow().clone();
     window.set_child(gtk::Widget::NONE);
     window.destroy();
@@ -149,7 +154,7 @@ fn populated(
     build: impl Fn() -> (Rc<ProcessingUi>, gtk::Widget),
 ) -> (Rc<ProcessingUi>, gtk::Widget) {
     let (ui, place) = build();
-    quiet();
+    quiet(&ui);
     populate(&ui);
     ui.refresh();
     (ui, place)
@@ -209,7 +214,7 @@ fn a_daemon_bounce_leaves_each_setup_editor_in_place() {
             .into_iter()
             .map(|kind| {
                 let (ui, _page) = installed(&Graphs::shipped());
-                quiet();
+                quiet(&ui);
                 populate(&ui);
                 ui.add_graph(kind);
                 settle();
@@ -228,7 +233,7 @@ fn a_daemon_bounce_leaves_each_ready_made_editor_in_place() {
             .into_iter()
             .map(|id| {
                 let (ui, _page) = installed(&Graphs::shipped());
-                quiet();
+                quiet(&ui);
                 populate(&ui);
                 crate::graph_editor_ui::open(&ui, id);
                 settle();
@@ -244,7 +249,7 @@ fn a_daemon_bounce_leaves_each_ready_made_editor_in_place() {
 fn a_daemon_bounce_leaves_the_plugins_page_in_place() {
     crate::ui::on_gtk_thread(|| {
         let (ui, _page) = installed(&Graphs::shipped());
-        quiet();
+        quiet(&ui);
         populate(&ui);
         crate::plugins_ui::open(&ui, None);
         settle();
@@ -257,11 +262,38 @@ fn a_daemon_bounce_leaves_the_plugins_page_in_place() {
 fn a_daemon_that_stays_away_is_believed_after_the_grace() {
     crate::ui::on_gtk_thread(|| {
         let (ui, _page) = installed(&Graphs::shipped());
-        quiet();
+        quiet(&ui);
         populate(&ui);
         ui.hear("served", |ui| &ui.served, Vec::new(), true);
         assert!(!ui.served.borrow().is_empty(), "held, not yet believed");
         pump(700);
         assert!(ui.served.borrow().is_empty(), "away for good: believed");
+    });
+}
+
+#[test]
+fn removing_the_last_add_on_shows_at_once() {
+    crate::ui::on_gtk_thread(|| {
+        let (ui, _page) = installed(&Graphs::shipped());
+        quiet(&ui);
+        populate(&ui);
+        ui.forget_removed("myna-translation", None);
+        assert_eq!(ui.served.borrow().len(), 1, "one add-on left, at once");
+        ui.forget_removed("myna-text", None);
+        assert!(ui.served.borrow().is_empty(), "the last one gone, at once");
+        ui.hear("served", |ui| &ui.served, Vec::new(), true);
+        assert!(ui.settling.borrow().is_empty(), "nothing is waiting");
+    });
+}
+
+#[test]
+fn a_list_that_shrinks_but_keeps_a_provider_applies_at_once() {
+    crate::ui::on_gtk_thread(|| {
+        let (ui, _page) = installed(&Graphs::shipped());
+        quiet(&ui);
+        populate(&ui);
+        let fewer = vec![ui.served.borrow()[0].clone()];
+        ui.hear("served", |ui| &ui.served, fewer, false);
+        assert_eq!(ui.served.borrow().len(), 1);
     });
 }
