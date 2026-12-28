@@ -587,12 +587,14 @@ fn check_held(supervisors: &Rc<[Shared]>) {
 const NOTICE_WAIT: Duration = Duration::from_secs(30);
 
 /// Ask snapd the moment it records that it holds a refresh back, not at the
-/// next poll: the poll is five minutes. A wait that comes back at once (no
-/// snapd, or one that does not know notices) is not repeated before the poll.
+/// next poll: the poll is five minutes. A wait that fails (snapd restarting,
+/// absent, or one that does not know notices) is repeated after a rest that
+/// grows to the poll, so a restart costs seconds and a missing snapd hardly
+/// anything.
 fn follow_notices(supervisors: &Rc<[Shared]>) {
     let supervisors = Rc::clone(supervisors);
     glib::spawn_future_local(async move {
-        let mut after: Option<String> = None;
+        let (mut after, mut failures): (Option<String>, u32) = (None, 0);
         loop {
             let (socket, seen) = (snapd::socket(), after.clone());
             let began = std::time::Instant::now();
@@ -601,29 +603,54 @@ fn follow_notices(supervisors: &Rc<[Shared]>) {
             })
             .await
             .unwrap_or(snapd::Notice::Unavailable);
-            let (next, ask, pause) = after_notice(notice, began.elapsed());
-            if next.is_some() {
-                after = next;
+            let step = after_notice(notice, began.elapsed(), failures, snapd::poll());
+            if step.next.is_some() {
+                after = step.next;
             }
-            if ask {
+            failures = step.failures;
+            if step.ask {
                 check_held(&supervisors);
             }
-            if pause {
-                glib::timeout_future(snapd::poll()).await;
+            if let Some(rest) = step.rest {
+                glib::timeout_future(rest).await;
             }
         }
     });
 }
 
-/// What one wait for a notice leads to: the time to wait after next (kept
-/// when there is none new), whether to ask snapd about the snap now, and
-/// whether to rest until the poll because the wait came back at once.
-fn after_notice(notice: snapd::Notice, took: Duration) -> (Option<String>, bool, bool) {
-    let (next, ask) = match notice {
-        snapd::Notice::At(at) => (Some(at), true),
-        snapd::Notice::Quiet | snapd::Notice::Unavailable => (None, false),
+/// What one wait for a notice leads to.
+#[derive(Debug, PartialEq, Eq)]
+struct Step {
+    /// The time to wait after next, when there is a new one.
+    next: Option<String>,
+    /// Whether to ask snapd about the snap now.
+    ask: bool,
+    /// How long to rest before the next wait, if it failed.
+    rest: Option<Duration>,
+    /// Failed waits in a row.
+    failures: u32,
+}
+
+fn after_notice(notice: snapd::Notice, took: Duration, failures: u32, cap: Duration) -> Step {
+    let failed = match notice {
+        snapd::Notice::Unavailable => true,
+        snapd::Notice::Quiet => took < Duration::from_secs(1),
+        snapd::Notice::At(_) => false,
     };
-    (next, ask, took < Duration::from_secs(1))
+    let rest = failed.then(|| {
+        Duration::from_secs(5)
+            .saturating_mul(1 << failures.min(10))
+            .min(cap)
+    });
+    Step {
+        ask: matches!(notice, snapd::Notice::At(_)),
+        next: match notice {
+            snapd::Notice::At(at) => Some(at),
+            _ => None,
+        },
+        rest,
+        failures: if failed { failures + 1 } else { 0 },
+    }
 }
 
 /// Stop what the host runs and leave.
@@ -828,19 +855,39 @@ mod tests {
     }
 
     #[test]
-    fn a_notice_asks_at_once_and_a_wait_that_fails_fast_rests() {
-        let slow = Duration::from_secs(30);
-        let (next, ask, pause) = after_notice(snapd::Notice::At("t".into()), slow);
-        assert_eq!((next.as_deref(), ask, pause), (Some("t"), true, false));
+    fn a_notice_asks_at_once_and_a_failed_wait_rests_longer_each_time() {
+        let (slow, cap) = (Duration::from_secs(30), Duration::from_secs(300));
+        let got = after_notice(snapd::Notice::At("t".into()), Duration::ZERO, 3, cap);
         assert_eq!(
-            after_notice(snapd::Notice::Quiet, slow),
-            (None, false, false)
+            got,
+            Step {
+                next: Some("t".into()),
+                ask: true,
+                rest: None,
+                failures: 0
+            }
         );
+        let quiet = after_notice(snapd::Notice::Quiet, slow, 2, cap);
+        assert_eq!((quiet.ask, quiet.rest, quiet.failures), (false, None, 0));
+        let rests: Vec<_> = (0..8)
+            .map(|n| after_notice(snapd::Notice::Unavailable, slow, n, cap).rest)
+            .collect();
+        let secs = |s| Some(Duration::from_secs(s));
         assert_eq!(
-            after_notice(snapd::Notice::Unavailable, Duration::ZERO),
-            (None, false, true)
+            rests,
+            [
+                secs(5),
+                secs(10),
+                secs(20),
+                secs(40),
+                secs(80),
+                secs(160),
+                secs(300),
+                secs(300)
+            ]
         );
-        assert!(after_notice(snapd::Notice::At("t".into()), Duration::ZERO).2);
+        let fast = after_notice(snapd::Notice::Quiet, Duration::ZERO, 0, cap);
+        assert_eq!((fast.rest, fast.failures), (secs(5), 1));
     }
 
     #[test]
