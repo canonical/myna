@@ -583,9 +583,14 @@ jobs:
           # Shards source the marker: BRANCH is a space-separated list.
           printf "ok=%s\nbranch='%s'\n" "$ok" "$BRANCH" > late-ready/marker
           cat late-ready/marker
+          # The name says how it ended and in which attempt: a marker outlives
+          # its attempt, and a rerun's shards must not take a failure that was
+          # built again (e2e-tests/ci-wait.sh).
+          echo "name=late-ready-$([ "$ok" = 1 ] && echo ok || echo failed)-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+        id: marker
       - uses: actions/upload-artifact@v7
         with:
-          name: late-ready
+          name: ${{ steps.marker.outputs.name }}
           path: late-ready/marker
           overwrite: true
           retention-days: 1
@@ -781,12 +786,14 @@ jobs:
       # and the config binary. One artifact asked for conditionally, not the
       # jobs list (ci-wait.sh).
       - name: Wait for the builds
+        id: wait
         run: e2e-tests/ci-wait.sh
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          LATE_ATTEMPT: ${{ github.run_attempt }}
       - uses: actions/download-artifact@v8
         with:
-          name: late-ready
+          name: ${{ steps.wait.outputs.artifact }}
           path: late-ready
       - name: A build failed
         run: |
