@@ -286,10 +286,18 @@ EOF
     [ -z "$enable" ] || on "gsettings set org.gnome.shell enabled-extensions \"$enable\""
     on 'gsettings set org.gnome.shell disable-user-extensions false'
     lxc exec "$VM" -- systemctl start gdm3
-    for _ in $(seq 60); do
-        new=$(lxc exec "$VM" -- pgrep -u ubuntu -x gnome-shell 2>/dev/null)
+    # The autologin session can open with no Shell in it (run 52216400810:
+    # session opened, no gnome-session, nothing for 5 minutes). Once more.
+    local try
+    for try in 1 2; do
+        for _ in $(seq 60); do
+            new=$(lxc exec "$VM" -- pgrep -u ubuntu -x gnome-shell 2>/dev/null)
+            [ -n "$new" ] && [ "$new" != "$old" ] && break
+            sleep 2
+        done
         [ -n "$new" ] && [ "$new" != "$old" ] && break
-        sleep 2
+        echo "note: no new GNOME Shell 120 s after gdm3 started (try $try)" >&2
+        [ "$try" = 2 ] || { lxc exec "$VM" -- systemctl restart gdm3; sleep 5; }
     done
     for _ in $(seq 60); do
         on "$(session_up)" >/dev/null 2>&1 && break
