@@ -24,9 +24,7 @@ class Server:
             def do_GET(self):
                 outer.seen.append(self.headers.get("If-None-Match"))
                 outer.paths.append(self.path)
-                code, headers, body = (
-                    outer.answers.pop(0) if outer.answers else outer.last
-                )
+                code, headers, body = outer.answers.pop(0) if outer.answers else outer.last
                 outer.last = (code, headers, body)
                 self.send_response(code)
                 for k, v in headers.items():
@@ -149,9 +147,7 @@ class CiWaitTest(unittest.TestCase):
         self.assertIn("artifact=late-ready-ok-2", run.output)
 
     def test_an_ok_marker_of_an_earlier_attempt_serves_a_rerun_of_one_shard(self):
-        run, _ = wait(
-            [(200, {}, EMPTY), (200, {}, EMPTY), (200, {}, READY)], LATE_ATTEMPT="2"
-        )
+        run, _ = wait([(200, {}, EMPTY), (200, {}, EMPTY), (200, {}, READY)], LATE_ATTEMPT="2")
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertIn("artifact=late-ready-ok-1", run.output)
 
