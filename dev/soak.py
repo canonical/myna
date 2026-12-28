@@ -11,7 +11,8 @@ dev/soak_report.py judges the drift after the warm-up.
     flock -s ~/perf-gate.lock uv run --project server --isolated --no-dev \\
         --extra parakeet --extra benchmarker python dev/soak.py --engine parakeet --hours 4
 
-The whisper backend wants ``--extra whisper`` and ``--model`` a CTranslate2 model dir.
+The whisper backend wants ``--extra whisper`` and ``--model`` a CTranslate2 model dir;
+the nemotron backend wants ``--extra nemotron`` and ``--model`` its ONNX model dir.
 """
 
 from __future__ import annotations
@@ -63,7 +64,7 @@ def clips(manifest: Path) -> list[Path]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--engine", choices=("parakeet", "whisper"), default="parakeet")
+    ap.add_argument("--engine", choices=("parakeet", "whisper", "nemotron"), default="parakeet")
     ap.add_argument("--hours", type=float, default=4.0)
     ap.add_argument("--period", type=float, default=20.0)
     ap.add_argument("--sample-every", type=float, default=60.0)
@@ -92,10 +93,11 @@ def main(argv: list[str] | None = None) -> int:
     default_model = {
         "parakeet": perf_gate.CACHE / "models/parakeet-tdt-0.6b-v3-int8",
         "whisper": None,
+        "nemotron": None,
     }[args.engine]
     model = args.model or default_model
     if model is None:
-        ap.error("--model is required for whisper")
+        ap.error(f"--model is required for {args.engine}")
     tree = args.tree.resolve()
     found = clips(args.manifest)
     if not found:
