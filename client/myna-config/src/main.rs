@@ -15,6 +15,7 @@ fn main() -> glib::ExitCode {
     let mut args: Vec<String> = raw_args.collect();
 
     myna_config::init_i18n();
+    myna_config::gtk_complaints::install();
 
     match myna_config::take_runtime(&mut args) {
         Ok(Some(kind)) => myna_control::adapters::choose(kind),

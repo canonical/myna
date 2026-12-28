@@ -16,6 +16,7 @@ mod daemon_owner;
 mod diarization_row;
 pub mod graph_editor_ui;
 pub mod graphs_ui;
+pub mod gtk_complaints;
 pub mod hud_host;
 mod kind_tabs;
 pub mod list_editor_ui;
