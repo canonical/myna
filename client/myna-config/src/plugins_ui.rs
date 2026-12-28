@@ -165,10 +165,10 @@ pub(crate) fn refresh(ui: &Rc<ProcessingUi>) {
     // Include models named by any kind of setup, not just dictation.
     let mut snaps = ui.models.borrow().clone();
     for graph in &ui.processing().graphs {
-        if let Some(snap) = &graph.model.provider {
-            if !snaps.contains(snap) {
-                snaps.push(snap.clone());
-            }
+        if let Some(snap) = &graph.model.provider
+            && !snaps.contains(snap)
+        {
+            snaps.push(snap.clone());
         }
     }
     let footer = adw::PreferencesGroup::new();

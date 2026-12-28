@@ -83,10 +83,10 @@ impl OnboardingUi {
         }
         self.watch(!self.busy.get() && !self.running.get() && polls(step, &components));
         // Going back during the pause stays back.
-        if step != Step::Components {
-            if let Some(beat) = self.beat.take() {
-                beat.remove();
-            }
+        if step != Step::Components
+            && let Some(beat) = self.beat.take()
+        {
+            beat.remove();
         }
     }
 

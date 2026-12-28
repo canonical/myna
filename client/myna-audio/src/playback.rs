@@ -142,7 +142,7 @@ impl Clip {
         let room =
             out.len() / self.frame_bytes() * usize::try_from(self.channels).unwrap_or(usize::MAX);
         let take = room.min(self.samples.len() - *cursor);
-        for (slot, sample) in out.chunks_exact_mut(SAMPLE_BYTES).zip(
+        for (slot, sample) in out.as_chunks_mut::<SAMPLE_BYTES>().0.iter_mut().zip(
             self.samples
                 .get(*cursor..*cursor + take)
                 .unwrap_or_default(),
@@ -214,14 +214,14 @@ fn attach_stream_listener(
                 if flushed {
                     return;
                 }
-                if let Some(mut buffer) = stream.dequeue_buffer() {
-                    if let Some(data) = buffer.datas_mut().first_mut() {
-                        let written = data.data().map_or(0, |out| clip.fill(cursor, out));
-                        let chunk = data.chunk_mut();
-                        *chunk.offset_mut() = 0;
-                        *chunk.stride_mut() = i32::try_from(clip.frame_bytes()).unwrap_or(i32::MAX);
-                        *chunk.size_mut() = u32::try_from(written).unwrap_or(u32::MAX);
-                    }
+                if let Some(mut buffer) = stream.dequeue_buffer()
+                    && let Some(data) = buffer.datas_mut().first_mut()
+                {
+                    let written = data.data().map_or(0, |out| clip.fill(cursor, out));
+                    let chunk = data.chunk_mut();
+                    *chunk.offset_mut() = 0;
+                    *chunk.stride_mut() = i32::try_from(clip.frame_bytes()).unwrap_or(i32::MAX);
+                    *chunk.size_mut() = u32::try_from(written).unwrap_or(u32::MAX);
                 }
                 if *cursor == clip.samples.len() {
                     flushed = true;

@@ -109,7 +109,9 @@ mod tests {
     }
 
     fn samples(pcm: &[u8]) -> Vec<i16> {
-        pcm.chunks_exact(2)
+        pcm.as_chunks::<2>()
+            .0
+            .iter()
             .map(|b| i16::from_le_bytes([b[0], b[1]]))
             .collect()
     }

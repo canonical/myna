@@ -303,12 +303,11 @@ fn gradient_chain_covers_0_to_1() {
     let mut positions: Vec<(f64, f64)> = Vec::new();
     for line in declarations.lines() {
         let t = line.trim();
-        if let Some(rest) = t.strip_prefix("if (t >= ") {
-            if let Some((from, rest)) = rest.split_once(" && t <= ") {
-                if let Some(to) = rest.strip_suffix(") {") {
-                    positions.push((from.parse().unwrap(), to.parse().unwrap()));
-                }
-            }
+        if let Some(rest) = t.strip_prefix("if (t >= ")
+            && let Some((from, rest)) = rest.split_once(" && t <= ")
+            && let Some(to) = rest.strip_suffix(") {")
+        {
+            positions.push((from.parse().unwrap(), to.parse().unwrap()));
         }
     }
     assert!(

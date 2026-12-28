@@ -214,10 +214,10 @@ impl Tab {
             self.group.add(&none);
             rows.push(none);
         }
-        if let Some(name) = focused {
-            if let Some(row) = rows.iter().find(|r| r.widget_name() == name) {
-                row.grab_focus();
-            }
+        if let Some(name) = focused
+            && let Some(row) = rows.iter().find(|r| r.widget_name() == name)
+        {
+            row.grab_focus();
         }
         *self.rows.borrow_mut() = rows;
     }

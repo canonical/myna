@@ -94,10 +94,10 @@ fn built(ui: &Rc<ProcessingUi>) -> Option<(adw::PreferencesGroup, Rc<SaveAudio>)
     let id = this.settings.connect_changed(None, {
         let this = Rc::downgrade(&this);
         move |_, key| {
-            if [KEY_SAVE, KEY_FOLDER].contains(&key) {
-                if let Some(this) = this.upgrade() {
-                    this.refresh();
-                }
+            if [KEY_SAVE, KEY_FOLDER].contains(&key)
+                && let Some(this) = this.upgrade()
+            {
+                this.refresh();
             }
         }
     });

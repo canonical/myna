@@ -111,13 +111,11 @@ fn cardinal(words: &[&str]) -> Option<(u64, usize)> {
         let rest = words.get(used..).unwrap_or_default();
         // "and" only links a hundred or a scale to what follows it.
         let and = usize::from(used > 0 && after_scale && rest.first() == Some(&"and"));
-        if after_scale {
-            if let Some((n, len)) = rest.get(and..).and_then(below_hundred) {
-                group += n;
-                used += and + len;
-                after_scale = false;
-                continue;
-            }
+        if after_scale && let Some((n, len)) = rest.get(and..).and_then(below_hundred) {
+            group += n;
+            used += and + len;
+            after_scale = false;
+            continue;
         }
         let Some(&next) = rest.first() else { break };
         if next == "hundred" && !after_scale && (1..100).contains(&group) {
@@ -177,7 +175,7 @@ fn grouped(n: u64) -> String {
     }
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(c);
@@ -319,14 +317,15 @@ fn cardinal_change(toks: &[Tok<'_>], at: usize, run: &Run<'_>) -> Option<Change>
         return None;
     }
     // "the nineteen sixties", "the twenty twenties".
-    if matches!(n, 19 | 20) && used == 1 {
-        if let Some(tens) = run.words.get(1).and_then(|w| decade(w)) {
-            return Some(Change {
-                from: at,
-                len: run.tokens(2)?,
-                word: format!("{}s", n * 100 + tens),
-            });
-        }
+    if matches!(n, 19 | 20)
+        && used == 1
+        && let Some(tens) = run.words.get(1).and_then(|w| decade(w))
+    {
+        return Some(Change {
+            from: at,
+            len: run.tokens(2)?,
+            word: format!("{}s", n * 100 + tens),
+        });
     }
     // "a twenty second delay" may be 20 seconds or a 22nd: leave it.
     // A compound ordinal after it ("twenty twenty first") is a number of
@@ -345,17 +344,18 @@ fn cardinal_change(toks: &[Tok<'_>], at: usize, run: &Run<'_>) -> Option<Change>
     }
     // A year said in pairs: "twenty twenty six", "nineteen eighty four".
     let mut year = false;
-    if matches!(n, 19 | 20) && used == 1 && !compound {
-        if let Some((rest, len)) = run
+    if matches!(n, 19 | 20)
+        && used == 1
+        && !compound
+        && let Some((rest, len)) = run
             .words
             .get(used..)
             .and_then(below_hundred)
             .filter(|(r, _)| *r >= 10)
-        {
-            n = n * 100 + rest;
-            used += len;
-            year = true;
-        }
+    {
+        n = n * 100 + rest;
+        used += len;
+        year = true;
     }
     let mut digits = if year { n.to_string() } else { grouped(n) };
     let word = |i: usize| run.words.get(i).copied().unwrap_or_default();

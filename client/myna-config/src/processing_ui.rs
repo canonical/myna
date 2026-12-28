@@ -291,11 +291,11 @@ impl ProcessingUi {
         myna_control::text_models::follow({
             let ui = Rc::downgrade(&ui);
             move |served| {
-                if let Some(ui) = ui.upgrade() {
-                    if *ui.served.borrow() != served {
-                        *ui.served.borrow_mut() = served;
-                        ui.refresh();
-                    }
+                if let Some(ui) = ui.upgrade()
+                    && *ui.served.borrow() != served
+                {
+                    *ui.served.borrow_mut() = served;
+                    ui.refresh();
                 }
             }
         });
@@ -1530,12 +1530,12 @@ pub fn open_web(from: &gtk::Widget, url: &str) {
     let window = from.root().and_downcast::<gtk::Window>();
     let toast = from.ancestor(adw::ToastOverlay::static_type());
     gtk::UriLauncher::new(url).launch(window.as_ref(), gio::Cancellable::NONE, move |result| {
-        if result.is_err() {
-            if let Some(overlay) = toast.and_downcast::<adw::ToastOverlay>() {
-                overlay.add_toast(crate::ui::error_toast(&gettextrs::gettext(
-                    "Could not open the web browser",
-                )));
-            }
+        if result.is_err()
+            && let Some(overlay) = toast.and_downcast::<adw::ToastOverlay>()
+        {
+            overlay.add_toast(crate::ui::error_toast(&gettextrs::gettext(
+                "Could not open the web browser",
+            )));
         }
     });
 }

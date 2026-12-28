@@ -124,13 +124,13 @@ fn visit(root: &gtk::Widget) {
     watch(root);
     if let Some(label) = root.downcast_ref::<gtk::Label>() {
         keep_whole(label);
-    } else if let Some(view) = root.downcast_ref::<gtk::TextView>() {
-        if matches!(
+    } else if let Some(view) = root.downcast_ref::<gtk::TextView>()
+        && matches!(
             view.wrap_mode(),
             gtk::WrapMode::Char | gtk::WrapMode::WordChar
-        ) {
-            view.set_wrap_mode(gtk::WrapMode::Word);
-        }
+        )
+    {
+        view.set_wrap_mode(gtk::WrapMode::Word);
     }
     let mut child = root.first_child();
     while let Some(widget) = child {
@@ -716,13 +716,13 @@ pub(crate) mod audit {
                         break;
                     }
                 }
-            } else if let Some(view) = widget.downcast_ref::<gtk::TextView>() {
-                if matches!(
+            } else if let Some(view) = widget.downcast_ref::<gtk::TextView>()
+                && matches!(
                     view.wrap_mode(),
                     gtk::WrapMode::Char | gtk::WrapMode::WordChar
-                ) {
-                    found.push(format!("text view breaks words: {:?}", view.type_().name()));
-                }
+                )
+            {
+                found.push(format!("text view breaks words: {:?}", view.type_().name()));
             }
         }
         found

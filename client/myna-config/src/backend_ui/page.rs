@@ -624,10 +624,10 @@ fn build_row_widget(
                 .update_property(&[gtk::accessible::Property::Description(description)]);
             combo.set_sensitive(editable);
             show_row_progress(combo.upcast_ref(), progress);
-            if let ConfigValue::Text(current) = value {
-                if let Some(index) = choices.iter().position(|choice| choice == current) {
-                    combo.set_selected(u32::try_from(index).unwrap_or(u32::MAX));
-                }
+            if let ConfigValue::Text(current) = value
+                && let Some(index) = choices.iter().position(|choice| choice == current)
+            {
+                combo.set_selected(u32::try_from(index).unwrap_or(u32::MAX));
             }
             let choices = choices.to_vec();
             combo.connect_selected_notify(move |row| {

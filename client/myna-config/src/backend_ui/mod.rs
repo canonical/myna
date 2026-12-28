@@ -318,10 +318,11 @@ impl BackendUi {
     /// left: showing reads the model's settings, leaving cancels the read.
     pub fn set_backend_shown(self: &Rc<Self>, shown: bool) {
         let name = self.shown_backend();
-        if self.backend_tab_shown.replace(shown) && !shown {
-            if let Some(name) = &name {
-                self.controller.cancel_page(name);
-            }
+        if self.backend_tab_shown.replace(shown)
+            && !shown
+            && let Some(name) = &name
+        {
+            self.controller.cancel_page(name);
         }
         if let Some(name) = name.filter(|_| shown) {
             self.trigger_snapshot(&name);

@@ -22,10 +22,10 @@ pub trait LocaleSource {
 pub fn preferred_languages(source: &dyn LocaleSource) -> Vec<String> {
     let mut languages: Vec<String> = Vec::new();
     for name in source.language_names() {
-        if let Some(language) = normalize_locale(&name) {
-            if !languages.contains(&language) {
-                languages.push(language);
-            }
+        if let Some(language) = normalize_locale(&name)
+            && !languages.contains(&language)
+        {
+            languages.push(language);
         }
     }
     if languages.is_empty() {

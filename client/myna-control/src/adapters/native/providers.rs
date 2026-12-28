@@ -73,10 +73,10 @@ pub fn scan(dirs: &ProviderDirs) -> Vec<Published> {
         // A directory may itself be one provider's share.
         shares.push(dir.clone());
         for share in shares {
-            if let Some(published) = read(&share) {
-                if !found.iter().any(|known| known.id == published.id) {
-                    found.push(published);
-                }
+            if let Some(published) = read(&share)
+                && !found.iter().any(|known| known.id == published.id)
+            {
+                found.push(published);
             }
         }
     }

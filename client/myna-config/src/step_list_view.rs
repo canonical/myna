@@ -295,10 +295,10 @@ fn ask_link(row: &adw::ActionRow, status: &str, request: &myna_control::addons::
 }
 
 fn subtitle_label(widget: &gtk::Widget) -> Option<gtk::Label> {
-    if let Some(label) = widget.downcast_ref::<gtk::Label>() {
-        if label.has_css_class("subtitle") {
-            return Some(label.clone());
-        }
+    if let Some(label) = widget.downcast_ref::<gtk::Label>()
+        && label.has_css_class("subtitle")
+    {
+        return Some(label.clone());
     }
     let mut child = widget.first_child();
     while let Some(next) = child {

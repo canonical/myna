@@ -119,10 +119,10 @@ impl StepSettings {
             let (this, change) = (Rc::downgrade(self), set_closure(row));
             move |switch| {
                 let value = if switch.is_active() { "true" } else { "false" };
-                if let Some(this) = this.upgrade() {
-                    if this.params_value(&change.0) != value {
-                        drop(this.change(change.1(value.to_owned())));
-                    }
+                if let Some(this) = this.upgrade()
+                    && this.params_value(&change.0) != value
+                {
+                    drop(this.change(change.1(value.to_owned())));
                 }
             }
         });
@@ -161,10 +161,10 @@ impl StepSettings {
             let change = set_closure(row);
             move |combo| {
                 let at = usize::try_from(combo.selected()).unwrap_or(usize::MAX);
-                if at != selected {
-                    if let (Some(this), Some(value)) = (this.upgrade(), values.get(at)) {
-                        drop(this.change(change.1(value.clone())));
-                    }
+                if at != selected
+                    && let (Some(this), Some(value)) = (this.upgrade(), values.get(at))
+                {
+                    drop(this.change(change.1(value.clone())));
                 }
             }
         });
@@ -376,10 +376,10 @@ impl StepSettings {
                 if text == was {
                     return;
                 }
-                if let Some(this) = this.upgrade() {
-                    if let Err(why) = this.change(change.1(text)) {
-                        this.rejected(&view, &why);
-                    }
+                if let Some(this) = this.upgrade()
+                    && let Err(why) = this.change(change.1(text))
+                {
+                    this.rejected(&view, &why);
                 }
             }
         });

@@ -156,12 +156,11 @@ fn typelib_paths() -> Vec<PathBuf> {
     if let Ok(output) = Command::new("pkg-config")
         .args(["--variable=typelibdir", "gobject-introspection-1.0"])
         .output()
+        && output.status.success()
     {
-        if output.status.success() {
-            let path = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-            if !path.is_empty() {
-                paths.push(PathBuf::from(path));
-            }
+        let path = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        if !path.is_empty() {
+            paths.push(PathBuf::from(path));
         }
     }
     paths.sort();

@@ -122,18 +122,17 @@ impl<'ast> Visit<'ast> for DroppedErrors {
         let method = node.method.to_string();
         if ERROR_CLOSURE_METHODS.contains(&method.as_str()) {
             for arg in &node.args {
-                if let syn::Expr::Closure(closure) = arg {
-                    if closure.inputs.len() == 1
-                        && closure
-                            .inputs
-                            .first()
-                            .is_some_and(|input| is_ignored_binding(input, method == "map_err"))
-                    {
-                        self.found.push((
-                            node.method.span().start().line,
-                            format!(".{method}(|_...| ...) throws the error away"),
-                        ));
-                    }
+                if let syn::Expr::Closure(closure) = arg
+                    && closure.inputs.len() == 1
+                    && closure
+                        .inputs
+                        .first()
+                        .is_some_and(|input| is_ignored_binding(input, method == "map_err"))
+                {
+                    self.found.push((
+                        node.method.span().start().line,
+                        format!(".{method}(|_...| ...) throws the error away"),
+                    ));
                 }
             }
         }
@@ -141,19 +140,16 @@ impl<'ast> Visit<'ast> for DroppedErrors {
     }
 
     fn visit_expr_call(&mut self, node: &'ast syn::ExprCall) {
-        if let syn::Expr::Path(func) = &*node.func {
-            if func.path.is_ident("drop") {
-                if let Some(arg) = node.args.first() {
-                    if let syn::Expr::MethodCall(call) = unwrap_await(arg) {
-                        if RESULT_CALLS.contains(&call.method.to_string().as_str()) {
-                            self.found.push((
-                                call.method.span().start().line,
-                                format!("drop(....{}()) throws its Result away", call.method),
-                            ));
-                        }
-                    }
-                }
-            }
+        if let syn::Expr::Path(func) = &*node.func
+            && func.path.is_ident("drop")
+            && let Some(arg) = node.args.first()
+            && let syn::Expr::MethodCall(call) = unwrap_await(arg)
+            && RESULT_CALLS.contains(&call.method.to_string().as_str())
+        {
+            self.found.push((
+                call.method.span().start().line,
+                format!("drop(....{}()) throws its Result away", call.method),
+            ));
         }
         visit::visit_expr_call(self, node);
     }

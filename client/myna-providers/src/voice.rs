@@ -208,10 +208,12 @@ async fn sentences(
                 .ok_or_else(|| unavailable("it sent no sentence"))?;
             let mut bytes = vec![0; samples * 2];
             from.read_exact(&mut bytes).await.map_err(unavailable)?;
-            let pairs = bytes.chunks_exact(2);
             Ok::<_, SpeakError>(Some(
-                pairs
-                    .filter_map(|pair| pair.try_into().ok().map(i16::from_le_bytes))
+                bytes
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|&pair| i16::from_le_bytes(pair))
                     .collect(),
             ))
         };

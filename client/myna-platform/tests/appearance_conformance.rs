@@ -62,7 +62,7 @@ impl Appearance for Reference {
             accent: None,
             reduced_motion: desk.reduced_motion
                 || self.flaw == Flaw::StartsReduced
-                || (self.flaw == Flaw::ReadingsDrift && desk.reads.get() % 2 == 0),
+                || (self.flaw == Flaw::ReadingsDrift && desk.reads.get().is_multiple_of(2)),
             high_contrast: desk.high_contrast,
             prefers_dark: desk.dark || self.flaw == Flaw::StartsDark,
         }

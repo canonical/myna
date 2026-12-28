@@ -352,21 +352,21 @@ fn collect_literal_cuts(
                 && words
                     .get(after..)
                     .is_some_and(|w| commands.iter().any(|e| w.starts_with(&e.said)));
-            if named {
-                if let (Some(first_tok), Some(last_tok)) = (
+            if named
+                && let (Some(first_tok), Some(last_tok)) = (
                     clause.get(from).and_then(|&i| toks.get(i)),
                     after
                         .checked_sub(1)
                         .and_then(|i| clause.get(i))
                         .and_then(|&i| toks.get(i)),
-                ) {
-                    let space = text
-                        .get(last_tok.end..)
-                        .and_then(|s| s.chars().next())
-                        .filter(|c| *c == ' ');
-                    let to = last_tok.end + space.map_or(0, char::len_utf8);
-                    cuts.push((first_tok.start, to));
-                }
+                )
+            {
+                let space = text
+                    .get(last_tok.end..)
+                    .and_then(|s| s.chars().next())
+                    .filter(|c| *c == ' ');
+                let to = last_tok.end + space.map_or(0, char::len_utf8);
+                cuts.push((first_tok.start, to));
             }
         }
     }
@@ -389,12 +389,11 @@ fn build_fired_command(
     while before > 0 && toks.get(before - 1).is_some_and(|t| t.kind == Kind::Space) {
         before -= 1;
     }
-    if before > 0 {
-        if let Some(mark) = toks.get(before - 1).filter(|t| t.kind == Kind::Mark) {
-            if !tok_text(mark).contains(STOPS) || is_punctuation(run) {
-                before -= 1;
-            }
-        }
+    if before > 0
+        && let Some(mark) = toks.get(before - 1).filter(|t| t.kind == Kind::Mark)
+        && (!tok_text(mark).contains(STOPS) || is_punctuation(run))
+    {
+        before -= 1;
     }
     let mut after = last + 1;
     while toks.get(after).is_some_and(|t| t.kind == Kind::Space) {

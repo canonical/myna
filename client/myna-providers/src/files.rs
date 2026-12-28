@@ -290,10 +290,10 @@ impl FileJobs {
             .announce
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(tx) = announce.as_ref() {
-            if tx.send(FileResult { name, ..result }).is_err() {
-                myna_core::dbg_log!("files", "file result listener dropped");
-            }
+        if let Some(tx) = announce.as_ref()
+            && tx.send(FileResult { name, ..result }).is_err()
+        {
+            myna_core::dbg_log!("files", "file result listener dropped");
         }
     }
 }
@@ -1110,42 +1110,42 @@ mod tests {
                 return;
             };
             while let Some(Ok(msg)) = ws.next().await {
-                if let Message::Text(txt) = msg {
-                    if let Ok(parsed) = serde_json::from_str::<ClientMessage>(&txt) {
-                        match parsed {
-                            ClientMessage::SessionStart { mode, .. } => {
-                                let ready = ServerMessage::SessionReady {
-                                    protocol: DIARIZATION_PROTOCOL.to_owned(),
-                                    mode,
-                                };
-                                drop(
-                                    ws.send(Message::text(serde_json::to_string(&ready).unwrap()))
-                                        .await,
-                                );
-                            }
-                            ClientMessage::AudioCommit => {
-                                let done = ServerMessage::Done {
-                                    turns: turns.clone(),
-                                };
-                                drop(
-                                    ws.send(Message::text(serde_json::to_string(&done).unwrap()))
-                                        .await,
-                                );
-                                break;
-                            }
-                            ClientMessage::Capabilities => {
-                                let cap = ServerMessage::Capabilities {
-                                    protocol: DIARIZATION_PROTOCOL.to_owned(),
-                                    model: "mock".to_owned(),
-                                    modes: vec![DiarizationMode::Offline],
-                                    sample_rate_hz: 16_000,
-                                    max_speakers: 8,
-                                };
-                                drop(
-                                    ws.send(Message::text(serde_json::to_string(&cap).unwrap()))
-                                        .await,
-                                );
-                            }
+                if let Message::Text(txt) = msg
+                    && let Ok(parsed) = serde_json::from_str::<ClientMessage>(&txt)
+                {
+                    match parsed {
+                        ClientMessage::SessionStart { mode, .. } => {
+                            let ready = ServerMessage::SessionReady {
+                                protocol: DIARIZATION_PROTOCOL.to_owned(),
+                                mode,
+                            };
+                            drop(
+                                ws.send(Message::text(serde_json::to_string(&ready).unwrap()))
+                                    .await,
+                            );
+                        }
+                        ClientMessage::AudioCommit => {
+                            let done = ServerMessage::Done {
+                                turns: turns.clone(),
+                            };
+                            drop(
+                                ws.send(Message::text(serde_json::to_string(&done).unwrap()))
+                                    .await,
+                            );
+                            break;
+                        }
+                        ClientMessage::Capabilities => {
+                            let cap = ServerMessage::Capabilities {
+                                protocol: DIARIZATION_PROTOCOL.to_owned(),
+                                model: "mock".to_owned(),
+                                modes: vec![DiarizationMode::Offline],
+                                sample_rate_hz: 16_000,
+                                max_speakers: 8,
+                            };
+                            drop(
+                                ws.send(Message::text(serde_json::to_string(&cap).unwrap()))
+                                    .await,
+                            );
                         }
                     }
                 }

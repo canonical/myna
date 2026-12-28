@@ -478,10 +478,10 @@ fn apply_discovery(
 
     let mut structure_changed = !removed.is_empty();
     for provider in &removed {
-        if let Some(mut entry) = inner.pages.remove(provider) {
-            if let Some(token) = entry.inflight_token.take() {
-                token.cancel();
-            }
+        if let Some(mut entry) = inner.pages.remove(provider)
+            && let Some(token) = entry.inflight_token.take()
+        {
+            token.cancel();
         }
     }
 

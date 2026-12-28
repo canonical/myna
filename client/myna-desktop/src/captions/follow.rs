@@ -208,10 +208,10 @@ impl Follow {
     fn adopt(&mut self, edited: Graph) {
         let was = std::mem::replace(&mut self.graph, edited);
         if speaks(&was) != speaks(&self.graph) || was.voice != self.graph.voice {
-            if self.speech.take().is_some() {
-                if let Some(speaker) = self.sessions.speaker() {
-                    speaker.hush();
-                }
+            if self.speech.take().is_some()
+                && let Some(speaker) = self.sessions.speaker()
+            {
+                speaker.hush();
             }
             self.init_speech();
         }
