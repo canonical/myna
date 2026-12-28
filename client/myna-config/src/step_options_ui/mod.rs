@@ -358,8 +358,7 @@ impl StepSettings {
             focus_again(&widget, selection);
         }
         if let (Some(scroll), Some(at)) = (scroll, at) {
-            // Once the new rows have their height.
-            glib::idle_add_local_once(move || scroll.set_value(at));
+            focus::scroll_back(&scroll, at);
         }
     }
 

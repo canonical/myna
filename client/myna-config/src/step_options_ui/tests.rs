@@ -625,6 +625,36 @@ fn until(what: &str, done: impl Fn() -> bool) {
 }
 
 #[test]
+fn a_scroll_waits_for_the_page_to_grow_tall_enough() {
+    crate::ui::on_gtk_thread(|| {
+        let page = gtk::Adjustment::new(0.0, 0.0, 100.0, 1.0, 10.0, 50.0);
+        let before_the_layout = gtk::Adjustment::new(0.0, 0.0, 100.0, 1.0, 10.0, 50.0);
+        before_the_layout.set_value(200.0);
+        assert_eq!(
+            before_the_layout.value(),
+            50.0,
+            "setting it on the short page, as the redraw once did, stops at the old end"
+        );
+        focus::scroll_back(&page, 200.0);
+        assert_eq!(page.value(), 0.0, "a page this short cannot reach it");
+        page.set_upper(400.0);
+        assert_eq!(page.value(), 200.0);
+        page.set_value(30.0);
+        page.set_upper(500.0);
+        assert_eq!(page.value(), 30.0, "the wait ends once it has scrolled");
+    });
+}
+
+#[test]
+fn a_scroll_to_a_reachable_place_is_immediate() {
+    crate::ui::on_gtk_thread(|| {
+        let page = gtk::Adjustment::new(0.0, 0.0, 400.0, 1.0, 10.0, 50.0);
+        focus::scroll_back(&page, 200.0);
+        assert_eq!(page.value(), 200.0);
+    });
+}
+
+#[test]
 fn a_redraw_stays_scrolled_where_it_was() {
     crate::ui::on_gtk_thread(|| {
         let (ui, page, _) = setup(&[]);
