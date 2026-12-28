@@ -45,6 +45,10 @@ RATE = 16_000
 WINDOW_S = 3.0
 MIN_PROBABILITY = 0.8
 MIN_AGREEMENT = 0.7
+# Two windows that agree on a language outside Parakeet's, one of them sure,
+# the other between this and MIN_AGREEMENT, are not a verdict yet: a third
+# window, centred on the seam between them, decides.
+UNSURE_FLOOR = 0.5
 # Audio this far ahead of the clock at the first window is a buffered push.
 BURST_AHEAD_S = 1.0
 # Speech starts where three seconds have half their frames within 20 dB of the
@@ -150,6 +154,9 @@ def verdict(first: tuple[str, float], second: tuple[str, float]) -> str | None:
     false flags; at 0.8 and 0.7 the same, with Korean 39 of 39 (clean) kept,
     Japanese 23 to 28, Chinese 32 to 34, Hindi 7 to 12; at 0.8 and 0.6
     Lithuanian (0.92, 0.63) and Maltese (0.99, 0.64) clips start to flag.
+    A pair short of that at 0.5 or more on one side goes to a third window
+    (see `undecided`): a Korean dictation scored 0.68 and 0.99 and passed
+    unflagged.
     """
     (a, pa), (b, pb) = first, second
     if (
@@ -160,6 +167,26 @@ def verdict(first: tuple[str, float], second: tuple[str, float]) -> str | None:
     ):
         return a
     return None
+
+
+def undecided(first: tuple[str, float], second: tuple[str, float]) -> bool:
+    """Whether a third window should be heard: two windows name the same
+    language outside Parakeet's and one is sure of it, but the other is not
+    sure enough for `verdict`.
+
+    The third window, centred on the seam of the first two, must name the
+    language at MIN_AGREEMENT or more. Measured on the same FLEURS clips
+    (25 supported locales, 40 clips each, clean and in 5 dB babble, two
+    window starts: 3656 sessions): 0 false flags with or without it, and 4
+    more of 146 Korean, 12 more of 155 Japanese, 6 more of 144 Hindi
+    sessions flagged."""
+    (a, pa), (b, pb) = first, second
+    return (
+        a == b
+        and a not in PARAKEET_LANGUAGES
+        and max(pa, pb) >= MIN_PROBABILITY
+        and UNSURE_FLOOR <= min(pa, pb) < MIN_AGREEMENT
+    )
 
 
 _N_FFT = 400
@@ -317,7 +344,10 @@ class LanguageGuard:
                 else self._detect
             )
             self._task = asyncio.ensure_future(
-                self._decide([audio[:step], audio[step : 2 * step]], detect)
+                self._decide(
+                    [audio[:step], audio[step : 2 * step], audio[step // 2 : step // 2 + step]],
+                    detect,
+                )
             )
 
     def _find_onset(self) -> None:
@@ -346,6 +376,10 @@ class LanguageGuard:
                 with zone("guard.detect"):
                     heard.append(detect(windows[1].astype(np.float32) / 32768.0))
                 flagged = verdict(heard[0], heard[1])
+                if flagged is None and undecided(heard[0], heard[1]):
+                    with zone("guard.detect"):
+                        heard.append(detect(windows[2].astype(np.float32) / 32768.0))
+                    flagged = verdict(max(heard[:2], key=lambda h: h[1]), heard[2])
             else:
                 flagged = None
             log.info(
