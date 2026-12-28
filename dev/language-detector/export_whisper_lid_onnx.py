@@ -32,12 +32,14 @@ rows, which leaves the 52k-row vocabulary out: about 45 MB as int8 against
 languages.json (the language codes, in the decoder's output order) and
 mel-filters.npy (the 80 x 201 filterbank the feature extractor uses).
 
-The encoder takes 10 s of mel frames, not the 30 s Whisper was trained on:
-the window the guard listens to is 3 s, and the other 27 s of padding were
-nine tenths of the detector's time. On FLEURS, first windows and rule as in
-``language_guard.verdict`` (875 clips of Parakeet's languages, clean and in
-5 dB babble, 96 of other languages), false flags went from 1 to 0 and
-catches went from 71 and 56 to 71 and 57. See ``.kb/language-guard.md``.
+The encoder takes 7 s of mel frames, not the 30 s Whisper was trained on:
+the window the guard listens to is 3 s, and the padding was most of the
+detector's time (142 ms a window at 10 s, 95 ms at 7 s, one thread). On FLEURS,
+first windows and the rule as in ``language_guard.verdict`` (25 supported
+languages and 11 others, 15 clips each, clean and in 5 dB babble) 7 s keeps
+every catch within one session per language and flags the same clean clips;
+one Maltese clip in babble reads as Arabic at 7 s and not at 10 s, and does not
+recur on 1053 other babble sessions. See ``.kb/language-guard.md``.
 """
 
 from __future__ import annotations
@@ -58,8 +60,8 @@ REPO = "openai/whisper-base"
 REVISION = "e37978b90ca9030d5170a5c07aadb050351a65bb"
 # What a staged directory says it was made from: the checkpoint, and this
 # script's output format (bump it when the files change shape).
-STAMP = f"{REPO}@{REVISION}+onnx2"
-FRAMES = 1000  # mel frames of 10 ms the encoder takes (10 s)
+STAMP = f"{REPO}@{REVISION}+onnx3"
+FRAMES = 700  # mel frames of 10 ms the encoder takes (7 s)
 
 
 class Encoder(torch.nn.Module):

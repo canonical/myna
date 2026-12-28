@@ -14,8 +14,8 @@ ROOT=${PERF_NIGHTLY_ROOT:-$HOME/myna-perf-nightly}
 URL=${PERF_NIGHTLY_URL:-https://github.com/canonical/myna.git}
 LOCK=${PERF_GATE_LOCK:-$HOME/perf-gate.lock}
 LOCK_WAIT=${PERF_NIGHTLY_LOCK_WAIT:-10800}
-# The language detector measured with: the 10 s (onnx2) export, which is what ships.
-GUARD=${PERF_NIGHTLY_GUARD:-$HOME/.cache/myna/models/whisper-base-lid-onnx-onnx2}
+# The language detector measured with: the 7 s (onnx3) export, which is what ships.
+GUARD=${PERF_NIGHTLY_GUARD:-$HOME/.cache/myna/models/whisper-base-lid-onnx-onnx3}
 UNFIT_RETRIES=${PERF_NIGHTLY_UNFIT_RETRIES:-3}
 UNFIT_SLEEP=${PERF_NIGHTLY_UNFIT_SLEEP:-1200}
 
