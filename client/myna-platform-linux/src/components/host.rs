@@ -217,6 +217,21 @@ impl<S> HostComponents<S> {
     }
 }
 
+/// Whether this process runs in a Flatpak sandbox, which cannot see the
+/// host's programs or processes.
+pub fn sandboxed() -> bool {
+    Path::new("/.flatpak-info").exists()
+}
+
+/// What a sandbox can tell of the `IBus` the host runs: the bus answers.
+pub fn sandboxed_ibus_status() -> ComponentStatus {
+    if crate::inject::ibus::bus_answers() {
+        ComponentStatus::Active
+    } else {
+        ComponentStatus::Unavailable
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Host {
     /// The session's environment: `GTK_IM_MODULE`, `XMODIFIERS`.

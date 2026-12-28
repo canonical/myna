@@ -297,6 +297,28 @@ async fn hand_back(conn: &Connection, engine: &str, state: &EngineState) {
 /// Hand the person's engine back at startup if a daemon that died with ours
 /// global left it owed. The connection is otherwise opened by the first
 /// press, and until then `IBus` has no global engine at all.
+/// Whether an `IBus` daemon answers on the address this session names: its
+/// socket accepts a connection. A sandbox cannot see the daemon's process,
+/// only this.
+pub fn bus_answers() -> bool {
+    bus_answers_in(&|name| std::env::var(name).ok())
+}
+
+fn bus_answers_in(env: &dyn Fn(&str) -> Option<String>) -> bool {
+    use std::os::unix::net::UnixStream;
+    let Ok(address) = address::discover_address_in(env) else {
+        return false;
+    };
+    let Some(path) = address
+        .split("path=")
+        .nth(1)
+        .and_then(|rest| rest.split(',').next())
+    else {
+        return false;
+    };
+    UnixStream::connect(address::address_path(path)).is_ok()
+}
+
 pub async fn recover_after_crash() {
     let state = EngineState::persistent();
     if !state.owes_a_hand_back() && state.last_user_engine().is_none() {

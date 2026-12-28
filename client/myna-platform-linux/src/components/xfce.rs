@@ -22,6 +22,9 @@ impl IbusSetup for ImConfig {
     const SETTINGS: &'static str = "the session settings";
 
     fn status(&self, host: &Host) -> ComponentStatus {
+        if super::host::sandboxed() {
+            return super::host::sandboxed_ibus_status();
+        }
         if !host.ibus_installed() {
             return ComponentStatus::Unavailable;
         }

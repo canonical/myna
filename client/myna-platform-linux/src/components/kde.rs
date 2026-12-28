@@ -28,6 +28,9 @@ impl IbusSetup for KwinInputMethod {
     const SETTINGS: &'static str = "System Settings";
 
     fn status(&self, host: &Host) -> ComponentStatus {
+        if super::host::sandboxed() {
+            return super::host::sandboxed_ibus_status();
+        }
         if !host.ibus_installed() {
             return ComponentStatus::Unavailable;
         }
