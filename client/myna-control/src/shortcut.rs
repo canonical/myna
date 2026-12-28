@@ -37,6 +37,27 @@ impl ShortcutState {
     }
 }
 
+/// The state of a shortcut the desktop's portal owns, from the daemon's
+/// `Setup` JSON: `None` when the portal cannot be used (the desktop has no
+/// backend, or the text says nothing), which leaves the key to the user's own
+/// command. A bound key shows the description the desktop gave it.
+pub fn observe_portal(owned: bool, setup: &str) -> Option<ShortcutState> {
+    let setup: serde_json::Value = serde_json::from_str(setup).ok()?;
+    let state = match setup.get("shortcut")?.as_str()? {
+        "bound" => {
+            let key = setup.get("trigger").and_then(serde_json::Value::as_str);
+            ShortcutState::Bound(key.unwrap_or_default().to_owned())
+        }
+        "unbound" | "pending" | "declined" => ShortcutState::Unbound,
+        _ => return None,
+    };
+    Some(if owned {
+        state
+    } else {
+        ShortcutState::NotRunning
+    })
+}
+
 /// What finishing setup does about the key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DefaultKey {
@@ -85,6 +106,29 @@ pub fn button_action(state: &ShortcutState, capturing: bool) -> ButtonAction {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_portals_setup_text_gives_the_state() {
+        let bound = r#"{"shortcut":"bound","trigger":"Super+T"}"#;
+        assert_eq!(
+            observe_portal(true, bound),
+            Some(ShortcutState::Bound("Super+T".to_owned()))
+        );
+        for text in [
+            r#"{"shortcut":"unbound"}"#,
+            r#"{"shortcut":"pending"}"#,
+            r#"{"shortcut":"declined"}"#,
+        ] {
+            assert_eq!(observe_portal(true, text), Some(ShortcutState::Unbound));
+        }
+        assert_eq!(
+            observe_portal(false, bound),
+            Some(ShortcutState::NotRunning)
+        );
+        assert_eq!(observe_portal(true, r#"{"shortcut":"unavailable"}"#), None);
+        assert_eq!(observe_portal(true, "not json"), None);
+        assert_eq!(observe_portal(true, "{}"), None);
+    }
 
     #[test]
     fn every_surface_captures_in_place() {
