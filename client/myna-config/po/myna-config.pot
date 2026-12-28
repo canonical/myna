@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-28 04:53+0000\n"
+"POT-Creation-Date: 2026-12-28 08:50+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -69,7 +69,7 @@ msgid ""
 "audio, transcripts, or filesystem paths."
 msgstr ""
 
-#: data/diagnostics-page.blp:94 src/backend_ui/diagnostics.rs:314
+#: data/diagnostics-page.blp:94
 msgid "Diagnostic report"
 msgstr ""
 
@@ -143,7 +143,7 @@ msgstr ""
 
 #: data/myna-page.blp:57 data/onboarding-components.blp:121
 #: data/onboarding-shortcut.blp:142 src/shortcut_ui.rs:519
-#: src/graphs_ui/start.rs:84 src/graphs_ui/start.rs:167 src/plugins_ui.rs:517
+#: src/graphs_ui/start.rs:84 src/graphs_ui/start.rs:167 src/plugins_ui.rs:726
 #: src/switch_wait.rs:53
 msgid "Cancel"
 msgstr ""
@@ -224,7 +224,7 @@ msgstr ""
 msgid "translator-credits"
 msgstr ""
 
-#: src/app/mod.rs:170 src/graphs_ui/models.rs:452 src/processing_ui.rs:999
+#: src/app/mod.rs:170 src/graphs_ui/models.rs:452 src/processing_ui.rs:1018
 msgid "Model Settings"
 msgstr ""
 
@@ -288,11 +288,11 @@ msgstr ""
 msgid "The model changed while it was being switched on. Try again."
 msgstr ""
 
-#: src/backend_ui/mod.rs:412 src/backend_ui/apply/mod.rs:187
+#: src/backend_ui/mod.rs:413 src/backend_ui/apply/mod.rs:187
 msgid "Wait for the current change to finish."
 msgstr ""
 
-#: src/backend_ui/mod.rs:536
+#: src/backend_ui/mod.rs:537
 msgid "Could not read the installed models."
 msgstr ""
 
@@ -430,8 +430,8 @@ msgstr ""
 
 #. TRANSLATORS: a column heading of a table in a step's settings.
 #: src/backend_ui/catalog.rs:339 src/list_editor_ui.rs:160
-#: src/step_list_view.rs:195 src/plugins_ui.rs:257 src/plugins_ui.rs:365
-#: src/plugins_ui.rs:391 src/plugins_ui.rs:518 po/task-labels.rs:23
+#: src/step_list_view.rs:195 src/plugins_ui.rs:283 src/plugins_ui.rs:568
+#: src/plugins_ui.rs:594 src/plugins_ui.rs:727 po/task-labels.rs:23
 msgid "Remove"
 msgstr ""
 
@@ -452,7 +452,7 @@ msgstr ""
 
 #: src/backend_ui/catalog.rs:683 src/diarization_row.rs:132
 #: src/voice_row/mod.rs:123 src/voice_row/mod.rs:131 src/step_list_view.rs:339
-#: src/add_step_ui.rs:180 src/plugins_ui.rs:400 src/plugins_ui.rs:450
+#: src/add_step_ui.rs:180 src/plugins_ui.rs:603 src/plugins_ui.rs:654
 msgid "Install"
 msgstr ""
 
@@ -495,84 +495,84 @@ msgstr ""
 msgid "Fastest and most accurate in its 25 languages"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:165
+#: src/backend_ui/diagnostics.rs:134
 msgid "Diagnostics copied. Paste them into the issue."
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:176 src/processing_ui.rs:1536
+#: src/backend_ui/diagnostics.rs:145 src/processing_ui.rs:1556
 msgid "Could not open the web browser"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:290
+#: src/backend_ui/diagnostics.rs:252
 msgid "Diagnostics copied to clipboard"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:319 ../myna-control/src/diagnostics/mod.rs:289
+#: src/backend_ui/diagnostics.rs:285 ../myna-control/src/diagnostics/mod.rs:289
 msgid "Dictation is not installed"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:320 ../myna-control/src/diagnostics/mod.rs:290
+#: src/backend_ui/diagnostics.rs:286 ../myna-control/src/diagnostics/mod.rs:290
 msgid "No model installed"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:321 ../myna-control/src/diagnostics/mod.rs:292
+#: src/backend_ui/diagnostics.rs:287 ../myna-control/src/diagnostics/mod.rs:292
 msgid "No input method set up"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:343
+#: src/backend_ui/diagnostics.rs:307
 msgid "Active"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:344
+#: src/backend_ui/diagnostics.rs:308
 msgid "Inactive"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:345
+#: src/backend_ui/diagnostics.rs:309
 msgid "Failed"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:347
+#: src/backend_ui/diagnostics.rs:311
 msgid "Unknown"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:436
+#: src/backend_ui/diagnostics.rs:400
 msgid "Installed snaps"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:437
+#: src/backend_ui/diagnostics.rs:401
 msgid "Model connections"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:438
+#: src/backend_ui/diagnostics.rs:402
 msgid "Model control command"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:439
+#: src/backend_ui/diagnostics.rs:403
 msgid "Model settings"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:440
+#: src/backend_ui/diagnostics.rs:404
 msgid "Model status"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:441
+#: src/backend_ui/diagnostics.rs:405
 msgid "Available models"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:442
+#: src/backend_ui/diagnostics.rs:406
 msgid "Available engines"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:448 src/backend_ui/diagnostics.rs:511
+#: src/backend_ui/diagnostics.rs:412 src/backend_ui/diagnostics.rs:475
 msgid "Applying changes…"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:450 src/backend_ui/diagnostics.rs:503
+#: src/backend_ui/diagnostics.rs:414 src/backend_ui/diagnostics.rs:467
 #: src/backend_ui/page.rs:488
 msgid "Refreshing…"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:452 src/backend_ui/diagnostics.rs:507
+#: src/backend_ui/diagnostics.rs:416 src/backend_ui/diagnostics.rs:471
 msgid "Refresh"
 msgstr ""
 
@@ -1394,7 +1394,7 @@ msgid "(none installed)"
 msgstr ""
 
 #: ../myna-control/src/diagnostics/render.rs:295 src/diarization_row.rs:94
-#: src/processing_ui.rs:786
+#: src/processing_ui.rs:805
 msgid "Speaker identification"
 msgstr ""
 
@@ -2328,7 +2328,7 @@ msgstr ""
 msgid "Modified"
 msgstr ""
 
-#: src/captions_live.rs:163 src/processing_ui.rs:847
+#: src/captions_live.rs:164 src/processing_ui.rs:866
 msgid "Could not save the change"
 msgstr ""
 
@@ -2660,7 +2660,7 @@ msgstr ""
 msgid "Voices are installed, but Myna is not connected to them"
 msgstr ""
 
-#: src/voice_row/mod.rs:127 src/plugins_ui.rs:357
+#: src/voice_row/mod.rs:127 src/plugins_ui.rs:560
 msgid "Connect"
 msgstr ""
 
@@ -2689,11 +2689,11 @@ msgstr ""
 msgid "What Myna Does to Your Words"
 msgstr ""
 
-#: src/processing_ui.rs:187 src/processing_ui.rs:1083
+#: src/processing_ui.rs:187 src/processing_ui.rs:1102
 msgid "Configure how Myna behaves with your audio."
 msgstr ""
 
-#: src/processing_ui.rs:244 src/plugins_ui.rs:58
+#: src/processing_ui.rs:244 src/plugins_ui.rs:91
 msgid "Plugins"
 msgstr ""
 
@@ -2710,103 +2710,103 @@ msgid "Waiting for the other change"
 msgstr ""
 
 #. TRANSLATORS: {addon} is a set of steps, such as "Translation".
-#: src/processing_ui.rs:709
+#: src/processing_ui.rs:719
 msgid "Could not install {addon}"
 msgstr ""
 
 #. TRANSLATORS: {addon} is a set of steps, such as "Translation".
-#: src/processing_ui.rs:735
+#: src/processing_ui.rs:745
 msgid "Could not restart {addon}"
 msgstr ""
 
 #. TRANSLATORS: {addon} is a set of steps, such as "Translation".
-#: src/processing_ui.rs:747
+#: src/processing_ui.rs:757
 msgid "Could not remove {addon}"
 msgstr ""
 
-#: src/processing_ui.rs:783 src/plugins_ui.rs:337
+#: src/processing_ui.rs:802 src/plugins_ui.rs:540
 msgid "Piper Voices"
 msgstr ""
 
-#: src/processing_ui.rs:832
+#: src/processing_ui.rs:851
 msgid ""
 "These setups come from a newer version of Myna. Update Myna Settings to edit "
 "them."
 msgstr ""
 
-#: src/processing_ui.rs:987
+#: src/processing_ui.rs:1006
 msgid ""
 "Also used by {setups}. Its settings belong to the model and apply to every "
 "setup using it."
 msgstr ""
 
 #. TRANSLATORS: the title of a speech model's settings page; {model} is its name.
-#: src/processing_ui.rs:998
+#: src/processing_ui.rs:1017
 msgid "{model} Settings"
 msgstr ""
 
-#: src/processing_ui.rs:1023
+#: src/processing_ui.rs:1042
 msgid "New caption setup"
 msgstr ""
 
-#: src/processing_ui.rs:1024
+#: src/processing_ui.rs:1043
 msgid "New setup"
 msgstr ""
 
 #. TRANSLATORS: the name of a copy of a setup; {setup} is its name.
-#: src/processing_ui.rs:1050
+#: src/processing_ui.rs:1069
 msgid "{setup} copy"
 msgstr ""
 
 #. TRANSLATORS: a graph's steps, then why it does not run yet.
-#: src/processing_ui.rs:1101 src/processing_ui.rs:1518
+#: src/processing_ui.rs:1120 src/processing_ui.rs:1537
 msgid "{steps} (needs a download)"
 msgstr ""
 
-#: src/processing_ui.rs:1207
+#: src/processing_ui.rs:1226
 msgid "In use."
 msgstr ""
 
 #. TRANSLATORS: appended to a setup's description for screen readers.
-#: src/processing_ui.rs:1215
+#: src/processing_ui.rs:1234
 msgid "Modified from the ready-made setup."
 msgstr ""
 
 #. TRANSLATORS: a setup's name for screen readers when it is the one on.
-#: src/processing_ui.rs:1224
+#: src/processing_ui.rs:1243
 msgid "{setup}, in use"
 msgstr ""
 
 #. TRANSLATORS: said by the screen reader when a setup is picked.
-#: src/processing_ui.rs:1249
+#: src/processing_ui.rs:1268
 msgid "{setup} in use"
 msgstr ""
 
-#: src/processing_ui.rs:1256
+#: src/processing_ui.rs:1275
 msgid "{setup} is experimental and works on English only"
 msgstr ""
 
 #. TRANSLATORS: names the language picker of a setup such as "Write it in another language".
-#: src/processing_ui.rs:1304
+#: src/processing_ui.rs:1323
 msgid "Language for {setup}"
 msgstr ""
 
 #. TRANSLATORS: a toast after deleting a setup; {setup} is its name.
-#: src/processing_ui.rs:1345
+#: src/processing_ui.rs:1364
 msgid "Deleted {setup}"
 msgstr ""
 
 #. TRANSLATORS: names a setup's radio button; {setup} is its name.
-#: src/processing_ui.rs:1389
+#: src/processing_ui.rs:1408
 msgid "Use {setup}"
 msgstr ""
 
-#: src/processing_ui.rs:1507
+#: src/processing_ui.rs:1526
 msgid "No steps"
 msgstr ""
 
 #. TRANSLATORS: a graph's steps, then why some do not run.
-#: src/processing_ui.rs:1522
+#: src/processing_ui.rs:1541
 msgid "{steps} (some steps cannot run)"
 msgstr ""
 
@@ -3001,87 +3001,87 @@ msgstr ""
 msgid "Voices"
 msgstr ""
 
-#: src/plugins_ui.rs:37 src/step_options_ui/renderer.rs:243
+#: src/plugins_ui.rs:70 src/step_options_ui/renderer.rs:243
 msgid "Manage Plugins"
 msgstr ""
 
-#: src/plugins_ui.rs:39
+#: src/plugins_ui.rs:72
 msgid "Install or remove speech models and more"
 msgstr ""
 
 #. TRANSLATORS: {model} is a speech model, such as "Whisper".
-#: src/plugins_ui.rs:107
+#: src/plugins_ui.rs:143
 msgid "Myna will use {model} instead."
 msgstr ""
 
 #. TRANSLATORS: {model} is a speech model, such as "Whisper", {chains} a list of setup names.
-#: src/plugins_ui.rs:111
+#: src/plugins_ui.rs:147
 msgid "Myna will use {model} instead, for {chains}."
 msgstr ""
 
-#: src/plugins_ui.rs:116
+#: src/plugins_ui.rs:152
 msgid ""
 "It is the only speech model installed. Myna cannot hear you until you "
 "install one."
 msgstr ""
 
 #. TRANSLATORS: {chains} is a list of setup names.
-#: src/plugins_ui.rs:121
+#: src/plugins_ui.rs:157
 msgid "Used by {chains}. It will need a download again."
 msgstr ""
 
-#: src/plugins_ui.rs:200
+#. TRANSLATORS: {name} is what is removed, such as "Translation".
+#: src/plugins_ui.rs:288 src/plugins_ui.rs:477 src/plugins_ui.rs:570
+#: src/plugins_ui.rs:599
+msgid "Remove {name}"
+msgstr ""
+
+#: src/plugins_ui.rs:340
 msgid "It can reach the internet."
 msgstr ""
 
 #. TRANSLATORS: {steps} is a list of processing steps.
-#: src/plugins_ui.rs:204
+#: src/plugins_ui.rs:344
 msgid "Steps: {steps}"
 msgstr ""
 
-#. TRANSLATORS: {name} is what is removed, such as "Translation".
-#: src/plugins_ui.rs:262 src/plugins_ui.rs:307 src/plugins_ui.rs:367
-#: src/plugins_ui.rs:396
-msgid "Remove {name}"
-msgstr ""
-
-#: src/plugins_ui.rs:289
+#: src/plugins_ui.rs:459
 msgid "Downloaded model"
 msgstr ""
 
-#: src/plugins_ui.rs:291
+#: src/plugins_ui.rs:461
 msgid "Needs a model to work"
 msgstr ""
 
-#: src/plugins_ui.rs:338
+#: src/plugins_ui.rs:541
 msgid "Reads text aloud for the setups that speak, offline."
 msgstr ""
 
-#: src/plugins_ui.rs:342
+#: src/plugins_ui.rs:545
 msgid "Myna is not connected to it."
 msgstr ""
 
 #. TRANSLATORS: {name} is a plugin, such as "Piper Voices".
-#: src/plugins_ui.rs:361
+#: src/plugins_ui.rs:564
 msgid "Connect {name}"
 msgstr ""
 
-#: src/plugins_ui.rs:381
+#: src/plugins_ui.rs:584
 msgid "Installed voice"
 msgstr ""
 
 #. TRANSLATORS: {name} is a plugin, such as "Translation".
-#: src/plugins_ui.rs:404 src/plugins_ui.rs:454
+#: src/plugins_ui.rs:607 src/plugins_ui.rs:658
 msgid "Install {name}"
 msgstr ""
 
 #. TRANSLATORS: {chains} is a list of setup names.
-#: src/plugins_ui.rs:503
+#: src/plugins_ui.rs:712
 msgid "Used by {chains}. Its steps will need a download again."
 msgstr ""
 
 #. TRANSLATORS: {name} is what is removed, such as "Translation".
-#: src/plugins_ui.rs:515
+#: src/plugins_ui.rs:724
 msgid "Remove {name}?"
 msgstr ""
 
@@ -3785,27 +3785,27 @@ msgstr ""
 msgid "Not overwritten because {files} was edited since saving."
 msgstr ""
 
-#: src/transcribe_ui.rs:598 src/transcribe_ui.rs:751
+#: src/transcribe_ui.rs:596 src/transcribe_ui.rs:749
 msgid "Myna cannot read this file."
 msgstr ""
 
-#: src/transcribe_ui.rs:789
+#: src/transcribe_ui.rs:787
 msgid "Myna cannot decode audio here: GStreamer is missing."
 msgstr ""
 
-#: src/transcribe_ui.rs:859
+#: src/transcribe_ui.rs:857
 msgid "Sending audio {done} of {total}"
 msgstr ""
 
-#: src/transcribe_ui.rs:862
+#: src/transcribe_ui.rs:860
 msgid "Transcribing…"
 msgstr ""
 
-#: src/transcribe_ui.rs:980
+#: src/transcribe_ui.rs:978
 msgid "Myna stopped before the text was saved."
 msgstr ""
 
-#: src/transcribe_ui.rs:1194
+#: src/transcribe_ui.rs:1192
 msgid "Allow Access to {folder}"
 msgstr ""
 

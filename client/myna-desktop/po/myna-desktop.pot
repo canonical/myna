@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 14:29+0000\n"
+"POT-Creation-Date: 2026-12-28 08:50+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -18,20 +18,20 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
-#: ../myna-providers/src/indicator.rs:75 ../myna-providers/src/activity.rs:298
+#: ../myna-providers/src/indicator.rs:77 ../myna-providers/src/activity.rs:299
 msgid "Listening"
 msgstr ""
 
-#: ../myna-providers/src/indicator.rs:76 ../myna-providers/src/activity.rs:153
-#: ../myna-providers/src/activity.rs:299
+#: ../myna-providers/src/indicator.rs:78 ../myna-providers/src/activity.rs:154
+#: ../myna-providers/src/activity.rs:300
 msgid "Transcribing"
 msgstr ""
 
-#: ../myna-providers/src/indicator.rs:77
+#: ../myna-providers/src/indicator.rs:79
 msgid "Finishing"
 msgstr ""
 
-#: ../myna-providers/src/indicator.rs:81
+#: ../myna-providers/src/indicator.rs:83
 #, c-format
 msgid "Error: %s"
 msgstr ""
@@ -64,11 +64,11 @@ msgstr ""
 msgid "⚠️ Dictation error"
 msgstr ""
 
-#: ../myna-providers/src/controller/mod.rs:644
+#: ../myna-providers/src/controller/mod.rs:668
 msgid "Text field closed"
 msgstr ""
 
-#: ../myna-providers/src/controller/mod.rs:652
+#: ../myna-providers/src/controller/mod.rs:676
 msgid "Dictation cancelled"
 msgstr ""
 
@@ -152,134 +152,134 @@ msgstr ""
 msgid "Not saved: {file} could not be written"
 msgstr ""
 
-#: ../myna-providers/src/pipeline/mod.rs:558
+#: ../myna-providers/src/pipeline/mod.rs:570
 msgid ""
 "{step} needs {component} installed, so the words show as they were heard"
 msgstr ""
 
-#: ../myna-providers/src/pipeline/mod.rs:566
+#: ../myna-providers/src/pipeline/mod.rs:578
 msgid "A step cannot run here, so the words show as they were heard"
 msgstr ""
 
-#: ../myna-providers/src/pipeline/mod.rs:570
+#: ../myna-providers/src/pipeline/mod.rs:582
 msgid "A step is not answering, so the words show as they were heard"
 msgstr ""
 
-#: ../myna-providers/src/pipeline/mod.rs:628
+#: ../myna-providers/src/pipeline/mod.rs:646
 msgid "Clipboard"
 msgstr ""
 
-#: ../myna-providers/src/pipeline/mod.rs:639
+#: ../myna-providers/src/pipeline/mod.rs:657
 msgid "Read aloud"
 msgstr ""
 
-#: ../myna-providers/src/pipeline/mod.rs:686
+#: ../myna-providers/src/pipeline/mod.rs:704
 msgid "Cancelled"
 msgstr ""
 
-#: ../myna-providers/src/pipeline/mod.rs:701
+#: ../myna-providers/src/pipeline/mod.rs:707
 msgid "Stopped before the speech model answered; nothing was saved"
 msgstr ""
 
-#: ../myna-providers/src/pipeline/mod.rs:703
+#: ../myna-providers/src/pipeline/mod.rs:709
 msgid "No speech found"
 msgstr ""
 
-#: ../myna-providers/src/activity.rs:130
+#: ../myna-providers/src/activity.rs:131
 msgid "{n} hour"
 msgid_plural "{n} hours"
 msgstr[0] ""
 msgstr[1] ""
 
-#: ../myna-providers/src/activity.rs:133
+#: ../myna-providers/src/activity.rs:134
 msgid "{n} minute"
 msgid_plural "{n} minutes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: ../myna-providers/src/activity.rs:136
+#: ../myna-providers/src/activity.rs:137
 msgid "{n} second"
 msgid_plural "{n} seconds"
 msgstr[0] ""
 msgstr[1] ""
 
-#: ../myna-providers/src/activity.rs:151
+#: ../myna-providers/src/activity.rs:152
 msgid "Running {name}"
 msgstr ""
 
-#: ../myna-providers/src/activity.rs:152
+#: ../myna-providers/src/activity.rs:153
 msgid "Delivering to {name}"
 msgstr ""
 
-#: ../myna-providers/src/activity.rs:160 ../myna-providers/src/activity.rs:178
+#: ../myna-providers/src/activity.rs:161 ../myna-providers/src/activity.rs:179
 msgid "Press Escape to skip it."
 msgstr ""
 
-#: ../myna-providers/src/activity.rs:163
+#: ../myna-providers/src/activity.rs:164
 msgid "Press Escape twice to cancel."
 msgstr ""
 
-#: ../myna-providers/src/activity.rs:177 ../myna-providers/src/activity.rs:192
+#: ../myna-providers/src/activity.rs:178 ../myna-providers/src/activity.rs:193
 msgid "Still running {name}"
 msgstr ""
 
-#: ../myna-providers/src/activity.rs:181 ../myna-providers/src/activity.rs:193
+#: ../myna-providers/src/activity.rs:182 ../myna-providers/src/activity.rs:194
 msgid "Still delivering to {name}"
 msgstr ""
 
-#: ../myna-providers/src/activity.rs:194
+#: ../myna-providers/src/activity.rs:195
 msgid "Still transcribing"
 msgstr ""
 
-#: ../myna-providers/src/activity.rs:202
+#: ../myna-providers/src/activity.rs:203
 msgid "{n} percent"
 msgstr ""
 
-#: ../myna-providers/src/activity.rs:210
+#: ../myna-providers/src/activity.rs:211
 msgid "{name} finished"
 msgstr ""
 
-#: ../myna-providers/src/activity.rs:211
+#: ../myna-providers/src/activity.rs:212
 msgid "{name} did not finish"
 msgstr ""
 
-#: ../myna-providers/src/activity.rs:212
+#: ../myna-providers/src/activity.rs:213
 msgid "{name} skipped"
 msgstr ""
 
-#: ../myna-providers/src/activity.rs:213
+#: ../myna-providers/src/activity.rs:214
 msgid "Delivered to {name}"
 msgstr ""
 
-#: ../myna-providers/src/activity.rs:214
+#: ../myna-providers/src/activity.rs:215
 msgid "Could not deliver to {name}"
 msgstr ""
 
-#: ../myna-providers/src/activity.rs:216
+#: ../myna-providers/src/activity.rs:217
 msgid "Transcribing finished"
 msgstr ""
 
-#: ../myna-providers/src/activity.rs:520
+#: ../myna-providers/src/activity.rs:521
 msgid "Esc to skip"
 msgstr ""
 
-#: ../myna-providers/src/files.rs:449
+#: ../myna-providers/src/files.rs:493
 msgid "Speakers were not labelled: the speech model gives no word timings"
 msgstr ""
 
-#: ../myna-providers/src/files.rs:453
+#: ../myna-providers/src/files.rs:497
 msgid "Identifying speakers"
 msgstr ""
 
-#: ../myna-providers/src/files.rs:466
+#: ../myna-providers/src/files.rs:510
 msgid "Speakers were not labelled: speaker identification failed"
 msgstr ""
 
-#: ../myna-providers/src/files.rs:476
+#: ../myna-providers/src/files.rs:520
 msgid "Speakers were not labelled: speaker identification is not installed"
 msgstr ""
 
-#: ../myna-providers/src/files.rs:485 src/captions/follow.rs:841
+#: ../myna-providers/src/files.rs:529 src/captions/follow.rs:839
 msgid "This setup needs {model}, which is not connected."
 msgstr ""
 

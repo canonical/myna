@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 14:29+0000\n"
+"POT-Creation-Date: 2026-12-28 08:50+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -21,7 +21,7 @@ msgstr ""
 msgid "Model not reachable"
 msgstr ""
 
-#: src/backend/mod.rs:89 src/backend/share.rs:179
+#: src/backend/mod.rs:89 src/backend/share.rs:192
 msgid "Model not compatible"
 msgstr ""
 
@@ -33,35 +33,35 @@ msgstr ""
 msgid "Model stopped"
 msgstr ""
 
-#: src/backend/share.rs:171
+#: src/backend/share.rs:184
 msgid "Model not connected"
 msgstr ""
 
-#: src/backend/share.rs:174
+#: src/backend/share.rs:187
 msgid "Model connected. Retry shortly"
 msgstr ""
 
-#: src/backend/share.rs:177
+#: src/backend/share.rs:190
 msgid "Model not running"
 msgstr ""
 
-#: src/backend/share.rs:180
+#: src/backend/share.rs:193
 msgid "Several models connected"
 msgstr ""
 
-#: src/backend/share.rs:181
+#: src/backend/share.rs:194
 msgid "This setup's model is not connected"
 msgstr ""
 
-#: src/failure.rs:37
+#: src/failure.rs:39
 msgid "Some audio lost"
 msgstr ""
 
-#: src/failure.rs:46
+#: src/failure.rs:48
 msgid "Microphone unavailable"
 msgstr ""
 
-#: src/failure.rs:47
+#: src/failure.rs:49
 msgid "Audio system not responding"
 msgstr ""
 
@@ -69,58 +69,58 @@ msgstr ""
 msgid "The audio service restarted, so dictation stopped. Try again."
 msgstr ""
 
-#: src/failure.rs:48
+#: src/failure.rs:53
 msgid "No microphone found"
 msgstr ""
 
-#: src/failure.rs:50
+#: src/failure.rs:55
 msgid ""
 "The microphone chosen for this setup is not connected. Plug it in, or pick "
 "another in the setup."
 msgstr ""
 
-#: src/failure.rs:52
+#: src/failure.rs:57
 msgid "Microphone silent"
 msgstr ""
 
-#: src/failure.rs:53
+#: src/failure.rs:58
 msgid "Microphone format unsupported"
 msgstr ""
 
-#: src/failure.rs:54
+#: src/failure.rs:59
 msgid "Audio system error"
 msgstr ""
 
-#: src/failure.rs:55
+#: src/failure.rs:60
 msgid "System overloaded"
 msgstr ""
 
-#: src/failure.rs:61
+#: src/failure.rs:66
 msgid "Transcription failed"
 msgstr ""
 
-#: src/failure.rs:69
+#: src/failure.rs:74
 msgid ""
 "Not enough free memory to start the speech model. Close other applications."
 msgstr ""
 
-#: src/failure.rs:78
+#: src/failure.rs:83
 msgid "Model not responding"
 msgstr ""
 
-#: src/failure.rs:83
+#: src/failure.rs:88
 msgid "Model connection lost"
 msgstr ""
 
-#: src/failure.rs:97
+#: src/failure.rs:102
 msgid ""
 "Parakeet cannot follow {language}. Choose Whisper for it in Myna Settings."
 msgstr ""
 
-#: src/failure.rs:106
+#: src/failure.rs:111
 msgid "Using the CPU: GPU unavailable"
 msgstr ""
 
-#: src/failure.rs:107
+#: src/failure.rs:112
 msgid "Dictation is slow: low memory"
 msgstr ""
