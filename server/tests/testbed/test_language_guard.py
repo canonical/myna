@@ -10,7 +10,7 @@ from testbed.test_parakeet import _FakeParakeetModel
 
 from myna.core import AudioFormat, PcmChunk, SessionConfig
 from myna.core.events import Disposition, TranscriptionFinal
-from myna.testbed.language_guard import GuardRest, LanguageGuard, log_mel, verdict
+from myna.testbed.language_guard import GuardRest, LanguageGuard, log_mel, undecided, verdict
 from myna.testbed.parakeet import ParakeetAdapter
 
 FORMAT = AudioFormat(sample_rate_hz=16_000, channels=1, sample_width_bytes=2)
@@ -93,6 +93,85 @@ def test_the_lower_floor_flags_no_speech_measured_in_parakeets_languages(first, 
 )
 def test_anything_less_flags_nothing(first, second):
     assert verdict(first, second) is None
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "expected"),
+    [
+        (("ko", 0.68), ("ko", 0.99), True),  # a dictation that scored 0.68 and 0.99, measured
+        (("ko", 0.99), ("ko", 0.55), True),
+        (("ko", 0.93), ("ko", 0.81), False),  # settled by verdict
+        (("ko", 0.99), ("ko", 0.45), False),  # one is not sure at all
+        (("ko", 0.68), ("ko", 0.75), False),  # neither is sure
+        (("ko", 0.68), ("ja", 0.99), False),  # they disagree
+        (("en", 0.68), ("en", 0.99), False),  # Parakeet follows it
+    ],
+)
+def test_a_third_window_is_heard_only_when_a_sure_window_has_a_doubtful_partner(
+    first, second, expected
+):
+    assert undecided(first, second) is expected
+
+
+def scripted(*answers):
+    seen = []
+
+    def detect(window):
+        seen.append(len(window))
+        return answers[len(seen) - 1]
+
+    return detect, seen
+
+
+@pytest.mark.asyncio
+async def test_a_third_window_decides_two_that_agree_but_one_is_doubtful():
+    detect, seen = scripted(("ko", 0.68), ("ko", 0.99), ("ko", 0.9))
+    guard = LanguageGuard(detect)
+    async for _ in guard.watch(audio_of(bytes(2 * 16_000 * 2), tone(8.0))):
+        pass
+    assert await guard.settled() == "ko"
+    assert seen == [48_000] * 3
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("third", [("ko", 0.6), ("en", 0.95), ("ja", 0.95)])
+async def test_a_third_window_that_does_not_confirm_flags_nothing(third):
+    detect, seen = scripted(("ko", 0.68), ("ko", 0.99), third)
+    guard = LanguageGuard(detect)
+    async for _ in guard.watch(audio_of(bytes(2 * 16_000 * 2), tone(8.0))):
+        pass
+    assert await guard.settled() is None
+    assert len(seen) == 3
+
+
+@pytest.mark.asyncio
+async def test_the_third_window_sits_across_the_seam_of_the_first_two():
+    windows = []
+
+    def detect(window):
+        windows.append(window.copy())
+        return ("ko", 0.68) if len(windows) == 1 else ("ko", 0.99)
+
+    guard = LanguageGuard(detect)
+    pcm = np.concatenate([np.full(24_000, 0.1), np.full(24_000, 0.2), np.full(48_000, 0.3)])
+    chunks = (pcm * 32768).astype("<i2").tobytes()
+    async for _ in guard.watch(audio_of(chunks)):
+        pass
+    await guard.settled()
+    assert len(windows) == 3
+    third = windows[2]
+    assert np.allclose(third[:24_000], 0.2, atol=1e-3)
+    assert np.allclose(third[24_000:], 0.3, atol=1e-3)
+
+
+@pytest.mark.asyncio
+async def test_a_sure_pair_needs_no_third_window():
+    detect, seen = scripted(("ko", 0.9), ("ko", 0.95))
+    guard = LanguageGuard(detect)
+    async for _ in guard.watch(audio_of(bytes(2 * 16_000 * 2), tone(8.0))):
+        pass
+    assert await guard.settled() == "ko"
+    assert len(seen) == 2
 
 
 def tone(seconds: float, loud: float = 0.2) -> bytes:
