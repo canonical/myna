@@ -16,7 +16,7 @@
 # Settings or its driver does not run.
 # Push: flatpak-lib.sh field-app.py portal-shot.sh uinput-keys.py en-sentence.wav
 #       shot-driver.py steps.txt. Run with BINS=none FP_PREBUILT=1 FP_GNOME=50.
-# shellcheck disable=SC2012,SC2016,SC2086,SC2329 # ls of known names, remote quoting, word lists, predicates run by `waiting`
+# shellcheck disable=SC2012,SC2016,SC2086,SC2317,SC2329 # ls of known names, remote quoting, word lists, predicates run by `waiting`
 cd ~/lab || exit 1
 # shellcheck source=dev/lab/probes/flatpak-lib.sh
 source ./flatpak-lib.sh
