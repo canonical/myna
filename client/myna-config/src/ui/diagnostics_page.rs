@@ -1,3 +1,4 @@
+use adw::prelude::*;
 use adw::subclass::prelude::*;
 use glib::subclass::types::ObjectSubclassIsExt;
 use gtk::{CompositeTemplate, glib};
@@ -31,6 +32,7 @@ mod imp {
         pub copy_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub refresh_button: TemplateChild<gtk::Button>,
+        pub warning_rows: std::cell::RefCell<Vec<adw::ActionRow>>,
     }
 
     #[glib::object_subclass]
@@ -81,6 +83,20 @@ impl DiagnosticsPage {
         self.imp().report_group.get()
     }
 
+    /// The warnings shown now, in place of those shown before.
+    pub fn set_warnings(&self, rows: impl IntoIterator<Item = adw::ActionRow>) {
+        let group = self.warnings_group();
+        let mut shown = self.imp().warning_rows.borrow_mut();
+        for row in shown.drain(..) {
+            group.remove(&row);
+        }
+        shown.extend(rows);
+        for row in shown.iter() {
+            group.add(row);
+        }
+        group.set_visible(!shown.is_empty());
+    }
+
     pub fn report_view(&self) -> gtk::TextView {
         self.imp().report_view.get()
     }
@@ -102,7 +118,6 @@ impl Default for DiagnosticsPage {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gtk::prelude::*;
 
     /// Orca announces a button by its accessible name, and the page is read
     /// the moment it is built: the name is in the template, so it is there
