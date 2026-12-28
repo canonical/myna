@@ -149,10 +149,24 @@ assert_dict "the field is cleared" 'field_clear'
 # Refocused: GNOME Shell keeps a cleared field's old surrounding text until
 # focus moves, so a dictation straight after case 4 would open with a space.
 assert_dict "the plain field is focused afresh" 'field_focus other && field_focus plain'
-dict 'field_sample_start myna-shot/out/field-timeline-5.txt; key super+j@2000'
-# The keyboard queues keys: let the hold end, or the stop below follows its
-# last repeat faster than a person could press again.
-dict 'sleep 2.5'
+# A guest starved mid-hold can deliver a repeat over 800 ms after the one
+# before it, which the daemon (no key release on this path) reads as a second
+# press and stops the dictation. That, and only that, is tried once more.
+for attempt in 1 2; do
+    dict 'date +%s > myna-shot/hold-since; field_sample_start myna-shot/out/field-timeline-5.txt; key super+j@2000'
+    # The keyboard queues keys: let the hold end, or the stop below follows its
+    # last repeat faster than a person could press again.
+    dict 'sleep 2.5'
+    dict 'wait_until 10 dictation_state_is recording' && break
+    # shellcheck disable=SC2016 # expands in the VM
+    gap=$(dict 'held_poke_gap_ms "$(cat myna-shot/hold-since)"' 2>/dev/null | tail -1)
+    echo "note: attempt $attempt: no recording; longest gap between the hold's pokes ${gap:-?} ms"
+    [ "$attempt" = 1 ] && [ "${gap:-0}" -ge 800 ] || break
+    echo "note: a stalled repeat stream; holding the key once more"
+    dict 'field_sample_stop; wait_until 10 dictation_state_is idle'
+    assert_dict "the field is cleared again" 'field_clear'
+    assert_dict "the plain field is focused again" 'field_focus other && field_focus plain'
+done
 assert_dict "the held key starts recording" 'wait_until 10 dictation_state_is recording'
 assert_dict "the first segment lands" "wait_until 10 field_is plain '$FIRST'"
 dict 'field_sample_stop'
