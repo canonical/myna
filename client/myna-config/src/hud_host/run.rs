@@ -315,6 +315,7 @@ pub fn run() -> i32 {
         ControlFlow::Continue
     });
     let _fast = ask_while_aside(&supervisors);
+    follow_notices(&supervisors);
     let asked = Rc::clone(&supervisors);
     let (hold_up, hold_down) = (hold.clone(), hold.clone());
     let _watch = gio::bus_watch_name(
@@ -582,6 +583,49 @@ fn check_held(supervisors: &Rc<[Shared]>) {
     });
 }
 
+/// How long one wait for a notice lasts before the next begins.
+const NOTICE_WAIT: Duration = Duration::from_secs(30);
+
+/// Ask snapd the moment it records that it holds a refresh back, not at the
+/// next poll: the poll is five minutes. A wait that comes back at once (no
+/// snapd, or one that does not know notices) is not repeated before the poll.
+fn follow_notices(supervisors: &Rc<[Shared]>) {
+    let supervisors = Rc::clone(supervisors);
+    glib::spawn_future_local(async move {
+        let mut after: Option<String> = None;
+        loop {
+            let (socket, seen) = (snapd::socket(), after.clone());
+            let began = std::time::Instant::now();
+            let notice = gio::spawn_blocking(move || {
+                snapd::wait_inhibit_notice(&socket, seen.as_deref(), NOTICE_WAIT)
+            })
+            .await
+            .unwrap_or(snapd::Notice::Unavailable);
+            let (next, ask, pause) = after_notice(notice, began.elapsed());
+            if next.is_some() {
+                after = next;
+            }
+            if ask {
+                check_held(&supervisors);
+            }
+            if pause {
+                glib::timeout_future(snapd::poll()).await;
+            }
+        }
+    });
+}
+
+/// What one wait for a notice leads to: the time to wait after next (kept
+/// when there is none new), whether to ask snapd about the snap now, and
+/// whether to rest until the poll because the wait came back at once.
+fn after_notice(notice: snapd::Notice, took: Duration) -> (Option<String>, bool, bool) {
+    let (next, ask) = match notice {
+        snapd::Notice::At(at) => (Some(at), true),
+        snapd::Notice::Quiet | snapd::Notice::Unavailable => (None, false),
+    };
+    (next, ask, took < Duration::from_secs(1))
+}
+
 /// Stop what the host runs and leave.
 fn end(supervisors: &[Shared]) {
     for shared in supervisors {
@@ -781,6 +825,22 @@ mod tests {
         ));
         assert!(!wanted(Child::Hud, &props(&[("Activity", "{}")])));
         assert!(!wanted(Child::Hud, &props(&[("Activity", "not json")])));
+    }
+
+    #[test]
+    fn a_notice_asks_at_once_and_a_wait_that_fails_fast_rests() {
+        let slow = Duration::from_secs(30);
+        let (next, ask, pause) = after_notice(snapd::Notice::At("t".into()), slow);
+        assert_eq!((next.as_deref(), ask, pause), (Some("t"), true, false));
+        assert_eq!(
+            after_notice(snapd::Notice::Quiet, slow),
+            (None, false, false)
+        );
+        assert_eq!(
+            after_notice(snapd::Notice::Unavailable, Duration::ZERO),
+            (None, false, true)
+        );
+        assert!(after_notice(snapd::Notice::At("t".into()), Duration::ZERO).2);
     }
 
     #[test]

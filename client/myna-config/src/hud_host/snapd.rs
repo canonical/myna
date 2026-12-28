@@ -63,6 +63,60 @@ pub fn query(socket: &str, snap: &str) -> bool {
     held(&response)
 }
 
+/// What waiting for snapd's next refresh-inhibit notice came to.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Notice {
+    /// snapd recorded one; the time it last repeated, to wait for the next.
+    At(String),
+    /// None came within the wait.
+    Quiet,
+    /// snapd could not be asked, or did not answer as expected.
+    Unavailable,
+}
+
+/// The time of the newest notice in snapd's whole HTTP answer to
+/// `GET /v2/notices`, and whether it answered as snapd does at all.
+pub fn newest_notice(response: &str) -> Option<Option<String>> {
+    let (_, body) = response.split_once("\r\n\r\n")?;
+    let value = serde_json::from_str::<serde_json::Value>(body).ok()?;
+    let notices = value.pointer("/result")?.as_array()?;
+    Some(
+        notices
+            .iter()
+            .filter_map(|n| n.get("last-repeated")?.as_str())
+            .max()
+            .map(str::to_owned),
+    )
+}
+
+/// Wait up to `wait` for snapd to record that it holds a refresh back for
+/// some snap, after `after` (a notice's time) when given. Its socket answers
+/// notices to anyone, like the snap's own record; the notice names no snap
+/// (its key is "-"), so it says only that the snap should be asked.
+pub fn wait_inhibit_notice(socket: &str, after: Option<&str>, wait: Duration) -> Notice {
+    let Ok(mut stream) = UnixStream::connect(socket) else {
+        return Notice::Unavailable;
+    };
+    let timeout = Some(wait + Duration::from_secs(5));
+    drop(stream.set_read_timeout(timeout));
+    drop(stream.set_write_timeout(timeout));
+    let after = after.map_or_else(String::new, |t| format!("&after={t}"));
+    let request = format!(
+        "GET /v2/notices?types=refresh-inhibit{after}&timeout={}s HTTP/1.0\r\nHost: localhost\r\n\r\n",
+        wait.as_secs()
+    );
+    if stream.write_all(request.as_bytes()).is_err() {
+        return Notice::Unavailable;
+    }
+    let mut response = String::new();
+    drop(stream.read_to_string(&mut response));
+    match newest_notice(&response) {
+        Some(Some(at)) => Notice::At(at),
+        Some(None) => Notice::Quiet,
+        None => Notice::Unavailable,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -88,6 +142,67 @@ mod tests {
         ));
         assert!(!held("HTTP/1.0 200 OK\r\n\r\n{\"res"));
         assert!(!held(""));
+    }
+
+    #[test]
+    fn the_newest_notice_is_read_from_snapds_answer() {
+        assert_eq!(
+            newest_notice(&reply(
+                r#"[{"last-repeated":"2026-12-28T14:32:04.6Z"},{"last-repeated":"2026-12-28T15:00:00.1Z"}]"#
+            )),
+            Some(Some("2026-12-28T15:00:00.1Z".to_owned()))
+        );
+        assert_eq!(newest_notice(&reply("[]")), Some(None));
+        assert_eq!(newest_notice(&reply(r#"{"name":"myna"}"#)), None);
+        assert_eq!(newest_notice("HTTP/1.0 200 OK\r\n\r\nnot json"), None);
+        assert_eq!(newest_notice(""), None);
+    }
+
+    #[test]
+    fn a_notice_is_waited_for_over_snapds_socket() -> std::io::Result<()> {
+        let path = std::env::temp_dir().join(format!("myna-notice-{}.socket", std::process::id()));
+        drop(std::fs::remove_file(&path));
+        let listener = UnixListener::bind(&path)?;
+        let server = std::thread::spawn(move || -> std::io::Result<Vec<String>> {
+            let mut asked = Vec::new();
+            for answer in [
+                reply(r#"[{"last-repeated":"2026-12-28T15:00:00Z"}]"#),
+                reply("[]"),
+                reply(r#"{"name":"myna"}"#),
+            ] {
+                let (mut conn, _) = listener.accept()?;
+                let mut request = [0_u8; 512];
+                let n = conn.read(&mut request)?;
+                asked.push(String::from_utf8_lossy(&request[..n]).into_owned());
+                conn.write_all(answer.as_bytes())?;
+            }
+            Ok(asked)
+        });
+        let path_str = path.to_string_lossy().into_owned();
+        let wait = Duration::from_secs(30);
+        assert_eq!(
+            wait_inhibit_notice(&path_str, None, wait),
+            Notice::At("2026-12-28T15:00:00Z".to_owned())
+        );
+        assert_eq!(
+            wait_inhibit_notice(&path_str, Some("2026-12-28T15:00:00Z"), wait),
+            Notice::Quiet
+        );
+        assert_eq!(
+            wait_inhibit_notice(&path_str, None, wait),
+            Notice::Unavailable
+        );
+        let asked = server
+            .join()
+            .map_err(|_panic| std::io::Error::other("the stand-in snapd panicked"))??;
+        assert!(asked[0].starts_with("GET /v2/notices?types=refresh-inhibit&timeout=30s "));
+        assert!(asked[1].contains("&after=2026-12-28T15:00:00Z&timeout=30s "));
+        drop(std::fs::remove_file(&path));
+        assert_eq!(
+            wait_inhibit_notice(&path_str, None, wait),
+            Notice::Unavailable
+        );
+        Ok(())
     }
 
     #[test]
