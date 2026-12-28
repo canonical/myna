@@ -341,10 +341,10 @@ pub fn spin_probe(cpu: u32) -> Option<u64> {
                     .wrapping_mul(6_364_136_223_846_793_005)
                     .wrapping_add(1_442_695_040_888_963_407);
                 tick = tick.wrapping_add(1);
-                if tick % 4096 == 0 {
-                    if let Some(here) = current_cpu() {
-                        running_on.store(here, Ordering::Relaxed);
-                    }
+                if tick.is_multiple_of(4096)
+                    && let Some(here) = current_cpu()
+                {
+                    running_on.store(here, Ordering::Relaxed);
                 }
             }
             std::hint::black_box(x);

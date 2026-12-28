@@ -138,10 +138,10 @@ impl FieldState {
     /// Lease `id` put text or a preedit in front of the daemon.
     pub(super) fn wrote(&self, id: u64) {
         self.lease.send_if_modified(|lease| {
-            if lease.id == id {
-                if let Binding::Unnamed { wrote } = &mut lease.binding {
-                    *wrote = true;
-                }
+            if lease.id == id
+                && let Binding::Unnamed { wrote } = &mut lease.binding
+            {
+                *wrote = true;
             }
             false
         });

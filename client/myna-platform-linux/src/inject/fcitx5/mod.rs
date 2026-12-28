@@ -194,13 +194,13 @@ impl Shared {
         loop {
             match protocol::read_event(reader).await {
                 Ok(event) => {
-                    if let Some(answer) = self.apply(event) {
-                        if let Err(unheard) = answers.send(answer) {
-                            return std::io::Error::other(format!(
-                                "given up on before it answered: {:?}",
-                                unheard.0
-                            ));
-                        }
+                    if let Some(answer) = self.apply(event)
+                        && let Err(unheard) = answers.send(answer)
+                    {
+                        return std::io::Error::other(format!(
+                            "given up on before it answered: {:?}",
+                            unheard.0
+                        ));
                     }
                 }
                 Err(err) => return err,

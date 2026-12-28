@@ -258,11 +258,11 @@ fn activate_hosted(app: &adw::Application, host: Option<host::Kind>, profile: Pr
         let escape = std::rc::Rc::clone(&escape);
         move |_| escape.release()
     });
-    if let Some(host) = host {
-        if let Err(e) = host.install(&hud) {
-            myna_core::info_log!("hud", "--host {}: {e}", host.name());
-            return false;
-        }
+    if let Some(host) = host
+        && let Err(e) = host.install(&hud)
+    {
+        myna_core::info_log!("hud", "--host {}: {e}", host.name());
+        return false;
     }
     // Start idle → the window stays UNMAPPED and shows nothing until the
     // first non-idle state maps it, at which point the host adopts it (the

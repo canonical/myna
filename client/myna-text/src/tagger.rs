@@ -329,10 +329,10 @@ fn tag(
                 reason = "word index to f32 for window centrality"
             )]
             let centrality = -((start + k) as f32 - middle).abs();
-            if let Some(slot) = best.get_mut(start + k) {
-                if centrality > slot.1 {
-                    *slot = (row, centrality);
-                }
+            if let Some(slot) = best.get_mut(start + k)
+                && centrality > slot.1
+            {
+                *slot = (row, centrality);
             }
         }
         if end == words.len() {
@@ -442,11 +442,10 @@ impl Loaded {
             let row = out.get(position * 4..position * 4 + 4);
             if let (Some(row), Some(flag), Some(dst)) =
                 (row, seen.get_mut(word), logits.get_mut(word))
+                && !*flag
             {
-                if !*flag {
-                    *flag = true;
-                    dst.copy_from_slice(row);
-                }
+                *flag = true;
+                dst.copy_from_slice(row);
             }
         }
         Ok(logits)

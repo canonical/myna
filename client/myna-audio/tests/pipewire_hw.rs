@@ -15,11 +15,7 @@
 //! An optional `MYNA_PIPEWIRE_TARGET=<node.name>` selects a specific capture
 //! node for the selection tests; without it the default source is used.
 
-#![expect(
-    clippy::indexing_slicing,
-    clippy::expect_used,
-    reason = "integration test helpers"
-)]
+#![expect(clippy::expect_used, reason = "integration test helpers")]
 #![expect(clippy::panic, reason = "integration test helpers")]
 
 use std::os::unix::net::UnixListener;
@@ -1616,8 +1612,8 @@ async fn mono_capture_of_a_stereo_source_mixes_in_the_right_channel() {
     let half_second = usize::try_from(fmt.sample_rate_hz).unwrap() / 2;
     let samples: Vec<i16> = chunks
         .iter()
-        .flat_map(|c| c.data.chunks_exact(2))
-        .map(|b| i16::from_le_bytes([b[0], b[1]]))
+        .flat_map(|c| c.data.as_chunks::<2>().0)
+        .map(|&b| i16::from_le_bytes(b))
         .skip(half_second)
         .collect();
     assert!(
@@ -1791,7 +1787,7 @@ async fn peak_of(target: myna_audio::Target) -> (i16, Option<CaptureError>) {
     while let Ok(Some(item)) = tokio::time::timeout_at(deadline, stream.next()).await {
         match item {
             Ok(c) => {
-                for s in c.data.chunks_exact(2) {
+                for s in c.data.as_chunks::<2>().0 {
                     peak = peak.max(i16::from_le_bytes([s[0], s[1]]).saturating_abs());
                 }
             }
@@ -1971,7 +1967,7 @@ async fn capture_hears_the_stream_that_plays_whichever_of_an_apps_streams() {
         }
         match item {
             Ok(c) => {
-                for s in c.data.chunks_exact(2) {
+                for s in c.data.as_chunks::<2>().0 {
                     let v = i16::from_le_bytes([s[0], s[1]]).saturating_abs();
                     peak_all = peak_all.max(v);
                     if silent.is_none() {

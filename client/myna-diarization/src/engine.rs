@@ -183,7 +183,7 @@ pub mod sortformer_impl {
                     let mut new_raw = Vec::new();
                     let full_chunks = self.live_pending.len() / LIVE_STEP_SAMPLES;
                     let consume = full_chunks * LIVE_STEP_SAMPLES;
-                    for chunk in self.live_pending.chunks_exact(LIVE_STEP_SAMPLES) {
+                    for chunk in self.live_pending.as_chunks::<LIVE_STEP_SAMPLES>().0 {
                         let segs = model
                             .feed(chunk)
                             .map_err(|e| format!("sortformer feed failed: {e}"))?;
@@ -251,8 +251,9 @@ pub mod sortformer_impl {
 /// Decode little-endian 16-bit signed PCM bytes to normalized f32 samples.
 fn s16le_to_f32(bytes: &[u8]) -> Vec<f32> {
     bytes
-        .chunks_exact(2)
-        .filter_map(|b| <[u8; 2]>::try_from(b).ok())
-        .map(|b| f32::from(i16::from_le_bytes(b)) / 32768.0)
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|b| f32::from(i16::from_le_bytes(*b)) / 32768.0)
         .collect()
 }

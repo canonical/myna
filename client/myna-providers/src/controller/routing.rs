@@ -138,10 +138,10 @@ pub(super) async fn route_event(
     if let OrchestratorEvent::Language(language) = &event {
         held.processor.heard_language(language);
     }
-    if let OrchestratorEvent::Transcribing = event {
-        if *state == DictationState::Recording {
-            advance(state, DictationState::Transcribing);
-        }
+    if let OrchestratorEvent::Transcribing = event
+        && *state == DictationState::Recording
+    {
+        advance(state, DictationState::Transcribing);
     }
     if let OrchestratorEvent::CaptureLost { fault } = &event {
         myna_core::info_log!(

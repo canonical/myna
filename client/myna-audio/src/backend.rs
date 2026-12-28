@@ -281,9 +281,8 @@ fn levels(chunk: &PcmChunk) -> (f32, f32, bool) {
     let mut sum_sq = 0f64;
     let mut peak = 0i32;
     let mut clipped = false;
-    for sample in chunk.data.chunks_exact(2) {
-        let &[lo, hi] = sample else { continue };
-        let v = i32::from(i16::from_le_bytes([lo, hi]));
+    for &sample in chunk.data.as_chunks::<2>().0 {
+        let v = i32::from(i16::from_le_bytes(sample));
         let mag = v.abs();
         peak = peak.max(mag);
         clipped |= mag >= i32::from(i16::MAX);
@@ -381,13 +380,11 @@ fn sample_sum(chunk: &PcmChunk) -> (f64, u64) {
     if chunk.format.sample_width_bytes != 2 {
         return (0.0, 0);
     }
-    let samples = chunk.data.chunks_exact(2);
+    let samples = chunk.data.as_chunks::<2>().0;
     let count = u64::try_from(samples.len()).unwrap_or(u64::MAX);
     let sum = samples
-        .filter_map(|s| {
-            let &[lo, hi] = s else { return None };
-            Some(f64::from(i16::from_le_bytes([lo, hi])) / 32768.0)
-        })
+        .iter()
+        .map(|&s| f64::from(i16::from_le_bytes(s)) / 32768.0)
         .sum();
     (sum, count)
 }
@@ -416,13 +413,14 @@ fn frame_levels(chunk: &PcmChunk, filter: &mut HighPass) -> Vec<(f32, Duration)>
         .filter(|frame| frame.len() >= 2)
         .map(|frame| {
             let sum_sq: f64 = frame
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .enumerate()
-                .filter_map(|(i, s)| {
-                    let &[lo, hi] = s else { return None };
-                    let v = f32::from(i16::from_le_bytes([lo, hi])) / 32768.0;
+                .map(|(i, &s)| {
+                    let v = f32::from(i16::from_le_bytes(s)) / 32768.0;
                     let v = f64::from(filter.filter(i % channels, v));
-                    Some(v * v)
+                    v * v
                 })
                 .sum();
             #[expect(

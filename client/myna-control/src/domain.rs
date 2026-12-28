@@ -262,13 +262,12 @@ impl ConnectionSnapshot {
     /// active one when it is among them; otherwise nothing changes.
     #[must_use]
     pub fn prefer(mut self, preferred: Option<&str>) -> Self {
-        if let ActiveBackendState::MultiplyConnected(backends) = &self.active_state {
-            if let Some(backend) = backends
+        if let ActiveBackendState::MultiplyConnected(backends) = &self.active_state
+            && let Some(backend) = backends
                 .iter()
                 .find(|backend| Some(backend.provider()) == preferred)
-            {
-                self.active_state = ActiveBackendState::Connected(backend.clone());
-            }
+        {
+            self.active_state = ActiveBackendState::Connected(backend.clone());
         }
         self
     }

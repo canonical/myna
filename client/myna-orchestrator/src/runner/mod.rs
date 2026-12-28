@@ -181,25 +181,26 @@ async fn pump_capture<S: AudioSource>(
         // as there is something to salvage: out of band, so it does not wait
         // for the audio queued ahead of it, and the deadline arms here rather
         // than whenever a congested backend lets the last chunk through.
-        if accepted && !reported {
-            if let Some(err) = &fault {
-                reported = true;
-                ended = true;
-                // A salvage always lost the audio from the fault onwards - the
-                // rest of what the user was saying into a dead device, or the
-                // speech an overloaded buffer refused - so it says so instead
-                // of reading like a clean end.
-                let fault = Failure::audio_lost(err);
-                if control
-                    .send(OrchestratorControl::CaptureLost { fault })
-                    .await
-                    .is_err()
-                {
-                    myna_core::dbg_log!(
-                        "orchestrator",
-                        "runner control receiver dropped on CaptureLost"
-                    );
-                }
+        if accepted
+            && !reported
+            && let Some(err) = &fault
+        {
+            reported = true;
+            ended = true;
+            // A salvage always lost the audio from the fault onwards - the
+            // rest of what the user was saying into a dead device, or the
+            // speech an overloaded buffer refused - so it says so instead
+            // of reading like a clean end.
+            let fault = Failure::audio_lost(err);
+            if control
+                .send(OrchestratorControl::CaptureLost { fault })
+                .await
+                .is_err()
+            {
+                myna_core::dbg_log!(
+                    "orchestrator",
+                    "runner control receiver dropped on CaptureLost"
+                );
             }
         }
 

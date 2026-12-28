@@ -354,10 +354,10 @@ async fn run_process(
             if let Poll::Ready(result) = communication.as_mut().poll(context) {
                 return Poll::Ready(ProcessResult::Completed(result));
             }
-            if let Some(timeout) = timeout.as_mut() {
-                if timeout.as_mut().poll(context).is_ready() {
-                    return Poll::Ready(ProcessResult::TimedOut);
-                }
+            if let Some(timeout) = timeout.as_mut()
+                && timeout.as_mut().poll(context).is_ready()
+            {
+                return Poll::Ready(ProcessResult::TimedOut);
             }
             Poll::Pending
         })

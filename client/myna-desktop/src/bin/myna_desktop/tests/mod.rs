@@ -723,10 +723,10 @@ fn fake_backend(streaming: Option<bool>) -> (tempdir::Dir, PathBuf) {
                 let mut ws = tokio_tungstenite::accept_async(stream).await?;
                 ws.send(Message::text(r#"{"type": "session.created"}"#))
                     .await?;
-                if let Some(Ok(Message::Text(opening))) = ws.next().await {
-                    if opening.contains("capabilities.query") {
-                        ws.send(Message::text(reply)).await?;
-                    }
+                if let Some(Ok(Message::Text(opening))) = ws.next().await
+                    && opening.contains("capabilities.query")
+                {
+                    ws.send(Message::text(reply)).await?;
                 }
                 Ok::<_, tokio_tungstenite::tungstenite::Error>(())
             });

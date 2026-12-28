@@ -26,10 +26,10 @@ pub(super) async fn wait_for_daemon(ui: &std::rc::Weak<OnboardingUi>, previous: 
         if strong.setup_cancellation.borrow().is_none() {
             return;
         }
-        if let Some(owner) = strong.shortcut.owner() {
-            if Some(&owner) != previous.as_ref() {
-                return;
-            }
+        if let Some(owner) = strong.shortcut.owner()
+            && Some(&owner) != previous.as_ref()
+        {
+            return;
         }
         if waited >= strong.daemon_start_timeout.get() {
             strong.log("setup: the daemon did not claim its name in time");

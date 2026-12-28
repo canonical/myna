@@ -138,12 +138,12 @@ pub(super) fn sink_menu_with(
             picked();
         });
         list.append(&item);
-        if sink == Sink::Clipboard && free {
-            if let Err(why) = clipboard {
-                if why != graphs_view::ClipboardWhy::Desktop {
-                    list.append(&turn_on_button(ui, graph, index, popover));
-                }
-            }
+        if sink == Sink::Clipboard
+            && free
+            && let Err(why) = clipboard
+            && why != graphs_view::ClipboardWhy::Desktop
+        {
+            list.append(&turn_on_button(ui, graph, index, popover));
         }
     }
     append_file_choices(ui, graph, index, popover, current, &list);

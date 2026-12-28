@@ -673,21 +673,20 @@ impl OnboardingUi {
     /// for a log out while one is still needed. Opened from the settings
     /// window, the wizard closes alone and the window stays.
     fn finish(&self) {
-        if !self.keeps_settings {
-            if let Some(application) = self.window.application().and_downcast::<adw::Application>()
-            {
-                // The wizard is gone before the window opens: a window
-                // mapped beside another is placed clear of it, which on
-                // Xfce left Settings low on the screen under the dock.
-                let waiting = Waiting::of(&self.components.borrow());
-                let held = application.hold();
-                self.window.close();
-                glib::idle_add_local_once(move || {
-                    crate::app::build_settings_window(&application, waiting);
-                    drop(held);
-                });
-                return;
-            }
+        if !self.keeps_settings
+            && let Some(application) = self.window.application().and_downcast::<adw::Application>()
+        {
+            // The wizard is gone before the window opens: a window
+            // mapped beside another is placed clear of it, which on
+            // Xfce left Settings low on the screen under the dock.
+            let waiting = Waiting::of(&self.components.borrow());
+            let held = application.hold();
+            self.window.close();
+            glib::idle_add_local_once(move || {
+                crate::app::build_settings_window(&application, waiting);
+                drop(held);
+            });
+            return;
         }
         self.window.close();
     }

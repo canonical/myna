@@ -299,12 +299,12 @@ impl DictationService {
         }
         self.reflect_activity(&snapshot.activity);
         self.reflect_draft(&snapshot.draft_text, &snapshot.draft_tail);
-        if let Some(said) = Announcement::parse(&snapshot.announcement) {
-            if self.last_announcement != Some(said.seq) {
-                self.last_announcement = Some(said.seq);
-                if let Some(cb) = &self.on_announcement {
-                    cb(&said);
-                }
+        if let Some(said) = Announcement::parse(&snapshot.announcement)
+            && self.last_announcement != Some(said.seq)
+        {
+            self.last_announcement = Some(said.seq);
+            if let Some(cb) = &self.on_announcement {
+                cb(&said);
             }
         }
         // Arrival time is part of the stale-decay contract: forward every

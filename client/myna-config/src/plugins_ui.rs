@@ -166,10 +166,10 @@ fn show_footer(ui: &Rc<ProcessingUi>, manage: &Page) {
     // Include models named by any kind of setup, not just dictation.
     let mut snaps = ui.models.borrow().clone();
     for graph in &ui.processing().graphs {
-        if let Some(snap) = &graph.model.provider {
-            if !snaps.contains(snap) {
-                snaps.push(snap.clone());
-            }
+        if let Some(snap) = &graph.model.provider
+            && !snaps.contains(snap)
+        {
+            snaps.push(snap.clone());
         }
     }
     let memory = crate::graphs_ui::memory(&snaps).upcast::<gtk::Widget>();
@@ -517,10 +517,10 @@ fn voice_rows(ui: &Rc<ProcessingUi>, manage: &Page) -> Vec<adw::ActionRow> {
             .join(",")
     );
     let mut shown = manage.voices.borrow_mut();
-    if let Some((old, rows)) = shown.as_ref() {
-        if *old == key {
-            return rows.clone();
-        }
+    if let Some((old, rows)) = shown.as_ref()
+        && *old == key
+    {
+        return rows.clone();
     }
     let rows = build_voices(ui);
     *shown = Some((key, rows.clone()));

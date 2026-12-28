@@ -155,14 +155,14 @@ pub fn switch(ui: &Rc<ProcessingUi>, graph: &Graph, name: &str) -> gtk::Switch {
     switch.connect_state_set({
         let (ui, id) = (Rc::downgrade(ui), graph.id.clone());
         move |_, state| {
-            if let Some(ui) = ui.upgrade() {
-                if let Err(e) = set_enabled(&ui.settings, &id, state) {
-                    glib::g_warning!(crate::LOG_DOMAIN, "captions not switched: {e}");
-                    ui.overlay
-                        .add_toast(crate::ui::error_toast(&gettextrs::gettext(
-                            "Could not save the change",
-                        )));
-                }
+            if let Some(ui) = ui.upgrade()
+                && let Err(e) = set_enabled(&ui.settings, &id, state)
+            {
+                glib::g_warning!(crate::LOG_DOMAIN, "captions not switched: {e}");
+                ui.overlay
+                    .add_toast(crate::ui::error_toast(&gettextrs::gettext(
+                        "Could not save the change",
+                    )));
             }
             glib::Propagation::Proceed
         }

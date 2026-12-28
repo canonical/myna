@@ -222,7 +222,11 @@ fn run(c: &mut Continuity, ticks: &mut u64, cycles: u64) -> Option<Duration> {
     let mut lost = None;
     for _ in 0..cycles {
         *ticks += CYCLE;
-        let frames = if *ticks / CYCLE % 3 == 0 { 342 } else { 341 };
+        let frames = if (*ticks / CYCLE).is_multiple_of(3) {
+            342
+        } else {
+            341
+        };
         lost = lost.or(c.delivered(*ticks, GRAPH, frames));
     }
     lost

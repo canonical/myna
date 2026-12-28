@@ -359,23 +359,20 @@ impl Pill {
                                     this.apply_descriptor(crate::states::state_to_descriptor(
                                         None, "",
                                     ));
-                                    if let Some(root) = this.pill.root() {
-                                        if let Some(window) = root.downcast_ref::<gtk::Window>() {
-                                            if window.has_css_class("myna-hud-window") {
-                                                // The same fade as the
-                                                // window's own hide path.
-                                                this.pill.add_css_class(
-                                                    crate::window::FADE_HIDDEN_CLASS,
-                                                );
-                                                let window = window.clone();
-                                                glib::timeout_add_local_once(
-                                                    std::time::Duration::from_millis(
-                                                        crate::window::FADE_MS,
-                                                    ),
-                                                    move || window.set_visible(false),
-                                                );
-                                            }
-                                        }
+                                    if let Some(root) = this.pill.root()
+                                        && let Some(window) = root.downcast_ref::<gtk::Window>()
+                                        && window.has_css_class("myna-hud-window")
+                                    {
+                                        // The same fade as the
+                                        // window's own hide path.
+                                        this.pill.add_css_class(crate::window::FADE_HIDDEN_CLASS);
+                                        let window = window.clone();
+                                        glib::timeout_add_local_once(
+                                            std::time::Duration::from_millis(
+                                                crate::window::FADE_MS,
+                                            ),
+                                            move || window.set_visible(false),
+                                        );
                                     }
                                 }
                             }

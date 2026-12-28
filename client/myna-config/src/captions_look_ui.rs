@@ -315,10 +315,10 @@ impl Appearance {
                 let Some(this) = this.upgrade().filter(|t| !t.syncing.get()) else {
                     return;
                 };
-                if let Some(desc) = button.font_desc() {
-                    if let Err(e) = this.settings.set_string(KEY_FONT, &desc.to_string()) {
-                        myna_core::info_log!("config", "cannot store the captions font: {e}");
-                    }
+                if let Some(desc) = button.font_desc()
+                    && let Err(e) = this.settings.set_string(KEY_FONT, &desc.to_string())
+                {
+                    myna_core::info_log!("config", "cannot store the captions font: {e}");
                 }
             }
         });

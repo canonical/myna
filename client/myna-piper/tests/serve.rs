@@ -130,8 +130,10 @@ fn speak_at(
         from.read_exact(&mut bytes).unwrap();
         sentences.push(
             bytes
-                .chunks_exact(2)
-                .map(|b| i16::from_le_bytes(b.try_into().unwrap()))
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|b| i16::from_le_bytes(*b))
                 .collect(),
         );
     }

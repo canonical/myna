@@ -81,9 +81,8 @@ impl SnrEstimator {
         for frame in chunk.data.chunks(self.frame_samples * 2) {
             let mut silent = true;
             let mut this = Wada::default();
-            for (i, s) in frame.chunks_exact(2).enumerate() {
-                let &[lo, hi] = s else { continue };
-                let raw = i16::from_le_bytes([lo, hi]);
+            for (i, &s) in frame.as_chunks::<2>().0.iter().enumerate() {
+                let raw = i16::from_le_bytes(s);
                 silent &= raw == 0;
                 this.add(
                     self.filter

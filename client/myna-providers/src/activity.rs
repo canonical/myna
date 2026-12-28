@@ -60,12 +60,13 @@ impl Policy {
     /// one. Returns what to say about the phase that ended, if it had been
     /// said.
     pub fn set(&mut self, now_ms: u64, phase: Option<Phase>, ending: Ending) -> Option<String> {
-        if let (Some(cur), Some(next)) = (&mut self.current, &phase) {
-            if cur.phase.kind == next.kind && cur.phase.name == next.name {
-                cur.phase.status.clone_from(&next.status);
-                cur.phase.percent = next.percent;
-                return None;
-            }
+        if let (Some(cur), Some(next)) = (&mut self.current, &phase)
+            && cur.phase.kind == next.kind
+            && cur.phase.name == next.name
+        {
+            cur.phase.status.clone_from(&next.status);
+            cur.phase.percent = next.percent;
+            return None;
         }
         let ended = self.current.take();
         self.current = phase.map(|phase| Current {

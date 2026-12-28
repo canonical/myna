@@ -266,14 +266,10 @@ fn watch_app_streams<F: Fn(Ending) + Clone + 'static>(
                 if !target_matches(TargetKind::App, &name, |k| props.get(k)) {
                     return;
                 }
-                if let Some(serial) = props.get("object.serial") {
-                    if let Err(err) = opener.open(global.id, Some(serial)) {
-                        myna_core::dbg_log!(
-                            "audio",
-                            "app stream {} failed to open: {err}",
-                            global.id
-                        );
-                    }
+                if let Some(serial) = props.get("object.serial")
+                    && let Err(err) = opener.open(global.id, Some(serial))
+                {
+                    myna_core::dbg_log!("audio", "app stream {} failed to open: {err}", global.id);
                 }
             }
         })

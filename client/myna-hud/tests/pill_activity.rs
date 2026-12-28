@@ -12,10 +12,10 @@ use myna_hud::states::{state_to_descriptor, wire};
 use myna_platform::Profile;
 
 fn label_text(root: &gtk::Widget) -> Option<String> {
-    if let Some(label) = root.downcast_ref::<gtk::Label>() {
-        if label.has_css_class("myna-hud-label") {
-            return Some(label.text().to_string());
-        }
+    if let Some(label) = root.downcast_ref::<gtk::Label>()
+        && label.has_css_class("myna-hud-label")
+    {
+        return Some(label.text().to_string());
     }
     let mut child = root.first_child();
     while let Some(widget) = child {

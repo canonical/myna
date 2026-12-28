@@ -106,10 +106,11 @@ impl Default for Capabilities {
 pub fn engines_offered(models: &[String]) -> Vec<String> {
     let mut engines: Vec<String> = Vec::new();
     for model in models {
-        if let Some((_, engine)) = model.rsplit_once('@') {
-            if matches!(engine, "cpu" | "gpu") && !engines.iter().any(|e| e == engine) {
-                engines.push(engine.to_owned());
-            }
+        if let Some((_, engine)) = model.rsplit_once('@')
+            && matches!(engine, "cpu" | "gpu")
+            && !engines.iter().any(|e| e == engine)
+        {
+            engines.push(engine.to_owned());
         }
     }
     engines

@@ -422,10 +422,10 @@ impl StepSettings {
             item.connect_clicked({
                 let (this, key) = (Rc::downgrade(self), key.to_owned());
                 move |item| {
-                    if let Some(popover) = item.ancestor(gtk::Popover::static_type()) {
-                        if let Ok(popover) = popover.downcast::<gtk::Popover>() {
-                            popover.popdown();
-                        }
+                    if let Some(popover) = item.ancestor(gtk::Popover::static_type())
+                        && let Ok(popover) = popover.downcast::<gtk::Popover>()
+                    {
+                        popover.popdown();
                     }
                     if let Some(this) = this.upgrade() {
                         drop(this.change(Change::Table {

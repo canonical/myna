@@ -74,7 +74,9 @@ async fn main() -> ExitCode {
         }
     }
     let samples: Vec<i16> = pcm
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|b| {
             i16::from_le_bytes([
                 b.first().copied().unwrap_or(0),

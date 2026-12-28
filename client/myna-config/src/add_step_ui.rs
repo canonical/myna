@@ -49,10 +49,10 @@ impl AddStep {
         this.search.connect_search_changed({
             let (ui, this, graph) = (Rc::downgrade(ui), Rc::downgrade(&this), graph.to_owned());
             move |_| {
-                if let (Some(ui), Some(this)) = (ui.upgrade(), this.upgrade()) {
-                    if let Some(graph) = ui.processing().graph(&graph).cloned() {
-                        this.fill(&ui, &graph, &ui.world());
-                    }
+                if let (Some(ui), Some(this)) = (ui.upgrade(), this.upgrade())
+                    && let Some(graph) = ui.processing().graph(&graph).cloned()
+                {
+                    this.fill(&ui, &graph, &ui.world());
                 }
             }
         });

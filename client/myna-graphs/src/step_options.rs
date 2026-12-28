@@ -347,10 +347,11 @@ impl OptionSpec {
             | Kind::Custom
             | Kind::Unknown => {}
         }
-        if let Some(rule) = &self.validate {
-            if !rule.pattern.is_empty() && !matches(&rule.pattern, value) {
-                return Err(Invalid::Pattern(rule.message.clone()));
-            }
+        if let Some(rule) = &self.validate
+            && !rule.pattern.is_empty()
+            && !matches(&rule.pattern, value)
+        {
+            return Err(Invalid::Pattern(rule.message.clone()));
         }
         Ok(())
     }
@@ -416,10 +417,8 @@ impl Column {
         }
         let at = columns.iter().position(|c| c.key == rule.regex_when);
         let is_regex = at.and_then(|at| cells.get(at)).is_some_and(|c| c == "true");
-        if is_regex {
-            if let Err(why) = compile_user_regex(cell) {
-                return Err(Invalid::Syntax(why));
-            }
+        if is_regex && let Err(why) = compile_user_regex(cell) {
+            return Err(Invalid::Syntax(why));
         }
         Ok(())
     }

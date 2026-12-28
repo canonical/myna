@@ -71,10 +71,10 @@ impl BackendUi {
     }
 
     pub(super) fn set_myna_model(&self, snap: &str) {
-        if let Some(store) = self.store.borrow().as_ref() {
-            if let Err(e) = myna_settings::graphs::set_speech_model_in(store, snap) {
-                glib::g_warning!(crate::LOG_DOMAIN, "speech model not stored: {e}");
-            }
+        if let Some(store) = self.store.borrow().as_ref()
+            && let Err(e) = myna_settings::graphs::set_speech_model_in(store, snap)
+        {
+            glib::g_warning!(crate::LOG_DOMAIN, "speech model not stored: {e}");
         }
     }
 

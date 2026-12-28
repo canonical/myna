@@ -497,10 +497,8 @@ impl DesktopController {
         let mut done: Option<Result<SessionOutcome, BackendError>> = None;
 
         let outcome = loop {
-            if !events_open {
-                if let Some(result) = done.take() {
-                    break result;
-                }
+            if !events_open && let Some(result) = done.take() {
+                break result;
             }
             tokio::select! {
                 biased;
@@ -714,10 +712,10 @@ impl DesktopController {
                     warning.map(|w| w.headline.as_str()),
                     warning.is_some_and(|w| w.explains_silence),
                 );
-                if let Some(warning) = warning {
-                    if completion == IndicatorState::recoverable(warning.headline.as_str()) {
-                        self.warned.insert(warning.key.clone());
-                    }
+                if let Some(warning) = warning
+                    && completion == IndicatorState::recoverable(warning.headline.as_str())
+                {
+                    self.warned.insert(warning.key.clone());
                 }
                 let completion = match saved {
                     Some(notice) => IndicatorState::recoverable(notice),

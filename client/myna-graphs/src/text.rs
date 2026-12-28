@@ -286,10 +286,9 @@ fn route(specs: &[NodeSpec], step: &Step, at: &Tongue) -> Outcome {
         if !own_languages
             .clone()
             .any(|language| *language == at.language)
+            && let Some(language) = own_languages.next()
         {
-            if let Some(language) = own_languages.next() {
-                return Outcome::Skipped(Skip::OtherLanguage(language.clone()));
-            }
+            return Outcome::Skipped(Skip::OtherLanguage(language.clone()));
         }
     }
     let converter = |spec: &NodeSpec| spec.class == Class::Transcode;

@@ -29,10 +29,6 @@ const OBJECT_PATH: &str = "/com/canonical/Myna/Dictation";
 
 /// Hold the run-time lock that keeps one window up. A bus name would do it
 /// but the store holds a snap that owns one for review.
-#[expect(
-    clippy::incompatible_msrv,
-    reason = "myna-captions ships in the snap on Rust 1.99, not noble deb"
-)]
 fn single_instance() -> Option<std::fs::File> {
     let path = glib::user_runtime_dir().join("myna-captions.lock");
     let file = std::fs::File::create(path).ok()?;

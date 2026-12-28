@@ -163,11 +163,11 @@ pub(crate) fn pick_model(ui: &Rc<ProcessingUi>, id: &str, snap: &str, connected:
         return;
     };
     let mut processing = ui.processing();
-    if let Some(graph) = processing.graph_mut(id) {
-        if graph.model.provider.as_deref() != Some(snap) {
-            graph.model.provider = Some(snap.to_owned());
-            ui.write(&processing);
-        }
+    if let Some(graph) = processing.graph_mut(id)
+        && graph.model.provider.as_deref() != Some(snap)
+    {
+        graph.model.provider = Some(snap.to_owned());
+        ui.write(&processing);
     }
     if !connected {
         hub.connect(snap);
@@ -177,10 +177,10 @@ pub(crate) fn pick_model(ui: &Rc<ProcessingUi>, id: &str, snap: &str, connected:
 /// Setup `id` stops naming a model and follows Myna's again.
 pub(crate) fn use_shared_model(ui: &Rc<ProcessingUi>, id: &str) {
     let mut processing = ui.processing();
-    if let Some(graph) = processing.graph_mut(id) {
-        if graph.model.provider.take().is_some() {
-            ui.write(&processing);
-        }
+    if let Some(graph) = processing.graph_mut(id)
+        && graph.model.provider.take().is_some()
+    {
+        ui.write(&processing);
     }
 }
 

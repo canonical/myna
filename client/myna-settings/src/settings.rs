@@ -370,10 +370,10 @@ impl Drop for SettingsWatch {
         // a loop that started a moment later.
         let main_loop = self.main_loop.clone();
         self.context.invoke(move || main_loop.quit());
-        if let Some(thread) = self.thread.take() {
-            if thread.join().is_err() {
-                myna_core::dbg_log!("settings", "watcher thread panicked");
-            }
+        if let Some(thread) = self.thread.take()
+            && thread.join().is_err()
+        {
+            myna_core::dbg_log!("settings", "watcher thread panicked");
         }
     }
 }

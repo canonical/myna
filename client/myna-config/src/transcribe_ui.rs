@@ -541,10 +541,8 @@ fn populate_speaker_renames(
                     rendered
                 }
             };
-            if copied {
-                if let Some(display) = gdk::Display::default() {
-                    display.clipboard().set_text(&rendered);
-                }
+            if copied && let Some(display) = gdk::Display::default() {
+                display.clipboard().set_text(&rendered);
             }
         });
     }

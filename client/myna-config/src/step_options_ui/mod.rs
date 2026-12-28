@@ -226,10 +226,10 @@ impl StepSettings {
         };
         for key in keys {
             let id = self.secret_id(&key);
-            if self.secrets.is_set(&id) {
-                if let Err(e) = self.secrets.clear(&id) {
-                    glib::g_warning!(crate::LOG_DOMAIN, "secret not cleared: {e}");
-                }
+            if self.secrets.is_set(&id)
+                && let Err(e) = self.secrets.clear(&id)
+            {
+                glib::g_warning!(crate::LOG_DOMAIN, "secret not cleared: {e}");
             }
         }
     }

@@ -84,10 +84,10 @@ impl Drop for RowBinding {
         } = self
         {
             cancel_source(source);
-            if let Some(value) = commit.borrow_mut().flush() {
-                if let Ok(request) = controller.set(key, ClientSettingValue::Text(value)) {
-                    persist_request(writer.clone(), Rc::clone(controller), request, None);
-                }
+            if let Some(value) = commit.borrow_mut().flush()
+                && let Ok(request) = controller.set(key, ClientSettingValue::Text(value))
+            {
+                persist_request(writer.clone(), Rc::clone(controller), request, None);
             }
         }
     }
@@ -108,10 +108,10 @@ impl RowBinding {
                 updating,
             } => {
                 updating.set(true);
-                if let Some(value) = value.as_str() {
-                    if let Some(index) = choices.iter().position(|choice| choice == value) {
-                        row.set_selected(u32::try_from(index).unwrap_or(u32::MAX));
-                    }
+                if let Some(value) = value.as_str()
+                    && let Some(index) = choices.iter().position(|choice| choice == value)
+                {
+                    row.set_selected(u32::try_from(index).unwrap_or(u32::MAX));
                 }
                 row.set_sensitive(*writable);
                 updating.set(false);

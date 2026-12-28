@@ -70,7 +70,9 @@ fn a_file_decodes_to_16k_mono_pcm_of_its_length() {
     let expected = 2 * usize::try_from(BYTES_PER_SECOND).expect("rate");
     assert!(pcm.len().abs_diff(expected) < 1024, "{} bytes", pcm.len());
     let peak = pcm
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|b| i16::from_le_bytes([b[0], b[1]]).unsigned_abs())
         .max()
         .expect("samples");

@@ -239,13 +239,13 @@ impl Drain {
     pub(super) fn read(&mut self, into: &mut Vec<u8>) -> Option<Loss> {
         let loss = self.shared.loss();
         let available = self.ring.slots();
-        if available > 0 {
-            if let Ok(chunk) = self.ring.read_chunk(available) {
-                let (head, tail) = chunk.as_slices();
-                into.extend_from_slice(head);
-                into.extend_from_slice(tail);
-                chunk.commit_all();
-            }
+        if available > 0
+            && let Ok(chunk) = self.ring.read_chunk(available)
+        {
+            let (head, tail) = chunk.as_slices();
+            into.extend_from_slice(head);
+            into.extend_from_slice(tail);
+            chunk.commit_all();
         }
         loss
     }
@@ -332,12 +332,15 @@ pub(super) fn mix_into(mixed: &mut Vec<u8>, more: &[u8]) {
     if more.len() > mixed.len() {
         mixed.resize(more.len(), 0);
     }
-    for (a, b) in mixed.chunks_exact_mut(2).zip(more.chunks_exact(2)) {
-        let ([a0, a1], &[b0, b1]) = (a, b) else {
-            continue;
-        };
+    for (a, b) in mixed
+        .as_chunks_mut::<2>()
+        .0
+        .iter_mut()
+        .zip(more.as_chunks::<2>().0)
+    {
+        let [a0, a1] = a;
         let [s0, s1] = i16::from_le_bytes([*a0, *a1])
-            .saturating_add(i16::from_le_bytes([b0, b1]))
+            .saturating_add(i16::from_le_bytes(*b))
             .to_le_bytes();
         *a0 = s0;
         *a1 = s1;
