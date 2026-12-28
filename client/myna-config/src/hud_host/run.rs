@@ -646,7 +646,7 @@ fn after_notice(notice: snapd::Notice, took: Duration, failures: u32, cap: Durat
         ask: matches!(notice, snapd::Notice::At(_)),
         next: match notice {
             snapd::Notice::At(at) => Some(at),
-            _ => None,
+            snapd::Notice::Quiet | snapd::Notice::Unavailable => None,
         },
         rest,
         failures: if failed { failures + 1 } else { 0 },
