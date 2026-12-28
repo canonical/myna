@@ -34,6 +34,19 @@ pub fn socket() -> String {
         .unwrap_or_else(|| SOCKET.to_owned())
 }
 
+/// Whether a test names a stand-in snapd.
+pub fn named() -> bool {
+    std::env::var_os(SOCKET_ENV).is_some_and(|path| !path.is_empty())
+}
+
+/// Whether the myna snap is installed: its mount is on disk, which asks
+/// snapd nothing.
+pub fn installed() -> bool {
+    ["/snap/myna/current", "/var/lib/snapd/snap/myna/current"]
+        .iter()
+        .any(|mount| std::path::Path::new(mount).exists())
+}
+
 /// Whether snapd's whole HTTP answer says a refresh is held back. Anything
 /// it cannot read is no.
 pub fn held(response: &str) -> bool {

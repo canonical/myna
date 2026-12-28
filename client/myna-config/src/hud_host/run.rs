@@ -573,6 +573,9 @@ fn systemctl(verb: &'static str) {
 
 /// Ask snapd, off the main loop, and tell the supervisors what it says.
 fn check_held(supervisors: &Rc<[Shared]>) {
+    if !watching_snapd() {
+        return;
+    }
     let supervisors = Rc::clone(supervisors);
     glib::spawn_future_local(async move {
         let socket = snapd::socket();
@@ -596,6 +599,11 @@ fn follow_notices(supervisors: &Rc<[Shared]>) {
     glib::spawn_future_local(async move {
         let (mut after, mut failures): (Option<String>, u32) = (None, 0);
         loop {
+            // A native install has no snap to ask about: nothing connects there.
+            if !watching_snapd() {
+                glib::timeout_future(GATE_RECHECK).await;
+                continue;
+            }
             let (socket, seen) = (snapd::socket(), after.clone());
             let began = std::time::Instant::now();
             let notice = gio::spawn_blocking(move || {
@@ -616,6 +624,19 @@ fn follow_notices(supervisors: &Rc<[Shared]>) {
             }
         }
     });
+}
+
+/// How soon the wait looks again whether the daemon has become a snap's.
+const GATE_RECHECK: Duration = Duration::from_secs(5);
+
+/// Whether snapd is worth asking: the myna snap is installed, or a test
+/// names a stand-in snapd.
+fn watching_snapd() -> bool {
+    asks_snapd(snapd::named(), snapd::installed())
+}
+
+fn asks_snapd(named: bool, installed: bool) -> bool {
+    named || installed
 }
 
 /// What one wait for a notice leads to.
@@ -852,6 +873,13 @@ mod tests {
         ));
         assert!(!wanted(Child::Hud, &props(&[("Activity", "{}")])));
         assert!(!wanted(Child::Hud, &props(&[("Activity", "not json")])));
+    }
+
+    #[test]
+    fn snapd_is_asked_only_for_an_installed_snap_or_a_named_stand_in() {
+        assert!(!asks_snapd(false, false));
+        assert!(asks_snapd(false, true));
+        assert!(asks_snapd(true, false));
     }
 
     #[test]
