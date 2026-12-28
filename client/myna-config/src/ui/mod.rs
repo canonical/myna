@@ -65,6 +65,10 @@ pub(crate) fn on_gtk_thread(test: impl FnOnce() + Send + std::panic::UnwindSafe 
         eprintln!("skipped: set MYNA_CONFIG_GTK_TESTS=1 under Xvfb");
         return;
     }
+    // Settings picks its runtime from the machine's snapd and the running
+    // daemon, and reads sizes from the host's snaps and cgroups: a test
+    // that lets it depends on what the developer has installed.
+    myna_control::adapters::choose(myna_control::runtime::RuntimeKind::Native);
     gtk::test_synced(test);
 }
 
