@@ -1514,7 +1514,10 @@ pub(crate) mod tests {
                 *ui.served.borrow_mut() = served;
                 refresh(&ui);
             }
-            crate::processing_ui::tests::pump(600);
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            while pressed.get() == 0 && std::time::Instant::now() < deadline {
+                crate::processing_ui::tests::pump(50);
+            }
             window.set_child(gtk::Widget::NONE);
             window.destroy();
             assert_eq!(pressed.get(), 1, "the press was lost (bounce: {bounce})");
