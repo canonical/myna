@@ -21,7 +21,15 @@ use myna_control::step_view;
 pub(crate) struct Tab {
     kind: Kind,
     group: adw::PreferencesGroup,
-    rows: RefCell<Vec<adw::ActionRow>>,
+    rows: RefCell<Vec<Held>>,
+}
+
+/// A row of the tab, what it was built from and the switch inside it.
+#[derive(Clone)]
+struct Held {
+    row: adw::ActionRow,
+    key: String,
+    switch: Option<gtk::Switch>,
 }
 
 /// Fill `nav` with the tab of `kind`'s setups, which `ui` keeps current.
@@ -140,17 +148,21 @@ fn choose_row() -> adw::ActionRow {
 }
 
 impl Tab {
+    /// Show the setups as they are now. A row built from what it was built
+    /// from stays the widget it was, saying what it says now: a press that
+    /// began on its switch must still land when the daemon comes and goes.
     pub(crate) fn refresh(&self, ui: &Rc<ProcessingUi>) {
         let focused = self.focused_row();
-        for row in self.rows.borrow_mut().drain(..) {
-            self.group.remove(&row);
-        }
+        let mut old = std::mem::take(&mut *self.rows.borrow_mut());
         let notice = ui.newer_setups_notice();
         if let Some(add) = self.group.header_suffix() {
             add.set_visible(notice.is_none());
         }
         self.group.set_description(notice.as_deref());
         if notice.is_some() {
+            for held in old.drain(..) {
+                self.group.remove(&held.row);
+            }
             return;
         }
         let (world, dictated) = (ui.world(), ui.dictated());
@@ -158,7 +170,8 @@ impl Tab {
             self.group
                 .set_description(Some(&files_note(&ui.processing())));
         }
-        let mut rows = Vec::new();
+        let mut kept: Vec<Held> = Vec::new();
+        let mut intact = true;
         for graph in ui
             .processing()
             .graphs
@@ -174,52 +187,112 @@ impl Tab {
                 }
             };
             let name = myna_control::graphs_view::name(graph);
-            let row = adw::ActionRow::builder()
-                .title(&name)
-                .subtitle(&what)
-                .use_markup(false)
-                .activatable(true)
-                .name(&graph.id)
-                .build();
-            if self.kind == Kind::Captions {
-                row.add_suffix(&crate::captions_live::switch(ui, graph, &name));
-            }
-            let arrow = crate::ui::chevron();
-            arrow.set_accessible_role(gtk::AccessibleRole::Presentation);
-            row.add_suffix(&arrow);
-            describe(row.upcast_ref(), &what);
-            row.connect_activated({
-                let (ui, id) = (Rc::downgrade(ui), graph.id.clone());
-                move |_| {
-                    if let Some(ui) = ui.upgrade() {
-                        crate::graph_editor_ui::open(&ui, &id);
-                    }
-                }
+            let key = format!("{}|{name}", graph.id);
+            let held = self.place(&mut old, &mut kept, &mut intact, key, || {
+                self.graph_row(ui, graph, &name)
             });
-            self.group.add(&row);
-            rows.push(row);
-            if let Some(why) = ui
-                .captions_save(graph)
-                .filter(|_| self.kind == Kind::Captions)
+            held.row.set_subtitle(&what);
+            describe(held.row.upcast_ref(), &what);
+            if let Some(switch) = &held.switch {
+                let on = crate::captions_live::enabled(&ui.settings).contains(&graph.id);
+                if switch.is_active() != on {
+                    switch.set_active(on);
+                }
+            }
+            if self.kind == Kind::Captions
+                && let Some(why) = ui.captions_save(graph)
             {
-                let row = refused_save_row(&why);
-                self.group.add(&row);
-                rows.push(row);
+                let key = format!("refused|{why}");
+                self.place(&mut old, &mut kept, &mut intact, key, || Held {
+                    row: refused_save_row(&why),
+                    key: String::new(),
+                    switch: None,
+                });
             }
         }
-        if rows.is_empty() {
-            let none = adw::ActionRow::builder()
-                .title(gettextrs::gettext("No setups yet"))
-                .build();
-            self.group.add(&none);
-            rows.push(none);
+        if kept.is_empty() {
+            self.place(&mut old, &mut kept, &mut intact, "none".into(), || Held {
+                row: adw::ActionRow::builder()
+                    .title(gettextrs::gettext("No setups yet"))
+                    .build(),
+                key: String::new(),
+                switch: None,
+            });
+        }
+        for held in old.drain(kept.len().min(old.len())..) {
+            self.group.remove(&held.row);
         }
         if let Some(name) = focused
-            && let Some(row) = rows.iter().find(|r| r.widget_name() == name)
+            && let Some(held) = kept.iter().find(|h| h.row.widget_name() == name)
         {
-            row.grab_focus();
+            held.row.grab_focus();
         }
-        *self.rows.borrow_mut() = rows;
+        *self.rows.borrow_mut() = kept;
+    }
+
+    /// The row that opens `graph`'s editor, with its switch on a captions tab.
+    fn graph_row(
+        &self,
+        ui: &Rc<ProcessingUi>,
+        graph: &myna_graphs::graphs::Graph,
+        name: &str,
+    ) -> Held {
+        let row = adw::ActionRow::builder()
+            .title(name)
+            .use_markup(false)
+            .activatable(true)
+            .name(&graph.id)
+            .build();
+        let switch =
+            (self.kind == Kind::Captions).then(|| crate::captions_live::switch(ui, graph, name));
+        if let Some(switch) = &switch {
+            row.add_suffix(switch);
+        }
+        let arrow = crate::ui::chevron();
+        arrow.set_accessible_role(gtk::AccessibleRole::Presentation);
+        row.add_suffix(&arrow);
+        row.connect_activated({
+            let (ui, id) = (Rc::downgrade(ui), graph.id.clone());
+            move |_| {
+                if let Some(ui) = ui.upgrade() {
+                    crate::graph_editor_ui::open(&ui, &id);
+                }
+            }
+        });
+        Held {
+            row,
+            key: String::new(),
+            switch,
+        }
+    }
+
+    /// The row for `key`: the one kept from before when it stands in this
+    /// place and everything before it did, else one `build` makes, after
+    /// which every row before the next that is kept is built again.
+    fn place(
+        &self,
+        old: &mut Vec<Held>,
+        kept: &mut Vec<Held>,
+        intact: &mut bool,
+        key: String,
+        build: impl FnOnce() -> Held,
+    ) -> Held {
+        let at = kept.len();
+        if *intact && let Some(held) = old.get(at).filter(|held| held.key == key) {
+            kept.push(held.clone());
+            return held.clone();
+        }
+        if *intact {
+            *intact = false;
+            for held in old.drain(at.min(old.len())..) {
+                self.group.remove(&held.row);
+            }
+        }
+        let mut held = build();
+        held.key = key;
+        self.group.add(&held.row);
+        kept.push(held.clone());
+        held
     }
 
     fn focused_row(&self) -> Option<String> {
@@ -229,6 +302,7 @@ impl Tab {
         self.rows
             .borrow()
             .iter()
+            .map(|held| &held.row)
             .find(|row| focus.is_ancestor(*row) || &focus == row.upcast_ref::<gtk::Widget>())
             .map(|row| row.widget_name().to_string())
             .filter(|name| !name.is_empty())

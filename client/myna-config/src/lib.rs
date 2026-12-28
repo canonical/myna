@@ -7,6 +7,8 @@ pub mod add_setup_ui;
 mod add_step_ui;
 pub mod app;
 pub mod backend_ui;
+#[cfg(test)]
+mod bounce_audit;
 mod captions_audio_ui;
 pub mod captions_live;
 mod captions_look_ui;

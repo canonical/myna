@@ -460,6 +460,33 @@ mod tests {
         assert!(!text.contains("Not connected"), "{text}");
     }
 
+    /// The daemon's features go away and come back with it: the page's
+    /// buttons stay where they are for a press begun on one.
+    #[test]
+    fn a_daemon_bounce_leaves_the_diagnostics_buttons_in_place() {
+        on_gtk_thread(|| {
+            use crate::processing_ui::ModelHub;
+            use myna_graphs::features::Features;
+
+            let TestUi { ui, .. } = test_ui(BackendController::detached());
+            ui.inventory_complete.set(true);
+            let features = || {
+                Some(Features {
+                    speech: Vec::new(),
+                    diarization: true,
+                })
+            };
+            ui.set_features(features());
+            ui.rebuild_diagnostics_page();
+            let page = ui.diagnostics_page.borrow().as_ref().unwrap().clone();
+            let gone = crate::bounce_audit::unrealized_during(page.upcast_ref(), || {
+                ui.set_features(None);
+                ui.set_features(features());
+            });
+            assert!(gone.is_empty(), "{gone:#?}");
+        });
+    }
+
     #[test]
     fn refresh_control_is_pending_and_disabled_while_loading() {
         assert_eq!(
