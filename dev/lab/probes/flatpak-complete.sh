@@ -25,7 +25,7 @@ DAEMON=com.canonical.Myna.Dictation
 OBJ=/com/canonical/Myna/Dictation
 session_env
 field_up
-mic_up en-sentence.wav
+mic_default || exit 1
 prop() { gdbus call --session --dest $DAEMON --object-path $OBJ \
     --method org.freedesktop.DBus.Properties.Get $DAEMON "$1" 2>/dev/null | sed -E "s/^\(<'?([^'>]*)'?>,\)$/\1/"; }
 toggle() { gdbus call --session --dest $DAEMON --object-path $OBJ --method $DAEMON.Toggle >/dev/null; }
@@ -62,7 +62,8 @@ log "hud-host processes: $(pgrep -af 'myna-hud-host|bin/myna-hud' | grep -v pgre
 snapshot 1-idle
 clear_field
 toggle; waiting 60 state_is recording; log "toggle -> state=$(prop State)"
-sleep 7
+sleep 1
+clip_once en-sentence.wav
 snapshot 2-recording
 log "hud while recording: $(pgrep -af 'bin/myna-hud( |$)' | grep -v 'hud-host' | awk '{print $1}' | tr '\n' ' ')"
 case $LAB_DESKTOP in
@@ -71,7 +72,9 @@ esac
 toggle; waiting 60 state_is idle; log "stop -> state=$(prop State)"
 sleep 2
 log "FIELD AFTER DICTATION: '$(typed)'"
-typed | grep -qi "quick brown fox" || fail "the dictated sentence did not land in the field: '$(typed)'"
+# The clip says the sentence once: the same words twice is a duplicate commit.
+said=$(typed | tr '[:upper:]' '[:lower:]' | tr -d '[:punct:]' | tr -s ' ' | sed 's/^ //; s/ $//')
+[ "$said" = "the quick brown fox jumps over the lazy dog" ] || fail "the field holds '$(typed)', not the clip's sentence once"
 snapshot 3-dictated
 
 # Settings in the app: the same sandbox, a second instance.

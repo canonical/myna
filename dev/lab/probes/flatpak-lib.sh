@@ -116,14 +116,20 @@ field_up() {
 
 # mic_up: the rig's virtual microphone as the default source, a speech clip
 # looping into it (PLAYER is the loop's pid).
-mic_up() {
+mic_default() {
     local mic
     mic=$(pw-dump | jq -er '.[] | select(.info.props["node.name"] == "myna-e2e-mic") | .id') || { log "no virtual mic in this VM"; return 1; }
     wpctl set-default "$mic"
+}
+# mic_up [CLIP]: the clip plays over and over, for probes that need audio for as long as they run.
+mic_up() {
+    mic_default || return 1
     ( while :; do pw-cat --playback --target myna-e2e-speaker "${1:-en-sentence.wav}" || sleep 1; done ) >/dev/null 2>&1 &
     PLAYER=$!
     log "clip player (subshell pid $PLAYER)"
 }
+# clip_once [CLIP]: the clip once, to the end.
+clip_once() { pw-cat --playback --target myna-e2e-speaker "${1:-en-sentence.wav}"; }
 mic_down() { kill "$PLAYER" 2>/dev/null; pkill -x pw-cat; }
 
 # What the app runs with, and the flags every launch of it carries.
