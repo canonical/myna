@@ -24,11 +24,44 @@ use myna_control::voices;
 pub(crate) struct Page {
     page: adw::NavigationPage,
     content: adw::PreferencesPage,
-    groups: RefCell<Vec<adw::PreferencesGroup>>,
+    /// The page's groups, each with the rows it holds, kept from one refresh
+    /// to the next.
+    sections: RefCell<Vec<Section>>,
+    /// Each add-on's row, kept while what it shows is unchanged.
+    slots: RefCell<std::collections::HashMap<String, Slot>>,
+    /// The voices' rows, with what they were built from.
+    voices: RefCell<Option<(String, Vec<adw::ActionRow>)>>,
+    /// The memory footer and its group.
+    footer: RefCell<Option<(adw::PreferencesGroup, gtk::Widget)>>,
     /// The category listed first.
     first: Option<String>,
     /// The speech models, which keep their own rows current.
     speech: RefCell<Option<crate::ui::SpeechModels>>,
+}
+
+/// A group of the page and the rows it holds now.
+struct Section {
+    category: String,
+    group: adw::PreferencesGroup,
+    rows: Vec<adw::PreferencesRow>,
+}
+
+/// An add-on's row as it shows now. The page keeps it, buttons and all, for
+/// as long as what it shows does not change, so a press that lands as the
+/// daemon restarts and its answers come back still lands on the button the
+/// person saw.
+struct Slot {
+    row: adw::PreferencesRow,
+    nest: Option<adw::ExpanderRow>,
+    /// What the row itself shows: its kind and its text.
+    key: String,
+    /// What its button is: installing, removing or waiting on a change.
+    state: String,
+    /// That button, kept across a row that is built again.
+    button: Option<gtk::Widget>,
+    /// The models inside it, and what they were built from.
+    nested: Vec<adw::ActionRow>,
+    nested_key: String,
 }
 
 /// The row that leads to the page, at the speech models.
@@ -59,7 +92,10 @@ pub(crate) fn open(ui: &Rc<ProcessingUi>, category: Option<&str>) {
     let shown = Rc::new(Page {
         page: page.clone(),
         content,
-        groups: RefCell::default(),
+        sections: RefCell::default(),
+        slots: RefCell::default(),
+        voices: RefCell::default(),
+        footer: RefCell::default(),
         first: category.map(str::to_owned),
         speech: RefCell::default(),
     });
@@ -125,14 +161,37 @@ fn removal_note(
     (!notes.is_empty()).then(|| notes.join("\n\n"))
 }
 
-/// Show what is installed now, if the page is open.
+/// The memory line at the foot of the page, read again.
+fn show_footer(ui: &Rc<ProcessingUi>, manage: &Page) {
+    // Include models named by any kind of setup, not just dictation.
+    let mut snaps = ui.models.borrow().clone();
+    for graph in &ui.processing().graphs {
+        if let Some(snap) = &graph.model.provider {
+            if !snaps.contains(snap) {
+                snaps.push(snap.clone());
+            }
+        }
+    }
+    let memory = crate::graphs_ui::memory(&snaps).upcast::<gtk::Widget>();
+    let mut footer = manage.footer.borrow_mut();
+    if let Some((group, shown)) = footer.as_mut() {
+        group.remove(&*shown);
+        group.add(&memory);
+        *shown = memory;
+    } else {
+        let group = adw::PreferencesGroup::new();
+        group.add(&memory);
+        manage.content.add(&group);
+        *footer = Some((group, memory));
+    }
+}
+
+/// Show what is installed now, if the page is open. Rows that show the same
+/// as before stay the widgets they were.
 pub(crate) fn refresh(ui: &Rc<ProcessingUi>) {
     let Some(manage) = ui.managing.borrow().clone() else {
         return;
     };
-    for group in manage.groups.borrow_mut().drain(..) {
-        manage.content.remove(&group);
-    }
     if manage.speech.borrow().is_none() {
         *manage.speech.borrow_mut() = speech_models(ui);
     }
@@ -145,53 +204,134 @@ pub(crate) fn refresh(ui: &Rc<ProcessingUi>) {
         entries.push((plugins::SPEECH_MODELS.to_owned(), None));
     }
     entries.push((plugins::VOICES.to_owned(), None));
-    let mut groups = Vec::new();
-    for (category, members) in plugins::grouped(entries, manage.first.as_deref()) {
-        let speech = manage.speech.borrow().clone();
-        let group = match speech.filter(|_| category == plugins::SPEECH_MODELS) {
-            Some(speech) => speech.upcast::<adw::PreferencesGroup>(),
-            None => adw::PreferencesGroup::builder()
-                .title(plugins::title(&category))
-                .build(),
-        };
+    let grouped = plugins::grouped(entries, manage.first.as_deref());
+    // The speech models appearing late, or another category coming first,
+    // changes the groups themselves: build them again, keeping their rows.
+    let same_groups = {
+        let sections = manage.sections.borrow();
+        sections.len() == grouped.len()
+            && sections
+                .iter()
+                .zip(&grouped)
+                .all(|(section, (category, _))| section.category == *category)
+    };
+    if !same_groups {
+        for section in manage.sections.borrow_mut().drain(..) {
+            for row in &section.rows {
+                section.group.remove(row);
+            }
+            manage.content.remove(&section.group);
+        }
+        if let Some((footer, _)) = manage.footer.borrow_mut().take() {
+            manage.content.remove(&footer);
+        }
+    }
+    let mut slots = std::mem::take(&mut *manage.slots.borrow_mut());
+    let mut kept = std::collections::HashMap::new();
+    for (index, (category, members)) in grouped.into_iter().enumerate() {
+        if manage.sections.borrow().len() <= index {
+            let speech = manage.speech.borrow().clone();
+            let group = match speech.filter(|_| category == plugins::SPEECH_MODELS) {
+                Some(speech) => speech.upcast::<adw::PreferencesGroup>(),
+                None => adw::PreferencesGroup::builder()
+                    .title(plugins::title(&category))
+                    .build(),
+            };
+            manage.content.add(&group);
+            manage.sections.borrow_mut().push(Section {
+                category: category.clone(),
+                group,
+                rows: Vec::new(),
+            });
+        }
+        let mut wanted: Vec<adw::PreferencesRow> = Vec::new();
         for addon in members.into_iter().flatten() {
-            add_plugin(ui, &group, addon, &world);
+            let slot = plugin_row(ui, addon, &world, slots.remove(&addon.provider));
+            wanted.push(slot.row.clone());
+            kept.insert(addon.provider.clone(), slot);
         }
         if category == plugins::VOICES {
-            add_voices(ui, &group);
+            let rows = voice_rows(ui, &manage);
+            wanted.extend(rows.into_iter().map(Cast::upcast));
         }
-        groups.push(group);
-    }
-    // Include models named by any kind of setup, not just dictation.
-    let mut snaps = ui.models.borrow().clone();
-    for graph in &ui.processing().graphs {
-        if let Some(snap) = &graph.model.provider {
-            if !snaps.contains(snap) {
-                snaps.push(snap.clone());
+        let mut sections = manage.sections.borrow_mut();
+        let Some(section) = sections.get_mut(index) else {
+            continue;
+        };
+        if section.rows != wanted {
+            for row in &section.rows {
+                section.group.remove(row);
             }
+            for row in &wanted {
+                section.group.add(row);
+            }
+            section.rows = wanted;
         }
     }
-    let footer = adw::PreferencesGroup::new();
-    footer.add(&crate::graphs_ui::memory(&snaps));
-    groups.push(footer);
-    for group in &groups {
-        manage.content.add(group);
-    }
-    *manage.groups.borrow_mut() = groups;
+    *manage.slots.borrow_mut() = kept;
+    show_footer(ui, &manage);
     // Hidden pages are forgotten once they leave the stack.
     if !ui.pushed(&manage.page) {
         *ui.managing.borrow_mut() = None;
     }
 }
 
-/// `addon`'s row in `group`: what it gives and its button, then each model
-/// it has downloaded, removable on its own, or lacks, to install.
-fn add_plugin(
+/// The button that removes `addon`, named `name`, asking first when a setup
+/// uses it.
+fn remove_button(ui: &Rc<ProcessingUi>, addon: &'static Addon, name: &str) -> gtk::Button {
+    let remove = gtk::Button::builder()
+        .label(gettextrs::gettext("Remove"))
+        .valign(gtk::Align::Center)
+        .build();
+    remove.add_css_class("destructive-action");
+    // TRANSLATORS: {name} is what is removed, such as "Translation".
+    let what = gettextrs::gettext("Remove {name}").replace("{name}", name);
+    crate::processing_ui::name_button(&remove, &what);
+    remove.connect_clicked({
+        let (ui, name) = (Rc::downgrade(ui), name.to_owned());
+        move |_| ask(&ui, &addon.provider, None, &name)
+    });
+    remove
+}
+
+/// `slot`, its row kept, with the models inside it as `downloads` say.
+fn with_models(
     ui: &Rc<ProcessingUi>,
-    group: &adw::PreferencesGroup,
+    addon: &'static Addon,
+    mut slot: Slot,
+    downloads: Vec<(String, Download, bool)>,
+    nested_key: String,
+) -> Slot {
+    let Some(nest) = slot.nest.clone() else {
+        return slot;
+    };
+    if slot.nested_key == nested_key {
+        return slot;
+    }
+    for row in slot.nested.drain(..) {
+        nest.remove(&row);
+    }
+    slot.nested = downloads
+        .into_iter()
+        .map(|(title, download, have)| model_row(ui, addon, &title, download, have))
+        .collect();
+    for row in &slot.nested {
+        nest.add_row(row);
+    }
+    slot.nested_key = nested_key;
+    slot
+}
+
+/// `addon`'s row: what it gives and its button, then each model it has
+/// downloaded, removable on its own, or lacks, to install. The `old` row is
+/// kept, with its buttons, while what it shows is the same; the models in it
+/// are replaced alone when they change.
+fn plugin_row(
+    ui: &Rc<ProcessingUi>,
     addon: &'static Addon,
     world: &World,
-) {
+    old: Option<Slot>,
+) -> Slot {
     let name = gettextrs::gettext(&addon.name);
     let mut about = gettextrs::gettext(&addon.summary);
     if ui.reaches_network(std::iter::once(&addon.provider)) {
@@ -218,6 +358,24 @@ fn add_plugin(
     };
     downloads.sort_by(|a, b| a.0.cmp(&b.0));
     // A plugin holds its models, open so they show at once.
+    let nested_key = downloads
+        .iter()
+        .map(|(title, download, have)| format!("{title}|{}|{have}", download.component))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let key = format!("{}|{subtitle}", downloads.is_empty());
+    let state = format!(
+        "{busy}|{}|{installed}|{}",
+        busy && ui.removing.get(),
+        crate::ui::capabilities::can_install_providers()
+    );
+    let kept = old
+        .as_ref()
+        .filter(|slot| slot.state == state && !busy)
+        .and_then(|slot| slot.button.clone());
+    if let Some(slot) = old.filter(|slot| slot.key == key && slot.state == state) {
+        return with_models(ui, addon, slot, downloads, nested_key);
+    }
     let (row, nest) = if downloads.is_empty() {
         let row = adw::ActionRow::builder()
             .title(&name)
@@ -236,41 +394,53 @@ fn add_plugin(
             .build();
         (row.clone().upcast::<adw::PreferencesRow>(), Some(row))
     };
-    let add_suffix = |widget: &gtk::Widget| match (&nest, row.downcast_ref::<adw::ActionRow>()) {
-        (Some(nest), _) => nest.add_suffix(widget),
-        (None, Some(row)) if busy => {
-            crate::ui::narrow::stack_when_narrow(row, std::slice::from_ref(widget), |_| {});
+    // The button the person saw stays the button, though the row around it
+    // is another kind now: a press on it still lands.
+    let button: Option<gtk::Widget> = kept
+        .inspect(WidgetExt::unparent)
+        .or_else(|| fresh_button(ui, addon, &name, busy, installed));
+    if let Some(button) = &button {
+        match (&nest, row.downcast_ref::<adw::ActionRow>()) {
+            (Some(nest), _) => nest.add_suffix(button),
+            (None, Some(row)) if busy => {
+                crate::ui::narrow::stack_when_narrow(row, std::slice::from_ref(button), |_| {});
+            }
+            (None, Some(row)) => row.add_suffix(button),
+            (None, None) => unreachable!("a plugin's row is an action or expander row"),
         }
-        (None, Some(row)) => row.add_suffix(widget),
-        (None, None) => unreachable!("a plugin's row is an action or expander row"),
+    }
+    let slot = Slot {
+        row,
+        nest,
+        key,
+        state,
+        button,
+        nested: Vec::new(),
+        nested_key: String::new(),
     };
-    group.add(&row);
+    if installed && !busy {
+        return with_models(ui, addon, slot, downloads, nested_key);
+    }
+    slot
+}
+
+/// The control of an add-on's row for what is happening to it: its progress,
+/// the install button, or the remove button.
+fn fresh_button(
+    ui: &Rc<ProcessingUi>,
+    addon: &'static Addon,
+    name: &str,
+    busy: bool,
+    installed: bool,
+) -> Option<gtk::Widget> {
     if busy {
-        add_suffix(&ui.status_for(&addon.provider));
-        return;
-    }
-    if !installed {
-        add_suffix(&install_button(ui, addon, &name, Vec::new()));
-        return;
-    }
-    let remove = gtk::Button::builder()
-        .label(gettextrs::gettext("Remove"))
-        .valign(gtk::Align::Center)
-        .build();
-    remove.add_css_class("destructive-action");
-    // TRANSLATORS: {name} is what is removed, such as "Translation".
-    let what = gettextrs::gettext("Remove {name}").replace("{name}", &name);
-    crate::processing_ui::name_button(&remove, &what);
-    remove.connect_clicked({
-        let (ui, name) = (Rc::downgrade(ui), name.clone());
-        move |_| ask(&ui, &addon.provider, None, &name)
-    });
-    if crate::ui::capabilities::can_install_providers() {
-        add_suffix(remove.upcast_ref());
-    }
-    let Some(nest) = nest else { return };
-    for (title, download, have) in downloads {
-        nest.add_row(&model_row(ui, addon, &title, download, have));
+        Some(ui.status_for(&addon.provider))
+    } else if !installed {
+        Some(install_button(ui, addon, name, Vec::new()))
+    } else if crate::ui::capabilities::can_install_providers() {
+        Some(remove_button(ui, addon, name).upcast())
+    } else {
+        None
     }
 }
 
@@ -325,7 +495,40 @@ fn model_row(
 /// The voice snap's row, then a row per voice it offers. Each voice
 /// installs with the snap, which alone reads nothing; once Myna is connected
 /// to it, the voices it serves are removable one by one.
-fn add_voices(ui: &Rc<ProcessingUi>, group: &adw::PreferencesGroup) {
+/// The voices' rows: kept while what they show is the same, built again
+/// when it changes.
+fn voice_rows(ui: &Rc<ProcessingUi>, manage: &Page) -> Vec<adw::ActionRow> {
+    let standing = ui
+        .standings
+        .borrow()
+        .get(voices::SNAP)
+        .copied()
+        .unwrap_or_default();
+    let key = format!(
+        "{standing:?}|{}|{}|{}",
+        ui.working_on(voices::SNAP),
+        crate::ui::capabilities::can_install_providers()
+            && crate::ui::capabilities::can_switch_connections(),
+        ui.voices
+            .borrow()
+            .iter()
+            .map(|voice| voice.id.as_str())
+            .collect::<Vec<_>>()
+            .join(",")
+    );
+    let mut shown = manage.voices.borrow_mut();
+    if let Some((old, rows)) = shown.as_ref() {
+        if *old == key {
+            return rows.clone();
+        }
+    }
+    let rows = build_voices(ui);
+    *shown = Some((key, rows.clone()));
+    rows
+}
+
+fn build_voices(ui: &Rc<ProcessingUi>) -> Vec<adw::ActionRow> {
+    let mut rows = Vec::new();
     let standing = ui
         .standings
         .borrow()
@@ -348,7 +551,7 @@ fn add_voices(ui: &Rc<ProcessingUi>, group: &adw::PreferencesGroup) {
         .subtitle_lines(0)
         .use_markup(false)
         .build();
-    group.add(&row);
+    rows.push(row.clone());
     if busy {
         crate::ui::narrow::stack_when_narrow(&row, &[ui.status_for(voices::SNAP)], |_| {});
     } else if unconnected && crate::ui::capabilities::can_switch_connections() {
@@ -380,7 +583,7 @@ fn add_voices(ui: &Rc<ProcessingUi>, group: &adw::PreferencesGroup) {
         if have {
             row.set_subtitle(&gettextrs::gettext("Installed voice"));
         }
-        group.add(&row);
+        rows.push(row.clone());
         if busy || unconnected || !crate::ui::capabilities::can_install_providers() {
             continue;
         }
@@ -406,6 +609,7 @@ fn add_voices(ui: &Rc<ProcessingUi>, group: &adw::PreferencesGroup) {
         crate::processing_ui::name_button(&control, &what.replace("{name}", &title));
         row.add_suffix(&control);
     }
+    rows
 }
 
 /// A button labelled `label` that asks for `action` on the voice snap.
@@ -605,10 +809,10 @@ pub(crate) mod tests {
             .borrow()
             .clone()
             .expect("the Plugins page is open");
-        let groups = page.groups.borrow();
-        groups
+        let sections = page.sections.borrow();
+        sections
             .iter()
-            .map(|g| g.title().to_string())
+            .map(|section| section.group.title().to_string())
             .filter(|title| !title.is_empty())
             .collect()
     }
@@ -1176,6 +1380,74 @@ pub(crate) mod tests {
                     .any(|r| r.subtitle().as_deref() == Some("Downloaded model"))
             );
             button_in_row(&ui, "Translation", "Remove");
+        });
+    }
+
+    /// The daemon drops off the bus and returns within a second, and what it
+    /// serves goes empty and comes back: a press on a row in that second must
+    /// land, so the rows and their buttons stay the widgets they were.
+    #[test]
+    fn a_daemon_that_leaves_and_returns_keeps_the_plugin_buttons() {
+        crate::ui::on_gtk_thread(|| {
+            let (ui, _hub) = with_hub();
+            let addon = addons::addon("myna-translation").unwrap();
+            let listed = addon
+                .models
+                .iter()
+                .find(|m| m.install.is_some())
+                .expect("a downloadable model");
+            let mut model = myna_graphs::text_wire::Capability {
+                id: listed.id.clone(),
+                task: "text.translate".into(),
+                class: "translate".into(),
+                ..Default::default()
+            };
+            model.covers.insert("language".into(), vec!["en".into()]);
+            model.covers.insert("to".into(), vec!["es".into()]);
+            let served = vec![myna_graphs::text_wire::Served {
+                provider: "myna-translation".into(),
+                models: vec![model],
+                tasks: Vec::new(),
+            }];
+            *ui.served.borrow_mut() = served.clone();
+            let standing = Standing {
+                installed: true,
+                connected: true,
+                network: false,
+            };
+            for snap in ["myna-translation", "myna-text"] {
+                ui.standings.borrow_mut().insert(snap.into(), standing);
+            }
+            open(&ui, None);
+            let held = button_in_row(&ui, "Translation", "Remove");
+            let writing = button_in_row(&ui, "Writing Tools", "Remove");
+            let page = ui.managing.borrow().clone().expect("the page is open");
+
+            *ui.served.borrow_mut() = Vec::new();
+            refresh(&ui);
+            *ui.served.borrow_mut() = served;
+            refresh(&ui);
+
+            assert_eq!(
+                button_in_row(&ui, "Translation", "Remove"),
+                held,
+                "the daemon's return replaced the Translation button"
+            );
+            assert_eq!(button_in_row(&ui, "Writing Tools", "Remove"), writing);
+            let inside = |button: &gtk::Button| {
+                button
+                    .ancestor(adw::PreferencesRow::static_type())
+                    .is_some_and(|row| widgets(&ui).contains(&row))
+            };
+            assert!(inside(&held), "the button left the page");
+            let pressed = Rc::new(std::cell::Cell::new(0));
+            held.connect_clicked({
+                let pressed = Rc::clone(&pressed);
+                move |_| pressed.set(pressed.get() + 1)
+            });
+            held.emit_clicked();
+            assert_eq!(pressed.get(), 1, "the held button no longer takes a press");
+            assert!(page.sections.borrow().len() >= 3);
         });
     }
 
