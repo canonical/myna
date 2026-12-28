@@ -271,10 +271,6 @@ impl BackendUi {
         let copy_button = widget.copy_button();
 
         refresh_button.set_sensitive(!discovery_loading);
-        refresh_button.set_tooltip_text(Some(&gettextrs::gettext("Refresh diagnostics")));
-        refresh_button.update_property(&[gtk::accessible::Property::Label(&gettextrs::gettext(
-            "Refresh diagnostics",
-        ))]);
         refresh_button.connect_clicked({
             let ui = Rc::downgrade(self);
             move |_| {
@@ -284,10 +280,6 @@ impl BackendUi {
             }
         });
 
-        copy_button.set_tooltip_text(Some(&gettextrs::gettext("Copy privacy-safe diagnostics")));
-        copy_button.update_property(&[gtk::accessible::Property::Label(&gettextrs::gettext(
-            "Copy diagnostics",
-        ))]);
         {
             let text = report.copy_text();
             let overlay = self.overlay.clone();
