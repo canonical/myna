@@ -274,7 +274,10 @@ mod tests {
         let sound_player = Player::spawn_with(
             Live::new(SoundSet::Myna),
             move |clip| {
-                opened.recv().unwrap();
+                // The test ends with the gate dropped, mid-preview.
+                if opened.recv().is_err() {
+                    return Ok(());
+                }
                 played.send(fingerprint(clip)).unwrap();
                 Ok(())
             },

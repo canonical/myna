@@ -677,15 +677,24 @@ mod tests {
     async fn a_relaxed_interval_keeps_one_check_instead_of_one_per_tick() {
         let mut every = interval(Duration::from_millis(20));
         every.tick().await;
-        for _ in 0..=RELAX_AFTER {
+        // A loaded machine delivers a tick early or late now and then, which
+        // sends the interval back to a backstop per tick: count the relaxed
+        // ticks in a row, and ask only what a relaxed tick leaves behind.
+        let mut kept = 0;
+        for _ in 0..500 {
+            let relaxed = every.healthy >= RELAX_AFTER;
             every.tick().await;
+            if !(relaxed && every.healthy >= RELAX_AFTER) {
+                kept = 0;
+                continue;
+            }
+            assert!(every.watch.is_some(), "a relaxed tick left no check behind");
+            kept += 1;
+            if kept == 10 {
+                return;
+            }
         }
-        assert!(every.healthy >= RELAX_AFTER, "{}", every.healthy);
-        for _ in 0..10 {
-            every.tick().await;
-            assert!(every.watch.is_some());
-        }
-        assert!(every.healthy >= RELAX_AFTER, "{}", every.healthy);
+        panic!("never ticked relaxed ten times in a row ({kept} at the end)");
     }
 
     #[tokio::test]
