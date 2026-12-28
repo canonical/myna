@@ -8,6 +8,10 @@ Runs inside the e2e VM under xvfb-run (DISPLAY set). Steps are argv words:
                        accessible name (xdotool at its extents); falls back to
                        the AT-SPI action when extents are unknown
   activate:<name>      AT-SPI action only (no pointer)
+  activate-gone:<name> activate, then wait (<=8 s) for the widget to leave the
+                       screen, as a button does once its work starts; if it is
+                       still there, look it up and activate it again (<=3 tries,
+                       logged), for a press the app's rebuild swallowed
   opens:<button>=<item> click the button until its popover shows the item
   popclick:<name>      keyboard Tab/Down to the widget, for the items of a
                        popover (no position to click); a radio must be the
@@ -776,6 +780,22 @@ def press(spec, attempts=3):
     sys.exit(f"shot-driver: could not press {spec!r}")
 
 
+def press_until_gone(spec, attempts=3, polls=40):
+    """Press the widget with that name and see it leave: a button whose work
+    starts is replaced by its progress. A press the app swallowed (its page
+    rebuilt as the press landed, which the action cannot tell) leaves it
+    there, so it is looked up and pressed again, each retry logged."""
+    for attempt in range(attempts):
+        press(spec)
+        for _ in range(polls):
+            if find_spec(spec) is None:
+                return
+            time.sleep(0.2)
+        with open(os.path.join(OUT_DIR, "press-retries.log"), "a", encoding="utf-8") as log:
+            log.write(f"activate-gone:{spec} press {attempt + 1} of {attempts} took no effect\n")
+    sys.exit(f"shot-driver: {spec!r} was pressed {attempts} times and never went")
+
+
 STAND_IN = None
 
 
@@ -983,6 +1003,8 @@ def run_step(step):
         )
     elif verb == "activate":
         press(arg)
+    elif verb == "activate-gone":
+        press_until_gone(arg)
     elif verb == "waitfor":
         wait_for(arg)
     elif verb == "within":
