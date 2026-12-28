@@ -238,11 +238,23 @@ fn the_spawn_flag_names_where_providers_start_and_publish() {
         ("XDG_RUNTIME_DIR", "/run/user/1"),
         ("FLATPAK_ID", "com.x.App"),
     ]);
-    let parsed = parse_args_in(args(&["--spawn-providers", "/app/engines"]), env).expect("parses");
+    let parsed = parse_args_in(
+        args(&[
+            "--spawn-providers",
+            "/app/share/myna/providers",
+            "--spawn-providers",
+            "/app/engines",
+        ]),
+        env,
+    )
+    .expect("parses");
     assert_eq!(
         parsed.spawn_providers,
         Some((
-            PathBuf::from("/app/engines"),
+            vec![
+                PathBuf::from("/app/share/myna/providers"),
+                PathBuf::from("/app/engines")
+            ],
             PathBuf::from("/run/user/1/app/com.x.App/providers")
         ))
     );

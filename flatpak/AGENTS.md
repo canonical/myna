@@ -17,7 +17,7 @@ Read the top-level `.kb/agents.md` file before continuing below.
 
 - `com.canonical.Myna.yaml` - The app: GNOME 50 runtime, the layer-shell library, the blueprint compiler, the server package, and the Rust workspace binaries (daemon, HUD, HUD host, Settings, CLI).
 - `engine-*.yaml`, `model-*.yaml` - The extensions: an engine's wheels and its `.provider` file, a model's weights. The id suffix is the directory they mount at, under `/app/engines` and `/app/models`.
-- `*.provider` - What the daemon starts (`--spawn-providers /app/engines`): an engine per extension, and the HUD host, which the app itself carries and which stays out of GNOME.
+- `*.provider` - What the daemon starts (`--spawn-providers`, given twice: `/app/share/myna/providers` for what the app itself carries, the HUD host, which stays out of GNOME, and `/app/engines` for an engine per extension). The HUD host's file is not under `/app/engines`: that is where the engines mount.
 - `sources.py` - Writes (or with `--check` verifies) the generated source lists.
 - `pins` - The commits the build runs on.
 - `com.canonical.Myna.Dictation.service` - D-Bus activation of the daemon.
