@@ -75,7 +75,7 @@ pub struct ProcessingUi {
     /// snap say they are included in it.
     clicked: RefCell<Vec<(String, String)>>,
     /// Whether that change takes something away.
-    removing: Cell<bool>,
+    pub(crate) removing: Cell<bool>,
     /// Changes asked for while `busy` ran, in the order asked: each starts
     /// when the one before it has ended, so no press is dropped.
     pub(crate) queued: RefCell<std::collections::VecDeque<(String, Action)>>,
