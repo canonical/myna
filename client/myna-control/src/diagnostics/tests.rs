@@ -949,19 +949,19 @@ fn outside_text_is_redacted_everywhere() {
     let home = gio::glib::home_dir().display().to_string();
     let mut input = running_daemon(Some(LastError {
         headline: "Model not running".into(),
-        detail: format!("{home}/x token=abc"),
+        detail: format!("{home}/x token=qwzzkx"),
         at: String::new(),
     }));
-    input.problems = vec![format!("Installed snaps: {home}/y token=abc")];
-    input.daemon_report.as_mut().unwrap().backend_warning = Some(format!("{home}/z token=abc"));
+    input.problems = vec![format!("Installed snaps: {home}/y token=qwzzkx")];
+    input.daemon_report.as_mut().unwrap().backend_warning = Some(format!("{home}/z token=qwzzkx"));
     input.backends = vec![BackendDiagnostic {
         provider: "myna-parakeet".into(),
-        problems: vec![format!("Model status: {home}/w token=abc")],
+        problems: vec![format!("Model status: {home}/w token=qwzzkx")],
         ..BackendDiagnostic::default()
     }];
     let text = present_diagnostics(input).copy_text();
     assert!(!text.contains(&format!("{home}/")), "{text}");
-    assert!(!text.contains("abc"), "{text}");
+    assert!(!text.contains("qwzzkx"), "{text}");
 }
 
 /// What a model, the daemon or a backend's services say about
@@ -970,7 +970,7 @@ fn outside_text_is_redacted_everywhere() {
 fn what_components_say_of_themselves_is_redacted() {
     let home = gio::glib::home_dir().display().to_string();
     let user = gio::glib::user_name().to_string_lossy().into_owned();
-    let hostile = |what: &str| format!("{what} {home}/m /media/{user}/usb token=abc");
+    let hostile = |what: &str| format!("{what} {home}/m /media/{user}/usb token=qwzzkx");
     let mut input = running_daemon(Some(LastError {
         headline: hostile("headline"),
         detail: String::new(),
@@ -1003,7 +1003,7 @@ fn what_components_say_of_themselves_is_redacted() {
     }
     assert!(!text.contains(&format!("{home}/")), "{text}");
     assert!(!text.contains(&format!("/{user}/")), "{text}");
-    assert!(!text.contains("abc"), "{text}");
+    assert!(!text.contains("qwzzkx"), "{text}");
 }
 
 /// Charles' laptop, 2026-12-11: myna-diarization and myna-whisper were
