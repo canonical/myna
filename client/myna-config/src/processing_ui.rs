@@ -649,6 +649,11 @@ impl ProcessingUi {
     /// change runs, it waits its turn.
     pub fn change_addon(self: &Rc<Self>, snap: &str, action: Action) {
         if self.busy() {
+            glib::g_message!(
+                crate::LOG_DOMAIN,
+                "plugins: {snap} {action:?} waits for {:?}",
+                self.busy.borrow()
+            );
             self.queued
                 .borrow_mut()
                 .push_back((snap.to_owned(), action));
@@ -670,8 +675,13 @@ impl ProcessingUi {
     )]
     fn run_change(self: &Rc<Self>, snap: &str, action: Action) {
         let Some(runtime) = self.runtime.borrow().clone() else {
+            glib::g_message!(
+                crate::LOG_DOMAIN,
+                "plugins: {snap} {action:?} dropped, no runtime yet"
+            );
             return;
         };
+        glib::g_message!(crate::LOG_DOMAIN, "plugins: {snap} {action:?} starts");
         self.begin(snap, &action);
         if matches!(action, Action::Install(_)) {
             self.watch_progress(snap.to_owned());
@@ -773,6 +783,15 @@ impl ProcessingUi {
         outcome: Result<(), SystemConfiguratorError>,
     ) {
         let next = self.finished();
+        glib::g_message!(
+            crate::LOG_DOMAIN,
+            "plugins: {snap} ended {}",
+            if outcome.is_ok() {
+                "ok"
+            } else {
+                "with an error"
+            }
+        );
         match outcome {
             Ok(()) | Err(SystemConfiguratorError::Cancelled) => {}
             Err(error) => {

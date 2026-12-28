@@ -695,6 +695,11 @@ fn ask(ui: &Weak<ProcessingUi>, snap: &'static str, component: Option<String>, n
         snap,
         component.as_deref(),
     );
+    gtk::glib::g_message!(
+        crate::LOG_DOMAIN,
+        "plugins: remove {snap} {component:?} asked, used by {} setups",
+        used.len()
+    );
     let remove: Box<dyn FnOnce()> = {
         let ui = Rc::downgrade(&ui);
         Box::new(move || {
