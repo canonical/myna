@@ -19,7 +19,7 @@ use myna_desktop::autostart::{Answer, Outcome, request_once_on};
 use zbus::connection::Builder;
 use zbus::message::Header;
 use zbus::object_server::SignalEmitter;
-use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
+use zbus::{OwnedObjectPath, OwnedVariant as OwnedValue, Variant as Value};
 
 /// A session bus that exists only for this test binary, torn down on drop.
 struct PrivateBus {
@@ -76,7 +76,6 @@ impl PrivateBus {
 
     async fn connect(&self) -> zbus::Connection {
         Builder::address(self.address.as_str())
-            .expect("the bus address")
             .build()
             .await
             .expect("connect to the private bus")

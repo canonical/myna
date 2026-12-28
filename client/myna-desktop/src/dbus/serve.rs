@@ -324,7 +324,7 @@ impl DictationObject {
         &self,
         setup: &str,
         name: &str,
-        pcm: zbus::zvariant::OwnedFd,
+        pcm: zbus::OwnedFd,
     ) -> zbus::fdo::Result<()> {
         use zbus::fdo::Error;
         let Some(files) = &self.files else {
@@ -897,7 +897,7 @@ impl ZbusBus {
         // under `DoNotQueue`, but the reply shape allows it) says the same.
         // Both are the singleton violation, not a bus fault.
         let reply = match conn
-            .request_name_with_flags(BUS_NAME, RequestNameFlags::DoNotQueue.into())
+            .request_name_with_flags(BUS_NAME, RequestNameFlags::DO_NOT_QUEUE)
             .await
         {
             Ok(reply) => reply,
@@ -1141,9 +1141,7 @@ async fn connect_session() -> zbus::Result<Connection> {
                 "DBUS_SESSION_BUS_ADDRESS carries a stale guid (survived logout, \
                  e.g. tmux/screen); retrying at the socket path without it"
             );
-            zbus::conn::Builder::address(address.as_str())?
-                .build()
-                .await
+            zbus::conn::Builder::address(address.as_str()).build().await
         }
         other => other,
     }
@@ -1395,7 +1393,7 @@ mod tests {
         assert!(object.take_clipboard("1").is_err());
         assert_eq!(object.captions_past("a", 0), "");
         let (read, _write) = std::os::unix::net::UnixStream::pair().unwrap();
-        let fd = zbus::zvariant::OwnedFd::from(std::os::fd::OwnedFd::from(read));
+        let fd = zbus::OwnedFd::from(std::os::fd::OwnedFd::from(read));
         assert!(object.transcribe_file("s", "/x/y.txt", fd).is_err());
     }
 
@@ -1426,7 +1424,7 @@ mod tests {
         object.files = Some(std::sync::Arc::new(crate::files::FileJobs::default()));
         let pipe = || {
             let (read, _write) = std::os::unix::net::UnixStream::pair().unwrap();
-            zbus::zvariant::OwnedFd::from(std::os::fd::OwnedFd::from(read))
+            zbus::OwnedFd::from(std::os::fd::OwnedFd::from(read))
         };
         let err = object
             .transcribe_file("s", "relative.txt", pipe())
@@ -1488,7 +1486,7 @@ mod tests {
             captions: None,
         };
         let (read, _write) = std::os::unix::net::UnixStream::pair().unwrap();
-        let fd = zbus::zvariant::OwnedFd::from(std::os::fd::OwnedFd::from(read));
+        let fd = zbus::OwnedFd::from(std::os::fd::OwnedFd::from(read));
         object
             .transcribe_file("files", "/run/user/1000/doc/ab/talk.txt", fd)
             .unwrap();
@@ -1524,7 +1522,7 @@ mod tests {
             captions: None,
         };
         let (read, _write) = std::os::unix::net::UnixStream::pair().unwrap();
-        let fd = zbus::zvariant::OwnedFd::from(std::os::fd::OwnedFd::from(read));
+        let fd = zbus::OwnedFd::from(std::os::fd::OwnedFd::from(read));
         object
             .transcribe_file("files", "/run/user/1000/doc/ab/talk.txt", fd)
             .unwrap();

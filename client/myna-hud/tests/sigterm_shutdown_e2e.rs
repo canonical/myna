@@ -65,7 +65,6 @@ async fn sigterm_quits_the_application_instead_of_killing_it() {
     // as idle), and the bus consumer is attached - i.e. there is a frame loop
     // for the signal to interrupt.
     let connection = zbus::connection::Builder::address(bus.address.as_str())
-        .expect("private bus address")
         .build()
         .await
         .expect("connect to the private bus");

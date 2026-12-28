@@ -246,7 +246,7 @@ impl Dictation {
 }
 
 /// Claim the name and start publishing. Returns once the server is running;
-/// the publish loop lives on the connection's executor.
+/// the publish loop lives on the `GLib` main context.
 ///
 /// The name is requested *without* replacement: if `myna-desktop` already
 /// owns `com.canonical.Myna.Dictation`, the simulator refuses rather than fighting the
@@ -255,15 +255,15 @@ pub async fn serve(shared: Shared) -> zbus::Result<zbus::Connection> {
     use zbus::fdo::RequestNameFlags;
 
     let object = Dictation::new(shared.clone());
-    let connection = zbus::connection::Builder::session()?
-        .serve_at(OBJECT_PATH, object)?
+    let connection = zbus::connection::Builder::session()
+        .serve_at(OBJECT_PATH, object)
         .build()
         .await?;
 
     // Do NOT allow replacement and do NOT queue: either we get the name now
     // or the real daemon has it and we stand down.
     let reply = connection
-        .request_name_with_flags(BUS_NAME, RequestNameFlags::DoNotQueue.into())
+        .request_name_with_flags(BUS_NAME, RequestNameFlags::DO_NOT_QUEUE)
         .await;
     match reply {
         Ok(_) => {}
@@ -285,22 +285,19 @@ pub async fn serve(shared: Shared) -> zbus::Result<zbus::Connection> {
 /// has no custom signals).
 fn spawn_publish_loop(connection: zbus::Connection, shared: Shared) {
     let period = std::time::Duration::from_secs_f64(1.0 / PUBLISH_HZ);
-    let executor = connection.executor().clone();
-    executor
-        .spawn(
-            async move {
-                loop {
-                    // zbus already pulls in async-io; use its timer rather than
-                    // starting a second runtime.
-                    async_io::Timer::after(period).await;
-                    if let Err(e) = publish_once(&connection, &shared).await {
-                        myna_core::info_log!("hud-serve", "publish failed: {e}");
-                    }
+    let spawned = std::thread::Builder::new()
+        .name("myna-dictation-publish".into())
+        .spawn(move || {
+            loop {
+                std::thread::sleep(period);
+                if let Err(e) = zbus::block_on(publish_once(&connection, &shared)) {
+                    myna_core::info_log!("hud-serve", "publish failed: {e}");
                 }
-            },
-            "myna-dictation-publish",
-        )
-        .detach();
+            }
+        });
+    if let Err(e) = spawned {
+        myna_core::info_log!("hud-serve", "cannot start the publish loop: {e}");
+    }
 }
 
 async fn publish_once(connection: &zbus::Connection, shared: &Shared) -> zbus::Result<()> {

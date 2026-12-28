@@ -35,8 +35,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use zbus::zvariant::{OwnedValue, Str, Value};
 use zbus::{Address, Connection};
+use zbus::{OwnedVariant as OwnedValue, Str, Variant as Value};
 
 use super::{Activation, InjectError, Injector, Support, Target, TextInputCapabilities};
 
@@ -123,7 +123,7 @@ fn ibus_preedit_text(text: &str, hint: bool) -> Value<'static> {
 }
 
 /// Wire layout of `IBusEngineDesc` → `(sa{sv}ssssssssussssssss)`.
-#[derive(zbus::zvariant::Value)]
+#[derive(zbus::Variant)]
 struct IBusEngineDesc {
     type_name: Str<'static>,
     attachments: HashMap<String, Value<'static>>,
@@ -347,17 +347,13 @@ impl IbusInjector {
         // listens: `ObjectServer::at` returns before, and a `CreateEngine`
         // arriving in between is dropped unanswered.
         let conn = zbus::conn::Builder::address(address)
-            .map_err(|e| InjectError::Unavailable(format!("bad IBus address: {e}")))?
             .serve_at(FACTORY_PATH, FactoryObject)
-            .and_then(|b| {
-                b.serve_at(
-                    ENGINE_PATH,
-                    EngineObject {
-                        state: Arc::clone(&state),
-                    },
-                )
-            })
-            .map_err(|e| InjectError::Backend(format!("serve engine: {e}")))?
+            .serve_at(
+                ENGINE_PATH,
+                EngineObject {
+                    state: Arc::clone(&state),
+                },
+            )
             .build()
             .await
             .map_err(|e| InjectError::Unavailable(format!("cannot connect to IBus: {e}")))?;

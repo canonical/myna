@@ -6,7 +6,7 @@ members = ["myna-control", "myna-core", "myna-clock", "myna-graphs", "myna-setti
 # Not the release version: the binaries report dev/version.sh's.
 version = "0.0.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.89"
 license = "AGPL-3.0-or-later"
 
 [workspace.dependencies]

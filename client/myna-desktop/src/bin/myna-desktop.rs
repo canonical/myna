@@ -411,14 +411,17 @@ fn install_shortcut(accel: &str) -> ExitCode {
 /// the bus cannot name an unstarted one's label, so the first write is
 /// denied. Asking the bus to start it is allowed.
 fn start_dconf_service() {
-    if let Ok(bus) = zbus::blocking::Connection::session()
-        && let Ok(proxy) = zbus::blocking::fdo::DBusProxy::new(&bus)
-    {
-        drop(proxy.start_service_by_name(
-            zbus::names::WellKnownName::from_static_str_unchecked("ca.desrt.dconf"),
-            0,
-        ));
-    }
+    drop(zbus::block_on(async {
+        let bus = zbus::Connection::session().await?;
+        zbus::fdo::DBusProxy::new(&bus)
+            .await?
+            .start_service_by_name(
+                zbus::names::WellKnownName::from_static_str_unchecked("ca.desrt.dconf"),
+                0,
+            )
+            .await?;
+        Ok::<(), zbus::Error>(())
+    }));
 }
 
 /// The custom keybinding paths `current` lists (dconf's text, empty when
@@ -634,11 +637,11 @@ fn source(flag: bool, user: bool) -> &'static str {
 fn init_i18n() {
     let mut orchestrator = gettextrs::TextDomain::new(myna_orchestrator::i18n::GETTEXT_DOMAIN);
     let mut desktop = gettextrs::TextDomain::new("myna-desktop");
-    if let Ok(dir) = std::env::var("MYNA_DESKTOP_LOCALEDIR") {
-        if !dir.is_empty() {
-            orchestrator = orchestrator.push(dir.clone());
-            desktop = desktop.push(dir);
-        }
+    if let Ok(dir) = std::env::var("MYNA_DESKTOP_LOCALEDIR")
+        && !dir.is_empty()
+    {
+        orchestrator = orchestrator.push(dir.clone());
+        desktop = desktop.push(dir);
     }
     drop(orchestrator.init());
     drop(desktop.init());

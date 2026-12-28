@@ -160,7 +160,7 @@ impl CaptionSessions for Fake {
             // Both ways a session reports its capture stopping: an error
             // event, or (a pause mid-speech) only its failed outcome,
             // under "Some audio lost".
-            let as_event = self.started.lock().unwrap().len() % 2 == 0;
+            let as_event = self.started.lock().unwrap().len().is_multiple_of(2);
             let run: crate::controller::SessionRun = Box::pin(async move {
                 let fault = myna_core::CaptureError::NoFlow("no audio".into());
                 events.send(OrchestratorEvent::Ready).await.unwrap();
@@ -1259,9 +1259,7 @@ async fn the_board_is_served_on_the_bus_as_captions_and_as_caption_status() {
     let conn = zbus::Connection::session().await.expect("session bus");
     let properties = zbus::fdo::PropertiesProxy::builder(&conn)
         .destination(crate::dbus::BUS_NAME)
-        .unwrap()
         .path(crate::dbus::OBJECT_PATH)
-        .unwrap()
         .build()
         .await
         .expect("properties proxy");
@@ -2197,11 +2195,12 @@ async fn box_changes(steps: bool) -> usize {
     let mut last = String::new();
     let mut changes = 0;
     for _ in 0..360 {
-        if let Some(caption) = status(&rig, "talk") {
-            if caption.text != last && !caption.text.is_empty() {
-                changes += usize::from(!last.is_empty());
-                last = caption.text;
-            }
+        if let Some(caption) = status(&rig, "talk")
+            && caption.text != last
+            && !caption.text.is_empty()
+        {
+            changes += usize::from(!last.is_empty());
+            last = caption.text;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }

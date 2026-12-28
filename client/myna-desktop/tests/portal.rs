@@ -32,7 +32,7 @@ use myna_desktop::shortcut::{Trigger, TriggerEdge};
 use tokio::task::JoinHandle;
 use zbus::message::Header;
 use zbus::object_server::SignalEmitter;
-use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
+use zbus::{ObjectPath, OwnedObjectPath, OwnedVariant as OwnedValue, Variant as Value};
 
 /// A session bus that exists only for this test binary, torn down on drop.
 struct PrivateBus {

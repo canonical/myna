@@ -1,10 +1,6 @@
 //! The publisher the HUD consumes, reduced to what it reads.
 
-#![expect(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    reason = "integration test helpers"
-)]
+#![expect(clippy::expect_used, reason = "integration test helpers")]
 
 use myna_hud::dbus_consumer::{BUS_NAME, OBJECT_PATH};
 
@@ -55,55 +51,69 @@ impl Dictation {
 }
 
 /// `com.canonical.Myna.Dictation` on the bus at `address`, in `state`.
-pub(crate) fn serve(address: &str, state: &str) -> zbus::blocking::Connection {
-    zbus::blocking::connection::Builder::address(address)
-        .unwrap()
-        .name(BUS_NAME)
-        .unwrap()
-        .serve_at(
-            OBJECT_PATH,
-            Dictation {
-                state: state.into(),
-                message: String::new(),
-                draft_text: String::new(),
-                draft_tail: String::new(),
-            },
-        )
-        .unwrap()
-        .build()
-        .expect("publish com.canonical.Myna.Dictation")
+pub(crate) fn serve(address: &str, state: &str) -> zbus::Connection {
+    zbus::block_on(
+        zbus::connection::Builder::address(address)
+            .name(BUS_NAME)
+            .serve_at(
+                OBJECT_PATH,
+                Dictation {
+                    state: state.into(),
+                    message: String::new(),
+                    draft_text: String::new(),
+                    draft_tail: String::new(),
+                },
+            )
+            .build(),
+    )
+    .expect("publish com.canonical.Myna.Dictation")
 }
 
 /// Publish a new state and status message.
-pub(crate) fn publish(connection: &zbus::blocking::Connection, state: &str, message: &str) {
-    let iface = connection
-        .object_server()
-        .interface::<_, Dictation>(OBJECT_PATH)
-        .expect("served interface");
-    {
-        let mut dictation = iface.get_mut();
-        dictation.state = state.into();
-        dictation.message = message.into();
-    }
-    let emitter = iface.signal_emitter();
-    let dictation = iface.get();
-    zbus::block_on(dictation.status_message_changed(emitter)).expect("emit StatusMessage");
-    zbus::block_on(dictation.state_changed(emitter)).expect("emit State");
+pub(crate) fn publish(connection: &zbus::Connection, state: &str, message: &str) {
+    zbus::block_on(async {
+        let iface = connection
+            .object_server()
+            .interface::<_, Dictation>(OBJECT_PATH)
+            .await
+            .expect("served interface");
+        {
+            let mut dictation = iface.get_mut().await;
+            dictation.state = state.into();
+            dictation.message = message.into();
+        }
+        let emitter = iface.signal_emitter();
+        let dictation = iface.get().await;
+        dictation
+            .status_message_changed(emitter)
+            .await
+            .expect("emit StatusMessage");
+        dictation.state_changed(emitter).await.expect("emit State");
+    });
 }
 
 /// Publish the text a processing graph holds back, and the guess after it.
-pub(crate) fn hold(connection: &zbus::blocking::Connection, text: &str, tail: &str) {
-    let iface = connection
-        .object_server()
-        .interface::<_, Dictation>(OBJECT_PATH)
-        .expect("served interface");
-    {
-        let mut dictation = iface.get_mut();
-        dictation.draft_text = text.into();
-        dictation.draft_tail = tail.into();
-    }
-    let emitter = iface.signal_emitter();
-    let dictation = iface.get();
-    zbus::block_on(dictation.draft_tail_changed(emitter)).expect("emit DraftTail");
-    zbus::block_on(dictation.draft_text_changed(emitter)).expect("emit DraftText");
+pub(crate) fn hold(connection: &zbus::Connection, text: &str, tail: &str) {
+    zbus::block_on(async {
+        let iface = connection
+            .object_server()
+            .interface::<_, Dictation>(OBJECT_PATH)
+            .await
+            .expect("served interface");
+        {
+            let mut dictation = iface.get_mut().await;
+            dictation.draft_text = text.into();
+            dictation.draft_tail = tail.into();
+        }
+        let emitter = iface.signal_emitter();
+        let dictation = iface.get().await;
+        dictation
+            .draft_tail_changed(emitter)
+            .await
+            .expect("emit DraftTail");
+        dictation
+            .draft_text_changed(emitter)
+            .await
+            .expect("emit DraftText");
+    });
 }

@@ -39,8 +39,8 @@ use myna_desktop::inject::ibus::IbusInjector;
 use myna_desktop::inject::{FocusEvent, InjectError, Injector, Target};
 use myna_platform::conformance::text_input::{self as suite, FieldKind, FieldView};
 use myna_settings::settings::{KEY_CHAT_NEWLINES, SCHEMA_ID, Store};
-use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 use zbus::{Connection, MessageStream};
+use zbus::{OwnedObjectPath, OwnedVariant as OwnedValue, Variant as Value};
 
 const IBUS_SERVICE: &str = "org.freedesktop.IBus";
 const IBUS_PATH: &str = "/org/freedesktop/IBus";
@@ -94,7 +94,6 @@ async fn require_ibus() {
     let address = std::env::var("IBUS_ADDRESS")
         .unwrap_or_else(|_| panic!("MYNA_IBUS_TESTS=1 but IBUS_ADDRESS is unset. {HOW_TO_RUN}"));
     let conn = zbus::conn::Builder::address(address.as_str())
-        .unwrap_or_else(|e| panic!("IBUS_ADDRESS is not an address: {address} ({e})"))
         .build()
         .await
         .unwrap_or_else(|e| {
@@ -211,8 +210,7 @@ impl Field {
 
     async fn open_at(address: &str, client: &str, purpose: u32, hints: u32) -> Self {
         let conn = zbus::conn::Builder::address(address)
-            .expect("parse IBUS_ADDRESS")
-            .max_queued(1024)
+            .max_queued(std::num::NonZeroUsize::new(1024).expect("1024 is not zero"))
             .build()
             .await
             .expect("connect the field to IBus");
@@ -603,10 +601,10 @@ struct IbusFixture {
 
 impl IbusFixture {
     async fn close(&mut self) {
-        if let Some(open) = self.open.take() {
-            if let Some(field) = open.lock().await.take() {
-                field.close().await;
-            }
+        if let Some(open) = self.open.take()
+            && let Some(field) = open.lock().await.take()
+        {
+            field.close().await;
         }
     }
 }
@@ -644,18 +642,18 @@ fn ibus_text(value: OwnedValue) -> String {
 
 /// A serialized `IBusText` carrying `text`, as a client sends it.
 fn ibus_text_value(text: &str) -> Value<'static> {
-    let attributes = zbus::zvariant::StructureBuilder::new()
+    let attributes = zbus::Structure::builder()
         .add_field("IBusAttrList".to_string())
         .add_field(std::collections::HashMap::<String, Value<'static>>::new())
         .add_field(Vec::<Value<'static>>::new())
         .build()
         .expect("IBusAttrList");
     Value::from(
-        zbus::zvariant::StructureBuilder::new()
+        zbus::Structure::builder()
             .add_field("IBusText".to_string())
             .add_field(std::collections::HashMap::<String, Value<'static>>::new())
             .add_field(text.to_string())
-            .append_field(Value::Value(Box::new(Value::from(attributes))))
+            .append_field(Value::Variant(Box::new(Value::from(attributes))))
             .build()
             .expect("IBusText"),
     )
@@ -1046,10 +1044,12 @@ impl FreshDaemon {
         };
         let serving = async {
             loop {
-                if let Ok(builder) = zbus::conn::Builder::address(daemon.address.as_str()) {
-                    if builder.build().await.is_ok() {
-                        return;
-                    }
+                if zbus::conn::Builder::address(daemon.address.as_str())
+                    .build()
+                    .await
+                    .is_ok()
+                {
+                    return;
                 }
                 tokio::time::sleep(Duration::from_millis(20)).await;
             }
@@ -1837,8 +1837,7 @@ struct EngineLog {
 impl EngineLog {
     async fn open(address: &str) -> Self {
         let conn = zbus::conn::Builder::address(address)
-            .expect("parse IBUS_ADDRESS")
-            .max_queued(1024)
+            .max_queued(std::num::NonZeroUsize::new(1024).expect("1024 is not zero"))
             .build()
             .await
             .expect("connect the engine log to IBus");

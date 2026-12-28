@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use futures_util::StreamExt;
 use zbus::Connection;
-use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
+use zbus::{OwnedObjectPath, OwnedVariant as OwnedValue, Variant as Value};
 
 use crate::shortcut::portal::{RequestProxy, marker_path, request_path, token};
 
@@ -140,7 +140,6 @@ async fn ask(connection: &Connection, commandline: &[String]) -> Result<Option<A
     let expected = request_path(connection, &token);
     let request = RequestProxy::builder(connection)
         .path(expected.as_str())
-        .map_err(|e| e.to_string())?
         .build()
         .await
         .map_err(|e| e.to_string())?;

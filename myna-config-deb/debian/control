@@ -6,7 +6,7 @@ XSBC-Original-Maintainer: Charles <charles05@canonical.com>
 Build-Depends: debhelper-compat (= 13),
                appstream,
                blueprint-compiler (>= 0.12),
-               cargo (>= 1.85),
+               cargo (>= 1.89),
                cmake,
                dbus-daemon <!nocheck>,
                fcitx5-modules-dev,
@@ -21,7 +21,7 @@ Build-Depends: debhelper-compat (= 13),
                libpipewire-0.3-dev,
                libsoup-3.0-dev,
                pkgconf,
-               rustc (>= 1.85),
+               rustc (>= 1.89),
                xvfb <!nocheck>,
 Standards-Version: 4.7.4
 Rules-Requires-Root: no

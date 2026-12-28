@@ -14,9 +14,11 @@
 
 use std::collections::HashMap;
 
-use zbus::blocking::{Connection, fdo::DBusProxy, fdo::PropertiesProxy};
+use futures_util::StreamExt;
+use zbus::OwnedVariant as OwnedValue;
+use zbus::fdo::{DBusProxy, PropertiesProxy};
 use zbus::names::{BusName, InterfaceName};
-use zbus::zvariant::OwnedValue;
+use zbus::{Connection, Proxy};
 
 use crate::dbus_consumer::{BUS_NAME, OBJECT_PATH, Snapshot};
 
@@ -27,11 +29,11 @@ const INTERFACE: &str = "com.canonical.Myna.Dictation";
 /// the server keys by the sender's unique name and monitors
 /// `NameOwnerChanged`, so a vanished client is pruned without an explicit
 /// `UnregisterClient`.
-fn try_register(connection: &Connection) {
-    let Ok(proxy) = zbus::blocking::Proxy::new(connection, BUS_NAME, OBJECT_PATH, INTERFACE) else {
+async fn try_register(connection: &Connection) {
+    let Ok(proxy) = Proxy::new(connection, BUS_NAME, OBJECT_PATH, INTERFACE).await else {
         return;
     };
-    drop(proxy.call::<_, _, u32>("RegisterClient", &()));
+    drop(proxy.call::<_, _, u32>("RegisterClient", &()).await);
     // Keep the connection alive — its unique name is the client's identity
     // on the server. The server prunes on NameOwnerChanged, so an explicit
     // UnregisterClient on exit is not required.
@@ -57,7 +59,7 @@ pub fn spawn(sender: async_channel::Sender<BusEvent>) {
     if let Err(e) = std::thread::Builder::new()
         .name("myna-hud-dbus".into())
         .spawn(move || {
-            if let Err(e) = run(&sender) {
+            if let Err(e) = zbus::block_on(run(&sender)) {
                 myna_core::info_log!("hud-dbus", "D-Bus worker stopped: {e}");
             }
         })
@@ -66,15 +68,16 @@ pub fn spawn(sender: async_channel::Sender<BusEvent>) {
     }
 }
 
-fn run(sender: &async_channel::Sender<BusEvent>) -> zbus::Result<()> {
-    let connection = Connection::session()?;
-    let dbus = DBusProxy::new(&connection)?;
+async fn run(sender: &async_channel::Sender<BusEvent>) -> zbus::Result<()> {
+    let connection = Connection::session().await?;
+    let dbus = DBusProxy::new(&connection).await?;
     let name: BusName = BUS_NAME.try_into()?;
 
     let properties = PropertiesProxy::builder(&connection)
-        .destination(BUS_NAME)?
-        .path(OBJECT_PATH)?
-        .build()?;
+        .destination(BUS_NAME)
+        .path(OBJECT_PATH)
+        .build()
+        .await?;
 
     // Register as a Dictation client so the publisher can suppress its
     // notification fallback while a HUD is present. Best-effort: if the
@@ -82,19 +85,15 @@ fn run(sender: &async_channel::Sender<BusEvent>) -> zbus::Result<()> {
     // on the next NameAppeared. The server prunes vanished clients via
     // NameOwnerChanged, so an explicit UnregisterClient on exit is not
     // required for correctness.
-    try_register(&connection);
+    try_register(&connection).await;
 
     // A publisher already running when we start must be reflected at once
     // (X8) — otherwise the HUD stays blank until the next transition.
-    if dbus.name_has_owner(name.clone())? {
-        if let Ok(snapshot) = read_snapshot(&properties) {
-            if sender
-                .send_blocking(BusEvent::NameAppeared(snapshot))
-                .is_err()
-            {
-                myna_core::dbg_log!("hud", "bus event receiver dropped before initial snapshot");
-            }
-        }
+    if dbus.name_has_owner(name.clone()).await?
+        && let Ok(snapshot) = read_snapshot(&properties).await
+        && sender.send(BusEvent::NameAppeared(snapshot)).await.is_err()
+    {
+        myna_core::dbg_log!("hud", "bus event receiver dropped before initial snapshot");
     }
 
     // Property pushes run on their own thread: both streams block, and the
@@ -105,27 +104,27 @@ fn run(sender: &async_channel::Sender<BusEvent>) -> zbus::Result<()> {
         std::thread::Builder::new()
             .name("myna-hud-props".into())
             .spawn(move || {
-                let Ok(changes) = properties.receive_properties_changed() else {
-                    return;
-                };
-                for _ in changes {
-                    // Re-read the whole set rather than merging the
-                    // signal's partial payload: the publisher pushes the
-                    // level properties together, and a full read cannot
-                    // drift from the peer's actual state.
-                    if let Ok(snapshot) = read_snapshot(&properties) {
-                        if sender
-                            .send_blocking(BusEvent::Properties(snapshot))
-                            .is_err()
+                zbus::block_on(async move {
+                    let Ok(mut changes) = properties.receive_properties_changed().await else {
+                        return;
+                    };
+                    while changes.next().await.is_some() {
+                        // Re-read the whole set rather than merging the
+                        // signal's partial payload: the publisher pushes the
+                        // level properties together, and a full read cannot
+                        // drift from the peer's actual state.
+                        if let Ok(snapshot) = read_snapshot(&properties).await
+                            && sender.send(BusEvent::Properties(snapshot)).await.is_err()
                         {
                             return; // the UI is gone
                         }
                     }
-                }
+                });
             })?;
     }
 
-    for change in dbus.receive_name_owner_changed()? {
+    let mut changes = dbus.receive_name_owner_changed().await?;
+    while let Some(change) = changes.next().await {
         let Ok(args) = change.args() else { continue };
         if args.name().as_str() != BUS_NAME {
             continue;
@@ -135,17 +134,17 @@ fn run(sender: &async_channel::Sender<BusEvent>) -> zbus::Result<()> {
             // The Dictation publisher (re)appeared — (re)register so the
             // publisher's client list reflects this HUD even if it started
             // first or the publisher restarted.
-            try_register(&connection);
+            try_register(&connection).await;
         }
         let event = if appeared {
-            match read_snapshot(&properties) {
+            match read_snapshot(&properties).await {
                 Ok(snapshot) => BusEvent::NameAppeared(snapshot),
                 Err(_) => BusEvent::NameAppeared(Snapshot::default()),
             }
         } else {
             BusEvent::NameVanished
         };
-        if sender.send_blocking(event).is_err() {
+        if sender.send(event).await.is_err() {
             break; // the UI is gone
         }
     }
@@ -153,9 +152,9 @@ fn run(sender: &async_channel::Sender<BusEvent>) -> zbus::Result<()> {
 }
 
 /// Read the whole property set in one round trip.
-fn read_snapshot(properties: &PropertiesProxy<'_>) -> zbus::Result<Snapshot> {
+async fn read_snapshot(properties: &PropertiesProxy<'_>) -> zbus::Result<Snapshot> {
     let interface: InterfaceName = INTERFACE.try_into()?;
-    let all = properties.get_all(interface)?;
+    let all = properties.get_all(interface).await?;
     Ok(snapshot_from(&all))
 }
 
@@ -193,7 +192,7 @@ mod tests {
     use super::*;
 
     fn text(value: &str) -> OwnedValue {
-        zbus::zvariant::Value::from(value)
+        zbus::Variant::from(value)
             .try_into()
             .unwrap_or_else(|e| panic!("{e}"))
     }

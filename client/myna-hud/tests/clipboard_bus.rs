@@ -61,32 +61,39 @@ impl Daemon {
     }
 }
 
-fn serve(address: &str, log: &Arc<Mutex<Log>>) -> zbus::blocking::Connection {
-    zbus::blocking::connection::Builder::address(address)
-        .unwrap()
-        .name(BUS_NAME)
-        .unwrap()
-        .serve_at(
-            PATH,
-            Daemon {
-                request: String::new(),
-                log: Arc::clone(log),
-            },
-        )
-        .unwrap()
-        .build()
-        .expect("publish the daemon")
+fn serve(address: &str, log: &Arc<Mutex<Log>>) -> zbus::Connection {
+    zbus::block_on(
+        zbus::connection::Builder::address(address)
+            .name(BUS_NAME)
+            .serve_at(
+                PATH,
+                Daemon {
+                    request: String::new(),
+                    log: Arc::clone(log),
+                },
+            )
+            .build(),
+    )
+    .expect("publish the daemon")
 }
 
-fn request(connection: &zbus::blocking::Connection, log: &Arc<Mutex<Log>>, id: &str, text: &str) {
+fn request(connection: &zbus::Connection, log: &Arc<Mutex<Log>>, id: &str, text: &str) {
     log.lock().unwrap().texts.insert(id.into(), text.into());
-    let iface = connection
-        .object_server()
-        .interface::<_, Daemon>(PATH)
-        .unwrap();
-    iface.get_mut().request = id.into();
-    let emitter = iface.signal_emitter();
-    zbus::block_on(iface.get().clipboard_request_changed(emitter)).unwrap();
+    zbus::block_on(async {
+        let iface = connection
+            .object_server()
+            .interface::<_, Daemon>(PATH)
+            .await
+            .unwrap();
+        iface.get_mut().await.request = id.into();
+        let emitter = iface.signal_emitter();
+        iface
+            .get()
+            .await
+            .clipboard_request_changed(emitter)
+            .await
+            .unwrap();
+    });
 }
 
 /// An application that pastes.

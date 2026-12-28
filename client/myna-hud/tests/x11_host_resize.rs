@@ -326,7 +326,7 @@ fn settled(
 struct DraftRig {
     hud: Hud,
     log: Arc<Mutex<Vec<String>>>,
-    publisher: zbus::blocking::Connection,
+    publisher: zbus::Connection,
     conn: RustConnection,
     root: Window,
     _headless: Headless,

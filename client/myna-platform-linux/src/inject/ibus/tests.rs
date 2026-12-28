@@ -35,7 +35,7 @@ fn preedit_text_has_whole_hint_and_char_indexed() {
     assert_eq!(s.fields()[2], Value::from("héllo w"));
     // The attribute list is a variant (`v`) wrapping the IBusAttrList
     // structure — not an inline structure (daemon compatibility).
-    let Value::Value(attrs_box) = &s.fields()[3] else {
+    let Value::Variant(attrs_box) = &s.fields()[3] else {
         panic!("attrs must be variant-wrapped")
     };
     let Value::Structure(attrs) = &**attrs_box else {
@@ -47,7 +47,7 @@ fn preedit_text_has_whole_hint_and_char_indexed() {
     };
     assert_eq!(list.len(), 1, "exactly one (whole-preedit) attribute");
     // `av` elements are variant-wrapped.
-    let Value::Value(inner) = &list[0] else {
+    let Value::Variant(inner) = &list[0] else {
         panic!("attr variant")
     };
     let Value::Structure(attr) = &**inner else {
@@ -70,7 +70,7 @@ fn preedit_attrs(v: &Value<'_>) -> usize {
     let Value::Structure(s) = v else {
         panic!("IBusText must be a structure")
     };
-    let Value::Value(attrs) = &s.fields()[3] else {
+    let Value::Variant(attrs) = &s.fields()[3] else {
         panic!("attrs must be variant-wrapped")
     };
     let Value::Structure(attrs) = &**attrs else {
@@ -1743,11 +1743,8 @@ async fn injector_with(
         taker,
     };
     let daemon = zbus::conn::Builder::address(address.as_str())
-        .unwrap()
         .name(IBUS_SERVICE)
-        .unwrap()
         .serve_at(IBUS_PATH, fake)
-        .unwrap()
         .build()
         .await
         .unwrap();
@@ -1799,7 +1796,6 @@ async fn a_refused_switch_that_another_engine_took_is_claimed_back() {
 async fn the_engine_answers_the_calls_it_ignores() {
     let rig = injector_on(0, None).await;
     let caller = zbus::conn::Builder::address(rig.address.as_str())
-        .unwrap()
         .build()
         .await
         .unwrap();
@@ -1881,7 +1877,7 @@ async fn the_engine_answers_the_calls_it_ignores() {
         )
         .await
         .unwrap();
-    let path: zbus::zvariant::OwnedObjectPath = reply.body().deserialize().unwrap();
+    let path: zbus::OwnedObjectPath = reply.body().deserialize().unwrap();
     assert_eq!(path.as_str(), ENGINE_PATH);
 }
 
@@ -1891,7 +1887,6 @@ async fn the_engine_answers_the_calls_it_ignores() {
 async fn the_engine_lets_every_key_through() {
     let rig = injector_on(0, None).await;
     let caller = zbus::conn::Builder::address(rig.address.as_str())
-        .unwrap()
         .build()
         .await
         .unwrap();

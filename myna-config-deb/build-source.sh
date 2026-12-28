@@ -119,7 +119,7 @@ if ! grep -qx "export MYNA_SNAP_FLAVOUR = $flavour" "$stage/debian/rules"; then
     echo "error: could not name the $flavour flavour in debian/rules" >&2
     exit 1
 fi
-# Noble's default rustc is 1.75, below the vendored closure's 1.85; its
+# Noble's default rustc is 1.75, below the vendored closure's 1.89; its
 # versioned toolchain from noble-updates is what debian/rules puts on PATH.
 if [ "$series" = noble ]; then
     sed -i -e 's/^\( *\)cargo (>= [0-9.]*),/\1cargo-1.91,/' \

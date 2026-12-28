@@ -21,7 +21,7 @@ myna-platform = { path = "../myna-platform" }
 myna-providers = { path = "../myna-providers" }
 myna-platform-linux = { path = "../myna-platform-linux", features = ["inject"] }
 futures-util = { workspace = true }
-zbus = "5"
+zbus = "6"
 serde = { workspace = true }
 gio.workspace = true
 tokio = { workspace = true }
@@ -36,7 +36,7 @@ workspace = true
 
 [dev-dependencies]
 tempfile = "3"
-zbus = "5"
+zbus = "6"
 tokio-tungstenite = { workspace = true }
 futures-util = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }

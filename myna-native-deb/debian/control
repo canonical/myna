@@ -4,7 +4,7 @@ Priority: optional
 Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
 XSBC-Original-Maintainer: Charles <charles05@canonical.com>
 Build-Depends: debhelper-compat (= 13),
-               cargo (>= 1.85),
+               cargo (>= 1.89),
                dh-python,
                python3:any,
                libadwaita-1-dev (>= 1.6),
@@ -14,7 +14,7 @@ Build-Depends: debhelper-compat (= 13),
                libgtk4-layer-shell-dev,
                libpipewire-0.3-dev,
                pkgconf,
-               rustc (>= 1.85),
+               rustc (>= 1.89),
 Standards-Version: 4.7.4
 Rules-Requires-Root: no
 Homepage: https://github.com/canonical/myna

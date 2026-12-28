@@ -261,11 +261,8 @@ impl Daemon {
 
 async fn daemon(address: &str, state: &'static str) -> zbus::Connection {
     zbus::connection::Builder::address(address)
-        .unwrap()
         .name("com.canonical.Myna.Dictation")
-        .unwrap()
         .serve_at("/com/canonical/Myna/Dictation", Daemon(state))
-        .unwrap()
         .build()
         .await
         .unwrap()
@@ -346,7 +343,9 @@ async fn speak_writes_the_voices_audio_to_a_wav() {
     assert_eq!(&bytes[..4], b"RIFF");
     assert_eq!(u32::from_le_bytes(bytes[24..28].try_into().unwrap()), 22050);
     let pcm: Vec<i16> = bytes[44..]
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|p| i16::from_le_bytes([p[0], p[1]]))
         .collect();
     assert_eq!(pcm, [1, 2, 3, -4]);
@@ -517,7 +516,7 @@ async fn captions_stream_committed_lines_and_partials() {
 /// ibus before 1.5.31 sends broadcasts from a sender zbus cannot rebuild a
 /// header for (see myna-desktop/tests/ibus_hw.rs).
 fn member_of(msg: &zbus::Message) -> Option<String> {
-    use zbus::zvariant::{OwnedValue, Value};
+    use zbus::{OwnedVariant as OwnedValue, Variant as Value};
     type Raw = (u8, u8, u8, u8, u32, u32, Vec<(u8, OwnedValue)>);
     let ((.., fields), _): (Raw, usize) = msg.data().deserialize().ok()?;
     fields
@@ -540,14 +539,13 @@ async fn dictate_inject_types_into_the_focused_ibus_field() {
     let _heard = speech_backend(&socket);
 
     let conn = zbus::conn::Builder::address(address.as_str())
-        .unwrap()
-        .max_queued(1024)
+        .max_queued(std::num::NonZeroUsize::new(1024).expect("1024 is not zero"))
         .build()
         .await
         .unwrap();
     let mut stream = zbus::MessageStream::from(&conn);
     let ibus = Some("org.freedesktop.IBus");
-    let ic: zbus::zvariant::OwnedObjectPath = conn
+    let ic: zbus::OwnedObjectPath = conn
         .call_method(
             ibus,
             "/org/freedesktop/IBus",
@@ -574,7 +572,7 @@ async fn dictate_inject_types_into_the_focused_ibus_field() {
     let reader = tokio::spawn(async move {
         while let Some(Ok(msg)) = stream.next().await {
             if member_of(&msg).as_deref() == Some("CommitText") {
-                let text = msg.body().deserialize::<zbus::zvariant::OwnedValue>();
+                let text = msg.body().deserialize::<zbus::OwnedVariant>();
                 seen.lock().unwrap().push(format!("{text:?}"));
             }
         }

@@ -297,16 +297,13 @@ impl Fake {
 async fn serve(address: &str) -> (zbus::Connection, Arc<Mutex<Vec<String>>>) {
     let calls = Arc::new(Mutex::new(Vec::new()));
     let connection = zbus::connection::Builder::address(address)
-        .unwrap()
         .name("com.canonical.Myna.Dictation")
-        .unwrap()
         .serve_at(
             "/com/canonical/Myna/Dictation",
             Fake {
                 calls: Arc::clone(&calls),
             },
         )
-        .unwrap()
         .build()
         .await
         .unwrap();

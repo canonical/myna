@@ -3,8 +3,8 @@
 use std::collections::HashMap;
 
 use zbus::Connection;
+use zbus::OwnedVariant as OwnedValue;
 use zbus::names::InterfaceName;
-use zbus::zvariant::OwnedValue;
 
 pub(crate) const BUS_NAME: &str = "com.canonical.Myna.Dictation";
 pub(crate) const OBJECT_PATH: &str = "/com/canonical/Myna/Dictation";
@@ -18,8 +18,8 @@ pub(crate) async fn properties(
     connection: &Connection,
 ) -> Result<HashMap<String, OwnedValue>, zbus::Error> {
     let proxy = zbus::fdo::PropertiesProxy::builder(connection)
-        .destination(BUS_NAME)?
-        .path(OBJECT_PATH)?
+        .destination(BUS_NAME)
+        .path(OBJECT_PATH)
         .build()
         .await?;
     Ok(proxy.get_all(InterfaceName::try_from(BUS_NAME)?).await?)

@@ -108,7 +108,7 @@ use std::time::Duration;
 use futures_util::StreamExt;
 use tokio::sync::watch;
 use zbus::Connection;
-use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
+use zbus::{ObjectPath, OwnedObjectPath, OwnedVariant as OwnedValue, Variant as Value};
 
 use super::control::Poke;
 use crate::dbus::{PropertyValue, SharedBus};
@@ -744,7 +744,6 @@ async fn create_session(
     let expected = request_path(connection, &token);
     let expected_proxy = RequestProxy::builder(connection)
         .path(expected.as_str())
-        .map_err(Failure::failed)?
         .build()
         .await
         .map_err(Failure::failed)?;
@@ -768,7 +767,6 @@ async fn create_session(
         // token; subscribe to the handle they returned instead.
         let request = RequestProxy::builder(connection)
             .path(handle.as_str())
-            .map_err(Failure::failed)?
             .build()
             .await
             .map_err(Failure::failed)?;
@@ -809,7 +807,6 @@ async fn list_shortcuts(
     let expected = request_path(connection, &token);
     let expected_proxy = RequestProxy::builder(connection)
         .path(expected.as_str())
-        .map_err(Failure::failed)?
         .build()
         .await
         .map_err(Failure::failed)?;
@@ -840,7 +837,6 @@ async fn list_shortcuts(
     } else {
         let request = RequestProxy::builder(connection)
             .path(handle.as_str())
-            .map_err(Failure::failed)?
             .build()
             .await
             .map_err(Failure::failed)?;
@@ -894,7 +890,6 @@ async fn bind_shortcuts(
     let expected = request_path(connection, &token);
     let expected_proxy = RequestProxy::builder(connection)
         .path(expected.as_str())
-        .map_err(Failure::failed)?
         .build()
         .await
         .map_err(Failure::failed)?;
@@ -920,7 +915,6 @@ async fn bind_shortcuts(
         // Subscribe to the handle an old portal returned.
         let request = RequestProxy::builder(connection)
             .path(handle.as_str())
-            .map_err(Failure::failed)?
             .build()
             .await
             .map_err(Failure::failed)?;
@@ -1006,7 +1000,7 @@ async fn build_session_proxy<'c>(
     session: &'c OwnedObjectPath,
 ) -> zbus::Result<PortalSessionProxy<'c>> {
     PortalSessionProxy::builder(connection)
-        .path(session.as_str())?
+        .path(session.as_str())
         .build()
         .await
 }
@@ -1084,8 +1078,8 @@ async fn listen(
                 if member == "ShortcutsChanged" {
                     let parsed: zbus::Result<(OwnedObjectPath, ShortcutList)> =
                         message.body().deserialize();
-                    if let Ok((session_handle, shortcuts)) = parsed {
-                        if session_handle.as_str() == session.as_str()
+                    if let Ok((session_handle, shortcuts)) = parsed
+                        && session_handle.as_str() == session.as_str()
                             && !shortcuts.iter().any(|(id, _)| id == SHORTCUT_ID)
                         {
                             myna_core::dbg_log!(
@@ -1094,7 +1088,6 @@ async fn listen(
                             );
                             confirmation.clear();
                         }
-                    }
                     continue;
                 }
                 if member != "Activated" && member != "Deactivated" {
