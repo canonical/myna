@@ -27,6 +27,7 @@ finish-args:
   - --filesystem=xdg-cache/ibus
   - --filesystem=xdg-run/pipewire-0
   - --filesystem=xdg-run/myna:create
+  - --talk-name=org.freedesktop.Notifications
 # One extension per engine family (com.canonical.Myna.Engine.NAME, mounted at
 # /app/engines/NAME with its NAME.provider) and per model
 # (com.canonical.Myna.Model.ID, mounted at /app/models/ID).
