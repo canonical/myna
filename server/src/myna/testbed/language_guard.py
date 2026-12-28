@@ -63,11 +63,13 @@ _SUSTAIN_LOUD = 50
 # A language heard in this many sessions in a row, with no long pause between
 # them, is the one the speaker is using: the next sessions skip the detector,
 # and one in PROBE_EVERY listens again, so a switch to a language Parakeet
-# cannot follow is flagged within PROBE_EVERY - 1 sessions at the latest. A
-# pause of REST_S, or another language chosen, starts the count over.
+# cannot follow is flagged within PROBE_EVERY - 1 sessions at the latest. The
+# count is kept per language setting, so a speaker who switches and comes back
+# keeps what was confirmed; a setting not heard for CONFIRMATION_TTL_S starts
+# over.
 CONFIRMED_AFTER = 3
 PROBE_EVERY = 3
-REST_S = 60.0
+CONFIRMATION_TTL_S = 24 * 3600.0
 
 PARAKEET_LANGUAGES = frozenset(
     [
@@ -241,45 +243,54 @@ def whisper_detector(model_dir: str, threads: int = 1) -> Detect:
 class GuardRest:
     """Which sessions of a server need the detector.
 
-    Most speakers keep one language. After ``CONFIRMED_AFTER`` sessions whose
-    first window was inside Parakeet's languages, sessions skip the detector
-    (it costs the decode of a batch push about 50 ms on a lab machine), except
-    one in ``PROBE_EVERY``. A flag, a first window outside Parakeet's
-    languages, a pause of ``REST_S`` or a different language setting makes
-    every session listen again."""
+    Most speakers keep one language, and a bilingual one comes back to each.
+    Per language setting: after ``CONFIRMED_AFTER`` sessions whose first window
+    was inside Parakeet's languages, sessions skip the detector (it costs the
+    decode of a batch push about 50 ms on a lab machine), except one in
+    ``PROBE_EVERY``. Another setting keeps its own count and leaves this one's
+    alone. A setting never confirmed, or not heard for ``CONFIRMATION_TTL_S``,
+    listens every session, and so does one whose session was flagged or whose
+    first window was outside Parakeet's languages."""
 
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
         self._clock = clock
         self.reset()
 
     def reset(self) -> None:
-        self._confirmed = 0
-        self._skipped = 0
-        self._language: str | None = None
-        self._last: float | None = None
+        self._seen: dict[str | None, _Confirmation] = {}
 
     def due(self, language: str | None) -> bool:
         """Whether a session starting now needs the detector."""
         now = self._clock()
-        if language != self._language or (self._last is not None and now - self._last > REST_S):
-            self.reset()
-            self._language = language
-        self._last = now
-        if self._confirmed < CONFIRMED_AFTER:
+        seen = self._seen.get(language)
+        if seen is None or now - seen.last > CONFIRMATION_TTL_S:
+            seen = self._seen[language] = _Confirmation()
+        seen.last = now
+        if seen.confirmed < CONFIRMED_AFTER:
             return True
-        if self._skipped < PROBE_EVERY - 1:
-            self._skipped += 1
+        if seen.skipped < PROBE_EVERY - 1:
+            seen.skipped += 1
             return False
-        self._skipped = 0
+        seen.skipped = 0
         return True
 
-    def heard(self, inside: bool) -> None:
-        """What a session's first window was: inside Parakeet's languages or not."""
+    def heard(self, language: str | None, inside: bool) -> None:
+        """What a ``language`` session's first window was: inside Parakeet's languages or not."""
+        seen = self._seen.setdefault(language, _Confirmation())
         if inside:
-            self._confirmed += 1
+            seen.confirmed += 1
         else:
-            self._confirmed = 0
-            self._skipped = 0
+            seen.confirmed = 0
+            seen.skipped = 0
+
+
+class _Confirmation:
+    """One language setting's run of sessions heard inside Parakeet's languages."""
+
+    def __init__(self) -> None:
+        self.confirmed = 0
+        self.skipped = 0
+        self.last = 0.0
 
 
 class LanguageGuard:

@@ -1405,7 +1405,7 @@ class ParakeetAdapter:
             burst_detect=self._burst_detector,
             silent=silent,
             on_flag=tell if silent else None,
-            on_heard=self._rest.heard,
+            on_heard=lambda inside: self._rest.heard(config.language, inside),
         )
 
     @property
