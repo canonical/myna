@@ -89,6 +89,7 @@ fn perform(shared: &Shared, action: Action) {
         Action::Unregister => tell_daemon(shared, "UnregisterClient"),
         Action::Spawn => spawn(shared),
         Action::Recheck => recheck(shared),
+        Action::Aside => aside_after_park(shared),
         Action::Terminate => {
             if let Some(child) = &shared.borrow().child {
                 child.send_signal(libc::SIGTERM);
@@ -466,11 +467,27 @@ thread_local! {
     /// The daemon stepping aside for a held refresh, and the host's clock.
     static ASIDE: RefCell<(Yield, std::time::Instant)> =
         RefCell::new((Yield::new(), std::time::Instant::now()));
+    /// What snapd last said of the refresh, for a decision between two polls.
+    static HELD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// A child parked: the daemon may now be the last thing in snapd's way, and
+/// the next poll can be minutes off.
+fn aside_after_park(shared: &Shared) {
+    let all: Vec<Shared> = shared
+        .borrow()
+        .all
+        .borrow()
+        .iter()
+        .filter_map(Weak::upgrade)
+        .collect();
+    step_aside(&all, HELD.with(std::cell::Cell::get));
 }
 
 /// Say to every supervisor whether snapd holds a refresh of the snap back, as
 /// far as its daemon is the snap's.
 fn tell_held(supervisors: &[Shared], held: bool) {
+    HELD.with(|h| h.set(held));
     for shared in supervisors {
         let held = held && shared.borrow().snap;
         feed(shared, Event::RefreshHeld(held));

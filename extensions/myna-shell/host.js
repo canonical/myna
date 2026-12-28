@@ -1156,6 +1156,9 @@ export class OverlayHost {
             this._waitingForWork = true;
             // It may have decided to quit just as a dictation began.
             this._onDaemonProperties();
+            // The daemon may be the last thing in snapd's way: ask now, not at
+            // the next poll.
+            this._stepAside(true);
             return;
         }
         this._scheduleRestart(/* expected= */ false, uptimeMs);
@@ -1249,6 +1252,7 @@ export class OverlayHost {
         this._log('hiding the renderer for the held refresh');
         this._stopRenderer();
         this._waitingForWork = true;
+        this._stepAside(true);
     }
 
     /** The daemon's state or activity changed: start the renderer that quit
