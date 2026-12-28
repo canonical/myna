@@ -104,6 +104,27 @@ impl Others {
     }
 }
 
+/// One supervisor's part of the picture.
+#[derive(Clone, Copy, Debug)]
+pub struct Seen {
+    /// Its daemon is the snap's.
+    pub snap: bool,
+    /// Its child quit for lack of work and waits.
+    pub parked: bool,
+    pub daemon_up: bool,
+}
+
+/// What the supervisors together say, with another app's look at the cgroups.
+#[must_use]
+pub fn input(seen: &[Seen], held: bool, others: Others) -> Input {
+    Input {
+        held: held && seen.iter().all(|s| s.snap),
+        children_gone: !seen.is_empty() && seen.iter().all(|s| s.parked),
+        daemon_up: seen.iter().any(|s| s.daemon_up),
+        others,
+    }
+}
+
 /// What the host knows when it asks.
 #[derive(Clone, Copy, Debug)]
 pub struct Input {
@@ -121,6 +142,8 @@ pub struct Input {
 #[derive(Debug)]
 pub struct Yield {
     phase: Phase,
+    /// What snapd last said, for a decision between two polls.
+    held: bool,
 }
 
 impl Default for Yield {
@@ -134,7 +157,19 @@ impl Yield {
     pub const fn new() -> Self {
         Self {
             phase: Phase::Resident,
+            held: false,
         }
+    }
+
+    /// Note what snapd just said of the refresh.
+    pub const fn heard(&mut self, held: bool) {
+        self.held = held;
+    }
+
+    /// What snapd last said.
+    #[must_use]
+    pub const fn last_held(&self) -> bool {
+        self.held
     }
 
     /// Whether the daemon is stopped by the host, so the host asks snapd often.
@@ -247,6 +282,36 @@ mod tests {
             Some(Do::Stop),
             "gone at the next look"
         );
+    }
+
+    #[test]
+    fn the_children_must_all_be_parked_and_the_snap_the_daemon_is() {
+        let seen = |snap, parked, daemon_up| Seen {
+            snap,
+            parked,
+            daemon_up,
+        };
+        let none = Others::Absent;
+        assert!(!input(&[], true, none).children_gone, "nothing supervised");
+        let both = [seen(true, true, true), seen(true, true, true)];
+        assert!(input(&both, true, none).children_gone);
+        assert!(input(&both, true, none).held);
+        let one = [seen(true, true, true), seen(true, false, true)];
+        assert!(!input(&one, true, none).children_gone, "one still up");
+        let native = [seen(false, true, true), seen(true, true, true)];
+        assert!(!input(&native, true, none).held, "not the snap's daemon");
+        assert!(!input(&[seen(true, true, false)], true, none).daemon_up);
+        assert!(!input(&both, false, none).held);
+    }
+
+    #[test]
+    fn what_snapd_last_said_is_kept_between_polls() {
+        let mut y = Yield::new();
+        assert!(!y.last_held());
+        y.heard(true);
+        assert!(y.last_held());
+        y.heard(false);
+        assert!(!y.last_held());
     }
 
     #[test]
