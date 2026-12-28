@@ -25,7 +25,7 @@ page() {
     local name=$1
     shift
     shot --polkit allow waitfor:Diagnostics "waitfor:Add Setup" "$@" unnamed \
-        || { echo "the $name page has accessibility findings" >&2; FAILED=1; }
+        || { echo "FAIL: the $name page has accessibility findings"; FAILED=1; }
 }
 
 step 1 "the tabs"
@@ -43,7 +43,7 @@ step 3 "the menus"
 # with a Gio.Menu answers the same), so `unnamed` is not asked of this popover:
 # the upstream finding is in the plan's harden-a11y-settings task.
 shot --polkit allow waitfor:Diagnostics "waitfor:Add Setup" mark "click:Main Menu" wait:1 "a11y:Main Menu:new" \
-    || { echo "the Main Menu has accessibility findings" >&2; FAILED=1; }
+    || { echo "FAIL: the Main Menu has accessibility findings"; FAILED=1; }
 page "Add Setup menu" mark "click:Add Setup" "waitfor:Start from scratch" "a11y:Add Setup menu:new"
 
 step 4 "a setup and its Add Step page"
