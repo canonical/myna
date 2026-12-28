@@ -7,7 +7,7 @@ import GLib from 'gi://GLib';
 import System from 'system';
 
 import {
-    SnapdWatch, newestNotice, noticeRequest, pollSeconds, queryHeld, refreshHeld, request, waitNotice,
+    SnapdWatch, newestNotice, noticeRequest, pollSeconds, queryHeld, refreshHeld, request, restSeconds, waitNotice,
 } from '../snapdWatch.js';
 
 let failures = 0;
@@ -46,6 +46,8 @@ check('no notice reads as null', newestNotice(reply([])) === null);
 check('an answer that is not a list is undefined', newestNotice(reply({name: 'myna'})) === undefined);
 check('a truncated answer is undefined', newestNotice('HTTP/1.0 200 OK\r\n\r\n{"res') === undefined);
 check('no answer is undefined', newestNotice('') === undefined);
+check('a failed wait rests 5 s, then longer, up to the poll',
+    [0, 1, 2, 5, 6, 9].map(n => restSeconds(n, 300)).join() === '5,10,20,160,300,300');
 
 // A snapd of our own on a socket in a temp dir.
 const dir = GLib.dir_make_tmp('myna-snapd-XXXXXX');

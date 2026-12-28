@@ -116,6 +116,11 @@ export function queryHeld(socketPath, name, done) {
     exchange(socketPath, request(name), text => done(text === null ? false : refreshHeld(text)));
 }
 
+/** How long to rest after the `failures`th failed wait in a row: 5 s, doubling, up to `cap`. */
+export function restSeconds(failures, cap) {
+    return Math.min(5 * 2 ** Math.min(failures, 10), cap);
+}
+
 /** The request that waits up to `seconds` for a refresh-inhibit notice
  * after the time `after` (a notice's own), when there is one. */
 export function noticeRequest(after, seconds) {
@@ -179,6 +184,7 @@ export class SnapdWatch {
         this._restId = 0;
         this._cancellable = null;
         this._after = null;
+        this._failures = 0;
         this._stopped = true;
     }
 
@@ -200,8 +206,9 @@ export class SnapdWatch {
     }
 
     /** Ask the moment snapd records an inhibition, not at the next poll. A
-     * wait that comes back at once (no snapd, or one without notices) rests
-     * until the poll. */
+     * wait that fails (snapd restarting, absent, or one without notices) is
+     * repeated after a rest that grows from 5 s to the poll, so a restart
+     * costs seconds and a missing snapd hardly anything. */
     _follow() {
         const began = GLib.get_monotonic_time();
         waitNotice(this._socketPath, this._after, NOTICE_WAIT_SECONDS, at => {
@@ -211,11 +218,14 @@ export class SnapdWatch {
                 this._after = at;
                 this._ask();
             }
-            if (GLib.get_monotonic_time() - began >= 1000000) {
+            const failed = at === undefined || (at === null && GLib.get_monotonic_time() - began < 1000000);
+            const rest = failed ? restSeconds(this._failures, this._seconds) : 0;
+            this._failures = failed ? this._failures + 1 : 0;
+            if (!rest) {
                 this._follow();
                 return;
             }
-            this._restId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, this._seconds, () => {
+            this._restId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, rest, () => {
                 this._restId = 0;
                 this._follow();
                 return GLib.SOURCE_REMOVE;
