@@ -307,9 +307,11 @@ impl ShortcutControl {
             self.keys.remove(&child);
         }
         self.render_capture(matches!(state, ShortcutState::Bound(_)));
-        if let ShortcutState::Bound(accelerator) = &state {
+        if let ShortcutState::Bound(accelerator) = state.clone()
+            && !accelerator.is_empty()
+        {
             self.keys.set_visible(true);
-            fill_keys(&self.keys, accelerator, self.surface);
+            fill_keys(&self.keys, &accelerator, self.surface);
         } else {
             self.keys.set_visible(false);
         }
@@ -731,6 +733,7 @@ pub fn onboarding_description(state: &ShortcutState) -> String {
         ShortcutState::Unbound => {
             gettextrs::gettext("Set up a keyboard shortcut to trigger Dictation.")
         }
+        ShortcutState::Bound(key) if key.is_empty() => desktop_owns_key(),
         ShortcutState::Bound(_) => {
             gettextrs::gettext("You can trigger Dictation anytime by using the keyboard shortcut:")
         }
@@ -738,6 +741,11 @@ pub fn onboarding_description(state: &ShortcutState) -> String {
             "Myna is not running yet. The shortcut can be set up once it starts.",
         ),
     }
+}
+
+/// A key the desktop bound and did not name: it is changed there.
+fn desktop_owns_key() -> String {
+    gettextrs::gettext("The shortcut is set up. Change it in your desktop's keyboard settings.")
 }
 
 /// Why there is no button, and the command to bind by hand.
@@ -751,6 +759,7 @@ fn unsupported_text() -> String {
 /// The Myna page row's subtitle for `state`; the keys speak for a bound one.
 pub fn row_subtitle(state: &ShortcutState) -> String {
     match state {
+        ShortcutState::Bound(key) if key.is_empty() => desktop_owns_key(),
         ShortcutState::Bound(_) => String::new(),
         ShortcutState::Unsupported => unsupported_text(),
         ShortcutState::Unbound => gettextrs::gettext("Not set up"),

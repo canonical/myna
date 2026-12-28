@@ -46,7 +46,9 @@ pub fn observe_portal(owned: bool, setup: &str) -> Option<ShortcutState> {
     let state = match setup.get("shortcut")?.as_str()? {
         "bound" => {
             let key = setup.get("trigger").and_then(serde_json::Value::as_str);
-            ShortcutState::Bound(key.unwrap_or_default().to_owned())
+            // GNOME words it "Press <Super>t".
+            let key = key.unwrap_or_default();
+            ShortcutState::Bound(key.strip_prefix("Press ").unwrap_or(key).to_owned())
         }
         "unbound" | "pending" | "declined" => ShortcutState::Unbound,
         _ => return None,
@@ -113,6 +115,10 @@ mod tests {
         assert_eq!(
             observe_portal(true, bound),
             Some(ShortcutState::Bound("Super+T".to_owned()))
+        );
+        assert_eq!(
+            observe_portal(true, r#"{"shortcut":"bound","trigger":"Press <Super>t"}"#),
+            Some(ShortcutState::Bound("<Super>t".to_owned()))
         );
         for text in [
             r#"{"shortcut":"unbound"}"#,
