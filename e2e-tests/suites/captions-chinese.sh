@@ -65,6 +65,9 @@ assert_on "a null sink and an app named Firefox playing Chinese into it" \
      systemd-run --user --unit=corker python3 myna-shot/cork-player.py Firefox myna_test_sink myna-shot/zh.wav"
 on "gsettings set org.gnome.shell enabled-extensions \"['myna-shell@canonical.com']\"" >/dev/null 2>&1
 gnome_relogin
+# The debug tier names each step's language and every skip: batch 68d's red
+# (run 52239391413) had neither, so its cause could not be told.
+assert_on "the daemon logs at the debug tier" "$LIB && daemon_debug on && wait_until 60 dictation_state_is idle"
 on 'systemctl --user restart corker' >/dev/null 2>&1
 sleep 5
 echo "extension state: $(extension_state)"
