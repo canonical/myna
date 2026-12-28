@@ -66,7 +66,9 @@ echo "-- 3b. a held refresh sends the renderer away, a dictation brings it back"
 # The extension asks snapd whether it holds a refresh back; a stand-in answers.
 assert_dict "the stand-in snapd is up" \
     'rm -f myna-shot/snapd.sock.held; (setsid python3 myna-shot/fake-snapd.py myna-shot/snapd.sock >myna-shot/out/fake-snapd.log 2>&1 </dev/null &); wait_until 10 test -S myna-shot/snapd.sock'
-assert_dict "nothing held: the renderer is up" 'pgrep -u $USER -x myna-hud'
+# The restart of step 3 can leave the renderer away for a while (the extension
+# saw the daemon go and come back 16 ms apart in batch 71, #38 follow-up).
+assert_dict "nothing held: the renderer is up" 'wait_until 60 pgrep -u $USER -x myna-hud'
 dict 'touch myna-shot/snapd.sock.held'
 assert_dict "held: the renderer goes at the next hidden moment" \
     'wait_until 60 sh -c "! pgrep -u $USER -x myna-hud"'
