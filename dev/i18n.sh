@@ -9,6 +9,11 @@
 # string changed and nobody re-extracted. Nothing here runs msgmerge: the .po
 # catalogs are updated by translators, not by this script. Both modes then run
 # msgfmt over every committed catalog.
+#
+# Regenerate the templates only with the workshop's gettext
+# (`workshop run myna i18n`, `make i18n`), never with the host's: a newer
+# xgettext (1.0 has a Rust lexer) adds `#, rust-format` flags the workshop's
+# 0.23 does not, and `--check` in CI then reports the templates stale.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
