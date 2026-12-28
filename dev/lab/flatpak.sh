@@ -5,7 +5,7 @@
 #   MYNA_LAB_HOST=chug dev/lab/flatpak.sh prep   DESKTOP RELEASE
 #   MYNA_LAB_HOST=chug dev/lab/flatpak.sh run    DESKTOP RELEASE PROBE [FILE...]
 #   MYNA_LAB_HOST=chug dev/lab/flatpak.sh drop   DESKTOP RELEASE
-# BINS=none builds nothing. BINS, cargo examples (default "myna-desktop:myna-flatpak-probe myna-desktop:myna-flatpak-mic"):
+# BINS=none builds nothing. BINS, cargo examples, or binaries as bin=PACKAGE:BINARY (default "myna-desktop:myna-flatpak-probe myna-desktop:myna-flatpak-mic"):
 # PACKAGE:BINARY to build and push. FILEs are pushed beside the probe;
 # flatpak-lib.sh always is.
 # shellcheck disable=SC2029 # the remote commands are built here on purpose
@@ -26,7 +26,11 @@ if [ "$ACTION" = run ]; then
     cargo_args='' files=''
     # BINS=none: the probe runs what the Flatpak holds, nothing is built for it.
     if [ "$BINS" != none ]; then
-        for b in $BINS; do cargo_args+=" -p ${b%%:*} --example ${b##*:}"; files+=" ${b##*:}"; done
+        for b in $BINS; do
+            kind=example
+            case $b in bin=*) kind=bin b=${b#bin=} ;; esac
+            cargo_args+=" -p ${b%%:*} --$kind ${b##*:}"; files+=" ${b##*:}"
+        done
         ssh "$HOST" "bash $SRC/dev/lab/noble-builder.sh $ROOT $NAME '$cargo_args' '$files'"
         ssh "$HOST" "cp $ROOT/run/$NAME/push-noble/* $ROOT/run/flatpak/push/"
     fi
