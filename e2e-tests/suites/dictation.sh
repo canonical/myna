@@ -161,7 +161,7 @@ for attempt in 1 2; do
     # shellcheck disable=SC2016 # expands in the VM
     gap=$(dict 'held_poke_gap_ms "$(cat myna-shot/hold-since)"' 2>/dev/null | tail -1)
     echo "note: attempt $attempt: no recording; longest gap between the hold's pokes ${gap:-?} ms"
-    [ "$attempt" = 1 ] && [ "${gap:-0}" -ge 800 ] || break
+    if [ "$attempt" != 1 ] || [ "${gap:-0}" -lt 800 ]; then break; fi
     echo "note: a stalled repeat stream; holding the key once more"
     dict 'field_sample_stop; wait_until 10 dictation_state_is idle'
     assert_dict "the field is cleared again" 'field_clear'
