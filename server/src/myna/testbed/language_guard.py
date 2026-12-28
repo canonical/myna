@@ -12,7 +12,7 @@ from 0.8 to 0.7 after a Korean dictation under CI load scored 0.748 and 0.988
 and passed; on 698 clips of Parakeet's languages it flags nothing more, and it
 catches 5 more of 36 Japanese and Hindi clips each (see ``verdict``).
 
-The detector is Whisper base on 10 s of mel frames, not the 30 s it was
+The detector is Whisper base on 7 s of mel frames, not the 30 s it was
 trained on: a 3 s window padded to 30 s spent nine tenths of its time on
 padding (0.33 s against 0.07 s on 4 threads), which a burst push of audio
 cannot hide behind speech. Over FLEURS (875 clips of Parakeet's languages

@@ -3,7 +3,7 @@
   "rev": "5d0a7cf1",
   "when": "2026-12-27T12:36:35",
   "guard": {
-    "model": "whisper-base-lid-onnx-onnx2",
+    "model": "whisper-base-lid-onnx-onnx3",
     "sha256": "c44d4e294ffcf362"
   },
   "metrics": {
