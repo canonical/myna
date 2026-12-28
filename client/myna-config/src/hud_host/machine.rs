@@ -61,6 +61,9 @@ pub enum Action {
     /// The child quit idle: look at what the daemon wants now, in case it
     /// changed between the child's decision and its exit.
     Recheck,
+    /// The child parked for a held refresh: the daemon may be the last thing
+    /// in snapd's way, so ask now rather than at the next poll.
+    Aside,
     /// Logged once per cause.
     Log(Note),
 }
@@ -306,7 +309,7 @@ impl Machine {
                     actions.push(Action::Spawn);
                 } else if std::mem::take(&mut self.stop_to_park) && self.startable() {
                     self.parked = true;
-                    actions.push(Action::Recheck);
+                    actions.extend([Action::Recheck, Action::Aside]);
                 }
                 actions
             }
@@ -321,7 +324,7 @@ impl Machine {
                 if self.child_quits_idle && code == Some(0) {
                     if self.held {
                         self.parked = true;
-                        return vec![Action::Recheck];
+                        return vec![Action::Recheck, Action::Aside];
                     }
                     return vec![Action::Spawn];
                 }
@@ -391,7 +394,10 @@ mod tests {
             code: Some(0),
             now_ms: 100,
         });
-        assert_eq!(actions, [Action::CancelKill, Action::Recheck]);
+        assert_eq!(
+            actions,
+            [Action::CancelKill, Action::Recheck, Action::Aside]
+        );
         assert_eq!(m.step(Event::Wanted), [Action::Spawn]);
         m.step(Event::Spawned { now_ms: 200 });
         assert!(m.has_child());
@@ -401,7 +407,7 @@ mod tests {
     fn a_child_started_while_held_quits_by_itself_and_waits() {
         let mut m = held_running();
         assert_eq!(m.step(Event::Quiet), <[Action; 0]>::default());
-        assert_eq!(quit_clean(&mut m), [Action::Recheck]);
+        assert_eq!(quit_clean(&mut m), [Action::Recheck, Action::Aside]);
         assert!(!m.has_child());
         assert_eq!(m.step(Event::Wanted), [Action::Spawn]);
         m.step(Event::Spawned { now_ms: 31_000 });
