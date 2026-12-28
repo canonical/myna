@@ -96,7 +96,7 @@ modules:
       - sh client/myna-config/build/install-translations.sh client/myna-config/po stage
       - cp -r stage/usr/share/. /app/share/
       - install -d /app/engines /app/models
-      - install -Dm644 flatpak/myna-hud-host.provider /app/engines/myna-hud-host.provider
+      - install -Dm644 flatpak/myna-hud-host.provider /app/share/myna/providers/myna-hud-host.provider
       - install -Dm644 flatpak/com.canonical.Myna.Dictation.service /app/share/dbus-1/services/com.canonical.Myna.Dictation.service
       - install -Dm644 flatpak/com.canonical.Myna.desktop /app/share/applications/com.canonical.Myna.desktop
     sources:

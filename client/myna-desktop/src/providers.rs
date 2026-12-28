@@ -93,10 +93,13 @@ fn provider_files(dir: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Run every provider under `dir` until the daemon exits (a provider's child
+/// Run every provider under `dirs` until the daemon exits (a provider's child
 /// dies with its task).
-pub async fn supervise(dir: PathBuf, publish_in: PathBuf) {
-    let tasks: Vec<_> = read(&dir)
+pub async fn supervise(dirs: Vec<PathBuf>, publish_in: PathBuf) {
+    let tasks: Vec<_> = dirs
+        .iter()
+        .flat_map(|dir| read(dir))
+        .collect::<Vec<_>>()
         .into_iter()
         .map(|provider| tokio::spawn(keep_running(provider, publish_in.clone(), RESTART_FIRST)))
         .collect();
@@ -261,7 +264,7 @@ mod tests {
         };
         write(dir.path(), "top");
         write(&nested, "below");
-        supervise(dir.path().to_path_buf(), PathBuf::from("/pub")).await;
+        supervise(vec![dir.path().to_path_buf()], PathBuf::from("/pub")).await;
         for name in ["top", "below"] {
             assert_eq!(
                 std::fs::read_to_string(out.path().join(name)).expect(name),
@@ -270,10 +273,33 @@ mod tests {
         }
     }
 
+    /// The app's own providers sit apart from its extension points, whose
+    /// directory the engines mount over: both are run.
+    #[tokio::test]
+    async fn providers_in_two_directories_all_run() {
+        let (apps, engines, out) = (
+            tempfile::tempdir().expect("dir"),
+            tempfile::tempdir().expect("dir"),
+            tempfile::tempdir().expect("dir"),
+        );
+        for (at, name) in [(&apps, "hud"), (&engines, "engine")] {
+            let exec = format!("EXEC=echo ran > {}/{name}; exit 78\n", out.path().display());
+            std::fs::write(at.path().join(format!("{name}.provider")), exec).expect("write");
+        }
+        supervise(
+            vec![apps.path().to_path_buf(), engines.path().to_path_buf()],
+            PathBuf::from("/pub"),
+        )
+        .await;
+        for name in ["hud", "engine"] {
+            assert!(out.path().join(name).exists(), "{name} ran");
+        }
+    }
+
     #[tokio::test]
     async fn a_missing_directory_has_nothing_to_run() {
         supervise(
-            PathBuf::from("/nonexistent/providers"),
+            vec![PathBuf::from("/nonexistent/providers")],
             PathBuf::from("/pub"),
         )
         .await;
