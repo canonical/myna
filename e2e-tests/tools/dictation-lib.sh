@@ -414,6 +414,16 @@ journal_count() {
     journalctl --user -u "$MYNA_UNIT" --no-pager --since "@$(cat "$JOURNAL_MARK")" \
         | grep -c -- "$1"
 }
+# held_poke_gap_ms SINCE_EPOCH: the longest gap, in ms, between two toggle
+# pokes the daemon logged since then (needs the debug tier). A held key's
+# repeats come 30 to 50 ms apart after a first one at about 500 ms; a gap past
+# the daemon's 800 ms repeat quiet period is read as a second press, so a
+# guest that starved a hold's repeat stream stops the dictation it started.
+held_poke_gap_ms() {
+    journalctl --user -u "$MYNA_UNIT" --no-pager --since "@$1" -o cat \
+        | sed -n 's/.*trigger: poke, Some(\([0-9.]*\)\(m\?s\)) after.*/\1 \2/p' \
+        | awk '{ v = ($2 == "s") ? $1 * 1000 : $1; if (v > m) m = v } END { printf "%d\n", m }'
+}
 # Restart the session's ibus-daemon and wait for it to serve again, so the
 # next activation is its first: it has not read the engine's properties yet.
 # The daemon re-executes itself, keeping its PID; its address (a new guid)
