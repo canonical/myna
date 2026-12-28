@@ -637,6 +637,13 @@ def fake_child(sampler, code):
     sampler.command = lambda: [sys.executable, "-c", code]
 
 
+def wait_for(condition, what, timeout=60.0):
+    deadline = time.monotonic() + timeout
+    while not condition():
+        assert time.monotonic() < deadline, f"{what} did not happen within {timeout} s"
+        time.sleep(0.02)
+
+
 def test_a_sampler_that_died_early_is_reported(capsys):
     sampler = TelemetrySampler(os.getpid())
     fake_child(sampler, "raise SystemExit(3)")
@@ -658,9 +665,7 @@ def test_a_sampler_that_fails_on_stop_is_reported():
         "time.sleep(30)",
     )
     sampler.start()
-    deadline = time.monotonic() + 10
-    while time.monotonic() < deadline and not _telemetry.read_trace(sampler.trace):
-        time.sleep(0.02)
+    wait_for(lambda: _telemetry.read_trace(sampler.trace), "the sampler's first sample")
     assert sampler.stop() == [{"t": 0.0}]
     assert sampler.error == "telemetry sampler exited 4 on stop"
 
@@ -676,9 +681,7 @@ def test_a_sampler_that_wrote_nothing_is_reported(tmp_path):
         "time.sleep(30)",
     )
     sampler.start()
-    deadline = time.monotonic() + 10
-    while time.monotonic() < deadline and not ready.exists():
-        time.sleep(0.02)
+    wait_for(ready.exists, "the child's start")
     assert sampler.stop() == []
     assert sampler.error == "telemetry sampler wrote no samples"
 
@@ -695,9 +698,7 @@ def test_a_sampler_that_ignores_sigterm_is_killed(tmp_path, monkeypatch):
         "time.sleep(30)",
     )
     sampler.start()
-    deadline = time.monotonic() + 10
-    while time.monotonic() < deadline and not ready.exists():
-        time.sleep(0.02)
+    wait_for(ready.exists, "the child's start")
     started = time.monotonic()
     assert sampler.stop() == []
     assert time.monotonic() - started < 5
