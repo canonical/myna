@@ -56,66 +56,29 @@ fn hang_continuations(view: &gtk::TextView, columns: &[usize]) {
     }
 }
 
-/// A model row's accessible description, its `parts` one per line: its
-/// subtitle, its install while one runs, then the pill's text when it is
-/// recommended. libadwaita describes the row by its subtitle label, which
-
-#[derive(Clone, Copy)]
-enum DiagnosticsFocus {
-    Copy,
-    Refresh,
-    Report,
-}
-
 impl BackendUi {
+    /// Shows what the backends have answered. The page and its report view
+    /// stay the same widgets, so a keyboard user's focus and its ring are
+    /// not lost to an answer arriving.
     pub(super) fn rebuild_diagnostics_page(self: &Rc<Self>) {
-        let focus = self.diagnostics_focus();
-        let page = self.build_diagnostics_page();
-        *self.diagnostics_page.borrow_mut() = Some(page.clone());
-        self.diagnostics_nav.replace(&[page]);
-        self.restore_diagnostics_focus(focus);
-    }
-
-    fn diagnostics_focus(&self) -> Option<DiagnosticsFocus> {
-        let page = self
-            .diagnostics_page
-            .borrow()
-            .as_ref()?
-            .clone()
-            .downcast::<ui::DiagnosticsPage>()
-            .ok()?;
-        let window = self.overlay.root()?.downcast::<gtk::Window>().ok()?;
-        let focus = GtkWindowExt::focus(&window)?;
-        if focus == page.copy_button().upcast::<gtk::Widget>() {
-            Some(DiagnosticsFocus::Copy)
-        } else if focus == page.refresh_button().upcast::<gtk::Widget>() {
-            Some(DiagnosticsFocus::Refresh)
-        } else if focus == page.report_view().upcast::<gtk::Widget>() {
-            Some(DiagnosticsFocus::Report)
-        } else {
-            None
-        }
-    }
-
-    fn restore_diagnostics_focus(&self, target: Option<DiagnosticsFocus>) {
-        let Some(target) = target else {
-            return;
-        };
-        let Some(page) = self
+        let current = self
             .diagnostics_page
             .borrow()
             .as_ref()
-            .and_then(|page| page.clone().downcast::<ui::DiagnosticsPage>().ok())
-        else {
+            .and_then(|page| page.clone().downcast::<ui::DiagnosticsPage>().ok());
+        let Some(widget) = current else {
+            let page = self.build_diagnostics_page();
+            *self.diagnostics_page.borrow_mut() = Some(page.clone());
+            self.diagnostics_nav.replace(&[page]);
             return;
         };
-        match target {
-            DiagnosticsFocus::Refresh if page.refresh_button().is_sensitive() => {
-                page.refresh_button().grab_focus()
-            }
-            DiagnosticsFocus::Copy | DiagnosticsFocus::Refresh => page.copy_button().grab_focus(),
-            DiagnosticsFocus::Report => page.report_view().grab_focus(),
-        };
+        let refresh_was_focused = widget.refresh_button().has_focus();
+        self.fill_diagnostics_page(&widget);
+        // A refresh that cannot be pressed while the machine is read hands
+        // the focus to the next control rather than losing it.
+        if refresh_was_focused && !widget.refresh_button().is_sensitive() {
+            widget.copy_button().grab_focus();
+        }
     }
 
     /// Opens a new GitHub issue with the diagnostics already in it, so the
@@ -261,17 +224,7 @@ impl BackendUi {
 
     pub(super) fn build_diagnostics_page(self: &Rc<Self>) -> adw::NavigationPage {
         let widget = ui::DiagnosticsPage::new();
-
-        let discovery_loading = self.controller.discovery_loading();
-
-        let report = present_diagnostics(self.diagnostic_input());
-
-        // Header buttons: refresh + copy.
-        let refresh_button = widget.refresh_button();
-        let copy_button = widget.copy_button();
-
-        refresh_button.set_sensitive(!discovery_loading);
-        refresh_button.connect_clicked({
+        widget.refresh_button().connect_clicked({
             let ui = Rc::downgrade(self);
             move |_| {
                 if let Some(ui) = ui.upgrade() {
@@ -279,23 +232,34 @@ impl BackendUi {
                 }
             }
         });
-
-        {
-            let text = report.copy_text();
+        let report_view = widget.report_view();
+        widget.copy_button().connect_clicked({
             let overlay = self.overlay.clone();
-            copy_button.connect_clicked(move |button| {
-                let display = button.display();
-                display.clipboard().set_text(&text);
+            move |button| {
+                let buffer = report_view.buffer();
+                let (start, end) = buffer.bounds();
+                button
+                    .display()
+                    .clipboard()
+                    .set_text(&buffer.text(&start, &end, false));
                 overlay.add_toast(adw::Toast::new(&gettextrs::gettext(
                     "Diagnostics copied to clipboard",
                 )));
-            });
-        }
+            }
+        });
+        self.fill_diagnostics_page(&widget);
+        widget.upcast()
+    }
+
+    /// Puts what is known now on the page, in the widgets it already has.
+    fn fill_diagnostics_page(self: &Rc<Self>, widget: &ui::DiagnosticsPage) {
+        let report = present_diagnostics(self.diagnostic_input());
+        widget
+            .refresh_button()
+            .set_sensitive(!self.controller.discovery_loading());
 
         // Warnings first: the page exists to say why dictation is slow.
-        let warnings_group = widget.warnings_group();
-        warnings_group.set_visible(!report.warnings().is_empty());
-        for warning in report.warnings() {
+        widget.set_warnings(report.warnings().iter().map(|warning| {
             let row = adw::ActionRow::builder()
                 .title(escape_markup(&warning.cause))
                 .subtitle(escape_markup(&warning.remedy))
@@ -303,16 +267,12 @@ impl BackendUi {
             let icon = gtk::Image::from_icon_name("dialog-warning-symbolic");
             icon.add_css_class("warning");
             row.add_prefix(&icon);
-            warnings_group.add(&row);
-        }
+            row
+        }));
 
-        // Fill the read-only report view.
         let report_view = widget.report_view();
         report_view.buffer().set_text(&report.copy_text());
         hang_continuations(&report_view, report.continuation_columns());
-        report_view.update_property(&[gtk::accessible::Property::Label(&gettextrs::gettext(
-            "Diagnostic report",
-        ))]);
 
         // What is missing installs from the wizard, never from a terminal.
         let missing = match report.onboarding() {
@@ -328,8 +288,6 @@ impl BackendUi {
         if let Some(title) = missing {
             setup_group.set_title(&title);
         }
-
-        widget.upcast()
     }
 
     pub(super) fn on_diagnostics_page_shown(self: &Rc<Self>) {
@@ -652,8 +610,13 @@ mod tests {
             ui.rebuild_diagnostics_page();
             assert_eq!(focused(&ui), Some(page(&ui).copy_button().upcast()));
             page(&ui).report_view().grab_focus();
+            let before = (page(&ui), page(&ui).report_view());
             ui.rebuild_diagnostics_page();
             assert_eq!(focused(&ui), Some(page(&ui).report_view().upcast()));
+            assert!(
+                page(&ui) == before.0 && page(&ui).report_view() == before.1,
+                "a rebuild replaced the widgets under the focus"
+            );
             ui.rebuild_diagnostics_page();
             settle(|| page(&ui).refresh_button().is_sensitive());
             page(&ui).refresh_button().grab_focus();
@@ -665,6 +628,61 @@ mod tests {
             ui.rebuild_diagnostics_page();
             assert!(!page(&ui).refresh_button().is_sensitive());
             assert_eq!(focused(&ui), Some(page(&ui).copy_button().upcast()));
+        });
+    }
+
+    #[test]
+    fn a_backend_answer_updates_the_report_under_the_focus() {
+        on_gtk_thread(|| {
+            let (ui, _repository, _window) = refocusable_ui();
+            let page = || {
+                ui.diagnostics_page
+                    .borrow()
+                    .as_ref()
+                    .and_then(|page| page.clone().downcast::<ui::DiagnosticsPage>().ok())
+                    .expect("the diagnostics page")
+            };
+            let stack = ui
+                .diagnostics_nav
+                .ancestor(adw::ViewStack::static_type())
+                .and_downcast::<adw::ViewStack>()
+                .expect("the stack that holds Diagnostics");
+            ui.overlay.set_child(Some(&stack));
+            stack.set_visible_child_name("diagnostics");
+            settle(|| page().report_view().is_mapped());
+            let window = ui
+                .overlay
+                .root()
+                .and_downcast::<gtk::Window>()
+                .expect("window");
+            let (shown, view) = (page(), page().report_view());
+            view.grab_focus();
+            window.set_focus_visible(true);
+            let text = |view: &gtk::TextView| {
+                let buffer = view.buffer();
+                let (start, end) = buffer.bounds();
+                buffer.text(&start, &end, false).to_string()
+            };
+            let was = text(&view);
+
+            ui.on_controller_event(&ControllerEvent::DiscoveryStarted);
+            crate::processing_ui::ModelHub::set_features(
+                &*ui,
+                Some(myna_graphs::features::Features {
+                    speech: Vec::new(),
+                    diarization: true,
+                }),
+            );
+            ui.on_controller_event(&ControllerEvent::DiscoveryChanged);
+
+            assert!(page() == shown && page().report_view() == view);
+            assert_eq!(
+                GtkWindowExt::focus(&window),
+                Some(view.clone().upcast()),
+                "the answer took the focus from the report"
+            );
+            assert!(view.state_flags().contains(gtk::StateFlags::FOCUS_VISIBLE));
+            assert_ne!(text(&view), was, "the report shows what the backends said");
         });
     }
 
