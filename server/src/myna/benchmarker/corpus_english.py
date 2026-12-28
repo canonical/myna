@@ -42,6 +42,8 @@ import gzip
 import json
 import subprocess
 import tarfile
+import time
+import urllib.error
 import urllib.request
 import zlib
 from array import array
@@ -120,22 +122,7 @@ def download(url: str, dest: Path) -> Path:
     part = dest.with_suffix(dest.suffix + ".part")
     print(f"downloading {url}  ({(expected or 0) >> 20 or '~330'} MB)\n  -> {dest}")
     try:
-        with urllib.request.urlopen(url) as resp, part.open("wb") as out:  # noqa: S310
-            total = int(resp.headers.get("Content-Length") or 0)
-            received = 0
-            while block := resp.read(1 << 20):
-                out.write(block)
-                received += len(block)
-                if total:
-                    pct = received / total * 100
-                    print(
-                        f"  {pct:5.1f}%  {received >> 20} / {total >> 20} MB\r",
-                        end="",
-                        flush=True,
-                    )
-        print()
-        if total and received != total:
-            raise OSError(f"got {received} bytes, expected {total}")
+        _fetch_with_retry(url, part)
     except BaseException:
         # Includes KeyboardInterrupt: a half-written .part left behind is the
         # whole failure mode this function exists to prevent.
@@ -143,6 +130,58 @@ def download(url: str, dest: Path) -> Path:
         raise
     part.replace(dest)
     return dest
+
+
+# The host answered 503 to two CI builds within the hour; it comes back.
+FETCH_ATTEMPTS = 5
+FETCH_BACKOFF_S = 5.0
+FETCH_TIMEOUT_S = 60
+
+
+def _transient(error: BaseException) -> bool:
+    """A server error or a timeout: what trying again can cure. A 404, a bad
+    certificate or a short body will say the same next time."""
+    if isinstance(error, urllib.error.HTTPError):
+        return error.code >= 500
+    if isinstance(error, urllib.error.URLError):
+        return isinstance(error.reason, TimeoutError)
+    return isinstance(error, TimeoutError)
+
+
+def _fetch_with_retry(url: str, part: Path) -> None:
+    """``_fetch`` again, with a doubling pause, while the failure is transient."""
+    for attempt in range(1, FETCH_ATTEMPTS + 1):
+        try:
+            _fetch(url, part)
+            return
+        except (OSError, ValueError) as error:
+            if attempt == FETCH_ATTEMPTS or not _transient(error):
+                raise
+            pause = FETCH_BACKOFF_S * 2 ** (attempt - 1)
+            print(f"\n  {error}; try {attempt + 1} of {FETCH_ATTEMPTS} in {pause:.0f} s")
+            time.sleep(pause)
+
+
+def _fetch(url: str, part: Path) -> None:
+    with (
+        urllib.request.urlopen(url, timeout=FETCH_TIMEOUT_S) as resp,  # noqa: S310
+        part.open("wb") as out,
+    ):
+        total = int(resp.headers.get("Content-Length") or 0)
+        received = 0
+        while block := resp.read(1 << 20):
+            out.write(block)
+            received += len(block)
+            if total:
+                pct = received / total * 100
+                print(
+                    f"  {pct:5.1f}%  {received >> 20} / {total >> 20} MB\r",
+                    end="",
+                    flush=True,
+                )
+    print()
+    if total and received != total:
+        raise OSError(f"got {received} bytes, expected {total}")
 
 
 def decode_audio(data: bytes) -> array[int]:

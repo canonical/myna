@@ -367,6 +367,77 @@ def test_a_truncated_body_is_not_promoted_to_the_cache(tmp_path, monkeypatch):
     assert not dest.exists()
 
 
+def flaky(monkeypatch, failures, body=b"x" * 100):
+    """urlopen that fails its GETs with `failures` in turn, then serves `body`."""
+    pauses, gets = [], []
+    queue = list(failures)
+
+    def urlopen(request, *a, **kw):
+        if getattr(request, "method", "GET") == "HEAD":
+            return FakeResponse(b"", length=len(body))
+        gets.append(kw.get("timeout"))
+        if queue:
+            raise queue.pop(0)
+        return FakeResponse(body)
+
+    monkeypatch.setattr(corpus_english.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(corpus_english.time, "sleep", pauses.append)
+    return gets, pauses
+
+
+def http_error(code):
+    return corpus_english.urllib.error.HTTPError("https://example.invalid/x", code, "x", {}, None)
+
+
+def test_a_503_from_the_host_is_retried_with_a_growing_pause(tmp_path, monkeypatch):
+    """openslr.org answered 503 to two CI builds in one hour, and each lost
+    its whole e2e matrix."""
+    dest = tmp_path / "dev-clean.tar.gz"
+    gets, pauses = flaky(monkeypatch, [http_error(503), http_error(503)])
+
+    download("https://example.invalid/x.tar.gz", dest)
+
+    assert dest.read_bytes() == b"x" * 100
+    assert len(gets) == 3
+    assert gets == [corpus_english.FETCH_TIMEOUT_S] * 3  # a hung host cannot hold the job
+    assert pauses == [corpus_english.FETCH_BACKOFF_S, corpus_english.FETCH_BACKOFF_S * 2]
+    assert not list(tmp_path.glob("*.part"))
+
+
+def test_a_timeout_is_retried(tmp_path, monkeypatch):
+    dest = tmp_path / "dev-clean.tar.gz"
+    timeout = corpus_english.urllib.error.URLError(TimeoutError("timed out"))
+    gets, _ = flaky(monkeypatch, [timeout, TimeoutError("read timed out")])
+
+    download("https://example.invalid/x.tar.gz", dest)
+
+    assert len(gets) == 3
+    assert dest.exists()
+
+
+def test_a_404_is_not_retried(tmp_path, monkeypatch):
+    gets, pauses = flaky(monkeypatch, [http_error(404)])
+
+    with pytest.raises(corpus_english.urllib.error.HTTPError):
+        download("https://example.invalid/x.tar.gz", tmp_path / "dev-clean.tar.gz")
+
+    assert len(gets) == 1
+    assert pauses == []
+
+
+def test_a_host_that_stays_down_is_given_up_on(tmp_path, monkeypatch):
+    dest = tmp_path / "dev-clean.tar.gz"
+    gets, pauses = flaky(monkeypatch, [http_error(503)] * 10)
+
+    with pytest.raises(corpus_english.urllib.error.HTTPError):
+        download("https://example.invalid/x.tar.gz", dest)
+
+    assert len(gets) == corpus_english.FETCH_ATTEMPTS
+    assert len(pauses) == corpus_english.FETCH_ATTEMPTS - 1
+    assert not dest.exists()
+    assert not list(tmp_path.glob("*.part"))
+
+
 # ─── open_split ──────────────────────────────────────────────────────────────
 
 

@@ -85,8 +85,9 @@ jobs:
           path: ~/.cargo/bin/cargo-vendor-filterer
           key: cargo-vendor-filterer-0.5.18-${{ runner.arch }}
 
-  # funasr's SenseVoice blobs (modelscope.cn, 10 to 33 minutes from a runner)
-  # and the apt packages of the benchmark tool (a mirror at 85 kB/s).
+  # funasr's SenseVoice blobs (modelscope.cn, 10 to 33 minutes from a runner),
+  # the apt packages of the benchmark tool (a mirror at 85 kB/s) and the
+  # LibriSpeech tarball the smokes cut clips from.
   downloads:
     strategy:
       fail-fast: false
@@ -108,6 +109,26 @@ jobs:
           restore-keys: model-blobs-funasr-
       - if: matrix.arch == 'amd64'
         run: dev/myna-models install --link --dest "$RUNNER_TEMP/funasr" model-sensevoice-onnx
+      # LibriSpeech dev-clean, which the snap smokes cut their clips from.
+      # openslr.org answered 503 to two builds in one hour; a branch reads
+      # only its own ref's cache and main's, so main keeps one, refreshed daily.
+      - if: matrix.arch == 'amd64'
+        uses: actions/cache@v6
+        with:
+          path: .cache/librispeech
+          key: librispeech-dev-clean
+      - if: matrix.arch == 'amd64'
+        name: Download LibriSpeech dev-clean
+        run: |
+          url=https://www.openslr.org/resources/12/dev-clean.tar.gz
+          file=.cache/librispeech/dev-clean.tar.gz
+          mkdir -p .cache/librispeech
+          want=$(curl -fsSI --retry 8 --retry-all-errors --retry-delay 15 "$url" | tr -d '\r' | sed -n 's/^[Cc]ontent-[Ll]ength: *//p')
+          [ -n "$want" ] || { echo "no size from $url"; exit 1; }
+          if [ "$(stat -c %s "$file" 2>/dev/null || echo 0)" != "$want" ]; then
+              curl -fL --retry 8 --retry-all-errors --retry-delay 15 -o "$file" "$url"
+          fi
+          [ "$(stat -c %s "$file")" = "$want" ]
       - uses: actions/cache@v6
         with:
           path: ~/apt-archives
