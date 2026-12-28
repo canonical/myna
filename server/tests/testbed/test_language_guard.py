@@ -470,7 +470,7 @@ def _sessions(rest, n, inside=True, language="en"):
     for _ in range(n):
         if rest.due(language):
             listened += 1
-            rest.heard(inside)
+            rest.heard(language, inside)
     return listened
 
 
@@ -484,26 +484,43 @@ def test_a_first_window_outside_the_languages_makes_every_session_listen_again()
     rest, _ = _rest()
     _sessions(rest, 3)
     assert not rest.due("en")
-    rest.heard(False)
+    rest.heard("en", False)
     assert [rest.due("en") for _ in range(3)] == [True] * 3
 
 
-def test_a_pause_makes_every_session_listen_again():
+def test_a_day_without_the_language_makes_every_session_listen_again():
     rest, clock = _rest()
     _sessions(rest, 3)
-    clock.now = 30.0
+    clock.now = 3600.0
     assert not rest.due("en")
-    clock.now = 30.0 + 61.0
+    clock.now = 3600.0 + 24 * 3600.0 + 1
     assert rest.due("en")
     assert _sessions(rest, 3) == 3
 
 
-def test_another_language_setting_makes_every_session_listen_again():
+def test_another_language_setting_listens_until_it_is_confirmed_itself():
     rest, _ = _rest()
     _sessions(rest, 3)
     assert not rest.due("en")
-    assert rest.due("de")
+    assert [rest.due("de") for _ in range(3)] == [True] * 3
     assert rest.due(None)
+
+
+def test_a_speaker_who_switches_and_comes_back_keeps_what_was_confirmed():
+    rest, _ = _rest()
+    assert _sessions(rest, 3, language="en") == 3
+    assert _sessions(rest, 3, language="de") == 3
+    assert not rest.due("en")
+    assert not rest.due("de")
+
+
+def test_a_flag_in_one_language_leaves_the_others_resting():
+    rest, _ = _rest()
+    _sessions(rest, 3, language="en")
+    _sessions(rest, 3, language="de")
+    rest.heard("de", False)
+    assert [rest.due("de") for _ in range(3)] == [True] * 3
+    assert not rest.due("en")
 
 
 @pytest.mark.asyncio
