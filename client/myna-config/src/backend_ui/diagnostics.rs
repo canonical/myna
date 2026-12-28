@@ -72,7 +72,13 @@ impl BackendUi {
             self.diagnostics_nav.replace(&[page]);
             return;
         };
-        let refresh_was_focused = widget.refresh_button().has_focus();
+        // The window's focus widget, not `has_focus`, which is false while the
+        // window is not the active one (a headless Wayland session never
+        // activates it) though the button is where the keyboard will land.
+        let refresh_was_focused = widget
+            .root()
+            .and_then(|root| root.focus())
+            .is_some_and(|focus| focus == widget.refresh_button().upcast::<gtk::Widget>());
         self.fill_diagnostics_page(&widget);
         // A refresh that cannot be pressed while the machine is read hands
         // the focus to the next control rather than losing it.
