@@ -373,7 +373,14 @@ fn plugin_row(
         .as_ref()
         .filter(|slot| slot.state == state && !busy)
         .and_then(|slot| slot.button.clone());
-    if let Some(slot) = old.filter(|slot| slot.key == key && slot.state == state) {
+    // A daemon that is away serves nothing, and its return fills the list
+    // again: the row stays as it was meanwhile, as a reparented button
+    // loses the press it was given.
+    let away = ui.served.borrow().is_empty();
+    if let Some(slot) = old.filter(|slot| (away || slot.key == key) && slot.state == state) {
+        if away {
+            return slot;
+        }
         return with_models(ui, addon, slot, downloads, nested_key);
     }
     let (row, nest) = if downloads.is_empty() {
@@ -1454,6 +1461,74 @@ pub(crate) mod tests {
             assert_eq!(pressed.get(), 1, "the held button no longer takes a press");
             assert!(page.sections.borrow().len() >= 3);
         });
+    }
+
+    /// What an accessibility press does: activate the button, which clicks
+    /// it a quarter of a second later unless it leaves its window first.
+    fn press_then(bounce: bool) {
+        crate::ui::on_gtk_thread(move || {
+            let (ui, _hub) = with_hub();
+            let addon = addons::addon("myna-translation").unwrap();
+            let listed = addon
+                .models
+                .iter()
+                .find(|m| m.install.is_some())
+                .expect("a downloadable model");
+            let mut model = myna_graphs::text_wire::Capability {
+                id: listed.id.clone(),
+                task: "text.translate".into(),
+                class: "translate".into(),
+                ..Default::default()
+            };
+            model.covers.insert("language".into(), vec!["en".into()]);
+            model.covers.insert("to".into(), vec!["es".into()]);
+            let served = vec![myna_graphs::text_wire::Served {
+                provider: "myna-translation".into(),
+                models: vec![model],
+                tasks: Vec::new(),
+            }];
+            *ui.served.borrow_mut() = served.clone();
+            let standing = Standing {
+                installed: true,
+                connected: true,
+                network: false,
+            };
+            for snap in ["myna-translation", "myna-text"] {
+                ui.standings.borrow_mut().insert(snap.into(), standing);
+            }
+            open(&ui, None);
+            let window = gtk::Window::builder().child(&ui.nav()).build();
+            window.present();
+            crate::processing_ui::tests::pump(300);
+            let held = button_in_row(&ui, "Translation", "Remove");
+            assert!(held.is_realized(), "the button is on screen");
+            let pressed = Rc::new(std::cell::Cell::new(0));
+            held.connect_clicked({
+                let pressed = Rc::clone(&pressed);
+                move |_| pressed.set(pressed.get() + 1)
+            });
+            held.activate();
+            if bounce {
+                *ui.served.borrow_mut() = Vec::new();
+                refresh(&ui);
+                *ui.served.borrow_mut() = served;
+                refresh(&ui);
+            }
+            crate::processing_ui::tests::pump(600);
+            window.set_child(gtk::Widget::NONE);
+            window.destroy();
+            assert_eq!(pressed.get(), 1, "the press was lost (bounce: {bounce})");
+        });
+    }
+
+    #[test]
+    fn a_press_without_a_bounce_clicks() {
+        press_then(false);
+    }
+
+    #[test]
+    fn a_press_in_the_daemons_bounce_still_clicks() {
+        press_then(true);
     }
 
     /// The daemon names a removed add-on gone only after it restarts and
