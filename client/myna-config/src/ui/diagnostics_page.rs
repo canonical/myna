@@ -98,3 +98,32 @@ impl Default for DiagnosticsPage {
         Self::new()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gtk::prelude::*;
+
+    /// Orca announces a button by its accessible name, and the page is read
+    /// the moment it is built: the name is in the template, so it is there
+    /// before the main loop has run once.
+    #[test]
+    fn the_header_buttons_are_named_as_soon_as_they_are_built() {
+        crate::ui::on_gtk_thread(|| {
+            let page = DiagnosticsPage::new();
+            for (name, button) in [
+                ("refresh", page.refresh_button()),
+                ("copy", page.copy_button()),
+            ] {
+                assert!(
+                    gtk::test_accessible_has_property(&button, gtk::AccessibleProperty::Label),
+                    "the {name} button has no accessible label"
+                );
+                assert!(
+                    button.tooltip_text().is_some_and(|t| !t.is_empty()),
+                    "the {name} button has no tooltip"
+                );
+            }
+        });
+    }
+}
