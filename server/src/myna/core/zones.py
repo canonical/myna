@@ -31,6 +31,7 @@ _SINK: IO[str] | None = None
 _DIR = os.environ.get("MYNA_PROFILE_DIR")
 if _DIR:
     _NAME = os.environ.get("MYNA_PROFILE_NAME", "backend")
+    Path(_DIR).mkdir(parents=True, exist_ok=True)
     _FD = os.open(
         Path(_DIR, f"{_NAME}-{os.getpid()}.jsonl"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600
     )
