@@ -131,21 +131,23 @@ def download(url: str, dest: Path) -> Path:
         )
 
     part = dest.with_suffix(dest.suffix + ".part")
-    mirror, pinned = MIRRORED.get(url, (None, None))
+    mirrored = MIRRORED.get(url)
     try:
-        if mirror:
+        fetched = False
+        if mirrored:
+            mirror, pinned = mirrored
             print(f"downloading {mirror}\n  -> {dest}")
             try:
                 _fetch_with_retry(mirror, part)
                 _check_sha256(part, pinned)
+                fetched = True
             except (OSError, ValueError) as error:
                 print(f"\n  mirror failed ({error}); falling back to {url}")
-                mirror = None
-        if not mirror:
+        if not fetched:
             print(f"downloading {url}  ({(expected or 0) >> 20 or '~330'} MB)\n  -> {dest}")
             _fetch_with_retry(url, part)
-            if pinned:
-                _check_sha256(part, pinned)
+            if mirrored:
+                _check_sha256(part, mirrored[1])
     except BaseException:
         # Includes KeyboardInterrupt: a half-written .part left behind is the
         # whole failure mode this function exists to prevent.
