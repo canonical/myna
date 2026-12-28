@@ -305,7 +305,9 @@ captions window quit at their next hidden moment and come back for the next
 dictation; with nothing held they stay resident and the pill costs nothing. A
 sideloaded snap has no store refresh to wait for, so `tools/fake-snapd.py`
 answers for snapd (`MYNA_SNAPD_SOCKET`, polled every `MYNA_SNAPD_POLL_S`;
-`SOCKET.held` holds the refresh). The suite prints the press-to-pill times with
+`SOCKET.held` holds the refresh). Both hosts also wait on snapd's
+`refresh-inhibit` notices, so a real inhibition is seen at once and the poll
+is only the fallback; the stand-in has no notices, so it is read by the poll. The suite prints the press-to-pill times with
 nothing held and with a refresh held. With the HUD and the captions window
 parked the host also stops the daemon's unit (`hud_host/daemon_yield.rs`, and
 `daemonYield.js` in the Shell), because snapd retries a held refresh only when
