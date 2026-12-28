@@ -296,7 +296,9 @@ EOF
             sleep 2
         done
         [ -n "$new" ] && [ "$new" != "$old" ] && break
-        echo "note: no new GNOME Shell 120 s after gdm3 started (try $try)" >&2
+        echo "note: no new GNOME Shell 120 s after gdm3 started (try $try); gdm and session journal:" >&2
+        lxc exec "$VM" -- sh -c 'journalctl -b --no-pager -o short-precise -n 400 2>/dev/null |
+            grep -iE "gdm|gnome-session|org.gnome.Shell@|session-[0-9]+|logind.*[Ss]ession" | tail -40' >&2 || true
         [ "$try" = 2 ] || { lxc exec "$VM" -- systemctl restart gdm3; sleep 5; }
     done
     for _ in $(seq 60); do
