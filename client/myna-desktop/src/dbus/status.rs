@@ -9,8 +9,8 @@
 use std::collections::HashMap;
 
 use zbus::Connection;
+use zbus::OwnedVariant as OwnedValue;
 use zbus::names::InterfaceName;
-use zbus::zvariant::OwnedValue;
 
 use super::{BUS_NAME, OBJECT_PATH};
 
@@ -30,8 +30,8 @@ pub struct DaemonStatus {
 pub async fn read() -> Result<DaemonStatus, zbus::Error> {
     let connection = Connection::session().await?;
     let proxy = zbus::fdo::PropertiesProxy::builder(&connection)
-        .destination(BUS_NAME)?
-        .path(OBJECT_PATH)?
+        .destination(BUS_NAME)
+        .path(OBJECT_PATH)
         .build()
         .await?;
     let all: HashMap<String, OwnedValue> =

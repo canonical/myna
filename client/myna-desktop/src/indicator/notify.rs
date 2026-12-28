@@ -17,7 +17,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use gettextrs::gettext;
 use tokio::sync::OnceCell;
-use zbus::zvariant::Value;
+use zbus::Variant as Value;
 
 use super::{Indicator, IndicatorState};
 
@@ -30,8 +30,7 @@ const DESKTOP_ENTRY: &str = "com.canonical.Myna.Config";
 #[zbus::proxy(
     interface = "org.freedesktop.Notifications",
     default_service = "org.freedesktop.Notifications",
-    default_path = "/org/freedesktop/Notifications",
-    gen_blocking = false
+    default_path = "/org/freedesktop/Notifications"
 )]
 trait Notifications {
     #[expect(

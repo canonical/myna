@@ -29,6 +29,6 @@ Read the top-level `.kb/agents.md` file before continuing below.
 
 Build locally: `SERIES=resolute make build-deb-native SBUILD_ARGS="--chroot-mode=unshare --no-clean-source --profiles=nocheck --run-lintian"` (on chug, under `flock -s ~/perf-gate.lock`), then read the `.build` log: sbuild exits 0 whatever lintian says; the verdict is the `Lintian:` line and the `E:`/`W:` lines.
 
-`deb.yml`'s `native` job builds and lintians resolute (amd64, arm64), stonking and tenacious (amd64); all gate (green on run 51971636425). noble cannot build it: libadwaita 1.5 (needs 1.6), no `libgtk4-layer-shell-dev`, cargo 1.75 (needs 1.85).
+`deb.yml`'s `native` job builds and lintians resolute (amd64, arm64), stonking and tenacious (amd64); all gate (green on run 51971636425). noble cannot build it: libadwaita 1.5 (needs 1.6), no `libgtk4-layer-shell-dev`, cargo 1.75 (needs 1.89).
 
 Proof: `e2e-tests/native/run.sh --release resolute --debs DIR debs-stack` installs the debs with apt into a snapd-free copy of the `rig` snapshot and drives dictation, the CLI, a text step and the HUD (`debs-stack`), a recorded clip through Parakeet on the archive's ONNX Runtime (`debs-parakeet`), and Myna Settings as `myna-config` ships it in NativeRuntime: model choice that the daemon follows, Diagnostics, Model Settings, no call to snapd (`debs-settings`, `settings.sh` with the packaged family). `--desktop xubuntu|kde` picks another rig.

@@ -22,7 +22,7 @@ use futures_util::{FutureExt, StreamExt};
 use myna_platform::conformance::text_input::{self as suite, FieldKind, FieldView};
 use myna_platform_linux::inject::fcitx5::{Fcitx5Injector, default_socket_path};
 use myna_platform_linux::inject::{InjectError, Injector};
-use zbus::zvariant::OwnedObjectPath;
+use zbus::OwnedObjectPath;
 use zbus::{Connection, MessageStream};
 
 const FCITX5: &str = "org.fcitx.Fcitx5";
@@ -70,9 +70,7 @@ async fn daemon() -> (Fcitx5Injector, Connection) {
 
 async fn own_name() -> Connection {
     zbus::conn::Builder::session()
-        .expect("a session bus")
         .name(MYNA)
-        .expect("a bus name")
         .replace_existing_names(true)
         .allow_name_replacements(true)
         .build()
@@ -146,7 +144,7 @@ impl Field {
         while let Some(Some(message)) = self.signals.next().now_or_never() {
             let message = message.expect("a message");
             let header = message.header();
-            if header.path().map(zbus::zvariant::ObjectPath::as_str) != Some(self.ic.as_str()) {
+            if header.path().map(zbus::ObjectPath::as_str) != Some(self.ic.as_str()) {
                 continue;
             }
             let body = message.body();

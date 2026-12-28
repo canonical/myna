@@ -290,7 +290,8 @@ fn reply(
 /// What the HUD does with the daemon's clipboard requests.
 pub mod hosted {
     use super::{Owner, X11Clipboard};
-    use zbus::blocking::{Connection, fdo::PropertiesProxy};
+    use futures_util::StreamExt;
+    use zbus::{Connection, fdo::PropertiesProxy};
 
     use crate::dbus_consumer::{BUS_NAME, OBJECT_PATH};
 
@@ -305,7 +306,7 @@ pub mod hosted {
         if let Err(e) = std::thread::Builder::new()
             .name("myna-hud-clipboard-bus".into())
             .spawn(|| {
-                if let Err(e) = run() {
+                if let Err(e) = zbus::block_on(run()) {
                     myna_core::info_log!("hud-clipboard", "clipboard requests stopped: {e}");
                 }
             })
@@ -314,21 +315,24 @@ pub mod hosted {
         }
     }
 
-    fn run() -> zbus::Result<()> {
-        let connection = Connection::session()?;
+    async fn run() -> zbus::Result<()> {
+        let connection = Connection::session().await?;
         let properties = PropertiesProxy::builder(&connection)
-            .destination(BUS_NAME)?
-            .path(OBJECT_PATH)?
-            .build()?;
-        let daemon = zbus::blocking::Proxy::new(
+            .destination(BUS_NAME)
+            .path(OBJECT_PATH)
+            .build()
+            .await?;
+        let daemon = zbus::Proxy::new(
             &connection,
             BUS_NAME,
             OBJECT_PATH,
             "com.canonical.Myna.Dictation",
-        )?;
+        )
+        .await?;
         // Connected at the first request: Xwayland starts on demand.
         let mut owner = Owner::new(|| X11Clipboard::connect(None));
-        for change in properties.receive_properties_changed()? {
+        let mut changes = properties.receive_properties_changed().await?;
+        while let Some(change) = changes.next().await {
             let Ok(args) = change.args() else { continue };
             let Some(id) = args
                 .changed_properties()
@@ -339,14 +343,21 @@ pub mod hosted {
             else {
                 continue;
             };
-            let Ok(text) = daemon.call::<_, _, String>("TakeClipboard", &(id.as_str(),)) else {
+            let Ok(text) = daemon
+                .call::<_, _, String>("TakeClipboard", &(id.as_str(),))
+                .await
+            else {
                 continue; // another owner took it first
             };
             let result = owner.set(&text);
             if let Err(e) = &result {
                 myna_core::info_log!("hud-clipboard", "{e}");
             }
-            drop(daemon.call::<_, _, ()>("ClipboardOwned", &(id.as_str(), result.is_ok())));
+            drop(
+                daemon
+                    .call::<_, _, ()>("ClipboardOwned", &(id.as_str(), result.is_ok()))
+                    .await,
+            );
         }
         Ok(())
     }

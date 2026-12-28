@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use zbus::zvariant::OwnedValue;
+use zbus::OwnedVariant as OwnedValue;
 
 use crate::inject::field::FieldState;
 use crate::inject::lease::{ContentType, Context, FocusChange, Retired};
@@ -185,10 +185,10 @@ impl EngineState {
 
     /// End this process's record; one written for another process is its own.
     fn forget(&self) {
-        if let Some(path) = &self.record {
-            if read_record(path).is_none_or(|(pid, _)| pid == self.owner) {
-                drop(std::fs::remove_file(path));
-            }
+        if let Some(path) = &self.record
+            && read_record(path).is_none_or(|(pid, _)| pid == self.owner)
+        {
+            drop(std::fs::remove_file(path));
         }
     }
 
@@ -383,9 +383,9 @@ pub(super) struct FactoryObject;
 #[zbus::interface(name = "org.freedesktop.IBus.Factory")]
 #[expect(clippy::unused_self, reason = "zbus interface methods take &self")]
 impl FactoryObject {
-    fn create_engine(&self, name: String) -> zbus::zvariant::OwnedObjectPath {
+    fn create_engine(&self, name: String) -> zbus::OwnedObjectPath {
         drop(name);
-        zbus::zvariant::ObjectPath::from_static_str_unchecked(ENGINE_PATH).into()
+        zbus::ObjectPath::from_static_str_unchecked(ENGINE_PATH).into()
     }
 }
 

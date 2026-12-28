@@ -121,7 +121,7 @@ jobs:
   # snapless stack as debs, built offline from vendored crates. Lintian gates.
   # resolute, stonking and tenacious gate (amd64; arm64 on resolute). noble
   # cannot build it (libadwaita 1.5 < 1.6, no libgtk4-layer-shell, cargo 1.75
-  # < 1.85), so it is not in the matrix.
+  # < 1.89), so it is not in the matrix.
   native:
     needs: changes
     if: needs.changes.outputs.deb == 'true'

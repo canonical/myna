@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 use gio::glib;
 use myna_config::hud_host::escape::Hold;
 use myna_platform::session::{Desktop, Session, SessionKind};
-use zbus::zvariant::{OwnedObjectPath, Value};
+use zbus::{OwnedObjectPath, Variant as Value};
 
 #[derive(Clone, Default)]
 struct Accel {
@@ -115,15 +115,14 @@ fn serve<I: zbus::object_server::Interface>(
     name: &str,
     path: &str,
     interface: I,
-) -> zbus::blocking::Connection {
-    zbus::blocking::connection::Builder::address(address)
-        .unwrap()
-        .name(name.to_owned())
-        .unwrap()
-        .serve_at(path.to_owned(), interface)
-        .unwrap()
-        .build()
-        .unwrap()
+) -> zbus::Connection {
+    zbus::block_on(
+        zbus::connection::Builder::address(address)
+            .name(name.to_owned())
+            .serve_at(path.to_owned(), interface)
+            .build(),
+    )
+    .unwrap()
 }
 
 const STEP: &str =
@@ -156,31 +155,29 @@ fn the_host_holds_escape_while_the_daemon_has_a_step_and_reports_each_press() {
         },
     );
     let say = |json: &str| {
-        daemon
-            .emit_signal(
-                None::<&str>,
-                "/com/canonical/Myna/Dictation",
-                "org.freedesktop.DBus.Properties",
-                "PropertiesChanged",
-                &(
-                    "com.canonical.Myna.Dictation",
-                    std::collections::HashMap::from([("Activity", Value::from(json))]),
-                    Vec::<&str>::new(),
-                ),
-            )
-            .unwrap();
+        zbus::block_on(daemon.emit_signal(
+            None::<&str>,
+            "/com/canonical/Myna/Dictation",
+            "org.freedesktop.DBus.Properties",
+            "PropertiesChanged",
+            &(
+                "com.canonical.Myna.Dictation",
+                std::collections::HashMap::from([("Activity", Value::from(json))]),
+                Vec::<&str>::new(),
+            ),
+        ))
+        .unwrap();
     };
     let calls = || accel.calls.lock().unwrap().clone();
     let press = || {
-        kglobalaccel
-            .emit_signal(
-                None::<&str>,
-                "/component/myna_session_keys",
-                "org.kde.kglobalaccel.Component",
-                "globalShortcutPressed",
-                &("myna-session-keys", "skip", 0_i64),
-            )
-            .unwrap();
+        zbus::block_on(kglobalaccel.emit_signal(
+            None::<&str>,
+            "/component/myna_session_keys",
+            "org.kde.kglobalaccel.Component",
+            "globalShortcutPressed",
+            &("myna-session-keys", "skip", 0_i64),
+        ))
+        .unwrap();
     };
 
     let gnome = Session {

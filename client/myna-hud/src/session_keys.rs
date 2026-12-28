@@ -94,17 +94,17 @@ impl SessionKeys for X11SessionKeys {
 
         // A held key then repeats as presses with no release between, which
         // is what lets a repeat be told from a second press.
-        if let Ok(cookie) = conn.xkb_use_extension(1, 0) {
-            if cookie.reply().is_ok_and(|r| r.supported) {
-                drop(conn.xkb_per_client_flags(
-                    xkb::ID::USE_CORE_KBD.into(),
-                    xkb::PerClientFlag::DETECTABLE_AUTO_REPEAT,
-                    xkb::PerClientFlag::DETECTABLE_AUTO_REPEAT,
-                    xkb::BoolCtrl::from(0u32),
-                    xkb::BoolCtrl::from(0u32),
-                    xkb::BoolCtrl::from(0u32),
-                ));
-            }
+        if let Ok(cookie) = conn.xkb_use_extension(1, 0)
+            && cookie.reply().is_ok_and(|r| r.supported)
+        {
+            drop(conn.xkb_per_client_flags(
+                xkb::ID::USE_CORE_KBD.into(),
+                xkb::PerClientFlag::DETECTABLE_AUTO_REPEAT,
+                xkb::PerClientFlag::DETECTABLE_AUTO_REPEAT,
+                xkb::BoolCtrl::from(0u32),
+                xkb::BoolCtrl::from(0u32),
+                xkb::BoolCtrl::from(0u32),
+            ));
         }
 
         // Caps Lock and Num Lock must not hide the key from the grab.
@@ -202,25 +202,25 @@ pub fn for_session(profile: Profile, kind: SessionKind) -> Box<dyn SessionKeys> 
 /// double only if the daemon hears them within a few hundred milliseconds,
 /// and a connection made per press was slower than that.
 pub fn report_press() {
-    static BUS: std::sync::OnceLock<Option<zbus::blocking::Connection>> =
-        std::sync::OnceLock::new();
+    static BUS: std::sync::OnceLock<Option<zbus::Connection>> = std::sync::OnceLock::new();
     let Some(connection) = BUS
-        .get_or_init(|| zbus::blocking::Connection::session().ok())
+        .get_or_init(|| zbus::block_on(zbus::Connection::session()).ok())
         .as_ref()
     else {
         myna_core::info_log!("hud-keys", "no session bus for Escape");
         return;
     };
-    let call = || -> zbus::Result<()> {
-        let daemon = zbus::blocking::Proxy::new(
+    let call = async {
+        let daemon = zbus::Proxy::new(
             connection,
             crate::dbus_consumer::BUS_NAME,
             crate::dbus_consumer::OBJECT_PATH,
             "com.canonical.Myna.Dictation",
-        )?;
-        daemon.call::<_, _, ()>("Escape", &())
+        )
+        .await?;
+        daemon.call::<_, _, ()>("Escape", &()).await
     };
-    if let Err(e) = call() {
+    if let Err(e) = zbus::block_on(call) {
         myna_core::info_log!("hud-keys", "Escape not reported: {e}");
     }
 }

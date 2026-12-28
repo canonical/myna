@@ -135,9 +135,9 @@ async fn the_name_is_a_singleton_lock() {
     // And an owner that never allows replacement cannot be stolen from,
     // however hard the second asks. zbus surfaces the bus's `Exists` reply
     // as `Error::NameTaken`.
-    let steal = RequestNameFlags::AllowReplacement
-        | RequestNameFlags::ReplaceExisting
-        | RequestNameFlags::DoNotQueue;
+    let steal = RequestNameFlags::ALLOW_REPLACEMENT
+        | RequestNameFlags::REPLACE_EXISTING
+        | RequestNameFlags::DO_NOT_QUEUE;
     let thief = zbus::Connection::session()
         .await
         .expect("second bus connection");
@@ -235,14 +235,12 @@ async fn the_published_activation_is_readable_on_the_bus() {
     let conn = zbus::Connection::session().await.expect("session bus");
     let properties = zbus::fdo::PropertiesProxy::builder(&conn)
         .destination(BUS_NAME)
-        .unwrap()
         .path(OBJECT_PATH)
-        .unwrap()
         .build()
         .await
         .expect("properties proxy");
     let interface = zbus::names::InterfaceName::try_from(BUS_NAME).unwrap();
-    let read = |value: zbus::zvariant::OwnedValue| String::try_from(value).unwrap();
+    let read = |value: zbus::OwnedVariant| String::try_from(value).unwrap();
 
     let initial = properties
         .get(interface.clone(), "Activation")
@@ -290,9 +288,7 @@ async fn every_property_v0_3_3_served_is_still_served() {
     let conn = zbus::Connection::session().await.expect("session bus");
     let properties = zbus::fdo::PropertiesProxy::builder(&conn)
         .destination(BUS_NAME)
-        .unwrap()
         .path(OBJECT_PATH)
-        .unwrap()
         .build()
         .await
         .expect("properties proxy");
@@ -326,9 +322,7 @@ async fn the_packaging_is_readable_on_the_bus() {
     let conn = zbus::Connection::session().await.expect("session bus");
     let properties = zbus::fdo::PropertiesProxy::builder(&conn)
         .destination(BUS_NAME)
-        .unwrap()
         .path(OBJECT_PATH)
-        .unwrap()
         .build()
         .await
         .expect("properties proxy");
@@ -356,9 +350,7 @@ async fn the_captions_look_is_readable_on_the_bus() {
     let conn = zbus::Connection::session().await.expect("session bus");
     let properties = zbus::fdo::PropertiesProxy::builder(&conn)
         .destination(BUS_NAME)
-        .unwrap()
         .path(OBJECT_PATH)
-        .unwrap()
         .build()
         .await
         .expect("properties proxy");
@@ -396,15 +388,13 @@ async fn the_published_last_error_is_readable_on_the_bus() {
     let conn = zbus::Connection::session().await.expect("session bus");
     let properties = zbus::fdo::PropertiesProxy::builder(&conn)
         .destination(BUS_NAME)
-        .unwrap()
         .path(OBJECT_PATH)
-        .unwrap()
         .build()
         .await
         .expect("properties proxy");
     let interface = zbus::names::InterfaceName::try_from(BUS_NAME).unwrap();
-    let text = |value: zbus::zvariant::OwnedValue| String::try_from(value).unwrap();
-    let time = |value: zbus::zvariant::OwnedValue| i64::try_from(value).unwrap();
+    let text = |value: zbus::OwnedVariant| String::try_from(value).unwrap();
+    let time = |value: zbus::OwnedVariant| i64::try_from(value).unwrap();
 
     let get = |name: &'static str| {
         let (properties, interface) = (&properties, interface.clone());
@@ -436,9 +426,7 @@ async fn the_published_backend_warning_is_readable_on_the_bus() {
     let conn = zbus::Connection::session().await.expect("session bus");
     let properties = zbus::fdo::PropertiesProxy::builder(&conn)
         .destination(BUS_NAME)
-        .unwrap()
         .path(OBJECT_PATH)
-        .unwrap()
         .build()
         .await
         .expect("properties proxy");
@@ -482,7 +470,7 @@ impl NotificationServer {
         summary: &str,
         body: &str,
         actions: Vec<String>,
-        hints: std::collections::HashMap<String, zbus::zvariant::OwnedValue>,
+        hints: std::collections::HashMap<String, zbus::OwnedVariant>,
         expire_timeout: i32,
     ) -> u32 {
         drop((app_icon, body, actions));
@@ -510,14 +498,11 @@ async fn the_toast_is_replaced_in_place_and_closed_by_id() {
     skip_unless_dbus!();
     let calls = std::sync::Arc::default();
     let _server = zbus::connection::Builder::session()
-        .unwrap()
         .name("org.freedesktop.Notifications")
-        .unwrap()
         .serve_at(
             "/org/freedesktop/Notifications",
             NotificationServer(std::sync::Arc::clone(&calls)),
         )
-        .unwrap()
         .build()
         .await
         .expect("serve org.freedesktop.Notifications");
@@ -568,9 +553,7 @@ async fn the_active_chain_is_set_through_the_store_and_announced() {
     let conn = zbus::Connection::session().await.expect("session bus");
     let properties = zbus::fdo::PropertiesProxy::builder(&conn)
         .destination(BUS_NAME)
-        .unwrap()
         .path(OBJECT_PATH)
-        .unwrap()
         .build()
         .await
         .expect("properties proxy");
@@ -584,7 +567,7 @@ async fn the_active_chain_is_set_through_the_store_and_announced() {
     myna_settings::graphs::write(&saved, store.gio()).expect("a graph is saved");
 
     let refused = properties
-        .set(interface.clone(), "ActiveChain", "nope".into())
+        .set(interface.clone(), "ActiveChain", &"nope".into())
         .await
         .expect_err("an unknown graph is refused");
     assert!(
@@ -592,7 +575,7 @@ async fn the_active_chain_is_set_through_the_store_and_announced() {
         "{refused:?}"
     );
     properties
-        .set(interface.clone(), "ActiveChain", "mine".into())
+        .set(interface.clone(), "ActiveChain", &"mine".into())
         .await
         .expect("a saved graph is taken");
     assert_eq!(
@@ -714,7 +697,8 @@ where
 /// Every method gets the wrong types, then (but for the two that reach the
 /// user's settings or need a descriptor) strings no client should send.
 async fn send_every_method_what_it_does_not_expect(conn: &zbus::Connection) {
-    use zbus::zvariant::{Array, Value};
+    use zbus::Array;
+    use zbus::Variant as Value;
     for (method, _) in FUZZ_METHODS {
         assert!(
             call_answers(conn, method, &(7_u32, true)).await,
@@ -800,7 +784,7 @@ async fn unknown_and_oversized_calls_are_refused(conn: &zbus::Connection) {
 async fn a_hostile_client_leaves_the_object_answering() {
     use myna_desktop::dbus::{INTERFACE, OBJECT_PATH};
     use myna_orchestrator::Trigger;
-    use zbus::zvariant::Value;
+    use zbus::Variant as Value;
 
     skip_unless_dbus!();
     let _serial = exclusive().await;
@@ -834,10 +818,10 @@ async fn a_hostile_client_leaves_the_object_answering() {
     }
     drop(
         props
-            .set(iface.clone(), "State", Value::from("recording"))
+            .set(iface.clone(), "State", &Value::from("recording"))
             .await,
     );
-    drop(props.set(iface.clone(), "Nope", Value::from(1_u8)).await);
+    drop(props.set(iface.clone(), "Nope", &Value::from(1_u8)).await);
 
     let window = std::sync::Arc::new(tokio::sync::Semaphore::new(32));
     let burst: Vec<_> = (0..500)

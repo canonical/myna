@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 use gio::glib;
 use myna_platform::session_keys::{GrabError, Key, SessionKeys};
 use myna_platform_linux::session_keys::KdeSessionKeys;
-use zbus::zvariant::OwnedObjectPath;
+use zbus::OwnedObjectPath;
 
 #[derive(Clone, Default)]
 struct Accel {
@@ -126,14 +126,13 @@ fn escape_is_held_through_kglobalacceld_and_given_back() {
         std::env::set_var("DBUS_SESSION_BUS_ADDRESS", &bus.address);
     }
     let accel = Accel::default();
-    let service = zbus::blocking::connection::Builder::address(bus.address.as_str())
-        .unwrap()
-        .name("org.kde.kglobalaccel")
-        .unwrap()
-        .serve_at("/kglobalaccel", accel.clone())
-        .unwrap()
-        .build()
-        .unwrap();
+    let service = zbus::block_on(
+        zbus::connection::Builder::address(bus.address.as_str())
+            .name("org.kde.kglobalaccel")
+            .serve_at("/kglobalaccel", accel.clone())
+            .build(),
+    )
+    .unwrap();
 
     let keys = KdeSessionKeys;
     assert!(keys.capabilities().grab, "kglobalacceld answers");
@@ -156,15 +155,14 @@ fn escape_is_held_through_kglobalacceld_and_given_back() {
     );
 
     let press = |path: &str| {
-        service
-            .emit_signal(
-                None::<&str>,
-                path,
-                "org.kde.kglobalaccel.Component",
-                "globalShortcutPressed",
-                &("myna-session-keys", "skip", 0_i64),
-            )
-            .unwrap();
+        zbus::block_on(service.emit_signal(
+            None::<&str>,
+            path,
+            "org.kde.kglobalaccel.Component",
+            "globalShortcutPressed",
+            &("myna-session-keys", "skip", 0_i64),
+        ))
+        .unwrap();
     };
     press("/component/myna_session_keys");
     pump("the press is heard", || presses.load(Ordering::SeqCst) == 1);
