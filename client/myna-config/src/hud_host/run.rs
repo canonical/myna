@@ -16,7 +16,7 @@ use gio::glib::{self, ControlFlow};
 use myna_platform::session::wayland_socket;
 use myna_platform::{Session, SessionEnv, SessionKind};
 
-use super::daemon_yield::{self, Do, Input, Yield};
+use super::daemon_yield::{self, Do, Seen, Yield};
 use super::launch::{Child, is_executable};
 use super::machine::{Action, EXIT_CANNOT_HOST, Event, Machine, Note};
 use super::{DAEMON_BUS_NAME, DAEMON_OBJECT_PATH, escape, launch, snapd};
@@ -467,8 +467,6 @@ thread_local! {
     /// The daemon stepping aside for a held refresh, and the host's clock.
     static ASIDE: RefCell<(Yield, std::time::Instant)> =
         RefCell::new((Yield::new(), std::time::Instant::now()));
-    /// What snapd last said of the refresh, for a decision between two polls.
-    static HELD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// A child parked: the daemon may now be the last thing in snapd's way, and
@@ -481,13 +479,13 @@ fn aside_after_park(shared: &Shared) {
         .iter()
         .filter_map(Weak::upgrade)
         .collect();
-    step_aside(&all, HELD.with(std::cell::Cell::get));
+    step_aside(&all, ASIDE.with(|a| a.borrow().0.last_held()));
 }
 
 /// Say to every supervisor whether snapd holds a refresh of the snap back, as
 /// far as its daemon is the snap's.
 fn tell_held(supervisors: &[Shared], held: bool) {
-    HELD.with(|h| h.set(held));
+    ASIDE.with(|a| a.borrow_mut().0.heard(held));
     for shared in supervisors {
         let held = held && shared.borrow().snap;
         feed(shared, Event::RefreshHeld(held));
@@ -502,14 +500,18 @@ fn tell_held(supervisors: &[Shared], held: bool) {
 /// refresh back, and start it again when no refresh comes (see
 /// [`daemon_yield`]).
 fn step_aside(supervisors: &[Shared], held: bool) {
-    let snap = supervisors.iter().all(|s| s.borrow().snap);
-    let input = Input {
-        held: held && snap,
-        children_gone: !supervisors.is_empty()
-            && supervisors.iter().all(|s| s.borrow().machine.parked()),
-        daemon_up: supervisors.iter().any(|s| s.borrow().daemon_up),
-        others: daemon_yield::Others::look(held),
-    };
+    let seen: Vec<Seen> = supervisors
+        .iter()
+        .map(|s| {
+            let s = s.borrow();
+            Seen {
+                snap: s.snap,
+                parked: s.machine.parked(),
+                daemon_up: s.daemon_up,
+            }
+        })
+        .collect();
+    let input = daemon_yield::input(&seen, held, daemon_yield::Others::look(held));
     let act = ASIDE.with(|a| {
         let (state, start) = &mut *a.borrow_mut();
         state.decide(start.elapsed(), input)
