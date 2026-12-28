@@ -31,9 +31,7 @@ class Engine(IBus.Engine):
 factory = IBus.Factory.new(bus.get_connection())
 factory.add_engine(NAME, Engine.__gtype__)
 desc = IBus.EngineDesc.new(NAME, "Repro", "Repro", "en", "GPL", "x", "", "us")
-component = IBus.Component.new(
-    "com.example.Repro", "repro", "1.0", "GPL", "x", "", "", "repro"
-)
+component = IBus.Component.new("com.example.Repro", "repro", "1.0", "GPL", "x", "", "", "repro")
 component.add_engine(desc)
 bus.register_component(component)
 bus.request_name("com.example.Repro", 0)
@@ -46,13 +44,11 @@ def killed() -> bool:
 
 def switched(bus_, result, _data):
     try:
-        print(
-            "global engine set:",
-            bus_.set_global_engine_async_finish(result),
-            flush=True,
-        )
+        ok = bus_.set_global_engine_async_finish(result)
+        sys.stdout.write(f"global engine set: {ok}\n")
     except GLib.Error as e:
-        print("set_global_engine failed:", e, flush=True)
+        sys.stdout.write(f"set_global_engine failed: {e}\n")
+    sys.stdout.flush()
 
 
 bus.set_global_engine_async(NAME, 2000, None, switched, None)
