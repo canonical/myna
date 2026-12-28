@@ -77,6 +77,9 @@ if [ "${1:-}" = measure ]; then
       ${PERF_GATE_EXTRA:-} --history $attempt --result $RUN --label nightly-$(date +%F)" || exec_rc=$?
     kill "$samp" 2>/dev/null || true
     wait "$samp" 2>/dev/null || true
+    case "${PERF_GATE_EXTRA:-}" in
+      *--update-baseline*) cp -f "$TREE/dev/perf-baseline-chug.json" "$ROOT/results/perf-baseline-chug.updated.json" ;;
+    esac
     if [ ! -s "$foreign" ]; then
       [ -f "$attempt" ] && mv -f "$attempt" "$history"
       exit "$exec_rc"
@@ -99,18 +102,41 @@ fi
 step=start
 trap 'rc=$?; [ $rc -eq 0 ] || { [ -s "$RUN" ] || record error "failed at: $step (exit $rc)"; }' EXIT
 
+# The corpus lives beside the tree, which is thrown away and made again from
+# the fetched commit each night: nothing hand-edited in it (a rebaseline's
+# dev/perf-baseline-chug.json, a stray build) can stop a checkout.
+CORPUS=$ROOT/corpus
+if [ ! -e "$CORPUS" ] && [ -d "$TREE/corpus" ] && [ ! -L "$TREE/corpus" ]; then
+  mv "$TREE/corpus" "$CORPUS"
+fi
+
 # Never download the corpus from here: make perf-gate would fetch FLEURS when it
 # is missing. Refuse (exit 3, "not fit") until someone seeds it on purpose.
-if [ ! -s "$TREE/corpus/perf-src/manifest.json" ]; then
+if [ ! -s "$CORPUS/perf-src/manifest.json" ]; then
   trap - EXIT
-  record refused "the FLEURS corpus is missing ($TREE/corpus/perf-src): seed it once with make perf-gate in the tree"
+  record refused "the FLEURS corpus is missing ($CORPUS/perf-src): seed it once with make perf-gate in a checkout, then move its corpus/ there"
   exit 3
 fi
 
+# A bare mirror of main, cloned again when it cannot be fetched or checked out
+# (a damaged pack made the old clone fail every night).
 step="fetch $URL"
-[ -d "$TREE/.git" ] || git clone -q --no-checkout "$URL" "$TREE"
-git -C "$TREE" fetch -q origin main
-git -C "$TREE" checkout -q --detach FETCH_HEAD
+MIRROR=$ROOT/mirror.git
+fresh_tree() {
+  rm -rf "$TREE"
+  git -C "$MIRROR" worktree prune
+  git -C "$MIRROR" worktree add -q --detach "$TREE" refs/nightly/main
+}
+mirror_up() {
+  git -C "$MIRROR" fetch -q --no-prune origin +main:refs/nightly/main && fresh_tree
+}
+if ! { [ -d "$MIRROR" ] && mirror_up; }; then
+  rm -rf "$MIRROR" "$TREE"
+  git clone -q --bare "$URL" "$MIRROR"
+  step="check out main"
+  mirror_up
+fi
+ln -s "$CORPUS" "$TREE/corpus"
 
 # Build under the shared lock: heavy, but it must not disturb a measurement.
 step="cargo build --release (waiting up to ${LOCK_WAIT}s for the lock)"
