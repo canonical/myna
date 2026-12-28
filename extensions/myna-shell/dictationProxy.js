@@ -26,6 +26,35 @@ export class DictationProxy {
         this._proxy = null;
         this._cancellable = null;
         this._readyCallbacks = [];
+        this._watchId = 0;
+        this._owned = null;
+        this._presenceCallbacks = [];
+    }
+
+    /** Follow the name with a plain bus watch beside the proxy's own
+     * `g-name-owner`. A daemon restart is a vanish and an appear a few
+     * milliseconds apart, and the proxy's notification then reached the host
+     * 25 s late once (batch 71, #38 follow-up): the watch is what says, at
+     * once, whether the daemon is there. `callback(present)` runs on each
+     * change; `present` already reads it. */
+    watchPresence(callback) {
+        this._presenceCallbacks.push(callback);
+        const unwatch = () => {
+            this._presenceCallbacks = this._presenceCallbacks.filter(each => each !== callback);
+        };
+        if (this._watchId)
+            return unwatch;
+        const seen = owned => {
+            if (this._owned === owned)
+                return;
+            this._owned = owned;
+            for (const each of this._presenceCallbacks.slice())
+                each(owned);
+        };
+        this._watchId = Gio.bus_watch_name(
+            Gio.BusType.SESSION, BUS_NAME, Gio.BusNameWatcherFlags.NONE,
+            () => seen(true), () => seen(false));
+        return unwatch;
     }
 
     /** Create the proxy asynchronously. DO_NOT_AUTO_START means it only
@@ -76,6 +105,11 @@ export class DictationProxy {
         this._readyCallbacks = [];
         this._proxy?.disconnectObject(this);
         this._proxy = null;
+        if (this._watchId)
+            Gio.bus_unwatch_name(this._watchId);
+        this._watchId = 0;
+        this._owned = null;
+        this._presenceCallbacks = [];
     }
 
     /** Run `callback` once the live proxy exists: immediately if it already
@@ -103,6 +137,8 @@ export class DictationProxy {
     /** Whether the daemon currently owns the name (null before resolution /
      * after stop reads as absent). */
     get present() {
+        if (this._owned !== null)
+            return this._owned;
         return (this._proxy?.get_name_owner() ?? null) !== null;
     }
 }

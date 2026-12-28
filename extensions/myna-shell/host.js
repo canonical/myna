@@ -162,6 +162,7 @@ export class OverlayHost {
         // be dock-typed before its *first* map again.
         this._spawnSignals = null;
 
+        this._unwatchPresence = null;
         this._restartTimeoutId = 0;
         this._askedIdleExit = false;
         this._waitingForWork = false;
@@ -262,12 +263,17 @@ export class OverlayHost {
                 'g-properties-changed',
                 () => this._onDaemonProperties(),
                 this);
+            this._unwatchPresence?.();
+            this._unwatchPresence = this._proxy.watchPresence(
+                () => this._onDaemonOwnerChanged());
             this._onDaemonOwnerChanged();
         });
     }
 
     _unwatchDaemon() {
         this._proxy.proxy?.disconnectObject(this);
+        this._unwatchPresence?.();
+        this._unwatchPresence = null;
     }
 
     _onDaemonOwnerChanged() {
@@ -279,8 +285,12 @@ export class OverlayHost {
 
     _onDaemonAppeared() {
         if (this._subprocess || this._restartTimeoutId || this._privileged ||
-            this._resolving)
+            this._resolving) {
+            this._log('daemon appeared; the renderer is already on its way ' +
+                `(subprocess ${!!this._subprocess}, restart ${!!this._restartTimeoutId}, ` +
+                `privileged ${this._privileged}, resolving ${this._resolving})`);
             return;
+        }
         // A new daemon is a new incident history: the budget exists to stop a
         // crash loop, not to hold a grudge across restarts of the thing the
         // renderer talks to.
@@ -297,7 +307,8 @@ export class OverlayHost {
     _onDaemonVanished() {
         this._registration.forget();
         this._waitingForWork = false;
-        if (!this._subprocess && !this._restartTimeoutId && !this._privileged)
+        if (!this._subprocess && !this._restartTimeoutId && !this._privileged &&
+            !this._resolving)
             return;
         this._log('daemon vanished; stopping the renderer');
         this._stopRenderer();
@@ -395,9 +406,11 @@ export class OverlayHost {
         const generation = this._generation;
         this._resolving = true;
         readPackaging(this._proxy.proxy, packaging => {
-            if (generation !== this._generation || !this._proxy.present)
+            if (generation !== this._generation)
                 return;
             this._resolving = false;
+            if (!this._proxy.present)
+                return;
             this._launch(packaging);
         });
     }
