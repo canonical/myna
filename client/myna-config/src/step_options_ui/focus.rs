@@ -93,6 +93,12 @@ pub(super) fn scrolled(widget: &gtk::Widget) -> Option<gtk::ScrolledWindow> {
 /// old, shorter page, which dropped the user to the top.
 pub(super) fn scroll_back(scroll: &gtk::Adjustment, at: f64) {
     let reached = move |scroll: &gtk::Adjustment| scroll.upper() - scroll.page_size() >= at;
+    glib::g_debug!(
+        "myna-config",
+        "scroll back to {at}: upper {}, page {}",
+        scroll.upper(),
+        scroll.page_size()
+    );
     if reached(scroll) {
         scroll.set_value(at);
         return;
@@ -102,6 +108,12 @@ pub(super) fn scroll_back(scroll: &gtk::Adjustment, at: f64) {
         let waiting = Rc::clone(&waiting);
         move |scroll| {
             if reached(scroll) {
+                glib::g_debug!(
+                    "myna-config",
+                    "scroll back to {at}, page grown: upper {}, page {}",
+                    scroll.upper(),
+                    scroll.page_size()
+                );
                 scroll.set_value(at);
                 if let Some(id) = waiting.take() {
                     scroll.disconnect(id);

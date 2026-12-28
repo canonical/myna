@@ -682,7 +682,15 @@ fn a_redraw_stays_scrolled_where_it_was() {
         })
         .unwrap();
         pump(500);
-        assert_eq!(scroll.vadjustment().value(), before);
+        let now = scroll.vadjustment();
+        assert_eq!(
+            now.value(),
+            before,
+            "upper {}, page {}, lower {}",
+            now.upper(),
+            now.page_size(),
+            now.lower()
+        );
         window.destroy();
     });
 }
