@@ -30,7 +30,7 @@ Before a session, `capabilities.query` returns served models, accepted formats, 
 A connection may carry multiple committed utterances:
 
 1. Open or reuse a session and wait for readiness.
-2. Start capture on activation, gating forwarding until readiness so speech during cold load is retained.
+2. Start capture on activation, gating forwarding until readiness so speech during cold load is retained. The same holds when no model is connected yet (the daemon has just started): the press records at once and the session waits up to 30 s for a provider before it reports "Model not connected" (`Dial` in `myna-desktop`'s `session.rs`); a share that needs a restart, several shares or an unusable one are not waited for. File jobs do not wait.
 3. Send PCM, mark end-of-audio on release, and await one terminal outcome.
 4. A commit ends the utterance, not the connection; the client decides when to close.
 5. A commit may carry `"drop_queued": true` (additive; a server that does not know it drains as usual): the server discards the audio still queued for the adapter, which finishes on what it already took. A stopped file job uses it, so its text so far follows within seconds.
