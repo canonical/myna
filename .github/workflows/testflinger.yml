@@ -14,7 +14,13 @@
 # does. `npu`: the amd-npu engine's accuracy on the XDNA2 machines (noble),
 # provisioned from the OEM ISO in TESTFLINGER_NPU_IMAGE_<platform>. `latency`:
 # a diagnostic, dispatched by hand with the `suites` input (never nightly):
-# where the batch final latency goes, with the region profiler on.
+# where the batch final latency goes, with the region profiler on. `soak` and
+# `ab` are dispatched the same way and build the tree on the machine (no
+# snaps): `soak` is dev/soak.py through the built daemon and one backend for
+# soak_hours, a chain of jobs of soak_segment_hours each, joined at the end
+# (tests/testflinger/chain-soak.sh); `ab` is A B A B of two refs on one
+# machine through the perf gate's journeys, with the verdict of which metrics
+# moved beyond their own noise (tests/testflinger/ab.sh). Never nightly.
 name: Testflinger
 
 on:
@@ -37,8 +43,29 @@ on:
         description: Cancel this Testflinger job id (an orphan holding a machine); pair with suites "none"
         default: ""
       suites:
-        description: Run only these suites, space separated (accuracy continuity npu gpu latency); empty runs all but latency, the diagnostic
+        description: Run only these suites, space separated (accuracy continuity npu gpu latency soak ab); empty runs accuracy, continuity and npu
         default: ""
+      soak_engine:
+        description: soak - the backend (parakeet or whisper)
+        default: parakeet
+      soak_hours:
+        description: soak - the whole soak in hours; each job of soak_segment_hours is one segment
+        default: "4"
+      soak_segment_hours:
+        description: soak - one job's share in hours (setup takes up to 75 minutes more)
+        default: "2"
+      ab_a:
+        description: ab - the baseline ref (branch, tag or sha of canonical/myna)
+        default: ""
+      ab_b:
+        description: ab - the ref under test
+        default: ""
+      ab_journeys:
+        description: ab - perf gate journeys, comma separated
+        default: dictation-streaming
+      ab_rounds:
+        description: ab - A B pairs (2 is ABAB)
+        default: "2"
 
 jobs:
   # An orphaned job (one a cancelled run left on the lab's only machine for
@@ -76,11 +103,17 @@ jobs:
           - {suite: latency, platform: intel, queue: 202102-28727}
           - {suite: latency, platform: amd, queue: 202104-28937}
           - {suite: latency, platform: nvidia, queue: 202202-29946}
+          - {suite: soak, platform: amd, queue: 202104-28937}
+          - {suite: soak, platform: nvidia, queue: 202202-29946}
+          - {suite: ab, platform: intel, queue: 202102-28727}
+          - {suite: ab, platform: amd, queue: 202104-28937}
+          - {suite: ab, platform: nvidia, queue: 202202-29946}
           - {suite: continuity, platform: resolute, queue: ""}
           - {suite: npu, platform: krackan, queue: 202502-36318}
           - {suite: npu, platform: strix-halo, queue: 202507-37016}
-    # Suites may queue for the same machine, so one waits out the other.
-    timeout-minutes: 240
+    # Suites may queue for the same machine, so one waits out the other. A
+    # soak is a chain of jobs in one run: the most a hosted run allows.
+    timeout-minutes: 360
     env:
       TESTFLINGER_CLIENT_ID: ${{ secrets.TESTFLINGER_CLIENT_ID }}
       TESTFLINGER_SECRET_KEY: ${{ secrets.TESTFLINGER_SECRET_KEY }}
@@ -105,10 +138,34 @@ jobs:
           QUEUE: ${{ matrix.queue || vars.TESTFLINGER_CONTINUITY_QUEUE || vars.TESTFLINGER_QUEUE }}
           TESTFLINGER_SKIP_PROVISION: ${{ inputs.skip_provision && '1' || '' }}
           MYNA_NPU_KEYWORDS: ${{ inputs.keywords && '1' || '' }}
+          SOAK_ENGINE: ${{ inputs.soak_engine }}
+          SOAK_HOURS: ${{ inputs.soak_hours }}
+          SOAK_SEGMENT_HOURS: ${{ inputs.soak_segment_hours }}
+          AB_A: ${{ inputs.ab_a }}
+          AB_B: ${{ inputs.ab_b }}
+          AB_JOURNEYS: ${{ inputs.ab_journeys }}
+          AB_ROUNDS: ${{ inputs.ab_rounds }}
           TESTFLINGER_IMAGE: >-
             ${{ matrix.platform == 'krackan' && vars.TESTFLINGER_NPU_IMAGE_KRACKAN
             || matrix.platform == 'strix-halo' && vars.TESTFLINGER_NPU_IMAGE_STRIX_HALO || '' }}
-        run: exec tests/testflinger/submit.sh "$QUEUE" ${{ matrix.suite }}
+        run: |
+          case ${{ matrix.suite }} in
+            soak)
+              export SOAK_ENGINE="$SOAK_ENGINE" SOAK_HOURS="$SOAK_HOURS" SOAK_SEGMENT_HOURS="$SOAK_SEGMENT_HOURS"
+              exec tests/testflinger/chain-soak.sh "$QUEUE"
+              ;;
+            ab)
+              [ -n "$AB_A" ] && [ -n "$AB_B" ] || { echo "::error::ab needs ab_a and ab_b"; exit 2; }
+              [[ $AB_ROUNDS =~ ^[1-9][0-9]?$ ]] || { echo "::error::ab_rounds is a number up to 99"; exit 2; }
+              # Builds of both refs and the models first, then a run per
+              # journey and side: 25 minutes each is more than any takes.
+              njourneys=$(tr ',' '\n' <<<"$AB_JOURNEYS" | wc -l)
+              export TEST_SECS=$((6000 + 2 * AB_ROUNDS * njourneys * 1500))
+              export TESTFLINGER_ENV="AB_A=$AB_A AB_B=$AB_B AB_JOURNEYS=$AB_JOURNEYS AB_ROUNDS=$AB_ROUNDS"
+              exec tests/testflinger/submit.sh "$QUEUE" ab
+              ;;
+          esac
+          exec tests/testflinger/submit.sh "$QUEUE" ${{ matrix.suite }}
       - name: Cancel the job if the run was cut short
         if: always() && steps.pick.outputs.run == '1'
         run: |
