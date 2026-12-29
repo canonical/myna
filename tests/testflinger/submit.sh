@@ -71,6 +71,8 @@ WAIT_LIMIT_SECS=${WAIT_LIMIT_SECS:-5400}
 BUSY_WAIT_SECS=${BUSY_WAIT_SECS:-600}
 TOTAL_LIMIT_SECS=${TOTAL_LIMIT_SECS:-900}
 POLL_SECS=${POLL_SECS:-30}
+NOAGENT_SECS=${NOAGENT_SECS:-600}
+NOAGENT_SINCE=
 # poll can hang for hours after the job ended: this long after the job is
 # complete or cancelled, it is stopped.
 WATCH_SECS=${WATCH_SECS:-20}
@@ -113,9 +115,16 @@ wait_for_start() {
         echo "job $JOB: waiting ${secs} s"
         if queue_state; then
             if [ "$FREE" = 0 ] && [ "$BUSY" = 0 ]; then
-                NOTES+=("$QUEUE: no agent can take a job ($STATES)")
-                cancel_job
-                return 1
+                # The only machine passes through reserve and maintenance
+                # between two jobs: give it NOAGENT_SECS before giving up.
+                [ -n "$NOAGENT_SINCE" ] || NOAGENT_SINCE=$SECONDS
+                if [ "$MULTI" = 1 ] || [ $((SECONDS - NOAGENT_SINCE)) -ge "$NOAGENT_SECS" ]; then
+                    NOTES+=("$QUEUE: no agent can take a job ($STATES)")
+                    cancel_job
+                    return 1
+                fi
+            else
+                NOAGENT_SINCE=
             fi
             # With one queue, only a queue with nothing free gives up, since
             # a free agent starts the job within seconds.
@@ -254,7 +263,10 @@ while [ -z "$RAN" ] && [ "$qi" -lt "${#QUEUE_LIST[@]}" ]; do
     # An unreadable queue is submitted to anyway: only a state we saw skips it.
     if agent_states "$QUEUE"; then
         echo "queue $QUEUE: $STATES"
-        if [ "$FREE" = 0 ] && [ "$BUSY" = 0 ]; then
+        if [ "$FREE" = 0 ] && [ "$BUSY" = 0 ] && [ "$MULTI" = 0 ]; then
+            # Submit anyway: wait_for_start gives the machine NOAGENT_SECS to come back.
+            echo "queue $QUEUE has no agent that can take a job now ($STATES): waiting for one"
+        elif [ "$FREE" = 0 ] && [ "$BUSY" = 0 ]; then
             NOTES+=("$QUEUE: no agent can take a job ($STATES)")
             continue
         fi

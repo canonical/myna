@@ -80,6 +80,7 @@ FAST = {
     "BUSY_WAIT_SECS": "60",
     "TOTAL_LIMIT_SECS": "60",
     "WAIT_LIMIT_SECS": "60",
+    "NOAGENT_SECS": "0",
     "CANCEL_TRIES": "1",
     "CANCEL_SECS": "0.1",
 }
@@ -339,11 +340,13 @@ def test_a_sole_queue_with_nothing_free_gives_up_at_its_own_limit(lab: Lab) -> N
     assert 1 <= took < AT_ONCE
 
 
-def test_a_sole_reserved_queue_fails_at_once(lab: Lab) -> None:
+def test_a_sole_queue_that_stays_reserved_fails_after_its_grace(lab: Lab) -> None:
     lab.queue(PAPAT, "reserve")
-    rc, out, took = lab.run(PAPAT)
+    lab.job(PAPAT, "job-p", "waiting")
+    rc, out, took = lab.run(PAPAT, NOAGENT_SECS="1")
     assert rc == 1
     assert "a0=reserve" in out
+    assert "cancel:job-p" in lab.calls()
     assert took < AT_ONCE
 
 
@@ -498,3 +501,16 @@ def test_a_collect_that_runs_out_of_time_leaves_the_job_running(lab: Lab) -> Non
     assert rc == 3, out
     assert "keeps running" in out
     assert "cancel:job-p" not in lab.calls()
+
+
+def test_a_sole_machine_between_two_jobs_gets_time_to_come_back(lab: Lab) -> None:
+    lab.job(PAPAT, "job-p", "waiting", "waiting", "running", "complete")
+    lab.script[f"queue-status:{PAPAT}"] = [
+        queue(PAPAT, "reserve"),
+        queue(PAPAT, "reserve"),
+        queue(PAPAT, "waiting"),
+    ]
+    rc, out, _ = lab.run(PAPAT, NOAGENT_SECS="30", POLL_SECS="0.2")
+    assert rc == 0, out
+    assert "cancel:job-p" not in lab.calls()
+    assert "waiting for one" in out
