@@ -2113,3 +2113,19 @@ def test_the_whisper_snap_ships_no_pyav_and_faster_whisper_imports_without_it(
     patched = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(patched)
     assert patched.av is None
+
+
+def test_the_parakeet_int8_encoder_is_externalized_after_the_install() -> None:
+    """The snap ships the encoder's weights as a file beside its graph, so the
+    server maps them instead of holding a second private copy (about 380 MB of
+    anonymous memory). The step must follow the install, which links the
+    pinned bytes, and leave the cache alone."""
+    script = (REPO_ROOT / "parakeet-snap" / "dev" / "download-models.sh").read_text(
+        encoding="utf-8"
+    )
+    install = script.index(
+        '"$models" install --link --dest "$snap_dir/components" model-parakeet-int8'
+    )
+    step = script.index("dev/parakeet/externalize_encoder.py")
+    assert install < step
+    assert 'components/model-parakeet-int8"' in script[step:].splitlines()[0]

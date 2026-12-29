@@ -22,6 +22,12 @@ models="$repo_root/dev/myna-models"
 # run `snapcraft clean model-components` before packing after such a move.
 "$models" install --link --dest "$snap_dir/components" model-parakeet-int8
 
+# Then the encoder's weights go beside its graph, not inside it: ONNX Runtime
+# maps the file rather than parsing a second private copy of 790 MB (the
+# server's anonymous memory falls by about 380 MB, the output is unchanged).
+# The script replaces the hard link, so the cache keeps the pinned bytes.
+"$repo_root/dev/parakeet/externalize_encoder.py" "$snap_dir/components/model-parakeet-int8"
+
 # The language detector rides in the snap itself, not in a component: Whisper
 # base cut down to language identification and quantized to int8 ONNX, about
 # 50 MB (myna.testbed.language_guard). It is made here from the pinned
