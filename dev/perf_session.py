@@ -244,6 +244,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--sample-every", type=float, default=60.0)
     ap.add_argument("--soak-clip", type=Path, action="append", default=[])
     ap.add_argument("--out", type=Path, help="soak: where samples.jsonl and sessions.jsonl go")
+    ap.add_argument("--server-log", type=Path, help="server log: sessions that ran the detector")
     ap.add_argument("--keep", help="a directory for the daemon log and each session's timeline")
     args = ap.parse_args(argv)
 
@@ -328,7 +329,13 @@ def main(argv: list[str] | None = None) -> int:
                 sock.sendall(b"toggle")
             return at
 
+        def detector_runs() -> int:
+            if args.server_log is None or not args.server_log.exists():
+                return 0
+            return int(args.server_log.read_text(errors="replace").count("language guard heard"))
+
         def session(i: int) -> dict:
+            runs0 = detector_runs()
             field.send_signal(signal.SIGUSR1)
             time.sleep(0.5)
             dperf, sperf = Perf(daemon.pid), Perf(args.server_pid)
@@ -387,6 +394,7 @@ def main(argv: list[str] | None = None) -> int:
                 "client_involuntary_switches": dc["involuntary_switches"],
                 "client_context_switches": dc.get("context-switches", 0.0),
                 "client_memory_mb": memory_peak_mb(dcg),
+                "listened": float(detector_runs() > runs0),
                 "wer": 0.0,
                 "text": events[-1][1],
             }

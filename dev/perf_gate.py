@@ -82,6 +82,10 @@ THRESHOLDS = {
     "instructions_per_audio_s": 0.10,
     "voluntary_switches_per_audio_s": 0.15,
     "anon_peak_mb": 0.15,
+    "latency_median_listened": 0.20,
+    "latency_median_skipped": 0.20,
+    "session_cpu_s_listened": 0.10,
+    "session_cpu_s_skipped": 0.10,
     "rtf": 0.20,
     "client_cpu_s_per_audio_s": 0.10,
     "client_instructions_per_audio_s": 0.10,
@@ -98,6 +102,10 @@ CLIENT = [
 ]
 DICTATION = [
     "latency_median",
+    "latency_median_listened",
+    "latency_median_skipped",
+    "session_cpu_s_listened",
+    "session_cpu_s_skipped",
     "latency_p95",
     "cpu_s_per_audio_s",
     "instructions_per_audio_s",
@@ -151,6 +159,8 @@ JUDGED = {
 FLOORS = {
     "latency_median": 0.02,
     "latency_p95": 0.02,
+    "latency_median_listened": 0.02,
+    "latency_median_skipped": 0.02,
     "voluntary_switches_per_audio_s": 1.0,
     "client_voluntary_switches_per_audio_s": 1.0,
 }
@@ -783,6 +793,8 @@ def dictation(
         str(server.dir),
         "--server-pid",
         str(server.proc.pid),
+        "--server-log",
+        str(server.dir / "server.log"),
         "--clip",
         str(clip),
         "--repeats",
@@ -814,13 +826,32 @@ def dictation(
             f"{out.read_text()[-1500:]}\n{err.read_text()[-2500:]}"
         )
     reps = json.loads(lines[-1])["reps"]
+    if keep:
+        (keep / name).mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(server.dir / "server.log", keep / name / "server.log")
     for i, rep in enumerate(reps):
         print(
             f"  {name} {i + 1}/{len(reps)}: stop to text {rep['latencies'][0]:.3f}s,"
             f" daemon cpu {rep['client_cpu_s']:.1f}s, server cpu {rep['cpu_s']:.1f}s",
             flush=True,
         )
-    return summarise(reps, server.anon_peak_mb())
+    return {**summarise(reps, server.anon_peak_mb()), **by_mode(reps)}
+
+
+def by_mode(reps: list[dict[str, Any]]) -> dict[str, float]:
+    """A session that ran the language detector costs twice one that did not,
+    and the rest schedule decides which, so the two are judged apart: the
+    schedule is deterministic, a median over both is not."""
+    out: dict[str, float] = {}
+    if not all("listened" in r for r in reps):
+        return out
+    out["listened_share"] = sum(r["listened"] for r in reps) / len(reps)
+    for mode, wanted in (("listened", 1.0), ("skipped", 0.0)):
+        group = [r for r in reps if r["listened"] == wanted]
+        if group:
+            out[f"latency_median_{mode}"] = statistics.median(r["latencies"][0] for r in group)
+            out[f"session_cpu_s_{mode}"] = statistics.median(r["cpu_s"] for r in group)
+    return out
 
 
 def binaries(tree: Path, given: Path | None) -> Path:
@@ -933,7 +964,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--clips", type=int, default=20)
     ap.add_argument("--file-seconds", type=float, default=300.0)
     ap.add_argument("--repeats", type=int, default=3)
-    ap.add_argument("--session-repeats", type=int, default=4, help="dictation sessions per mode")
+    ap.add_argument("--session-repeats", type=int, default=16, help="dictation sessions per mode")
     ap.add_argument("--keep-logs", type=Path, help="keep the daemon log and session timelines here")
     ap.add_argument("--bin-dir", type=Path, help="release myna and myna-desktop, else built")
     ap.add_argument("--journeys", default=",".join(JOURNEYS))
