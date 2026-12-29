@@ -759,6 +759,9 @@ fn with_nothing_connected_the_menu_checks_the_model_the_chip_shows() {
 fn the_chip_names_the_model_the_daemon_says_it_uses() {
     crate::ui::on_gtk_thread(|| {
         let (ui, _hub, _asked) = with_switches();
+        let hub = Rc::new(Switches(Rc::default(), false));
+        let weak = Rc::downgrade(&hub);
+        ui.set_model_hub(weak);
         let graph = ui.processing().graph("clean-and-tidy").unwrap().clone();
         *ui.models.borrow_mut() = vec!["myna-parakeet".to_owned(), "myna-whisper".to_owned()];
         let name = |ui: &Rc<ProcessingUi>| {
