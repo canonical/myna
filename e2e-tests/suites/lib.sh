@@ -35,7 +35,10 @@ step_hang_dump() {
         f=$out/hang-$(date +%H%M%S).txt
         { echo "== step over '"$1"' s"; date; ps -eo pid,ppid,stat,wchan:28,etime,args --forest | grep -Ev '\[[^]]+\]$' | cut -c1-200
           pkill -USR1 -f "[s]hot-driver.py"; sleep 6
-          echo "== driver stacks"; cat "$out/driver-stack.txt" 2>/dev/null; } > "$f" 2>&1
+          echo "== driver stacks"; cat "$out/driver-stack.txt" 2>/dev/null
+          echo "== snap changes"; snap changes 2>&1 | tail -n 15
+          echo "== snap tasks of the last change"; snap tasks "$(snap changes 2>/dev/null | awk "NR>1 {id=\$1} END {print id}")" 2>&1 | head -n 40
+          echo "== snapd journal"; sudo journalctl -u snapd --no-pager -o short-precise --since "-15 min" 2>&1 | tail -n 150; } > "$f" 2>&1
         chown ubuntu: "$f"
         pkill -x myna-config; pkill -f "[s]hot-driver.py"; true' || true
 }
