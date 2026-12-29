@@ -920,3 +920,13 @@ why = "Argument vectors invoke trusted local tools without a shell; no remote co
 path = "server/tests/test_testflinger_submit.py"
 lint = "S607"
 why = "Tools are deliberately resolved from the operator-controlled PATH, including snap CLI wrappers."
+
+[[python.approved]]
+path = "server/tests/test_chain_soak.py"
+lint = "S603"
+why = "Runs the repository's chain-soak.sh with a fake submitter; no remote command input."
+
+[[python.approved]]
+path = "server/tests/test_chain_soak.py"
+lint = "S607"
+why = "bash is deliberately resolved from the operator-controlled PATH."
