@@ -48,7 +48,8 @@ for hours in "${LENGTHS[@]}"; do
         mv "$OUT/artifacts" "$KEEP/segment-$n"
     else
         echo "::error::segment $n left no samples: the job did not run the soak"
-        rm -rf "$OUT/artifacts"
+        # Kept: its logs are the only account of why.
+        [ ! -d "$OUT/artifacts" ] || mv "$OUT/artifacts" "$KEEP/segment-$n-failed"
         rc=1
     fi
 done
