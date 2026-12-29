@@ -5,6 +5,9 @@ no torch. Two engines, picked by hardware at install:
 
 - `cpu` - an int8 export. Roughly 812 MB installed (46 MB snap + 766 MB model
   component).
+  The encoder's weights sit in a `.data` file beside its graph
+  (`dev/parakeet/externalize_encoder.py`), which ONNX Runtime maps: the server
+  holds about 380 MB less private memory than with the weights inside the graph.
 - `nvidia-gpu` - a fp32 export of NVIDIA's checkpoint on onnxruntime's
   CUDA provider, with the CUDA runtime as its own component. See
   [NVIDIA GPU engine](#nvidia-gpu-engine).
