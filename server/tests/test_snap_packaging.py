@@ -1286,6 +1286,21 @@ def test_the_parakeet_snap_ships_its_language_detector_and_points_every_engine_a
     assert (REPO_ROOT / "dev/language-detector/export_whisper_lid_onnx.py").is_file()
 
 
+def test_the_parakeet_snap_ships_the_language_probe_beside_the_detector() -> None:
+    """The probe's file rides in the detector directory, where the server looks
+    for it and where the perf baseline's stamp hashes it."""
+    import json
+
+    staging = (REPO_ROOT / "parakeet-snap/dev/download-models.sh").read_text(encoding="utf-8")
+    probe = json.loads(
+        (REPO_ROOT / "dev/language-detector/language-probe.json").read_text(encoding="utf-8")
+    )
+
+    assert 'language-probe.json" "$snap_dir/detector/"' in staging
+    assert probe["encoder"] == "parakeet-tdt-0.6b-v3-int8"
+    assert probe["stamp"].startswith(probe["encoder"])
+
+
 TESTBED = REPO_ROOT / "server" / "src" / "myna" / "testbed"
 
 

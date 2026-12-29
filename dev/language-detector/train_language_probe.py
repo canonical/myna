@@ -28,6 +28,7 @@ median supported session, which sends more sessions to Whisper.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -38,6 +39,14 @@ from sklearn.preprocessing import StandardScaler
 
 VERSION = 1
 C = 0.01
+
+
+def stamp(payload: dict) -> str:
+    """Names the encoder and the numbers: a retrained probe is told apart in the
+    perf baseline."""
+    numbers = [payload[k] for k in ("weights", "mean", "scale", "bias", "g")]
+    digest = hashlib.sha256(json.dumps(numbers, separators=(",", ":")).encode()).hexdigest()
+    return f"{payload['encoder']}+probe{payload['version']}-{digest[:12]}"
 
 
 def load(directory: Path) -> tuple[np.ndarray, list[dict]]:
@@ -139,6 +148,7 @@ def main() -> None:
         "scale": [round(float(v), 6) for v in scaler.scale_],
         "weights": [round(float(v), 6) for v in model.coef_[0]],
     }
+    payload["stamp"] = stamp(payload)
     args.out.write_text(json.dumps(payload, separators=(",", ":")) + "\n", encoding="utf-8")
     print("wrote", args.out, args.out.stat().st_size, "bytes")
 

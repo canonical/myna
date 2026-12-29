@@ -121,3 +121,10 @@ whose first speech is twice in one language Parakeet does not follow says so
 (`myna.testbed.language_guard`): a dictation types nothing and is told, a file
 or captions commit `[Korean speech]`. Each launcher passes
 `--language-guard-model`; there is no switch.
+
+Next to the detector sits `language-probe.json`, a linear read of Parakeet's own
+encoder frames (`dev/language-detector/train_language_probe.py` makes it,
+`dev/download-models.sh` copies it in). A batch session on the CPU engine
+whose frames score below the file's `g` and whose decode was sure of itself
+goes without the detector; every other session listens as before. The file
+names the encoder it was trained on, and a different one is not used.
