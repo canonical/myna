@@ -69,6 +69,7 @@ _SUSTAIN_LOUD = 50
 # over.
 CONFIRMED_AFTER = 3
 PROBE_EVERY = 3
+UNSURE_BELOW = 0.85
 CONFIRMATION_TTL_S = 24 * 3600.0
 
 PARAKEET_LANGUAGES = frozenset(
@@ -302,6 +303,7 @@ class LanguageGuard:
         *,
         burst_detect: Detect | None = None,
         silent: bool = False,
+        deferred: bool = False,
         on_flag: Callable[[str], Awaitable[None]] | None = None,
         on_heard: Callable[[bool], None] | None = None,
     ) -> None:
@@ -311,8 +313,13 @@ class LanguageGuard:
         the CPU, for speech that arrives as it is spoken, where a thread per
         core would only wake the decode's; ``burst_detect`` is quick and
         wide, for audio that arrives ahead of the clock (a long press
-        buffered) and a decode that waits."""
+        buffered) and a decode that waits. ``deferred``: a session the rest
+        rule skips keeps its first windows and listens only when
+        ``listen_if_unsure`` finds the decode's confidence below
+        ``UNSURE_BELOW``."""
         self._detect = detect
+        self._deferred = deferred
+        self._pending: tuple[list[NDArray[np.int16]], Detect] | None = None
         self._burst_detect = burst_detect
         self._first_fed: float | None = None
         self._fed = 0
@@ -354,12 +361,11 @@ class LanguageGuard:
                 if self._burst_detect is not None and ahead > BURST_AHEAD_S
                 else self._detect
             )
-            self._task = asyncio.ensure_future(
-                self._decide(
-                    [audio[:step], audio[step : 2 * step], audio[step // 2 : step // 2 + step]],
-                    detect,
-                )
-            )
+            windows = [audio[:step], audio[step : 2 * step], audio[step // 2 : step // 2 + step]]
+            if self._deferred:
+                self._pending = (windows, detect)
+                return
+            self._task = asyncio.ensure_future(self._decide(windows, detect))
 
     def _find_onset(self) -> None:
         usable = len(self._buffer) // _FRAME * _FRAME
@@ -408,6 +414,18 @@ class LanguageGuard:
                 await self._on_flag(self.language)
         except Exception:
             log.exception("language guard: the detector failed; the session goes on without it")
+
+    async def listen_if_unsure(self, confidence: float | None) -> None:
+        """Listen now, to what the session kept, when the decode was unsure of
+        itself: ``confidence`` is the mean probability of the tokens it chose.
+        Speech in a language Parakeet cannot follow decodes to low-probability
+        garbage; a decode that chose no token has nothing to warn about."""
+        if self._pending is None or confidence is None or confidence >= UNSURE_BELOW:
+            return
+        windows, detect = self._pending
+        self._pending = None
+        burst = self._burst_detect
+        await self._decide(windows, burst if burst is not None else detect)
 
     async def settled(self) -> str | None:
         """The verdict, once the detector has had its say."""
