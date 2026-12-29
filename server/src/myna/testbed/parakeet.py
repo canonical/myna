@@ -119,6 +119,7 @@ from myna.testbed.language_guard import (
     notice,
     whisper_detector,
 )
+from myna.testbed.language_probe import LanguageProbe
 from myna.testbed.streaming.coverage import (
     LOUD_GAP_S,
     RETRY_PADS,
@@ -312,8 +313,12 @@ _DISPLAY_ONLY = threading.local()
 # The signal of the utterance a display decode belongs to, on the decode thread.
 _FINISHING = threading.local()
 # The probabilities of the tokens a decode on this thread chose, when a
-# session is listening to them (see LanguageGuard.listen_if_unsure).
+# session is listening to them (see LanguageGuard.review).
 _CHOSEN = threading.local()
+# Where the first encoder run on this thread leaves its frames, when a session
+# is scoring them (see LanguageProbe); the first 32 s of them are kept.
+_FRAMES = threading.local()
+_FRAMES_KEPT = 400
 
 
 _Encoded = tuple[NDArray[np.float32], NDArray[np.int64]]
@@ -1103,6 +1108,9 @@ class _ParakeetOnnx:
             with _zone("encode"):
                 encoder_out, encoder_lens = self._run_encoder(features, features_lens)
                 encoder_out = encoder_out[:, :, : int(encoder_lens[0])]
+                frames_sink = getattr(_FRAMES, "sink", None)
+                if frames_sink is not None and not frames_sink:
+                    frames_sink.append(encoder_out[0, :, :_FRAMES_KEPT].astype(np.float32))
             # [1, 1024, T] → [1, T, 1024]. Forced contiguous (T09): a plain
             # np.transpose is a strided view, so every one of the ~71 per-frame
             # slices `_decode_step` takes below would itself be a non-contiguous
@@ -1376,9 +1384,12 @@ class ParakeetAdapter:
         self._guard_model = language_guard_model
         self._detector = language_detector
         self._burst_detector: Detect | None = None
+        self._probe: LanguageProbe | None = None
         self._rest = GuardRest()
 
-    async def _new_guard(self, config: SessionConfig, emit: EventSink) -> LanguageGuard | None:
+    async def _new_guard(
+        self, config: SessionConfig, emit: EventSink, model_device: str
+    ) -> LanguageGuard | None:
         """A listener for one session, when a language detector is configured
         and loads; a detector that does not never stops a dictation. A session
         that says nothing of when it commits is a dictation: its text lands in
@@ -1390,6 +1401,7 @@ class ParakeetAdapter:
                 self._burst_detector = await asyncio.to_thread(
                     whisper_detector, self._guard_model, _BURST_DETECTOR_THREADS
                 )
+                self._probe = LanguageProbe.load(self._guard_model, self.candidate.model)
             except Exception:
                 logging.getLogger(__name__).exception("language guard unavailable")
                 self._guard_model = None
@@ -1398,6 +1410,20 @@ class ParakeetAdapter:
         resting = not self._rest.due(config.language)
         if resting and config.streams(self._streaming):
             return None
+        # A batch decode's own encoder frames can clear a session of the
+        # detector. Not the periodic probe, which always listens, and not the
+        # GPU's frames, which the probe was not trained on.
+        eligible = (
+            self._probe is not None
+            and not resting
+            and not self._rest.probing(config.language)
+            and not config.streams(self._streaming)
+            and model_device == "cpu"
+        )
+        # One session in PROBE_EVERY of a language listens whatever the probe
+        # says, and logs whether the two agreed.
+        audit = eligible and self._rest.audit_due(config.language)
+        gated = eligible and not audit
         silent = config.commit is None
 
         async def tell(language: str) -> None:
@@ -1413,7 +1439,10 @@ class ParakeetAdapter:
             self._detector,
             burst_detect=self._burst_detector,
             silent=silent,
-            deferred=resting,
+            deferred=resting or gated,
+            probe=self._probe if eligible else None,
+            audit=audit,
+            on_cleared=lambda: self._rest.cleared(config.language),
             on_flag=tell if silent else None,
             on_heard=lambda inside: self._rest.heard(config.language, inside),
         )
@@ -1533,7 +1562,7 @@ class ParakeetAdapter:
             else:
                 await emit(TranscriptionProgress(phase=PHASE_READY))
 
-            guard = await self._new_guard(config, emit)
+            guard = await self._new_guard(config, emit, model.device)
             streams = config.streams(self._streaming)
             if guard is not None:
                 # A batch decode asks for the verdict after it, so the two run together.
@@ -1553,6 +1582,7 @@ class ParakeetAdapter:
 
             lost: list[float] = []
             chosen: list[float] = []
+            frames: list[NDArray[np.float32]] = []
             segments: list[Segment] = []
             text = await self._run_batch_session(
                 model,
@@ -1561,6 +1591,7 @@ class ParakeetAdapter:
                 bias=bias,
                 lost=lost,
                 chosen=chosen if guard is not None and guard.deferred else None,
+                frames=frames if guard is not None and guard.wants_frames else None,
                 timestamp_granularity=config.timestamp_granularity,
                 collected_segments=segments,
             )
@@ -1569,7 +1600,9 @@ class ParakeetAdapter:
                 await emit(TranscriptionDone(text=""))
                 return
             if guard is not None:
-                await guard.listen_if_unsure(sum(chosen) / len(chosen) if chosen else None)
+                await guard.review(
+                    sum(chosen) / len(chosen) if chosen else None, frames[0] if frames else None
+                )
             if guard is not None and await guard.settled():
                 if guard.silent:
                     await emit(TranscriptionDone(text=""))
@@ -1604,6 +1637,7 @@ class ParakeetAdapter:
         bias: KeywordBias | None = None,
         lost: list[float],
         chosen: list[float] | None,
+        frames: list[NDArray[np.float32]] | None = None,
         timestamp_granularity: str | None = None,
         collected_segments: list[Segment] | None = None,
     ) -> str | None:
@@ -1630,10 +1664,12 @@ class ParakeetAdapter:
         def decode(samples: NDArray[np.float32], offset: float) -> Hypothesis:
             majflt_before = sample_majflt()
             _CHOSEN.sink = chosen
+            _FRAMES.sink = frames if offset == 0 else None
             try:
                 words = model.transcribe_words(samples, bias, on_lost=lost.append)
             finally:
                 _CHOSEN.sink = None
+                _FRAMES.sink = None
             warning = model.pressure_monitor.observe_decode(majflt_before, sample_majflt())
             if warning is not None:
                 warnings.append(
