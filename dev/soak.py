@@ -4,7 +4,7 @@
 Every ``--period`` seconds a recorded clip is played into a virtual microphone and
 dictated into a focused field, exactly as the perf gate's dictation journeys do
 (dev/perf_session.py, under dev/gated-tests.sh's private desktop services). Every
-minute the daemon, the backend and each service of the private session are sampled
+15 s the daemon, the backend and each service of the private session are sampled
 for memory, descriptors, threads and sockets (dev/soak_sample.py). At the end
 dev/soak_report.py judges the drift after the warm-up.
 
@@ -67,7 +67,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--engine", choices=("parakeet", "whisper", "nemotron"), default="parakeet")
     ap.add_argument("--hours", type=float, default=4.0)
     ap.add_argument("--period", type=float, default=20.0)
-    ap.add_argument("--sample-every", type=float, default=60.0)
+    ap.add_argument("--sample-every", type=float, default=15.0)
     ap.add_argument("--model", type=Path)
     ap.add_argument(
         "--server-arg",
