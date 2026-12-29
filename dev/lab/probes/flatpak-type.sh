@@ -17,6 +17,7 @@ chmod +x ./myna-desktop
 prop() { gdbus call --session --dest $DAEMON --object-path $OBJ \
     --method org.freedesktop.DBus.Properties.Get $DAEMON "$1" 2>/dev/null | sed -E "s/^\(<'?([^'>]*)'?>,\)$/\1/"; }
 waiting() { local n=$1; shift; for _ in $(seq "$n"); do "$@" && return 0; sleep 1; done; return 1; }
+# shellcheck disable=SC2317,SC2329 # run by `waiting`
 state_is() { [ "$(prop State)" = "$1" ]; }
 toggle() { gdbus call --session --dest $DAEMON --object-path $OBJ --method $DAEMON.Toggle > /dev/null; }
 FAILED=0
