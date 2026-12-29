@@ -26,7 +26,8 @@ def export_stamp() -> str:
     repo = re.search(r'^REPO = "([^"]+)"', source, re.M)
     revision = re.search(r'^REVISION = "([^"]+)"', source, re.M)
     suffix = re.search(r'^STAMP = f"\{REPO\}@\{REVISION\}([^"]*)"', source, re.M)
-    assert repo and revision and suffix, "the export script's STAMP changed shape"
+    if not (repo and revision and suffix):
+        raise AssertionError("the export script's STAMP changed shape")
     return f"{repo[1]}@{revision[1]}{suffix[1]}"
 
 
@@ -42,7 +43,8 @@ class BaselineGuardTests(unittest.TestCase):
 
     def test_the_gate_stamps_a_guard_directory_with_the_revision_it_was_made_from(self):
         spec = importlib.util.spec_from_file_location("perf_gate", ROOT / "dev" / "perf_gate.py")
-        assert spec and spec.loader
+        if spec is None or spec.loader is None:
+            raise AssertionError("dev/perf_gate.py cannot be loaded")
         gate = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(gate)
         with tempfile.TemporaryDirectory() as tmp:

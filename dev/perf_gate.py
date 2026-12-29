@@ -25,8 +25,9 @@ beside the backend's.
 
 Latency is noisy, so each journey also carries proxies that are not: CPU
 seconds per audio second (the scope's cpu.stat), instructions and context
-switches per audio second (perf stat on the server), and the cgroup's
-memory.peak. They are compared with the baseline kept in dev/ for this
+switches per audio second (perf stat on the server), and the peak of the
+cgroup's anonymous memory (memory.stat, polled; memory.peak counts page cache
+and swings 300 MB on one commit). They are compared with the baseline kept in dev/ for this
 machine, with a threshold each; a red names the journey and the metric. Every
 run is appended to results/perf-history.jsonl and rendered in
 results/perf-trend.html.
@@ -53,6 +54,7 @@ import statistics
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import wave
 from pathlib import Path
@@ -79,13 +81,14 @@ THRESHOLDS = {
     "cpu_s_per_audio_s": 0.10,
     "instructions_per_audio_s": 0.10,
     "voluntary_switches_per_audio_s": 0.15,
-    "memory_peak_mb": 0.15,
+    "anon_peak_mb": 0.15,
     "rtf": 0.20,
     "client_cpu_s_per_audio_s": 0.10,
     "client_instructions_per_audio_s": 0.10,
     "client_memory_mb": 0.15,
     "client_voluntary_switches_per_audio_s": 0.15,
 }
+MEMORY_METRIC = "cgroup-anon-polled"
 SESSION_TIMEOUT_S = 900
 CLIENT_JOURNEYS = {"dictation-streaming", "dictation-batch", "transcribe"}
 CLIENT = [
@@ -99,7 +102,7 @@ DICTATION = [
     "cpu_s_per_audio_s",
     "instructions_per_audio_s",
     "voluntary_switches_per_audio_s",
-    "memory_peak_mb",
+    "anon_peak_mb",
     *CLIENT,
     "client_voluntary_switches_per_audio_s",
 ]
@@ -112,7 +115,7 @@ JUDGED = {
         "cpu_s_per_audio_s",
         "instructions_per_audio_s",
         "voluntary_switches_per_audio_s",
-        "memory_peak_mb",
+        "anon_peak_mb",
     ],
     "batch": [
         "latency_median",
@@ -120,7 +123,7 @@ JUDGED = {
         "cpu_s_per_audio_s",
         "instructions_per_audio_s",
         "voluntary_switches_per_audio_s",
-        "memory_peak_mb",
+        "anon_peak_mb",
     ],
     "streaming-long": [
         "latency_median",
@@ -128,16 +131,16 @@ JUDGED = {
         "cpu_s_per_audio_s",
         "instructions_per_audio_s",
         "voluntary_switches_per_audio_s",
-        "memory_peak_mb",
+        "anon_peak_mb",
     ],
-    "file": ["rtf", "cpu_s_per_audio_s", "instructions_per_audio_s", "memory_peak_mb"],
+    "file": ["rtf", "cpu_s_per_audio_s", "instructions_per_audio_s", "anon_peak_mb"],
     "dictation-streaming": DICTATION,
     "dictation-batch": DICTATION,
     "transcribe": [
         "rtf",
         "cpu_s_per_audio_s",
         "instructions_per_audio_s",
-        "memory_peak_mb",
+        "anon_peak_mb",
         "client_cpu_s_per_audio_s",
         "client_instructions_per_audio_s",
         "client_memory_mb",
@@ -243,7 +246,7 @@ def last_green(history: list[dict[str, Any]], host: str, rev: str) -> str | None
     return None
 
 
-def summarise(reps: list[dict[str, Any]], memory_peak_mb: float) -> dict[str, float]:
+def summarise(reps: list[dict[str, Any]], anon_peak_mb: float) -> dict[str, float]:
     """One journey's numbers from its repeats: each rep is
     ``{"latencies": [...], "audio_s": x, "cpu_s": x, "instructions": x,
     "context_switches": x, "wall_s": x}``."""
@@ -283,7 +286,7 @@ def summarise(reps: list[dict[str, Any]], memory_peak_mb: float) -> dict[str, fl
             if all("voluntary_switches" in r for r in reps)
             else {}
         ),
-        "memory_peak_mb": memory_peak_mb,
+        "anon_peak_mb": anon_peak_mb,
         "clips": len(reps[0]["latencies"]),
         "repeats": len(reps),
     }
@@ -329,9 +332,16 @@ def memory_peak_mb(cg: Path) -> float:
     return int((cg / "memory.peak").read_text()) / 2**20
 
 
+def anon_mb(cg: Path) -> float:
+    for line in (cg / "memory.stat").read_text().splitlines():
+        if line.startswith("anon "):
+            return int(line.split()[1]) / 2**20
+    return 0.0
+
+
 class Server:
     """The tree's Parakeet server in a scope of its own, so its cpu.stat and
-    memory.peak are the server's alone. It publishes a share, so ``self.dir``
+    memory.stat are the server's alone. It publishes a share, so ``self.dir``
     is a provider directory the client binaries discover it in."""
 
     def __init__(
@@ -396,8 +406,22 @@ class Server:
         self.cg = cgroup_dir(self.proc.pid)
         if not self.cg.name.startswith("run-"):
             raise RuntimeError(f"the server is not in a scope of its own: {self.cg}")
+        self._anon_peak = anon_mb(self.cg)
+        self._sampling = True
+        self._sampler = threading.Thread(target=self._sample, daemon=True)
+        self._sampler.start()
+
+    def _sample(self) -> None:
+        while self._sampling:
+            with contextlib.suppress(OSError):
+                self._anon_peak = max(self._anon_peak, anon_mb(self.cg))
+            time.sleep(0.1)
+
+    def anon_peak_mb(self) -> float:
+        return max(self._anon_peak, anon_mb(self.cg))
 
     def stop(self) -> None:
+        self._sampling = False
         self.proc.send_signal(signal.SIGTERM)
         try:
             self.proc.wait(30)
@@ -662,7 +686,7 @@ def journey(
             f" (voluntary {reps[-1]['voluntary_switches'] / reps[-1]['audio_s']:.1f})",
             flush=True,
         )
-    result = summarise(reps, memory_peak_mb(server.cg))
+    result = summarise(reps, server.anon_peak_mb())
     result["wer"] = statistics.mean(r["wer"] for r in reps)
     return result
 
@@ -741,7 +765,7 @@ def transcribe(
             f" cli cpu {reps[-1]['client_cpu_s']:.2f}s, server cpu {reps[-1]['cpu_s']:.1f}s",
             flush=True,
         )
-    return summarise(reps, memory_peak_mb(server.cg))
+    return summarise(reps, server.anon_peak_mb())
 
 
 def dictation(
@@ -796,7 +820,7 @@ def dictation(
             f" daemon cpu {rep['client_cpu_s']:.1f}s, server cpu {rep['cpu_s']:.1f}s",
             flush=True,
         )
-    return summarise(reps, memory_peak_mb(server.cg))
+    return summarise(reps, server.anon_peak_mb())
 
 
 def binaries(tree: Path, given: Path | None) -> Path:
@@ -1017,6 +1041,17 @@ def main(argv: list[str] | None = None) -> int:
         reason = f"the baseline is {baseline_file.get('host')}'s; numbers do not carry over"
         print(f"perf-gate: {reason}", file=sys.stderr)
         return result("refused", 3, reason=reason)
+    if (
+        baseline_file
+        and not args.update_baseline
+        and baseline_file.get("memory_metric") != MEMORY_METRIC
+    ):
+        reason = (
+            f"the baseline's memory rows are {baseline_file.get('memory_metric')!r}, this run's"
+            f" are {MEMORY_METRIC!r}: re-measure the baseline (--update-baseline) on a good build"
+        )
+        print(f"perf-gate: {reason}", file=sys.stderr)
+        return result("refused", 3, reason=reason)
     baseline_guard = baseline_file.get("guard")
     if baseline_guard and baseline_guard != guard and not args.update_baseline:
         reason = (
@@ -1063,6 +1098,7 @@ def main(argv: list[str] | None = None) -> int:
                     "rev": record["rev"],
                     "when": record["when"],
                     "guard": guard,
+                    "memory_metric": MEMORY_METRIC,
                     "metrics": current,
                 },
                 indent=2,
