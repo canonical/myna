@@ -32,12 +32,26 @@ SPAN=$(awk -v h="$HOURS" 'BEGIN { s = h * 900; if (s > 1800) s = 1800; printf "%
 extra=parakeet
 case $ENGINE in whisper | nemotron) extra=$ENGINE ;; esac
 cd "$REPO_DIR"
+# The job log is all a detached soak shows before it ends: say every two
+# minutes how many sessions ran and how many typed text.
+(
+    trap 'exit 0' TERM
+    while :; do
+        sleep 120 &
+        wait $!
+        f="$HERE/out/sessions.jsonl"
+        [ -s "$f" ] || { echo "progress $(date -Is): no session yet"; continue; }
+        echo "progress $(date -Is): $(grep -c '"clip"' "$f") sessions, $(grep -c '"chars": [1-9]' "$f") with text, last: $(tail -n 1 "$f" | cut -c1-160)"
+    done
+) &
+PROGRESS=$!
 set +e
 as_lab_user uv run --project server --isolated --no-dev --extra "$extra" --extra benchmarker \
     python dev/soak.py --engine "$ENGINE" --model "$MODEL" --hours "$HOURS" \
     --warmup "$SPAN" --window "$SPAN" --out "$HERE/out" 2>&1 | tee "$HERE/out/soak-report.out"
 rc=${PIPESTATUS[0]}
 set -e
+kill "$PROGRESS" 2>/dev/null || true
 
 if [ "$rc" != 0 ]; then
     # Why the session driver or the server stopped, where the job log shows it.
