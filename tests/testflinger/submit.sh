@@ -17,6 +17,8 @@
 # They take their settings from TESTFLINGER_ENV, "NAME=value ..." for the
 # suite's environment (SOAK_ENGINE, SOAK_HOURS, AB_A, ...), and TEST_SECS, the
 # suite's own limit (OUTPUT_SECS: the quiet the job tolerates, TESTFLINGER_SKIP_PROVISION: keep the machine as the last job left it); the job's limit is that and half an hour more.
+# DETACH=1 submits and leaves the job (for one longer than a hosted run);
+# COLLECT_JOB=ID waits for such a job and fetches it.
 # A job the lab accepted and then dropped (assigned, cleaned up, never ran
 # the suite) is submitted again, up to DROP_TRIES times.
 set -euo pipefail
@@ -214,10 +216,32 @@ MULTI=0
 mkdir -p "$HERE/out/$SUITE"
 START=$SECONDS
 RAN=
+# COLLECT_JOB=ID: a job submitted with DETACH=1, possibly hours ago by another
+# run: wait for it here (COLLECT_SECS, default 5.5 h, under a hosted run's
+# 6 h; the job is left running when that passes, never cancelled) and fetch
+# its artifacts as if this run had submitted it.
+if [ -n "${COLLECT_JOB:-}" ]; then
+    JOB=$COLLECT_JOB
+    FINISHED=1
+    QUEUE=${QUEUES%%,*}
+    COLLECT_BEGIN=$SECONDS
+    while :; do
+        state=$(testflinger-cli status "$JOB" 2>/dev/null) || state=unknown
+        case $state in complete|cancelled) break ;; esac
+        if [ $((SECONDS - COLLECT_BEGIN)) -ge "${COLLECT_SECS:-19800}" ]; then
+            echo "::error::job $JOB is still $state after ${COLLECT_SECS:-19800} s: it keeps running; collect it again with the same id"
+            exit 3
+        fi
+        echo "job $JOB: $state, $(date -Is)"
+        pause "${COLLECT_POLL_SECS:-300}"
+    done
+    RESULTS=$(testflinger-cli results "$JOB" 2>/dev/null) || RESULTS='{}'
+    RAN=$QUEUE
+fi
 DROP_TRIES=${DROP_TRIES:-2}
 DROPS=0
 qi=0
-while [ "$qi" -lt "${#QUEUE_LIST[@]}" ]; do
+while [ -z "$RAN" ] && [ "$qi" -lt "${#QUEUE_LIST[@]}" ]; do
     QUEUE=${QUEUE_LIST[$qi]}
     qi=$((qi + 1))
     if [ "$MULTI" = 1 ]; then
@@ -242,6 +266,16 @@ while [ "$qi" -lt "${#QUEUE_LIST[@]}" ]; do
     echo "job $JOB: $SUITE on $QUEUE ($DISTRO)"
     # The workflow cancels this job if the runner kills us before the trap runs.
     echo "$JOB" > "$HERE/out/$SUITE/job-id"
+    if [ -n "${DETACH:-}" ]; then
+        # A hosted run lasts 6 h at most and cancels its job when it is cut
+        # short: a longer job is submitted and left, and COLLECT_JOB gets it.
+        rm -f "$HERE/out/$SUITE/job-id"
+        echo "$JOB" > "$HERE/out/$SUITE/detached-job-id"
+        FINISHED=1
+        echo "::notice::job $JOB submitted detached on $QUEUE: collect it with COLLECT_JOB=$JOB"
+        [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "$SUITE job $JOB detached on $QUEUE (queue: $QUEUE)" >> "$GITHUB_STEP_SUMMARY"
+        exit 0
+    fi
     rc=0
     wait_for_start "$LIMIT" || rc=$?
     [ "$rc" != 2 ] || exit 1

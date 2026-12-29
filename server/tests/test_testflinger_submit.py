@@ -465,3 +465,36 @@ def test_a_long_soak_keeps_the_machine_and_its_quiet_limit_when_asked(lab: Lab) 
     assert "output_timeout: 7200" in job
     assert "global_timeout: 44800" in job
     assert "skip: true" in job
+
+
+def test_a_detached_job_is_submitted_and_left_running(lab: Lab) -> None:
+    lab.queue(PAPAT, "waiting")
+    lab.job(PAPAT, "job-p", "running")
+    rc, out, took = lab.run(PAPAT, DETACH="1")
+    assert rc == 0, out
+    calls = lab.calls()
+    assert f"submit:{PAPAT}" in calls
+    assert not [c for c in calls if c.startswith(("status", "poll", "cancel", "results"))]
+    assert (
+        lab.tree / "tests/testflinger/out/accuracy/detached-job-id"
+    ).read_text().strip() == "job-p"
+    assert not (lab.tree / "tests/testflinger/out/accuracy/job-id").exists()
+    assert took < AT_ONCE
+
+
+def test_a_detached_job_is_collected_when_it_completes(lab: Lab) -> None:
+    lab.job(PAPAT, "job-p", "running", "running", "complete", machine="c29946")
+    rc, out, _ = lab.run(PAPAT, COLLECT_JOB="job-p", COLLECT_POLL_SECS="0.1")
+    assert rc == 0, out
+    calls = lab.calls()
+    assert not [c for c in calls if c.startswith(("submit", "cancel"))]
+    assert "artifacts:job-p" in calls
+    assert "ran on c29946" in lab.summary()
+
+
+def test_a_collect_that_runs_out_of_time_leaves_the_job_running(lab: Lab) -> None:
+    lab.job(PAPAT, "job-p", "running")
+    rc, out, _ = lab.run(PAPAT, COLLECT_JOB="job-p", COLLECT_POLL_SECS="0.1", COLLECT_SECS="1")
+    assert rc == 3, out
+    assert "keeps running" in out
+    assert "cancel:job-p" not in lab.calls()

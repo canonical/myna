@@ -7,7 +7,8 @@
 # process tree; dev/soak_join.py (run by the workflow) lays the segments' series
 # end to end and judges each process in the segment it lived in.
 #
-#   SOAK_ENGINE   parakeet (default) or whisper (WHISPER_MODEL, default small)
+#   SOAK_ENGINE   parakeet (default), whisper (WHISPER_MODEL, default small) or
+#                 nemotron (the store's model component)
 #   SOAK_HOURS    this segment's length, default 2
 #   SOAK_SEGMENT  its number in the chain, recorded in segment.json
 #   LAB_GUARD     none: no language guard detector, so none is measured
@@ -29,7 +30,7 @@ lab_governor
 # compares, at most the half hour a four hour soak uses.
 SPAN=$(awk -v h="$HOURS" 'BEGIN { s = h * 900; if (s > 1800) s = 1800; printf "%d", s }')
 extra=parakeet
-[ "$ENGINE" != whisper ] || extra=whisper
+case $ENGINE in whisper | nemotron) extra=$ENGINE ;; esac
 cd "$REPO_DIR"
 set +e
 as_lab_user uv run --project server --isolated --no-dev --extra "$extra" --extra benchmarker \
