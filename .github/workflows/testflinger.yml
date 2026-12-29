@@ -64,7 +64,7 @@ on:
         description: soak and ab - the quiet in seconds the job tolerates (default 1200; the job echoes every 5 minutes)
         default: ""
       detach:
-        description: soak - submit one job of soak_hours and leave it running (a hosted run lasts 6 h at most and cancels its job); collect it later with collect_job
+        description: soak or ab - submit one job (soak_hours long for a soak)  and leave it running (a hosted run lasts 6 h at most and cancels its job); collect it later with collect_job
         type: boolean
         default: false
       collect_job:
@@ -235,6 +235,7 @@ jobs:
               njourneys=$(tr ',' '\n' <<<"$AB_JOURNEYS" | wc -l)
               export TEST_SECS=$((6000 + 2 * AB_ROUNDS * njourneys * 1500))
               export TESTFLINGER_ENV="AB_A=$AB_A AB_B=$AB_B AB_JOURNEYS=$AB_JOURNEYS AB_ROUNDS=$AB_ROUNDS"
+              [ -z "$DETACH_JOB" ] || export DETACH=1
               exec tests/testflinger/submit.sh "$QUEUE" ab
               ;;
           esac
