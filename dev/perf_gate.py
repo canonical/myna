@@ -14,7 +14,7 @@ gate uses: three journeys,
 
 and three through the built client, release binaries of the tree:
 
-    dictation-streaming, dictation-batch
+    dictation-streaming, dictation-batch, dictation-batch-long
                a ~30 s session through ``myna-desktop`` (own scope, private
                bus, virtual microphone, IBus, a GTK field), latency from the
                stop toggle to the last change of the field
@@ -70,6 +70,7 @@ JOURNEYS = (
     "streaming-long",
     "dictation-streaming",
     "dictation-batch",
+    "dictation-batch-long",
     "transcribe",
 )
 
@@ -96,8 +97,16 @@ MEMORY_METRIC = "cgroup-anon-polled"
 # One transcribe is 8 s and its cpu per audio second swung 0.087 to 0.108 across
 # runs of one build: the median of five is steadier than of three.
 TRANSCRIBE_REPEATS = 5
+# The dictation-batch clip: under the 30 s the batch loop arms its pause cut at,
+# so a stop never meets a cut; dictation-batch-long keeps the 31 s clip that does.
+DICTATION_SHORT_S = 12.0
 SESSION_TIMEOUT_S = 900
-CLIENT_JOURNEYS = {"dictation-streaming", "dictation-batch", "transcribe"}
+CLIENT_JOURNEYS = {
+    "dictation-streaming",
+    "dictation-batch",
+    "dictation-batch-long",
+    "transcribe",
+}
 CLIENT = [
     "client_cpu_s_per_audio_s",
     "client_instructions_per_audio_s",
@@ -146,6 +155,7 @@ JUDGED = {
     "file": ["rtf", "cpu_s_per_audio_s", "instructions_per_audio_s", "anon_peak_mb"],
     "dictation-streaming": DICTATION,
     "dictation-batch": DICTATION,
+    "dictation-batch-long": DICTATION,
     "transcribe": [
         "rtf",
         "cpu_s_per_audio_s",
@@ -501,6 +511,7 @@ class Corpus(NamedTuple):
     short: Path
     file: Path
     dictation: Path
+    dictation_short: Path
     utterance: Path
 
 
@@ -512,7 +523,9 @@ def corpus(
     first ``clips`` clips, and one clip of the next ones joined to about
     ``file_seconds`` (what a transcribed recording is), and ``audio/dictation.wav``,
     the first clips joined to about ``dictation_seconds`` (what is dictated), which
-    ``utterance.json`` also names as one long streaming utterance."""
+    ``utterance.json`` also names as one long streaming utterance, and
+    ``audio/dictation-short.wav``, the first clips joined to about
+    ``DICTATION_SHORT_S``."""
     manifest = json.loads((src / "manifest.json").read_text())
     ordered = sorted(manifest["clips"], key=lambda c: c["id"])
     short, rest = ordered[:clips], ordered[clips:]
@@ -521,7 +534,11 @@ def corpus(
     long_manifest = out / "file.json"
     utterance_manifest = out / "utterance.json"
     dictation = out / "audio/dictation.wav"
-    if not all(p.exists() for p in (short_manifest, long_manifest, utterance_manifest, dictation)):
+    dictation_short = out / "audio/dictation-short.wav"
+    if not all(
+        p.exists()
+        for p in (short_manifest, long_manifest, utterance_manifest, dictation, dictation_short)
+    ):
         for clip in short:
             link = out / clip["path"]
             link.parent.mkdir(parents=True, exist_ok=True)
@@ -539,14 +556,21 @@ def corpus(
                 break
         joined = out / "audio/file.wav"
         joined.parent.mkdir(parents=True, exist_ok=True)
-        spoken, spoken_texts, length = [], [], 0.0
+        spoken, spoken_texts, length, kept = [], [], 0.0, 0
         for clip in short:
             with wave.open(str(out / clip["path"])) as w:
                 spoken.append(w.readframes(w.getnframes()))
             spoken_texts.append(clip["text"])
             length += clip["duration_seconds"]
+            if not kept and length >= DICTATION_SHORT_S:
+                kept = len(spoken)
             if length >= dictation_seconds:
                 break
+        with wave.open(str(dictation_short), "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(16000)
+            w.writeframes(b"".join(spoken[: kept or len(spoken)]))
         with wave.open(str(dictation), "wb") as w:
             w.setnchannels(1)
             w.setsampwidth(2)
@@ -586,7 +610,7 @@ def corpus(
         ):
             name.write_text(json.dumps({**head, "clips": items}))
             stamp_corpus(name)
-    return Corpus(short_manifest, long_manifest, dictation, utterance_manifest)
+    return Corpus(short_manifest, long_manifest, dictation, dictation_short, utterance_manifest)
 
 
 # -- running ---------------------------------------------------------------------
@@ -918,6 +942,7 @@ def report(history: Path, out: Path) -> None:
                     ("file", "instructions_per_audio_s"),
                     ("dictation-streaming", "latency_median"),
                     ("dictation-batch", "latency_median"),
+                    ("dictation-batch-long", "latency_median"),
                     ("transcribe", "rtf"),
                 )
                 if j in row["metrics"]
@@ -1017,7 +1042,7 @@ def main(argv: list[str] | None = None) -> int:
     bins = binaries(tree, args.bin_dir) if set(wanted) & CLIENT_JOURNEYS else args.bin_dir
     current: dict[str, dict[str, float]] = {}
     streaming_names = ["streaming", "streaming-long", "dictation-streaming"]
-    batch_names = ["batch", "file", "dictation-batch", "transcribe"]
+    batch_names = ["batch", "file", "dictation-batch", "dictation-batch-long", "transcribe"]
     groups = (
         [(True, [*streaming_names, *batch_names])]
         if args.serve == "streaming"
@@ -1046,7 +1071,9 @@ def main(argv: list[str] | None = None) -> int:
                         name,
                         server,
                         bins,
-                        manifests.dictation,
+                        manifests.dictation_short
+                        if name == "dictation-batch"
+                        else manifests.dictation,
                         args.session_repeats,
                         args.keep_logs,
                     )
