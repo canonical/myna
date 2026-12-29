@@ -71,6 +71,14 @@ class SampleTests(unittest.TestCase):
         self.assertGreater(row["fds"], 2)
         self.assertGreaterEqual(row["threads"], 1)
 
+    def test_memory_is_split_into_anonymous_and_file_pages(self):
+        row = soak_sample.sample(os.getpid())
+        self.assertIsNotNone(row)
+        self.assertGreater(row["rss_anon_kb"], 0)
+        self.assertGreater(row["rss_file_kb"], 0)
+        split = row["rss_anon_kb"] + row["rss_file_kb"]
+        self.assertLessEqual(split, row["rss_kb"] + row["rss_kb"] // 50)
+
     def test_a_gone_process_is_none(self):
         self.assertIsNone(soak_sample.sample(2**22 + 12345))
 

@@ -80,6 +80,8 @@ def sample(pid: int) -> dict | None:
             "comm": comm,
             "cmd": cmd.strip()[:120],
             "rss_kb": _status_kb(pid, "VmRSS"),
+            "rss_anon_kb": _status_kb(pid, "RssAnon"),
+            "rss_file_kb": _status_kb(pid, "RssFile"),
             "threads": _status_kb(pid, "Threads"),
             "fds": len(fds),
             "sockets": sum(1 for target in fds if target.startswith("socket:")),
