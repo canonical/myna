@@ -919,6 +919,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--no-preflight", action="store_true")
     ap.add_argument("--result", type=Path, help="write the verdict here as JSON (for nightly.py)")
+    ap.add_argument(
+        "--metrics-out",
+        type=Path,
+        help="with --no-baseline-check: each journey's metrics as JSON, for dev/ab_report.py",
+    )
     args = ap.parse_args(argv)
 
     tree = args.tree.resolve()
@@ -1005,6 +1010,11 @@ def main(argv: list[str] | None = None) -> int:
         finally:
             server.stop()
     if args.no_baseline_check:
+        if args.metrics_out:
+            args.metrics_out.parent.mkdir(parents=True, exist_ok=True)
+            args.metrics_out.write_text(
+                json.dumps({"rev": rev, "label": args.label, "metrics": current}, indent=2) + "\n"
+            )
         for journey_name, metrics in current.items():
             print(journey_name, json.dumps(metrics, sort_keys=True))
         return 0
