@@ -453,7 +453,7 @@ async def test_a_reload_after_an_idle_unload_is_not_checked_again():
 
 
 async def test_verify_checks_then_frees_its_engine_and_the_first_session_loads_afresh(caplog):
-    caplog.set_level("INFO")
+    caplog.set_level("INFO", logger="myna.testbed.amd_npu")
     h = Harness()
     await h.adapter.verify()
 
@@ -470,7 +470,7 @@ async def test_verify_checks_then_frees_its_engine_and_the_first_session_loads_a
 
 
 async def test_verify_passes_even_when_closing_its_checked_engine_fails(caplog):
-    caplog.set_level("INFO")
+    caplog.set_level("INFO", logger="myna.testbed.amd_npu")
     h = Harness(close_error=True)
     await h.adapter.verify()
 
@@ -504,7 +504,7 @@ async def test_a_session_during_verify_waits_for_it_then_loads_its_own_engine():
 
 
 async def test_verify_after_a_session_leaves_its_engine_alone(caplog):
-    caplog.set_level("INFO")
+    caplog.set_level("INFO", logger="myna.testbed.amd_npu")
     h = Harness()
     await h.run(language="en")
     await h.adapter.verify()
