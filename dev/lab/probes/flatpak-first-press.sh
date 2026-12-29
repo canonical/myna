@@ -83,6 +83,13 @@ if [ -x ./myna-desktop ]; then
     app=$(find ~/.local/share/flatpak/app/$APPID -path '*files/bin' -type d | head -n 1)
     cp ./myna-desktop "$app/myna-desktop" && log "the app's myna-desktop is the pushed one"
 fi
+# A pushed server-src.tar: the tree's Python server in place of the engines' copy.
+if [ -e ./server-src.tar ]; then
+    while read -r pool; do
+        root=$(dirname "$(dirname "$(dirname "$pool")")")
+        tar -C "$root" -xf ./server-src.tar && log "the tree's server is in $root"
+    done < <(find ~/.local/share/flatpak -path '*myna/server/pool.py')
+fi
 # A pushed file named preload: the engines load their models at start, as --preload does.
 if [ -e ./preload ]; then
     find ~/.local/share/flatpak -name 'myna-*.provider' -exec sed -i 's/--share-provider/--preload --share-provider/' {} +
@@ -120,6 +127,24 @@ log "$cycle press text: '$(typed)'"
 sleep 2
 sleep 35
 log "cold first press (daemon $was): key -> recording $(cat out/first-recording.txt)s"
+rss() { ps -eo rss,args | awk '/[m]yna.server/ { n = ($0 ~ /parakeet/) ? "parakeet" : (($0 ~ /whisper/) ? "whisper" : "other"); printf "%s %d MB; ", n, $1 / 1024 }'; }
+log "engine memory after the first dictations: $(rss)"
+# A pushed file named idle: its seconds of leaving the daemon alone, then a press.
+if [ -e ./idle ]; then
+    wait_s=$(cat ./idle)
+    log "idle for ${wait_s} s"
+    sleep "$wait_s"
+    log "engine memory after the wait: $(rss)"
+    clear_field
+    T0=$(now); press
+    ( sleep 0.5; clip_once en-sentence.wav ) &
+    t_rec=$(until_state recording 40)
+    sleep 7
+    T0=$(now); press
+    t_text=never
+    for _ in $(seq 300); do [ -n "$(typed)" ] && { t_text=$(since); break; }; sleep 0.1; done
+    log "after ${wait_s} s idle: key -> recording ${t_rec}s; stop -> text ${t_text}s: '$(typed)'"
+fi
 snapshot first-press
 journalctl --user --no-pager -o cat > out/journal.txt 2>&1
 flatpak kill "$APPID" 2>/dev/null
