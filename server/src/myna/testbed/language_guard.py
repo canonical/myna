@@ -272,11 +272,21 @@ class GuardRest:
             seen.skipped += 1
             return False
         seen.skipped = 0
+        seen.probing = True
         return True
+
+    def refund(self, language: str | None) -> None:
+        """A session that was offered the probe carried no audio: the probe
+        is still owed."""
+        seen = self._seen.get(language)
+        if seen is not None and seen.probing:
+            seen.probing = False
+            seen.skipped = PROBE_EVERY - 1
 
     def heard(self, language: str | None, inside: bool) -> None:
         """What a ``language`` session's first window was: inside Parakeet's languages or not."""
         seen = self._seen.setdefault(language, _Confirmation())
+        seen.probing = False
         if inside:
             seen.confirmed += 1
         else:
@@ -290,6 +300,7 @@ class _Confirmation:
     def __init__(self) -> None:
         self.confirmed = 0
         self.skipped = 0
+        self.probing = False
         self.last = 0.0
 
 
