@@ -48,6 +48,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import logging
 import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -78,6 +79,8 @@ from .strategies import (
     boundary_commit,
 )
 from .window import RATE, RollingWindow, to_samples
+
+_log = logging.getLogger(__name__)
 
 # Tracy frame marks (dev tooling only, see myna.testbed.parakeet._TRACY):
 # one frame per decode call, named by kind, so Tracy's frame-time view shows
@@ -1028,8 +1031,20 @@ class _StreamingRun:
                 or self.window.window_seconds >= self.min_utterance_seconds
             )
         ):
+            tail_s, total_s = self.window.window_seconds, self.window.end
+            t0 = time.perf_counter()
             hyp = await self.timed_decode(self.window.samples(), self.window.start, "commit")
+            if isinstance(self.strategy, SilenceCut):
+                _log.info(
+                    "tail decode: %.2f s of %.2f s, speech since the cut %s, %.3f s",
+                    tail_s,
+                    total_s,
+                    self.strategy.heard_since_cut,
+                    time.perf_counter() - t0,
+                )
             await self.commit(hyp.words)
+        elif isinstance(self.strategy, SilenceCut):
+            _log.info("tail decode: none, %.2f s of audio", self.window.end)
         await self.close_seam()
         if self.telemetry is not None:
             self.telemetry.audio_seconds_ingested = self.window.end
