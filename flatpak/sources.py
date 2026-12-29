@@ -36,6 +36,9 @@ PLATFORMS = ["manylinux_2_28_x86_64", "manylinux_2_17_x86_64", "manylinux2014_x8
 # The engine families the Flatpak ships as extensions: the server extra whose
 # wheels the engine needs, and the registry artifact its model is.
 ENGINES = {"parakeet": "model-parakeet-int8", "whisper": "model-tiny-ct2"}
+# A model made at build time: the script the build runs on the downloaded files
+# and its own locked wheels, which the build installs offline.
+TOOLS = {"model-parakeet-int8": "dev/parakeet/externalize_encoder.py"}
 PYTHON = (3, 13)
 
 
@@ -78,11 +81,20 @@ def tags() -> list[Tag]:
 
 
 def python_sources(family: str) -> list[dict]:
+    selection = ["--no-emit-project", "--extra", family, "--project", str(ROOT / "server")]
+    return wheel_sources(selection, ROOT / "server/uv.lock", "wheels")
+
+
+def tool_sources(script: str) -> list[dict]:
+    """The wheels of a uv script's own lock."""
+    return wheel_sources(["--script", str(ROOT / script)], ROOT / f"{script}.lock", "tool-wheels")
+
+
+def wheel_sources(selection: list[str], lockfile: Path, dest: str) -> list[dict]:
     export = subprocess.run(
         [
-            "uv", "export", "--frozen", "--no-dev", "--no-emit-project", "--no-header", "--no-annotate",
-            "--extra", family, "--python", f"{PYTHON[0]}.{PYTHON[1]}", "--project", str(ROOT / "server"),
-            "--format", "requirements-txt",
+            "uv", "export", "--frozen", "--no-dev", "--no-header", "--no-annotate",
+            *selection, "--python", f"{PYTHON[0]}.{PYTHON[1]}", "--format", "requirements-txt",
         ],
         check=True, capture_output=True, text=True,
     ).stdout
@@ -92,7 +104,7 @@ def python_sources(family: str) -> list[dict]:
         match = re.match(r"([A-Za-z0-9_.\-]+)==(\S+)", block)
         if match:
             pinned[match[1].lower()] = (match[2], set(re.findall(r"--hash=sha256:([0-9a-f]{64})", block)))
-    lock = tomllib.loads((ROOT / "server/uv.lock").read_text())
+    lock = tomllib.loads(lockfile.read_text())
     by_name = {(p["name"], p["version"]): p for p in lock["package"]}
     order = {tag: i for i, tag in enumerate(tags())}
     sources: list[dict] = []
@@ -105,10 +117,10 @@ def python_sources(family: str) -> list[dict]:
             if rank is not None and wheel["hash"].removeprefix("sha256:") in hashes and (best is None or rank < best[0]):
                 best = (rank, filename, wheel)
         if best is None:
-            raise SystemExit(f"{name}=={version}: no wheel for CPython {PYTHON} on x86-64 glibc in server/uv.lock")
+            raise SystemExit(f"{name}=={version}: no wheel for CPython {PYTHON} on x86-64 glibc in {lockfile.name}")
         _, filename, wheel = best
         sources.append(
-            {"type": "file", "url": wheel["url"], "sha256": wheel["hash"].removeprefix("sha256:"), "dest": "wheels"}
+            {"type": "file", "url": wheel["url"], "sha256": wheel["hash"].removeprefix("sha256:"), "dest": dest}
         )
     return sources
 
@@ -117,6 +129,7 @@ def model_sources(artifact_id: str) -> list[dict]:
     """The registry's artifact of a model: its archive, or the files at its pinned URL."""
     registry = json.loads((ROOT / "server/src/myna/models/data/speech.json").read_text())
     artifact = next(a for a in registry["artifacts"] if a["id"] == artifact_id)
+    tool = tool_sources(TOOLS[artifact_id]) if artifact_id in TOOLS else []
     if "archive" in artifact:
         archive = artifact["archive"]
         return [
@@ -127,12 +140,13 @@ def model_sources(artifact_id: str) -> list[dict]:
                 "sha256": archive["sha256"],
                 "strip-components": 1,
                 "dest": "model",
-            }
+            },
+            *tool,
         ]
     return [
         {"type": "file", "url": artifact["base_url"] + f["name"], "sha256": f["sha256"], "dest": "model"}
         for f in artifact["files"]
-    ]
+    ] + tool
 
 
 def render(sources: list[dict]) -> str:
