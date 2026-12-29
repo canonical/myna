@@ -73,6 +73,9 @@ impl Platform {
                 ),
                 Profile::Generic => (None, Rc::new(NoComponents)),
             };
+        // A sandbox reaches a desktop's shortcut store only through a hole; its
+        // key is the portal's, asked for through the daemon.
+        let activation = activation.filter(|_| !myna_platform_linux::components::host::sandboxed());
         Self {
             profile,
             activation,

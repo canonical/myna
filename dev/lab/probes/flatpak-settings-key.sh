@@ -30,6 +30,7 @@ state_is() { [ "$(prop State)" = "$1" ]; }
 setup_has() { prop Setup | grep -q "$1"; }
 key() { timeout 5 sh -c "echo $1 > keys.fifo"; }
 FAILED=0
+CHORD=super+t; [ "$LAB_DESKTOP" = kde ] && CHORD=ctrl+alt+j
 fail() { FAILED=1; log "FAIL: $*"; }
 GRANTS=(--filesystem="$HOME/lab:ro" --filesystem=xdg-config/ibus:ro --filesystem=xdg-cache/ibus --filesystem=xdg-run/pipewire-0)
 
@@ -60,7 +61,15 @@ fi
 log "pressed Set up: exit $?"
 sleep 4
 snapshot 3-dialog
-key alt+a
+if [ "$LAB_DESKTOP" = kde ]; then
+    # Plasma's dialog proposes no key: click the key button (pointer, at
+    # the 1280x800 screen's positions), press a chord, click OK.
+    key click@800,219; sleep 1; snapshot 3-capture
+    key ctrl+alt+j; sleep 1; snapshot 3-chord
+    key click@743,628; sleep 2
+else
+    key alt+a
+fi
 waiting 60 setup_has bound; log "after the dialog: setup=$(gdbus call --session --dest $DAEMON --object-path $OBJ --method org.freedesktop.DBus.Properties.Get $DAEMON Setup)"
 setup_has bound || fail "the key is not bound: $(prop Setup)"
 sleep 3
@@ -77,11 +86,11 @@ sleep 2
 mic_up en-sentence.wav
 clear_field
 snapshot 5-field
-key super+t
-waiting 30 state_is recording; log "Super+T -> state=$(prop State)"
+key "$CHORD"
+waiting 30 state_is recording; log "the key -> state=$(prop State)"
 state_is recording || fail "Super+T did not start dictation: state=$(prop State)"
-key super+t
-waiting 30 state_is idle; log "Super+T again -> state=$(prop State)"
+key "$CHORD"
+waiting 30 state_is idle; log "the key again -> state=$(prop State)"
 sleep 2
 log "FIELD AFTER THE KEY PRESSES: '$(typed)'"
 mic_down
