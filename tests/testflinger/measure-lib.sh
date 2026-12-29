@@ -119,12 +119,13 @@ measure_inputs() {
             --extra benchmarker python -m myna.benchmarker download-corpus \
             --preset fleurs-test:en_us --out corpus/perf-src)
     # The clip sets perf_gate.py derives from it, so a soak needs no gate run.
-    (cd "$REPO_DIR/dev" && as_lab_user python3 -I -c '
+    (cd "$REPO_DIR" && as_lab_user uv run --project server --isolated --no-dev --extra benchmarker \
+        python -c '
 import sys
-sys.path.insert(0, ".")
+sys.path.insert(0, "dev")
 from pathlib import Path
 import perf_gate
-perf_gate.corpus(Path("../corpus/perf-src"), perf_gate.CACHE / "perf-gate/corpus-20-300", 20, 300.0)')
+perf_gate.corpus(Path("corpus/perf-src"), perf_gate.CACHE / "perf-gate/corpus-20-300", 20, 300.0)')
 }
 
 # Everything the measuring suites need, ending with the lab user owning out/.
