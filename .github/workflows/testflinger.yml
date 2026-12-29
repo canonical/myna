@@ -119,14 +119,16 @@ jobs:
     steps:
       - run: sudo snap install testflinger-cli
       - run: |
-          if [[ $JOB =~ ^[0-9]{6}-[0-9]{5}$ ]]; then
-            testflinger-cli queue-status --verbose "$JOB"
-            exit 0
-          fi
-          [[ $JOB =~ ^[0-9a-f-]{36}$ ]] || { echo "::error::job_status is a job id or a queue"; exit 2; }
-          echo "state: $(testflinger-cli status "$JOB")"
-          testflinger-cli results "$JOB" | jq -c '{provision_status, test_status}' || true
-          testflinger-cli poll "$JOB" --oneshot 2>&1 | tail -15 || true
+          for one in ${JOB//,/ }; do
+            if [[ $one =~ ^[0-9]{6}-[0-9]{5}$ ]]; then
+              testflinger-cli queue-status --verbose "$one"
+              continue
+            fi
+            [[ $one =~ ^[0-9a-f-]{36}$ ]] || { echo "::error::job_status is job ids or queues, comma separated"; exit 2; }
+            echo "job $one state: $(testflinger-cli status "$one")"
+            testflinger-cli results "$one" | jq -c '{provision_status, test_status}' || true
+            testflinger-cli poll "$one" --oneshot 2>&1 | tail -15 || true
+          done
 
   lab:
     if: vars.TESTFLINGER_QUEUE != ''
