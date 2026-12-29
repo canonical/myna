@@ -224,7 +224,7 @@ jobs:
               exec tests/testflinger/chain-soak.sh "$QUEUE"
               ;;
             ab)
-              [ -n "$AB_A" ] && [ -n "$AB_B" ] || { echo "::error::ab needs ab_a and ab_b"; exit 2; }
+              if [ -z "$AB_A" ] || [ -z "$AB_B" ]; then echo "::error::ab needs ab_a and ab_b"; exit 2; fi
               [[ $AB_ROUNDS =~ ^[1-9][0-9]?$ ]] || { echo "::error::ab_rounds is a number up to 99"; exit 2; }
               # Builds of both refs and the models first, then a run per
               # journey and side: 25 minutes each is more than any takes.
