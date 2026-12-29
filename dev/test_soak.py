@@ -81,7 +81,7 @@ class SettledTests(unittest.TestCase):
     def test_an_old_change_before_the_stop_is_not_the_final_text(self):
         """A long clip's text stops growing seconds before the stop, and the
         final text lands after it: the soak read that session as empty."""
-        events = [(100.0, "")]
+        events = [(100.0, "a")]
         self.assertFalse(perf_session.settled(events, stopped=110.0, now=110.1))
         self.assertFalse(perf_session.settled(events, stopped=110.0, now=111.9))
         self.assertTrue(perf_session.settled(events, stopped=110.0, now=112.1))
@@ -90,6 +90,13 @@ class SettledTests(unittest.TestCase):
         events = [(100.0, "a"), (110.5, "a b")]
         self.assertFalse(perf_session.settled(events, stopped=110.0, now=112.4))
         self.assertTrue(perf_session.settled(events, stopped=110.0, now=112.6))
+
+    def test_an_empty_change_is_not_text(self):
+        events = [(111.0, "")]
+        self.assertFalse(perf_session.settled(events, stopped=110.0, now=113.5))
+        events.append((114.0, "hello"))
+        self.assertFalse(perf_session.settled(events, stopped=110.0, now=115.5))
+        self.assertTrue(perf_session.settled(events, stopped=110.0, now=116.1))
 
     def test_no_text_yet_is_never_settled(self):
         self.assertFalse(perf_session.settled([], stopped=0.0, now=1000.0))
