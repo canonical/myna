@@ -474,6 +474,7 @@ mod tests {
                 Some(Features {
                     speech: Vec::new(),
                     diarization: true,
+                    default_speech: None,
                 })
             };
             ui.set_features(features());
@@ -525,6 +526,7 @@ mod tests {
             ui.set_features(Some(Features {
                 speech: Vec::new(),
                 diarization: true,
+                default_speech: None,
             }));
             assert!(text().contains("Speaker identification"), "{}", text());
             assert!(
@@ -704,6 +706,7 @@ mod tests {
                 Some(myna_graphs::features::Features {
                     speech: Vec::new(),
                     diarization: true,
+                    default_speech: None,
                 }),
             );
             ui.on_controller_event(&ControllerEvent::DiscoveryChanged);
