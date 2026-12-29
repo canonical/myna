@@ -477,7 +477,20 @@ def _sessions(rest, n, inside=True, language="en"):
 def test_a_language_heard_three_times_stops_being_listened_for_except_one_session_in_four():
     rest, _ = _rest()
     assert _sessions(rest, 3) == 3
-    assert [rest.due("en") for _ in range(9)] == [False, False, True] * 3
+    assert [rest.due("en") for _ in range(2)] == [False, False]
+    assert rest.due("en")
+    rest.heard("en", True)
+    assert [rest.due("en") for _ in range(3)] == [False, False, True]
+
+
+def test_a_probe_that_heard_nothing_is_offered_to_the_next_session():
+    rest, _ = _rest()
+    _sessions(rest, 3)
+    assert [rest.due("en") for _ in range(2)] == [False, False]
+    assert rest.due("en")
+    assert rest.due("en")
+    rest.heard("en", True)
+    assert not rest.due("en")
 
 
 def test_a_first_window_outside_the_languages_makes_every_session_listen_again():
