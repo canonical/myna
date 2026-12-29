@@ -605,9 +605,16 @@ mod tests {
         super::speech_providers(&watched(dir))
     }
 
+    /// Sockets bind here, so the path must fit `SUN_LEN`: under the runtime
+    /// directory, never a long `TMPDIR`.
     fn tmpdir() -> PathBuf {
-        let base = std::env::temp_dir().join(format!(
-            "myna-backend-test-{}-{:?}",
+        let root = std::env::var_os("XDG_RUNTIME_DIR")
+            .map(PathBuf::from)
+            .filter(|dir| dir.is_dir())
+            .or_else(|| Some(PathBuf::from("/dev/shm")).filter(|dir| dir.is_dir()))
+            .unwrap_or_else(std::env::temp_dir);
+        let base = root.join(format!(
+            "mbt-{}-{:?}",
             std::process::id(),
             std::thread::current().id()
         ));
@@ -955,6 +962,26 @@ mod tests {
         );
         let asked = resolve_for(&dir, Some("myna-whisper")).expect("the one asked for");
         assert_eq!(asked.id.as_deref(), Some("myna-whisper"));
+    }
+
+    /// The shipped Exec: the daemon discovers from the published directory it
+    /// was handed as a flag, inside a Flatpak, with both engines serving.
+    #[test]
+    fn the_shipped_launch_dictates_with_the_first_engine() {
+        let path = tmpdir();
+        let _a = serving(&path, "provider", "myna-parakeet");
+        let _b = serving(&path, "provider-2", "myna-whisper");
+        let dirs = ProviderDirs::discover_from(
+            vec![path],
+            None,
+            Some("/run/user/1000"),
+            Some("com.canonical.Myna"),
+        )
+        .watching_mounts(false);
+        assert_eq!(
+            super::resolve(&dirs).expect("the first").id.as_deref(),
+            Some("myna-parakeet")
+        );
     }
 
     #[test]

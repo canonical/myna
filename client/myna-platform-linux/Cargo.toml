@@ -13,7 +13,7 @@ inject = ["dep:myna-core", "dep:myna-clock", "dep:tokio", "dep:async-trait", "de
 # Global shortcut bindings: GNOME media-keys, Xfce xfconf, Plasma kglobalaccel.
 activation = ["dep:gio", "dep:myna-freedesktop", "dep:xkeysym", "dep:myna-core"]
 # Desktop pieces Myna needs: the GNOME extension, Xfce and Plasma IBus setup.
-components = ["dep:gio", "dep:async-trait", "dep:serde_json", "dep:libc", "dep:thiserror"]
+components = ["inject", "dep:gio", "dep:async-trait", "dep:serde_json", "dep:libc", "dep:thiserror"]
 # Keys taken from the focused application: kglobalacceld on Plasma.
 session-keys = ["dep:gio", "dep:myna-core"]
 # The hermetic MockInjector, for tests of crates that take an Injector.

@@ -755,7 +755,8 @@ impl DictationObject {
     }
 
     /// `Setup`: where the portal's shortcut stands, as JSON (`shortcut`:
-    /// `unbound`, `pending`, `bound`, `declined` or `unavailable`); Settings
+    /// `unbound`, `pending`, `bound`, `declined` or `unavailable`; `trigger`:
+    /// the desktop's description of the key it bound, or null); Settings
     /// shows its setup row from it. Dictation is not gated on it.
     #[zbus(property)]
     fn setup(&self) -> String {

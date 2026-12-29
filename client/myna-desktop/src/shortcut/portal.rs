@@ -341,6 +341,7 @@ impl ShortcutStatus {
 pub struct Binding {
     phase: Arc<watch::Sender<Phase>>,
     status: Arc<watch::Sender<ShortcutStatus>>,
+    trigger: Arc<watch::Sender<Option<String>>>,
 }
 
 impl Default for Binding {
@@ -353,9 +354,11 @@ impl Binding {
     pub fn new() -> Self {
         let (phase, _rx) = watch::channel(Phase::Idle);
         let (status, _status_rx) = watch::channel(ShortcutStatus::Unbound);
+        let (trigger, _trigger_rx) = watch::channel(None);
         Self {
             phase: Arc::new(phase),
             status: Arc::new(status),
+            trigger: Arc::new(trigger),
         }
     }
 
@@ -395,6 +398,15 @@ impl Binding {
     /// The status and its changes, for the `Setup` property.
     pub fn watch_status(&self) -> watch::Receiver<ShortcutStatus> {
         self.status.subscribe()
+    }
+
+    /// The desktop's description of the key it bound, when it gave one.
+    pub fn watch_trigger(&self) -> watch::Receiver<Option<String>> {
+        self.trigger.subscribe()
+    }
+
+    fn set_trigger(&self, trigger: Option<String>) {
+        self.trigger.send_replace(trigger);
     }
 
     fn set_status(&self, status: ShortcutStatus) {
@@ -651,10 +663,12 @@ async fn run_once(
             .await
             .map_err(Failure::failed)?;
 
-        let reattach = !bound
-            && list_shortcuts(&connection, &proxy, &session, phase)
-                .await?
-                .unwrap_or(false);
+        let listed = if bound {
+            None
+        } else {
+            list_shortcuts(&connection, &proxy, &session, phase).await?
+        };
+        let reattach = listed.as_ref().is_some_and(|(has, _)| *has);
         // A portal like xdg-desktop-portal-gnome empties ListShortcuts on a new
         // session even though its dconf still holds the shortcut. The marker
         // says BindShortcuts already succeeded for this app; ask once, without
@@ -672,15 +686,22 @@ async fn run_once(
             confirmation.clear();
             binding.set_status(ShortcutStatus::Pending);
             let asked = bind_shortcuts(&connection, &proxy, &session, phase).await;
-            if startup_quiet {
+            let trigger = if startup_quiet {
                 *startup_confirmed = false;
-                asked.map_err(Failure::at_startup)?;
+                asked.map_err(Failure::at_startup)?
+            } else {
+                asked?
+            };
+            binding.set_trigger(trigger);
+            if startup_quiet {
                 "restored at startup"
             } else {
-                asked?;
                 "bound"
             }
         };
+        if reattach {
+            binding.set_trigger(listed.and_then(|(_, trigger)| trigger));
+        }
         remember_confirmation(confirmation, how);
         binding.set_status(ShortcutStatus::Bound);
         myna_core::info_log!(
@@ -802,7 +823,7 @@ async fn list_shortcuts(
     proxy: &GlobalShortcutsProxy<'_>,
     session: &OwnedObjectPath,
     phase: &mut watch::Receiver<Phase>,
-) -> Result<Option<bool>, Failure> {
+) -> Result<Option<(bool, Option<String>)>, Failure> {
     let token = token("list");
     let expected = request_path(connection, &token);
     let expected_proxy = RequestProxy::builder(connection)
@@ -860,7 +881,15 @@ async fn list_shortcuts(
         );
         return Ok(None);
     }
-    Ok(Some(has_shortcut(&results)))
+    Ok(Some((has_shortcut(&results), trigger_of(&results))))
+}
+
+/// The desktop's description of our shortcut's key, such as `Super+T`.
+fn trigger_of(results: &HashMap<String, OwnedValue>) -> Option<String> {
+    let shortcuts = ShortcutList::try_from(results.get("shortcuts")?.clone()).ok()?;
+    let (_, properties) = shortcuts.into_iter().find(|(id, _)| id == SHORTCUT_ID)?;
+    let description = String::try_from(properties.get("trigger_description")?.clone()).ok()?;
+    Some(description).filter(|description| !description.is_empty())
 }
 
 fn has_shortcut(results: &HashMap<String, OwnedValue>) -> bool {
@@ -885,7 +914,7 @@ async fn bind_shortcuts(
     proxy: &GlobalShortcutsProxy<'_>,
     session: &OwnedObjectPath,
     phase: &mut watch::Receiver<Phase>,
-) -> Result<(), Failure> {
+) -> Result<Option<String>, Failure> {
     let token = token("bind");
     let expected = request_path(connection, &token);
     let expected_proxy = RequestProxy::builder(connection)
@@ -925,7 +954,7 @@ async fn bind_shortcuts(
     // The dialog may stay open until the user confirms it, so no timeout; a
     // daemon shutdown cancels it by closing the pending Request.
     match wait_response(&mut responses, None, phase).await {
-        Ok((0, _)) => Ok(()),
+        Ok((0, results)) => Ok(trigger_of(&results)),
         Ok((1, _)) => Err(Failure::Declined(
             "the desktop's shortcut dialog was cancelled".into(),
         )),
@@ -1369,5 +1398,27 @@ mod tests {
         );
         assert!(has_shortcut(&results));
         assert!(!has_shortcut(&HashMap::new()));
+        assert_eq!(trigger_of(&results), None);
+    }
+
+    #[test]
+    fn the_bound_key_is_the_desktops_description() {
+        let described = |text: &str| {
+            let mut props = HashMap::<String, Value<'_>>::new();
+            props.insert("trigger_description".into(), Value::from(text));
+            let shortcuts = vec![(SHORTCUT_ID.to_string(), props)];
+            let mut results = HashMap::new();
+            results.insert(
+                "shortcuts".to_owned(),
+                OwnedValue::try_from(Value::from(shortcuts)).expect("a shortcut array"),
+            );
+            results
+        };
+        assert_eq!(
+            trigger_of(&described("Super+T")),
+            Some("Super+T".to_owned())
+        );
+        assert_eq!(trigger_of(&described("")), None);
+        assert_eq!(trigger_of(&HashMap::new()), None);
     }
 }

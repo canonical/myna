@@ -77,6 +77,9 @@ pub struct ShortcutControl {
     state: RefCell<ShortcutState>,
     /// The daemon's `Toggle` does nothing, so the key pokes the socket.
     legacy: Cell<bool>,
+    /// The key is the desktop portal's, asked for through the daemon: this
+    /// process cannot write the desktop's keyboard settings itself.
+    portal: Cell<bool>,
     /// The key controller and window of a capture in place.
     capture: RefCell<Option<(gtk::Window, gtk::EventControllerKey)>>,
     /// Why the last key pressed during a capture was refused.
@@ -132,6 +135,7 @@ impl ShortcutControl {
             _watch: RefCell::default(),
             state: RefCell::new(ShortcutState::NotRunning),
             legacy: Cell::new(false),
+            portal: Cell::new(false),
             capture: RefCell::default(),
             refusal: RefCell::default(),
             asking: Cell::new(false),
@@ -186,7 +190,13 @@ impl ShortcutControl {
                 }
             }),
         )));
-        let weak = Rc::downgrade(&control);
+        Self::follow_proxy(&control);
+        control
+    }
+
+    /// Hold the daemon's proxy, and refresh on its property changes.
+    fn follow_proxy(control: &Rc<Self>) {
+        let weak = Rc::downgrade(control);
         glib::spawn_future_local(async move {
             let proxy = gio::DBusProxy::for_bus_future(
                 gio::BusType::Session,
@@ -212,7 +222,6 @@ impl ShortcutControl {
             control.proxy.replace(Some(proxy));
             control.refresh();
         });
-        control
     }
 
     /// Run `changed` after every state the control shows.
@@ -255,7 +264,15 @@ impl ShortcutControl {
             .as_ref()
             .and_then(|desktop| desktop.binding().ok().flatten())
             .map(|binding| binding.to_string());
-        let state = ShortcutState::observe(self.desktop.is_some(), owned, binding.as_deref());
+        let portal = if self.desktop.is_none() {
+            proxy.as_ref().and_then(|proxy| portal_state(proxy, owned))
+        } else {
+            None
+        };
+        self.portal.set(portal.is_some());
+        let state = portal.unwrap_or_else(|| {
+            ShortcutState::observe(self.desktop.is_some(), owned, binding.as_deref())
+        });
         self.state.replace(state.clone());
         self.render();
         // A key set up for another daemon follows this one; the write
@@ -290,9 +307,11 @@ impl ShortcutControl {
             self.keys.remove(&child);
         }
         self.render_capture(matches!(state, ShortcutState::Bound(_)));
-        if let ShortcutState::Bound(accelerator) = &state {
+        if let ShortcutState::Bound(accelerator) = state.clone()
+            && !accelerator.is_empty()
+        {
             self.keys.set_visible(true);
-            fill_keys(&self.keys, accelerator, self.surface);
+            fill_keys(&self.keys, &accelerator, self.surface);
         } else {
             self.keys.set_visible(false);
         }
@@ -314,7 +333,9 @@ impl ShortcutControl {
                 description = format!("{current} {description}");
             }
             button.update_property(&[gtk::accessible::Property::Description(&description)]);
-            button.set_visible(state != ShortcutState::Unsupported);
+            // A key the portal bound is changed in the desktop's own settings.
+            let theirs = self.portal.get() && matches!(state, ShortcutState::Bound(_));
+            button.set_visible(state != ShortcutState::Unsupported && !theirs);
             button.set_sensitive(state != ShortcutState::NotRunning);
             // Onboarding cannot finish usefully without a key, so setting one
             // up is the step's main action until there is one.
@@ -369,11 +390,33 @@ impl ShortcutControl {
     }
 
     fn activate(self: &Rc<Self>) {
+        if self.portal.get() {
+            if *self.state.borrow() == ShortcutState::Unbound {
+                self.request_from_portal();
+            }
+            return;
+        }
         match button_action(&self.state.borrow(), self.capturing()) {
             ButtonAction::Nothing => {}
             ButtonAction::Capture => self.start_capture(),
             ButtonAction::CancelCapture => self.end_capture(true),
         }
+    }
+
+    /// Ask the daemon to have the desktop's portal bind the key: the desktop
+    /// shows its own dialog, and `Setup` reports what it answers.
+    fn request_from_portal(&self) {
+        let Some(proxy) = self.proxy.borrow().clone() else {
+            return;
+        };
+        proxy.call(
+            "RequestShortcut",
+            None,
+            gio::DBusCallFlags::NO_AUTO_START,
+            -1,
+            None::<&gio::Cancellable>,
+            |_| {},
+        );
     }
 
     /// Wait in place for the next key pressed anywhere in the window.
@@ -655,6 +698,13 @@ pub(crate) fn capture_key(key: gdk::Key, state: gdk::ModifierType) -> Capture {
     Capture::Take(accelerator_name(key, modifiers))
 }
 
+/// The state of a shortcut the portal owns: the daemon publishes `Setup`
+/// only on the portal path.
+fn portal_state(proxy: &gio::DBusProxy, owned: bool) -> Option<ShortcutState> {
+    let setup = proxy.cached_property("Setup")?.get::<String>()?;
+    myna_control::shortcut::observe_portal(owned, &setup)
+}
+
 /// The XF86 media keys: Calculator, Mail, ...
 const MEDIA_KEYS: std::ops::RangeInclusive<u32> = 0x1008_ff00..=0x1008_ffff;
 
@@ -683,6 +733,7 @@ pub fn onboarding_description(state: &ShortcutState) -> String {
         ShortcutState::Unbound => {
             gettextrs::gettext("Set up a keyboard shortcut to trigger Dictation.")
         }
+        ShortcutState::Bound(key) if key.is_empty() => desktop_owns_key(),
         ShortcutState::Bound(_) => {
             gettextrs::gettext("You can trigger Dictation anytime by using the keyboard shortcut:")
         }
@@ -690,6 +741,11 @@ pub fn onboarding_description(state: &ShortcutState) -> String {
             "Myna is not running yet. The shortcut can be set up once it starts.",
         ),
     }
+}
+
+/// A key the desktop bound and did not name: it is changed there.
+fn desktop_owns_key() -> String {
+    gettextrs::gettext("The shortcut is set up. Change it in your desktop's keyboard settings.")
 }
 
 /// Why there is no button, and the command to bind by hand.
@@ -703,6 +759,7 @@ fn unsupported_text() -> String {
 /// The Myna page row's subtitle for `state`; the keys speak for a bound one.
 pub fn row_subtitle(state: &ShortcutState) -> String {
     match state {
+        ShortcutState::Bound(key) if key.is_empty() => desktop_owns_key(),
         ShortcutState::Bound(_) => String::new(),
         ShortcutState::Unsupported => unsupported_text(),
         ShortcutState::Unbound => gettextrs::gettext("Not set up"),

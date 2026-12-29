@@ -173,6 +173,10 @@ impl OnboardingUi {
             gettextrs::gettext(
                 "Another input method is in use, and Dictation types through IBus or Fcitx 5. Choose one of them in the system settings.",
             )
+        } else if input_method.is_some() && myna_platform_linux::components::host::sandboxed() {
+            gettextrs::gettext(
+                "Dictation needs IBus running on your computer, outside this app. Start it there, then log out and back in.",
+            )
         } else if input_method.is_some() {
             gettextrs::gettext(
                 "The input method IBus is not installed. Install the “ibus” package, then log out and back in.",

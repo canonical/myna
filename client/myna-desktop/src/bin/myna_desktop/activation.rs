@@ -30,15 +30,18 @@ pub(super) async fn publish_activation(bus: Option<&SharedBus>, value: &str) {
 /// itself, and a timer here would contact an idle one (see `publish_engines`).
 async fn publish_setup(bus: SharedBus, binding: Binding) {
     let mut status = binding.watch_status();
+    let mut trigger = binding.watch_trigger();
     loop {
         let shortcut = status.borrow_and_update().as_str();
-        let json = serde_json::json!({ "shortcut": shortcut }).to_string();
+        let key = trigger.borrow_and_update().clone();
+        let json = serde_json::json!({ "shortcut": shortcut, "trigger": key }).to_string();
         bus.lock()
             .await
             .set_property("Setup", PropertyValue::Str(json))
             .await;
-        if status.changed().await.is_err() {
-            return;
+        tokio::select! {
+            changed = status.changed() => if changed.is_err() { return },
+            changed = trigger.changed() => if changed.is_err() { return },
         }
     }
 }

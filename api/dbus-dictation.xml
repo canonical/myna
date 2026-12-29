@@ -251,7 +251,8 @@
   <property name="Packaging" type="s" access="read"/>
   <!--
    `Setup`: where the portal's shortcut stands, as JSON (`shortcut`:
-   `unbound`, `pending`, `bound`, `declined` or `unavailable`); Settings
+   `unbound`, `pending`, `bound`, `declined` or `unavailable`; `trigger`:
+   the desktop's description of the key it bound, or null); Settings
    shows its setup row from it. Dictation is not gated on it.
    -->
   <property name="Setup" type="s" access="read"/>

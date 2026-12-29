@@ -7,7 +7,9 @@ person at the keys; neither X11 nor Wayland needs a special injector.
 
 Run as root (needs /dev/uinput). Reads one chord per line from a FIFO, e.g.
 `super+j` or `Escape`, and presses and releases it. `super+j@800` holds the
-chord for 800 ms before releasing it. Prints `ready` once the
+chord for 800 ms before releasing it. `click@X,Y` clicks the left button at
+screen pixel X,Y (SCREEN=WxH, default 1280x800) through a second, absolute
+pointer device: the way to reach a dialog the desktop draws itself. Prints `ready` once the
 device exists and the compositor has had time to adopt it.
 
 Usage: uinput-keys.py FIFO
@@ -51,10 +53,43 @@ UI_SET_KEYBIT = 0x40045565
 UI_DEV_CREATE = 0x5501
 UI_DEV_DESTROY = 0x5502
 UI_DEV_SETUP = 0x405C5503
+UI_SET_ABSBIT = 0x40045567
+UI_ABS_SETUP = 0x401C5504
+EV_ABS = 3
+ABS_X, ABS_Y = 0, 1
+BTN_LEFT = 272
+ABS_MAX = 65535
 
 
 def emit(fd, etype, code, value):
     os.write(fd, struct.pack("llHHi", 0, 0, etype, code, value))
+
+
+def click(pointer, spot):
+    width, height = (int(n) for n in os.environ.get("SCREEN", "1280x800").split("x"))
+    x, y = (int(n) for n in spot.split(","))
+    emit(pointer, EV_ABS, ABS_X, x * ABS_MAX // (width - 1))
+    emit(pointer, EV_ABS, ABS_Y, y * ABS_MAX // (height - 1))
+    emit(pointer, EV_SYN, 0, 0)
+    time.sleep(0.3)
+    for value in (1, 0):
+        emit(pointer, EV_KEY, BTN_LEFT, value)
+        emit(pointer, EV_SYN, 0, 0)
+        time.sleep(0.1)
+
+
+def pointer_device():
+    fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
+    fcntl.ioctl(fd, UI_SET_EVBIT, EV_KEY)
+    fcntl.ioctl(fd, UI_SET_KEYBIT, BTN_LEFT)
+    fcntl.ioctl(fd, UI_SET_EVBIT, EV_ABS)
+    for axis in (ABS_X, ABS_Y):
+        fcntl.ioctl(fd, UI_SET_ABSBIT, axis)
+        fcntl.ioctl(fd, UI_ABS_SETUP, struct.pack("H2x6i", axis, 0, 0, ABS_MAX, 0, 0, 0))
+    setup = struct.pack("HHHH80sI", BUS_USB, 0x1234, 0x5679, 1, b"myna-e2e-pointer", 0)
+    fcntl.ioctl(fd, UI_DEV_SETUP, setup)
+    fcntl.ioctl(fd, UI_DEV_CREATE)
+    return fd
 
 
 def press(fd, chord):
@@ -80,6 +115,7 @@ def main(fifo):
     setup = struct.pack("HHHH80sI", BUS_USB, 0x1234, 0x5678, 1, name, 0)
     fcntl.ioctl(fd, UI_DEV_SETUP, setup)
     fcntl.ioctl(fd, UI_DEV_CREATE)
+    pointer = pointer_device()
     try:
         # udev, libinput and the compositor adopt a new device asynchronously.
         time.sleep(1.5)
@@ -89,10 +125,14 @@ def main(fifo):
         # the next writer found a reader and then lost it (SIGPIPE).
         with open(os.open(fifo, os.O_RDWR)) as f:
             for line in f:
-                if line.strip():
-                    press(fd, line.strip())
+                word = line.strip()
+                if word.startswith("click@"):
+                    click(pointer, word.removeprefix("click@"))
+                elif word:
+                    press(fd, word)
     finally:
         fcntl.ioctl(fd, UI_DEV_DESTROY)
+        fcntl.ioctl(pointer, UI_DEV_DESTROY)
 
 
 if __name__ == "__main__":

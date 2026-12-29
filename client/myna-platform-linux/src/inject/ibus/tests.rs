@@ -5,6 +5,23 @@ use crate::inject::lease::*;
 use futures_util::FutureExt;
 use futures_util::StreamExt;
 
+/// A sandbox cannot see the daemon's process: the bus answers when its socket
+/// takes a connection, and not when the address names one nobody listens on.
+#[test]
+fn the_bus_answers_only_while_its_socket_takes_connections() {
+    let dir = std::env::temp_dir().join(format!("myna-ibus-answers-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let socket = dir.join("bus");
+    let address = format!("unix:path={}", socket.display());
+    let env = |name: &str| (name == "IBUS_ADDRESS").then(|| address.clone());
+    assert!(!bus_answers_in(&env));
+    let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    assert!(bus_answers_in(&env));
+    drop(listener);
+    assert!(!bus_answers_in(&env));
+    drop(std::fs::remove_dir_all(&dir));
+}
+
 /// The transport dying under a held connection (`IBus` restarted: an
 /// input-source change, `ibus restart`, a GNOME Shell replace, logout)
 /// must read as `Unavailable`, or `LazyInjector` keeps the corpse and
