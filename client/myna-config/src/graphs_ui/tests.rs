@@ -746,7 +746,7 @@ fn with_nothing_connected_the_menu_checks_the_model_the_chip_shows() {
         assert_eq!(checked(&ui), ["Same as everyone (No speech model)"]);
         *ui.models.borrow_mut() = vec!["myna-parakeet".to_owned()];
         assert_eq!(chip(&ui), "Parakeet");
-        assert_eq!(checked(&ui), ["myna-parakeet"]);
+        assert_eq!(checked(&ui), ["Same as everyone (Parakeet)"]);
         *ui.models.borrow_mut() = vec!["myna-parakeet".to_owned(), "myna-whisper".to_owned()];
         assert_eq!(chip(&ui), "No speech model");
         assert_eq!(checked(&ui), ["Same as everyone (No speech model)"]);
@@ -765,10 +765,20 @@ fn the_chip_names_the_model_the_daemon_says_it_uses() {
             model_name(model_snap(ui, &graph, &ui.models.borrow()).as_deref())
         };
         assert_eq!(name(&ui), "No speech model");
+        let checked = |ui: &Rc<ProcessingUi>| -> Vec<String> {
+            let list = model_list(ui, "clean-and-tidy", None, &gtk::Popover::new());
+            radios(list.upcast_ref())
+                .iter()
+                .filter(|r| r.is_active())
+                .map(|r| r.label().unwrap_or_default().to_string())
+                .collect()
+        };
         ui.set_default_model(Some("myna-parakeet".to_owned()));
         assert_eq!(name(&ui), "Parakeet");
+        assert_eq!(checked(&ui), ["Same as everyone (Parakeet)"]);
         ui.set_default_model(None);
         assert_eq!(name(&ui), "No speech model");
+        assert_eq!(checked(&ui), ["Same as everyone (No speech model)"]);
     });
 }
 
