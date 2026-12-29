@@ -2,9 +2,8 @@
 # Shared by the bench suites (accuracy.sh, npu.sh): sourced as root, with
 # HERE set to this directory.
 
-# Describe the machine, drop leftover Myna snaps and fetch the corpus into
-# out/, which becomes the working directory.
-lab_setup() {
+# Describe the machine into out/, which becomes the working directory.
+lab_machine() {
     mkdir -p "$HERE/out"
     cd "$HERE/out" || exit 1
 
@@ -19,6 +18,11 @@ lab_setup() {
         nvidia-smi --query-gpu=name,driver_version --format=csv,noheader 2>&1 || true
     } > machine.out
     cat machine.out
+}
+
+# lab_machine, then drop leftover Myna snaps and fetch the corpus.
+lab_setup() {
+    lab_machine
 
     # A noprovision machine keeps the last run's snaps and their state.
     for s in $(snap list 2>/dev/null | awk '$1 ~ /^myna/ {print $1}'); do
