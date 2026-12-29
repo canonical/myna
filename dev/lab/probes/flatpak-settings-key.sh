@@ -83,16 +83,20 @@ log "after: $(tail -n 4 out/settings-after.txt | tr '\n' ' ' | cut -c1-400)"
 # field focused and the clip playing, as in a dictation.
 key ctrl+w
 sleep 2
-mic_up en-sentence.wav
+mic_default
 clear_field
 snapshot 5-field
 key "$CHORD"
 waiting 30 state_is recording; log "the key -> state=$(prop State)"
-state_is recording || fail "Super+T did not start dictation: state=$(prop State)"
+state_is recording || fail "the key did not start dictation: state=$(prop State)"
+sleep 1
+clip_once en-sentence.wav
 key "$CHORD"
 waiting 30 state_is idle; log "the key again -> state=$(prop State)"
 sleep 2
 log "FIELD AFTER THE KEY PRESSES: '$(typed)'"
+said=$(typed | tr '[:upper:]' '[:lower:]' | tr -d '[:punct:]' | tr -s ' ' | sed 's/^ //; s/ $//')
+[ "$said" = "the quick brown fox jumps over the lazy dog" ] || fail "the field holds '$(typed)', not the clip's sentence once"
 mic_down
 journalctl --user --no-pager -o cat > out/journal.txt 2>&1
 flatpak kill "$APPID" 2>/dev/null
