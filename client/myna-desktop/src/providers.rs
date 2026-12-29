@@ -94,8 +94,10 @@ fn provider_files(dir: &Path) -> Vec<PathBuf> {
 }
 
 /// The speech providers to load at start: those a setup names (`named`), else
-/// the first by name, which is the one a press takes when nothing is chosen.
-/// Every engine resident would hold the memory of them all for one in use.
+/// the only one there is, which a press then takes. With several and none
+/// named a press picks none (it is ambiguous), so none is loaded: the engine
+/// loads when a model is chosen. Every engine resident would hold the memory
+/// of them all for one in use.
 pub fn warm_set(providers: &[Provider], named: &[String]) -> Vec<String> {
     let mut speech: Vec<&str> = providers
         .iter()
@@ -109,11 +111,10 @@ pub fn warm_set(providers: &[Provider], named: &[String]) -> Vec<String> {
         .map(|name| (*name).to_owned())
         .collect();
     if wanted.is_empty() {
-        speech
-            .first()
-            .map(|name| (*name).to_owned())
-            .into_iter()
-            .collect()
+        match speech[..] {
+            [only] => vec![only.to_owned()],
+            _ => Vec::new(),
+        }
     } else {
         wanted
     }
@@ -366,14 +367,17 @@ mod tests {
     }
 
     #[test]
-    fn with_no_setup_naming_a_model_the_first_engine_by_name_loads_at_start() {
+    fn with_no_setup_naming_a_model_only_a_lone_engine_loads_at_start() {
         let all = [
             provider("myna-whisper"),
             provider("myna-hud-host"),
             provider("myna-parakeet"),
         ];
-        assert_eq!(warm_set(&all, &[]), ["myna-parakeet"]);
-        assert_eq!(warm_set(&all, &["myna-gone".to_owned()]), ["myna-parakeet"]);
+        let none = Vec::<String>::new();
+        assert_eq!(warm_set(&all, &[]), none, "two engines: a press picks none");
+        assert_eq!(warm_set(&all, &["myna-gone".to_owned()]), none);
+        let lone = [provider("myna-hud-host"), provider("myna-whisper")];
+        assert_eq!(warm_set(&lone, &[]), ["myna-whisper"]);
     }
 
     #[test]
@@ -407,7 +411,7 @@ mod tests {
         supervise(
             vec![dir.path().to_path_buf()],
             PathBuf::from("/pub"),
-            Vec::new(),
+            vec!["myna-parakeet".to_owned()],
         )
         .await;
         let said = |name: &str| std::fs::read_to_string(out.path().join(name)).expect(name);
