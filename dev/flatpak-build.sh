@@ -5,7 +5,7 @@
 # source the manifest and flatpak/*-sources.json pin (the only network use),
 # then build with downloads disabled; flatpak-builder gives no module network
 # access. Needs flatpak-builder and the runtime, SDK and extensions of the
-# manifest (--install-deps-from fetches them from flathub on first use). The
+# manifest (the pinning below installs them from flathub on first use). The
 # result is a local repo in flatpak/build/repo and each tree in
 # flatpak/build/NAME; nothing is published or installed.
 #
@@ -66,16 +66,14 @@ install_app() {
 }
 for name in "${manifests[@]}"; do
     manifest=$root/flatpak/$name.yaml
-    # An extension's runtime is the app, which no remote has: the runtimes it
-    # needs are the pinned ones.
-    deps=()
-    [ "$name" != "${manifests[0]}" ] || deps=(--install-deps-from=flathub)
+    # No --install-deps-from: flatpak-builder then updates the pinned runtimes
+    # to flathub's latest, which is not what the pins name.
     if [ "$phase" = all ] || [ "$phase" = fetch ]; then
-        "${builder[@]}" "${deps[@]}" --download-only --force-clean "$build/$name" "$manifest"
+        "${builder[@]}" --download-only --force-clean "$build/$name" "$manifest"
     fi
     if [ "$phase" = all ] || [ "$phase" = build ]; then
         [ "$name" = "${manifests[0]}" ] || install_app
-        "${builder[@]}" "${deps[@]}" --disable-download --disable-updates --force-clean --repo="$build/repo" "$build/$name" "$manifest"
+        "${builder[@]}" --disable-download --disable-updates --force-clean --repo="$build/repo" "$build/$name" "$manifest"
     fi
 done
 if [ "${1:-}" = --install ]; then

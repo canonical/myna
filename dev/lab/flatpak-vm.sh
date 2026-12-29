@@ -88,7 +88,9 @@ build)
     # VM stays (FP_KEEP) for running what it built; drop deletes it.
     VM=$PREP-build
     b='$HOME/myna/flatpak/build'
-    HASH="(cd $b/com.canonical.Myna/files && sha256sum bin/* lib/libgtk4-layer-shell.so.0; cd $b && find engine-parakeet/files model-parakeet-int8/files engine-whisper/files model-tiny-ct2/files -type f | sort | xargs sha256sum)"
+    # An extension's manifest.json records the app's commit id, which carries its
+    # parent and date: it differs by build, so the app's content checksum stands in.
+    HASH="(cd $b/com.canonical.Myna/files && sha256sum bin/* lib/libgtk4-layer-shell.so.0; cd $b && find engine-parakeet/files model-parakeet-int8/files engine-whisper/files model-tiny-ct2/files -type f ! -name manifest.json | sort | xargs sha256sum; ostree --repo=$b/repo log app/com.canonical.Myna/x86_64/master | grep -m 1 ContentChecksum)"
     if lxc config show "$VM" >/dev/null 2>&1; then
         lxc start "$VM" 2>/dev/null; wait_ready "$VM" || exit 1
     else
