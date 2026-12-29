@@ -17,6 +17,7 @@ beside the backend's.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import shutil
@@ -31,7 +32,7 @@ import wave
 from pathlib import Path
 
 import soak_sample
-from perf_gate import Perf, cgroup_dir, cpu_seconds, cpu_split, memory_peak_mb
+from perf_gate import Perf, anon_mb, cgroup_dir, cpu_seconds, cpu_split
 
 BUS_NAME = "com.canonical.Myna.Dictation"
 FIELD = """\
@@ -237,6 +238,21 @@ def soak(args, daemon, *, control_toggle, field, log) -> int:
         thread.join(5)
 
 
+def track_anon(cg: Path, proc: subprocess.Popen) -> list[float]:
+    """The peak of ``cg``'s anonymous memory until ``proc`` exits, in a
+    one-item list a thread keeps raising (memory.peak counts page cache)."""
+    peak = [anon_mb(cg)]
+
+    def sample() -> None:
+        while proc.poll() is None:
+            with contextlib.suppress(OSError):
+                peak[0] = max(peak[0], anon_mb(cg))
+            time.sleep(0.1)
+
+    threading.Thread(target=sample, daemon=True).start()
+    return peak
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--daemon", type=Path, required=True)
@@ -256,6 +272,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--sample-every", type=float, default=60.0)
     ap.add_argument("--soak-clip", type=Path, action="append", default=[])
     ap.add_argument("--out", type=Path, help="soak: where samples.jsonl and sessions.jsonl go")
+    ap.add_argument("--server-log", type=Path, help="server log: sessions that ran the detector")
     ap.add_argument("--keep", help="a directory for the daemon log and each session's timeline")
     args = ap.parse_args(argv)
 
@@ -329,6 +346,8 @@ def main(argv: list[str] | None = None) -> int:
         if not dcg.name.startswith("run-"):
             raise RuntimeError(f"the daemon is not in a scope of its own: {dcg}")
 
+        daemon_anon = track_anon(dcg, daemon)
+
         control = Path(os.environ["XDG_RUNTIME_DIR"]) / "myna-desktop.sock"
 
         def toggle() -> float:
@@ -340,7 +359,13 @@ def main(argv: list[str] | None = None) -> int:
                 sock.sendall(b"toggle")
             return at
 
+        def detector_runs() -> int:
+            if args.server_log is None or not args.server_log.exists():
+                return 0
+            return int(args.server_log.read_text(errors="replace").count("language guard heard"))
+
         def session(i: int) -> dict:
+            runs0 = detector_runs()
             field.send_signal(signal.SIGUSR1)
             time.sleep(0.5)
             dperf, sperf = Perf(daemon.pid), Perf(args.server_pid)
@@ -398,7 +423,8 @@ def main(argv: list[str] | None = None) -> int:
                 "client_voluntary_switches": dc["voluntary_switches"],
                 "client_involuntary_switches": dc["involuntary_switches"],
                 "client_context_switches": dc.get("context-switches", 0.0),
-                "client_memory_mb": memory_peak_mb(dcg),
+                "client_memory_mb": max(daemon_anon[0], anon_mb(dcg)),
+                "listened": float(detector_runs() > runs0),
                 "wer": 0.0,
                 "text": events[-1][1],
             }
