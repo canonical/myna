@@ -10,6 +10,11 @@ be routinely skipped.
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
+import time
+
 import pytest
 
 from myna.benchmarker import guard
@@ -102,3 +107,53 @@ def test_json_output_is_machine_readable(monkeypatch, clean, capsys):
 def test_an_unknown_profile_names_the_ones_that_exist(clean):
     with pytest.raises(SystemExit, match="unknown profile"):
         cmd_check(CheckArgs(model="llama"))
+
+
+# ─── competing servers on other cores ────────────────────────────────────────
+
+
+def _server_pinned_to(cpu: int):
+    """A process whose command line names a myna server, pinned to ``cpu``."""
+    child = subprocess.Popen(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+        [
+            sys.executable,
+            "-c",
+            f"import os, time; os.sched_setaffinity(0, {{{cpu}}}); print(1, flush=True); time.sleep(30)",
+            "myna.server",
+        ],
+        stdout=subprocess.PIPE,
+    )
+    child.stdout.readline()  # pinned
+    return child
+
+
+@pytest.fixture
+def two_cpus():
+    cpus = sorted(os.sched_getaffinity(0))
+    if len(cpus) < 2:
+        pytest.skip("needs two CPUs to pin one process away from the other")
+    os.sched_setaffinity(0, {cpus[0]})
+    yield cpus[0], cpus[1]
+    os.sched_setaffinity(0, set(cpus))
+
+
+def test_a_server_pinned_to_other_cores_is_not_competing(two_cpus):
+    _, other = two_cpus
+    child = _server_pinned_to(other)
+    try:
+        time.sleep(0.3)
+        assert child.pid not in [pid for pid, _ in guard._find_competing(os.getpid())]
+    finally:
+        child.kill()
+        child.wait()
+
+
+def test_a_server_on_the_measured_cores_is_competing(two_cpus):
+    mine, _ = two_cpus
+    child = _server_pinned_to(mine)
+    try:
+        time.sleep(0.3)
+        assert child.pid in [pid for pid, _ in guard._find_competing(os.getpid())]
+    finally:
+        child.kill()
+        child.wait()
