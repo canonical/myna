@@ -24,7 +24,7 @@ boot() { # NEW FROM
     lxc delete --force "$1" 2>/dev/null
     lxc copy "$2" "$1" -s vms -c limits.cpu="${FP_CPUS:-$E2E_VM_CPUS}" -c limits.memory="${FP_MEMORY:-$E2E_VM_MEMORY}" || return 1
     lxc start "$1" || return 1
-    for _ in $(seq 120); do on_vm "$1" "$(session_up)" >/dev/null 2>&1 && return 0; sleep 1; done
+    for _ in $(seq "${FP_BOOT_WAIT:-120}"); do on_vm "$1" "$(session_up)" >/dev/null 2>&1 && return 0; sleep 1; done
     echo "no desktop in $1" >&2
     return 1
 }
