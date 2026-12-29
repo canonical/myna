@@ -226,7 +226,11 @@ def guard_stamp(guard: Path) -> dict[str, str]:
             with f.open("rb") as fp:
                 while chunk := fp.read(1 << 20):
                     digest.update(chunk)
-    return {"model": guard.name, "sha256": digest.hexdigest()[:16]}
+    stamp = guard / "UPSTREAM_REVISION"
+    found = {"model": guard.name, "sha256": digest.hexdigest()[:16]}
+    if stamp.is_file():
+        found["stamp"] = stamp.read_text(encoding="utf-8").strip()
+    return found
 
 
 def last_green(history: list[dict[str, Any]], host: str, rev: str) -> str | None:
