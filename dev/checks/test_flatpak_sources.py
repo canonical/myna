@@ -49,9 +49,16 @@ class FlatpakSourcesTests(unittest.TestCase):
     def check_current(self, name, current):
         self.assertEqual((ROOT / "flatpak" / name).read_text(), self.sources.render(current), name)
 
+    def test_the_checked_in_model_sources_start_with_the_registry_pin(self):
+        for artifact in self.sources.ENGINES.values():
+            expected = self.sources.model_sources(artifact)
+            checked_in = json.loads((ROOT / "flatpak" / f"{artifact}-sources.json").read_text())
+            self.assertEqual(checked_in[: len(expected)], expected, artifact)
+
+    @unittest.skipUnless(shutil.which("uv"), "regenerating the wheel list runs uv")
     def test_the_checked_in_model_sources_are_current(self):
         for artifact in self.sources.ENGINES.values():
-            self.check_current(f"{artifact}-sources.json", self.sources.model_sources(artifact))
+            self.check_current(f"{artifact}-sources.json", self.sources.artifact_sources(artifact))
 
     @unittest.skipUnless(shutil.which("uv"), "regenerating the wheel list runs uv")
     def test_the_checked_in_python_sources_are_current(self):
