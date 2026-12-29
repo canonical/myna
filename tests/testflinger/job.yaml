@@ -3,7 +3,7 @@
 # fills __QUEUE__, __PROVISION__, __SUITE__, __TEST_SECS__ and __COMMIT__; the machine fetches
 # everything else itself.
 job_queue: __QUEUE__
-global_timeout: 10800
+global_timeout: __GLOBAL_SECS__
 output_timeout: 1200
 provision_data:
   __PROVISION__
@@ -69,9 +69,10 @@ test_data:
         timeout 180 ssh -n -o ConnectTimeout=20 $D 'sudo myna/tests/testflinger/stall-dump.sh' > artifacts/stall.log 2>&1
     ) &
     WD=$!
-    ssh -n $D 'sudo MYNA_NPU_KEYWORDS=__KEYWORDS__ timeout --kill-after=60 __TEST_SECS__ myna/tests/testflinger/__SUITE__.sh' 2>&1 | tee artifacts/__SUITE__.log
+    ssh -n $D 'sudo MYNA_NPU_KEYWORDS=__KEYWORDS__ __LAB_ENV__ timeout --kill-after=60 __TEST_SECS__ myna/tests/testflinger/__SUITE__.sh' 2>&1 | tee artifacts/__SUITE__.log
     rc=${PIPESTATUS[0]}
     kill $HB $WD
     scp "$D:myna/tests/testflinger/out/*.jsonl" "$D:myna/tests/testflinger/out/*.out" \
+        "$D:myna/tests/testflinger/out/*.json" \
         "$D:myna/tests/testflinger/out/daemon.log" artifacts/ || true
     exit $rc
