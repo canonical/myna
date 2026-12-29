@@ -129,7 +129,6 @@ def model_sources(artifact_id: str) -> list[dict]:
     """The registry's artifact of a model: its archive, or the files at its pinned URL."""
     registry = json.loads((ROOT / "server/src/myna/models/data/speech.json").read_text())
     artifact = next(a for a in registry["artifacts"] if a["id"] == artifact_id)
-    tool = tool_sources(TOOLS[artifact_id]) if artifact_id in TOOLS else []
     if "archive" in artifact:
         archive = artifact["archive"]
         return [
@@ -140,13 +139,19 @@ def model_sources(artifact_id: str) -> list[dict]:
                 "sha256": archive["sha256"],
                 "strip-components": 1,
                 "dest": "model",
-            },
-            *tool,
+            }
         ]
     return [
         {"type": "file", "url": artifact["base_url"] + f["name"], "sha256": f["sha256"], "dest": "model"}
         for f in artifact["files"]
-    ] + tool
+    ]
+
+
+def artifact_sources(artifact_id: str) -> list[dict]:
+    """Everything a model extension's build fetches: the model, then the wheels of
+    the script it runs on the files."""
+    tool = tool_sources(TOOLS[artifact_id]) if artifact_id in TOOLS else []
+    return model_sources(artifact_id) + tool
 
 
 def render(sources: list[dict]) -> str:
@@ -157,7 +162,7 @@ def main() -> int:
     files = {HERE / "cargo-sources.json": render(cargo_sources())}
     for family, artifact in ENGINES.items():
         files[HERE / f"python-{family}-sources.json"] = render(python_sources(family))
-        files[HERE / f"{artifact}-sources.json"] = render(model_sources(artifact))
+        files[HERE / f"{artifact}-sources.json"] = render(artifact_sources(artifact))
     if "--check" in sys.argv:
         stale = [path.name for path, text in files.items() if not path.exists() or path.read_text() != text]
         for name in stale:
