@@ -38,6 +38,10 @@ as_lab_user uv run --project server --isolated --no-dev --extra "$extra" --extra
 rc=${PIPESTATUS[0]}
 set -e
 
+if [ "$rc" != 0 ]; then
+    # Why the session driver or the server stopped, where the job log shows it.
+    tail -n 60 "$HERE/out/session.err" "$HERE/out/session.out" "$HERE/out/server.log" 2>&1 || true
+fi
 cp "$HERE/out/server.log" "$HERE/out/server.out" || true
 cp "$HERE/out/session.err" "$HERE/out/session-err.out" || true
 tar -C "$HERE/out" -czf "$HERE/out/daemon-logs.out" daemon 2>/dev/null || true
