@@ -27,9 +27,20 @@ profile_on() {
         "$PROFILE" "${1:-}" > "$dropin/profile.conf"
     systemctl daemon-reload
 }
+# The bench purges the snap when a target ends, and the purge takes the common
+# dir with the profile in it: a copy kept beside it every second survives.
+mirror_start() { # <name>
+    mkdir -p "zones-$1"
+    ( while :; do cp -ru "$PROFILE"/. "zones-$1"/ 2>/dev/null || true; sleep 1; done ) &
+    MIRROR_PID=$!
+}
+mirror_stop() {
+    kill "$MIRROR_PID" 2>/dev/null || true
+    wait "$MIRROR_PID" 2>/dev/null || true
+}
 collect() { # <name>
     mkdir -p "zones-$1"
-    cp -r "$PROFILE"/. "zones-$1"/ 2>/dev/null || true
+    cp -ru "$PROFILE"/. "zones-$1"/ 2>/dev/null || true
     python3 -I "$TREE/dev/profile_report.py" "zones-$1" > "zones-$1.out" 2>&1 || true
     cat "zones-$1.out"
 }
@@ -69,8 +80,9 @@ snap remove --purge myna-parakeet
 lab_bench
 profile_on
 export MYNA_PROFILE_DIR="$PROFILE" MYNA_PROFILE_NAME=server
+mirror_start cpu
 $BENCH run --config "$HERE/latency.yaml" 2>&1 | tee latency.out || true
-snap stop myna-parakeet.server || true
+mirror_stop
 collect cpu
 $BENCH summarize --in latency.jsonl --no-ci > latency-summary.out 2>&1 || true
 cat latency-summary.out
@@ -80,12 +92,13 @@ if command -v nvidia-smi >/dev/null && nvidia-smi >/dev/null 2>&1; then
     snap remove --purge myna-parakeet || true
     profile_on 'Environment=MYNA_ORT_PROFILE=1'
     export MYNA_ORT_PROFILE=1
+    mirror_start gpu
     $BENCH run --config "$HERE/gpu.yaml" 2>&1 | tee gpu-bench.out || true
-    snap stop myna-parakeet.server || true
+    mirror_stop
     nvidia-smi --query-gpu=name,driver_version,clocks.max.sm --format=csv > gpu-nvidia-smi.out 2>&1 || true
     collect gpu
-    cp "$PROFILE"/ort-encoder*.json . 2>/dev/null || true
-    python3 -I "$HERE/ort_trace_summary.py" "$PROFILE"/ort-encoder*.json > gpu-ort.out 2>&1 || true
+    cp zones-gpu/ort-encoder*.json . 2>/dev/null || true
+    python3 -I "$HERE/ort_trace_summary.py" zones-gpu/ort-encoder*.json > gpu-ort.out 2>&1 || true
     cat gpu-ort.out
     $BENCH summarize --in gpu.jsonl --no-ci > gpu-summary.out 2>&1 || true
     cat gpu-summary.out
