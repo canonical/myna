@@ -41,7 +41,7 @@ measure_packages() {
         build-essential mold ca-certificates curl git pkg-config python3 python3-venv python3-gi \
         libpython3-all-dev gir1.2-gtk-4.0 libgtk-4-dev libadwaita-1-dev libsoup-3.0-dev \
         libglib2.0-dev libglib2.0-dev-bin blueprint-compiler libepoxy-dev libegl-dev \
-        libgl1-mesa-dev ibus fcitx5 libfcitx5core-dev fcitx5-modules-dev cmake \
+        libgl1-mesa-dev ibus ibus-gtk4 fcitx5 libfcitx5core-dev fcitx5-modules-dev cmake \
         xdg-desktop-portal dbus dbus-daemon xvfb xdotool gettext locales \
         libpipewire-0.3-dev libclang-dev pipewire pipewire-audio-client-libraries wireplumber \
         libpulse-dev gstreamer1.0-tools gstreamer1.0-plugins-base \
