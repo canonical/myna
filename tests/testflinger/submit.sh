@@ -6,7 +6,7 @@
 # TESTFLINGER_SECRET_KEY set. A failed or interrupted run cancels the job so
 # it does not hold the machine.
 #
-# Usage: submit.sh QUEUE[,QUEUE...] accuracy|continuity|npu|latency|gpu|soak|ab
+# Usage: submit.sh QUEUE[,QUEUE...] accuracy|continuity|npu|latency|gpu|soak|ab|probe
 # Several queues are alternatives, best first: a queue whose agents are all
 # reserved or offline is skipped at once, a busy one after BUSY_WAIT_SECS,
 # and a machine that fails to provision hands the job to the next. When none
@@ -33,6 +33,7 @@ case $SUITE in
     gpu) DISTRO=noble ;;
     soak) DISTRO=noble ;;
     ab) DISTRO=noble ;;
+    probe) DISTRO=noble ;;
     *) echo "unknown suite $SUITE" >&2; exit 2 ;;
 esac
 # Inside $HOME: the testflinger-cli snap cannot read /tmp.

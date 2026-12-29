@@ -43,7 +43,7 @@ on:
         description: Cancel this Testflinger job id (an orphan holding a machine); pair with suites "none"
         default: ""
       suites:
-        description: Run only these suites, space separated (accuracy continuity npu gpu latency soak ab); empty runs accuracy, continuity and npu
+        description: Run only these suites, space separated (accuracy continuity npu gpu latency soak ab probe); empty runs accuracy, continuity and npu
         default: ""
       soak_engine:
         description: soak - the backend (parakeet or whisper)
@@ -109,6 +109,8 @@ jobs:
           - {suite: latency, platform: nvidia, queue: 202202-29946}
           - {suite: soak, platform: amd, queue: 202104-28937}
           - {suite: soak, platform: nvidia, queue: 202202-29946}
+          - {suite: probe, platform: amd, queue: 202104-28937}
+          - {suite: probe, platform: arm64, queue: "202204-30166,202204-30167"}
           - {suite: ab, platform: intel, queue: 202102-28727}
           - {suite: ab, platform: amd, queue: 202104-28937}
           - {suite: ab, platform: nvidia, queue: 202202-29946}
