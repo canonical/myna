@@ -577,3 +577,79 @@ async def test_unloading_the_model_makes_the_next_session_listen():
     adapter._model = _FakeParakeetModel("words")
     await run(adapter, tone(8.0), commit="end")
     assert len(seen) == 4
+
+
+@pytest.mark.asyncio
+async def test_a_deferred_guard_listens_only_when_the_decode_was_unsure():
+    heard = []
+
+    def detect(window):
+        heard.append(len(window))
+        return "ko", 0.95
+
+    for confidence, expected in ((0.9, None), (None, None), (0.4, "ko")):
+        heard.clear()
+        guard = LanguageGuard(detect, deferred=True)
+        async for _ in guard.watch(audio_of(tone(8.0)), settle=False):
+            pass
+        assert await guard.settled() is None
+        assert heard == []
+        await guard.listen_if_unsure(confidence)
+        assert await guard.settled() == expected
+        assert bool(heard) == (expected is not None)
+
+
+class _UnsureModel(_FakeParakeetModel):
+    def __init__(self, text, confidence):
+        super().__init__(text)
+        self.confidence = confidence
+
+    def transcribe_words(self, samples, bias=None, *, display=False, on_lost=None):
+        from myna.testbed import parakeet
+
+        sink = getattr(parakeet._CHOSEN, "sink", None)
+        if sink is not None:
+            sink.extend([self.confidence] * 5)
+        return super().transcribe_words(samples, bias, display=display, on_lost=on_lost)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("confidence", "outcome"), [(0.95, ["words"]), (0.4, ["[Korean speech]"])])
+async def test_a_resting_session_is_heard_after_the_decode_when_parakeet_is_unsure(
+    confidence, outcome
+):
+    spoken = ["en"]
+    heard = []
+
+    def detect(window):
+        heard.append(spoken[0])
+        return spoken[0], 0.95
+
+    adapter = ParakeetAdapter(streaming=False, language_detector=detect)
+    adapter._model = _UnsureModel("words", 0.95)
+    for _ in range(3):
+        await run(adapter, tone(8.0), commit="end")
+    assert len(heard) == 3
+    spoken[0] = "ko"
+    adapter._model = _UnsureModel("words", confidence)
+    assert texts(await run(adapter, tone(8.0), commit="end")) == outcome
+    assert len(heard) == (3 if confidence > 0.85 else 5)
+
+
+@pytest.mark.asyncio
+async def test_a_resting_streaming_session_is_not_listened_to_after_the_decode():
+    heard = []
+    spoken = ["en"]
+
+    def detect(window):
+        heard.append(spoken[0])
+        return spoken[0], 0.95
+
+    adapter = ParakeetAdapter(streaming=True, language_detector=detect)
+    adapter._model = _UnsureModel("words", 0.4)
+    for _ in range(3):
+        await run(adapter, tone(8.0), commit="early")
+    before = len(heard)
+    spoken[0] = "ko"
+    await run(adapter, tone(8.0), commit="early")
+    assert len(heard) == before

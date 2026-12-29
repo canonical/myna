@@ -311,6 +311,9 @@ _DISPLAY_ONLY = threading.local()
 
 # The signal of the utterance a display decode belongs to, on the decode thread.
 _FINISHING = threading.local()
+# The probabilities of the tokens a decode on this thread chose, when a
+# session is listening to them (see LanguageGuard.listen_if_unsure).
+_CHOSEN = threading.local()
 
 
 _Encoded = tuple[NDArray[np.float32], NDArray[np.int64]]
@@ -880,6 +883,9 @@ class _ParakeetOnnx:
                             timestamps.append(t * FRAME_S)
                             if bias is not None:
                                 confidences.append(_probability(vocab_logits, token))
+                            chosen_sink = getattr(_CHOSEN, "sink", None)
+                            if chosen_sink is not None:
+                                chosen_sink.append(_probability(vocab_logits, token))
                             emitted_at_frame += 1
                     if not broken:
                         duration = int(np.argmax(dur_logits)) if len(dur_logits) else 0
@@ -1387,7 +1393,10 @@ class ParakeetAdapter:
             except Exception:
                 logging.getLogger(__name__).exception("language guard unavailable")
                 self._guard_model = None
-        if self._detector is None or not self._rest.due(config.language):
+        if self._detector is None:
+            return None
+        resting = not self._rest.due(config.language)
+        if resting and config.streams(self._streaming):
             return None
         silent = config.commit is None
 
@@ -1404,6 +1413,7 @@ class ParakeetAdapter:
             self._detector,
             burst_detect=self._burst_detector,
             silent=silent,
+            deferred=resting,
             on_flag=tell if silent else None,
             on_heard=lambda inside: self._rest.heard(config.language, inside),
         )
@@ -1542,6 +1552,7 @@ class ParakeetAdapter:
                 return
 
             lost: list[float] = []
+            chosen: list[float] = []
             segments: list[Segment] = []
             text = await self._run_batch_session(
                 model,
@@ -1549,12 +1560,15 @@ class ParakeetAdapter:
                 emit,
                 bias=bias,
                 lost=lost,
+                chosen=chosen if guard is not None and guard.deferred else None,
                 timestamp_granularity=config.timestamp_granularity,
                 collected_segments=segments,
             )
             if text is None:
                 await emit(TranscriptionDone(text=""))
                 return
+            if guard is not None:
+                await guard.listen_if_unsure(sum(chosen) / len(chosen) if chosen else None)
             if guard is not None and await guard.settled():
                 if guard.silent:
                     await emit(TranscriptionDone(text=""))
@@ -1588,6 +1602,7 @@ class ParakeetAdapter:
         *,
         bias: KeywordBias | None = None,
         lost: list[float],
+        chosen: list[float] | None,
         timestamp_granularity: str | None = None,
         collected_segments: list[Segment] | None = None,
     ) -> str | None:
@@ -1613,7 +1628,11 @@ class ParakeetAdapter:
 
         def decode(samples: NDArray[np.float32], offset: float) -> Hypothesis:
             majflt_before = sample_majflt()
-            words = model.transcribe_words(samples, bias, on_lost=lost.append)
+            _CHOSEN.sink = chosen
+            try:
+                words = model.transcribe_words(samples, bias, on_lost=lost.append)
+            finally:
+                _CHOSEN.sink = None
             warning = model.pressure_monitor.observe_decode(majflt_before, sample_majflt())
             if warning is not None:
                 warnings.append(
