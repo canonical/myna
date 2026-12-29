@@ -38,10 +38,10 @@ def test_whisper_policy_follows_the_model(model, compute, condition, vad):
     )
 
 
-def test_whisper_on_cuda_defaults_to_float16_and_the_gpu_idle():
+def test_whisper_on_cuda_defaults_to_float16_and_never_unloads_on_a_timer():
     args = resolved("--model", "tiny", "--device", "cuda")
 
-    assert (args.compute_type, args.sleep_idle_seconds) == ("float16", 600.0)
+    assert (args.compute_type, args.sleep_idle_seconds) == ("float16", 0.0)
 
 
 def test_flags_beat_the_profile_including_an_explicit_zero():
@@ -266,7 +266,7 @@ def test_print_config_lists_every_setting_the_family_runs_with(tmp_path):
     shown = printed("--adapter", "parakeet", "--provider-id", "myna-parakeet")
 
     assert shown["streaming"] is True
-    assert shown["sleep-idle-seconds"] == 300.0
+    assert shown["sleep-idle-seconds"] == 0.0
     assert shown["stream-silence-cut-seconds"] == 0.5
     assert set(shown) <= set(config.SHOWN)
     assert "model" not in shown

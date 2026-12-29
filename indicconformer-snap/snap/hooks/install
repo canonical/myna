@@ -18,7 +18,6 @@ fi
 modelctl set --package verbose="false" --assume-yes
 # Idle-unload: release the model after this many idle seconds (0 = never).
 # 5 min keeps frequent dictation warm but frees RAM when you walk away.
-modelctl set --package sleep-idle-seconds="300" --assume-yes
 # Streaming emission, as Parakeet installs: regions commit at pauses and the
 # rest shows as unstable text. false holds everything for one final at the
 # end. The key's presence is also how tools see the snap supports streaming.

@@ -68,8 +68,9 @@ WHISPER_CUDA_COMPUTE_TYPE = "float16"
 @dataclass(frozen=True)
 class Profile:
     streaming: bool = False
-    # Seconds idle before the weights unload; per device where it differs.
-    idle_seconds: float = 300.0
+    # Seconds idle before the weights unload, per device where it differs; 0 is
+    # never: the weights then unload only when memory runs low (--memory-floor-mb).
+    idle_seconds: float = 0.0
     idle_seconds_by_device: dict[str, float] = field(default_factory=dict)
     # SilenceCut chunked commit (parakeet, indicconformer, funasr).
     stream_arm_s: float | None = None
@@ -100,7 +101,6 @@ def _chunked(cadence: float) -> Profile:
 
 PROFILES: dict[str, Profile] = {
     "whisper": Profile(
-        idle_seconds_by_device={CUDA: 600.0},
         cuda_min_version=(12, 0),
         also_cpu_on_cuda=True,
     ),
@@ -114,12 +114,12 @@ PROFILES: dict[str, Profile] = {
     "indicconformer": _chunked(2.0),
     "nemotron": Profile(streaming=True),
     "amd-npu": Profile(),
-    "fake": Profile(idle_seconds=0.0),
+    "fake": Profile(),
 }
 
 
 def profile(adapter: str) -> Profile:
-    return PROFILES.get(adapter, Profile(idle_seconds=0.0))
+    return PROFILES.get(adapter, Profile())
 
 
 def whisper_policy(model: str | None) -> DecodePolicy:

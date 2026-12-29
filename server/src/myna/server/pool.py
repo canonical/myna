@@ -13,6 +13,7 @@ cannot offer a second engine looks the same as it did before pools.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import dataclasses
 import logging
 from collections.abc import AsyncIterator, Sequence
@@ -216,6 +217,33 @@ class ModelPool:
             victim = max(idle, key=lambda e: e.life.idle_seconds())
             self._log.info("memory short for %s -> unloading idle %s", entry.pair, victim.pair)
             await victim.life.unload()
+
+    async def relieve(self, floor: int) -> None:
+        """Unload idle copies, longest idle first, while less than ``floor``
+        bytes of RAM are free (the same measure ``make_room`` uses). A copy in
+        use is never touched."""
+        while (short := shortfall(MemoryCost(ram=floor), self._memory)) is not None:
+            idle = [e for e in self._entries.values() if e.life.loaded and not e.life.busy]
+            if not idle:
+                return
+            victim = max(idle, key=lambda e: e.life.idle_seconds())
+            self._log.info("memory low (%s) -> unloading idle %s", short, victim.pair)
+            await victim.life.unload()
+
+    def watch_pressure(
+        self, floor: int, stop: asyncio.Event, *, interval: float = 5.0
+    ) -> list[asyncio.Future[None]]:
+        """Keep the models loaded, and unload them only when memory runs low,
+        not when a timer says they were idle."""
+
+        async def watch() -> None:
+            while not stop.is_set():
+                with contextlib.suppress(asyncio.TimeoutError):
+                    await asyncio.wait_for(stop.wait(), timeout=interval)
+                if not stop.is_set():
+                    await self.relieve(floor)
+
+        return [asyncio.ensure_future(watch())]
 
     def watch_idle(
         self,

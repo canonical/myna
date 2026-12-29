@@ -31,4 +31,4 @@ model:
     - large-v3-turbo-npu
 
 configurations:
-  sleep-idle-seconds: 300
+  sleep-idle-seconds: 0

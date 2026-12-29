@@ -553,7 +553,6 @@ def test_nemotron_install_activates_the_bundled_multilingual_model(tmp_path: Pat
     assert ran[-1] == "modelctl use-engine cpu --assume-yes --verbose", ran
     assert [c for c in ran if c.startswith("modelctl set --package")] == [
         "modelctl set --package verbose=false --assume-yes",
-        "modelctl set --package sleep-idle-seconds=300 --assume-yes",
         "modelctl set --package streaming=true --assume-yes",
     ], ran
 
