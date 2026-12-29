@@ -67,7 +67,15 @@ if [ "${1:-}" = measure ]; then
   foreign=$ROOT/results/foreign.txt
   exec_rc=0
   for try in $(seq "${PERF_NIGHTLY_ATTEMPTS:-3}"); do
+    # The hourly backup runs at hh:00, and an attempt that meets it is thrown
+    # away whole: start only when the last clean run's length fits before the
+    # next hour, else wait for hh:03.
+    estimate=$(cat "$ROOT/results/attempt-seconds" 2>/dev/null || echo "${PERF_NIGHTLY_EST_S:-2400}")
+    now=$(date +%s)
+    until_hour=$((3600 - now % 3600))
+    if [ "$until_hour" -lt $((estimate + 120)) ]; then sleep $((until_hour + 180)); fi
     while systemctl --user is-active --quiet backup.service; do sleep 20; done
+    began=$(date +%s)
     cp -f "$history" "$attempt" 2>/dev/null || : >"$attempt"
     : >"$foreign"
     sampler "$foreign" &
@@ -81,6 +89,7 @@ if [ "${1:-}" = measure ]; then
       *--update-baseline*) cp -f "$TREE/dev/perf-baseline-chug.json" "$ROOT/results/perf-baseline-chug.updated.json" ;;
     esac
     if [ ! -s "$foreign" ]; then
+      echo $(($(date +%s) - began)) >"$ROOT/results/attempt-seconds"
       [ -f "$attempt" ] && mv -f "$attempt" "$history"
       exit "$exec_rc"
     fi
