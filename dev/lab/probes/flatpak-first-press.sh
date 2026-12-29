@@ -83,11 +83,17 @@ if [ -x ./myna-desktop ]; then
     app=$(find ~/.local/share/flatpak/app/$APPID -path '*files/bin' -type d | head -n 1)
     cp ./myna-desktop "$app/myna-desktop" && log "the app's myna-desktop is the pushed one"
 fi
+# A pushed file named preload: the engines load their models at start, as --preload does.
+if [ -e ./preload ]; then
+    find ~/.local/share/flatpak -name 'myna-*.provider' -exec sed -i 's/--share-provider/--preload --share-provider/' {} +
+    log "preload: $(grep -rl --include='myna-*.provider' -e '--preload' ~/.local/share/flatpak | wc -l) provider files"
+fi
 # First press: the user speaks half a second after it and stops after the sentence, whatever
 # the daemon is doing. Nothing may be lost, however late the model comes.
 clear_field
 was=$(owned && echo up || echo down)
 T0=$(now); press
+( until_state recording 40 > out/first-recording.txt ) &
 ( sleep 0.5; clip_once en-sentence.wav ) &
 sleep 7
 T1=$(now); press
@@ -112,6 +118,8 @@ for _ in $(seq 100); do [ -n "$(typed)" ] && { t_text=$(since); break; }; sleep 
 log "$cycle press (daemon $was): key -> recording ${t_rec}s after $attempts press(es); stop key -> idle ${t_idle}s, -> text ${t_text}s"
 log "$cycle press text: '$(typed)'"
 sleep 2
+sleep 35
+log "cold first press (daemon $was): key -> recording $(cat out/first-recording.txt)s"
 snapshot first-press
 journalctl --user --no-pager -o cat > out/journal.txt 2>&1
 flatpak kill "$APPID" 2>/dev/null
