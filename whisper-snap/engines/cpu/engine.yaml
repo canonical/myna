@@ -29,4 +29,4 @@ configurations:
   compute-type: auto
   # Progressive commits as you speak; the amd-npu engine has no such mode.
   streaming: false
-  sleep-idle-seconds: 300
+  sleep-idle-seconds: 0

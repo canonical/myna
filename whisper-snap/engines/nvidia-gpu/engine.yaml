@@ -38,4 +38,4 @@ configurations:
   compute-type: float16
   # Progressive commits as you speak; the amd-npu engine has no such mode.
   streaming: false
-  sleep-idle-seconds: 600
+  sleep-idle-seconds: 0

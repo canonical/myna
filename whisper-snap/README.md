@@ -204,7 +204,7 @@ memory (and most of the GPU VRAM); the next request reloads it (you'll see a
 brief "loading…" via `progress.phase`). Tune or disable it:
 
 ```shell
-sudo myna-whisper.whisper set sleep-idle-seconds=600   # default 300; 0 = never unload
+sudo myna-whisper.whisper set sleep-idle-seconds=600   # default 0 = never on a timer, only when memory is low
 sudo snap restart myna-whisper.server
 ```
 

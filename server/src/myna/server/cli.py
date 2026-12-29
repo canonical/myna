@@ -166,7 +166,19 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="the id --share-provider publishes (default: the snap's name)",
     )
-    parser.add_argument("--preload", action="store_true", help="load the model at startup")
+    parser.add_argument(
+        "--preload",
+        action="store_true",
+        default=os.environ.get("MYNA_PRELOAD") == "1",
+        help="load the model at startup (MYNA_PRELOAD=1 sets it: a daemon names the "
+        "engines its setups use)",
+    )
+    parser.add_argument(
+        "--memory-floor-mb",
+        type=int,
+        default=1024,
+        help="with no idle timer, unload idle models once less than this much RAM is free",
+    )
     parser.add_argument(
         "--restart-if-late-device",
         type=Path,
@@ -632,6 +644,8 @@ async def serve(args: argparse.Namespace) -> None:
         monitors: list[asyncio.Future[None]] = []
         if (args.sleep_idle_seconds or 0) > 0:
             monitors = pool.watch_idle(args.sleep_idle_seconds, args.idle_action, stop, log=log)
+        elif args.idle_action == "unload":
+            monitors = pool.watch_pressure(args.memory_floor_mb * 2**20, stop)
 
         # Under socket activation systemd owns the socket and hands it to us; we
         # don't bind/chmod/unlink the path (it manages those).

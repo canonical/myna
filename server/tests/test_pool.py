@@ -502,3 +502,49 @@ async def test_the_copy_idle_the_longest_is_the_one_unloaded():
     assert (adapters["a"].unloaded, adapters["b"].unloaded) == (0, 1)
     assert adapters["c"].ran == 1
     assert sink.events == []
+
+
+class FreeRam:
+    """A memory probe that reads what a test says is free, in MB."""
+
+    def __init__(self, mb):
+        self.mb = mb
+
+    def free_ram(self):
+        return self.mb * 2**20
+
+    def free_vram(self):
+        return None
+
+
+async def test_idle_copies_unload_only_while_memory_is_under_the_floor(monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(lifecycle.time, "monotonic", lambda: now[0])
+    cpu, gpu = StubAdapter(device="cpu"), StubAdapter(device="gpu")
+    memory = FreeRam(4096)
+    pool = ModelPool([(cpu, CPU, None), (gpu, GPU, None)], default=GPU, memory=memory)
+    await run(pool.route("base@cpu"))
+    now[0] += 100
+    await run(pool.route("base@gpu"))
+    now[0] += 100
+
+    await pool.relieve(1024 * 2**20)
+    assert (cpu.unloaded, gpu.unloaded) == (0, 0), "plenty free: nothing is released on a timer"
+
+    memory.mb = 512
+    await pool.relieve(1024 * 2**20)
+    assert (cpu.unloaded, gpu.unloaded) == (1, 1), "short: the idle ones go, longest idle first"
+
+
+async def test_a_copy_in_use_is_never_unloaded_for_memory():
+    cpu, gpu = StubAdapter(device="cpu"), StubAdapter(device="gpu")
+    gpu.gate = asyncio.Event()
+    pool = ModelPool([(cpu, CPU, None), (gpu, GPU, None)], default=GPU, memory=FreeRam(100))
+    task = asyncio.ensure_future(run(pool.route("base@gpu")))
+    await asyncio.sleep(0)
+
+    await pool.relieve(1024 * 2**20)
+
+    assert gpu.unloaded == 0
+    gpu.gate.set()
+    await task

@@ -607,3 +607,16 @@ async def test_preload_loads_after_the_bind_so_a_capability_scan_is_answered(tmp
     task.cancel()
     with contextlib.suppress(asyncio.CancelledError):
         await task
+
+
+def test_a_daemon_asks_an_engine_to_preload_through_the_environment(monkeypatch):
+    base = ["--socket", "/tmp/x.sock", "--adapter", "fake"]
+    monkeypatch.delenv("MYNA_PRELOAD", raising=False)
+    assert build_parser().parse_args(base).preload is False
+    monkeypatch.setenv("MYNA_PRELOAD", "1")
+    assert build_parser().parse_args(base).preload is True
+
+
+def test_with_no_idle_timer_the_models_stay_until_memory_runs_low():
+    args = build_parser().parse_args(["--socket", "/tmp/x.sock", "--adapter", "fake"])
+    assert args.memory_floor_mb == 1024
