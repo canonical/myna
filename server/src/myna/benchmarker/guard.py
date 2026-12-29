@@ -313,8 +313,18 @@ COMPETING_CPU_BUSY_FRACTION = 0.05
 _CPU_SAMPLE_SECONDS = 0.3
 
 
+def _shares_cpus(pid: int, mine: set[int]) -> bool:
+    """Whether ``pid`` may run on any of ``mine``: a server pinned to other cores
+    (the other half of a split machine) takes nothing from the measured ones."""
+    try:
+        return bool(os.sched_getaffinity(pid) & mine)
+    except OSError:
+        return True  # gone, or not ours to read: assume the worst
+
+
 def _find_competing(me: int) -> list[tuple[int, str]]:
     found: list[tuple[int, str]] = []
+    mine = os.sched_getaffinity(0)
     for entry in Path("/proc").iterdir():
         if not entry.name.isdigit():
             continue
@@ -326,7 +336,7 @@ def _find_competing(me: int) -> list[tuple[int, str]]:
         except OSError:
             continue  # raced with exit, or not ours to read
         cmd = cmdline.replace("\0", " ").strip()
-        if any(marker in cmd for marker in COMPETING_PROCESS_MARKERS):
+        if any(marker in cmd for marker in COMPETING_PROCESS_MARKERS) and _shares_cpus(pid, mine):
             found.append((pid, cmd[:120]))
     return sorted(found)
 
