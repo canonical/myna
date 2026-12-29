@@ -69,9 +69,11 @@ WHISPER_CUDA_COMPUTE_TYPE = "float16"
 class Profile:
     streaming: bool = False
     # Seconds idle before the weights unload, per device where it differs; 0 is
-    # never: the weights then unload only when memory runs low (--memory-floor-mb).
+    # never: the weights then unload only when RAM runs low (--memory-floor-mb).
+    # A GPU keeps a timer: the floor reads RAM, and video memory is shared with
+    # games and other GPU users.
     idle_seconds: float = 0.0
-    idle_seconds_by_device: dict[str, float] = field(default_factory=dict)
+    idle_seconds_by_device: dict[str, float] = field(default_factory=lambda: {CUDA: 300.0})
     # SilenceCut chunked commit (parakeet, indicconformer, funasr).
     stream_arm_s: float | None = None
     stream_silence_cut_s: float | None = None
@@ -101,6 +103,7 @@ def _chunked(cadence: float) -> Profile:
 
 PROFILES: dict[str, Profile] = {
     "whisper": Profile(
+        idle_seconds_by_device={CUDA: 600.0},
         cuda_min_version=(12, 0),
         also_cpu_on_cuda=True,
     ),

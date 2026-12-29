@@ -38,10 +38,10 @@ def test_whisper_policy_follows_the_model(model, compute, condition, vad):
     )
 
 
-def test_whisper_on_cuda_defaults_to_float16_and_never_unloads_on_a_timer():
+def test_whisper_on_cuda_defaults_to_float16_and_the_gpu_idle():
     args = resolved("--model", "tiny", "--device", "cuda")
 
-    assert (args.compute_type, args.sleep_idle_seconds) == ("float16", 0.0)
+    assert (args.compute_type, args.sleep_idle_seconds) == ("float16", 600.0)
 
 
 def test_flags_beat_the_profile_including_an_explicit_zero():
@@ -287,3 +287,10 @@ def test_print_config_prefers_the_file_over_the_profile(tmp_path):
 
 def test_print_config_needs_no_socket():
     assert build_parser().parse_args(["--print-config"]).socket is None
+
+
+def test_a_gpu_keeps_an_idle_timer_and_the_cpu_and_npu_engines_do_not():
+    assert resolved("--adapter", "parakeet", "--device", "cuda").sleep_idle_seconds == 300.0
+    assert resolved("--adapter", "parakeet", "--device", "cpu").sleep_idle_seconds == 0
+    assert resolved("--adapter", "fake").sleep_idle_seconds == 0
+    assert resolved("--adapter", "amd-npu").sleep_idle_seconds == 0

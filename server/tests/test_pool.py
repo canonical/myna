@@ -161,7 +161,7 @@ async def test_each_pair_ages_on_its_own_clock(monkeypatch):
 
     await run(pool.route("base@cpu"))
     await run(pool.route("base@gpu"))
-    now[0] += 100
+    now[0] += 400
     await run(pool.route("base@gpu"))
     now[0] += 50
 
@@ -524,9 +524,9 @@ async def test_idle_copies_unload_only_while_memory_is_under_the_floor(monkeypat
     memory = FreeRam(4096)
     pool = ModelPool([(cpu, CPU, None), (gpu, GPU, None)], default=GPU, memory=memory)
     await run(pool.route("base@cpu"))
-    now[0] += 100
+    now[0] += 400
     await run(pool.route("base@gpu"))
-    now[0] += 100
+    now[0] += 400
 
     await pool.relieve(1024 * 2**20)
     assert (cpu.unloaded, gpu.unloaded) == (0, 0), "plenty free: nothing is released on a timer"
@@ -548,3 +548,19 @@ async def test_a_copy_in_use_is_never_unloaded_for_memory():
     assert gpu.unloaded == 0
     gpu.gate.set()
     await task
+
+
+async def test_a_copy_used_a_moment_ago_is_not_unloaded_for_memory(monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(lifecycle.time, "monotonic", lambda: now[0])
+    gpu = StubAdapter(device="gpu")
+    pool = ModelPool([(gpu, GPU, None)], default=GPU, memory=FreeRam(100))
+    await run(pool.route("base@gpu"))
+    now[0] += 1
+
+    await pool.relieve(1024 * 2**20)
+    assert gpu.unloaded == 0
+
+    now[0] += 400
+    await pool.relieve(1024 * 2**20)
+    assert gpu.unloaded == 1
