@@ -45,12 +45,13 @@ SETTINGS=$!
 sleep 12
 kill -0 $SETTINGS 2>/dev/null || fail "Settings is not running"
 snapshot 1-settings
+log "wizard or settings: $(grep onboarding out/settings.log | cut -c1-200 | tr '\n' ';')"
 mapfile -t BEFORE < <(cat steps-before.txt 2>/dev/null || echo dump)
 OUT_DIR=$PWD/out APP_PID=$SETTINGS timeout 120 python3 shot-driver.py "${BEFORE[@]}" > out/settings-before.txt 2>&1
 log "before: $(tail -n 4 out/settings-before.txt | tr '\n' ' ' | cut -c1-400)"
 grep -q "cannot set up the shortcut" out/settings-before.txt && fail "Settings still says the desktop cannot set up the shortcut"
 snapshot 2-before
-PRESS_DEFAULT="activate:Set up"; [ "$LAB_DESKTOP" = kde ] && PRESS_DEFAULT=request
+PRESS_DEFAULT="activate:Set up"
 mapfile -t PRESS < <(cat steps-press.txt 2>/dev/null || echo "$PRESS_DEFAULT")
 if [ "${PRESS[0]}" = request ]; then
     # Settings' first page is onboarding, which an image without IBus holds at
