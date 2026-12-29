@@ -169,7 +169,7 @@ edited=''
 for attempt in 1 2 3; do
     if nshot waitfor:"Add Setup" "click:As spoken@list item" waitfor:"Delete Setup" \
         "click:speech model, choose another or open its settings" "popclick:Model Settings" \
-        "waittext:$ROW@text=300" shot:$S/03-model-settings.png \
+        "waittext:$ROW@text=0" shot:$S/03-model-settings.png \
         "click:$ROW@text" "key:ctrl+a" "type:450" key:Return \
         "$(poll "grep -qx 'sleep-idle-seconds = 450' $FILE")" shot:$S/04-applied.png; then
         edited=1; break

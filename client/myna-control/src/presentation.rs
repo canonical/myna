@@ -188,7 +188,7 @@ pub fn metadata_for(key: &str, value: &ConfigValue) -> PresentationMetadata {
         "sleep-idle-seconds" => known(
             &gettext("Unload when idle (seconds)"),
             &gettext(
-                "Unload the inference service after this many idle seconds; zero disables the delay.",
+                "Unload the inference service after this many idle seconds; zero unloads it only when memory runs low.",
             ),
             ControlType::Number,
             Validation::NonNegativeInteger,

@@ -37,6 +37,11 @@ if TYPE_CHECKING:
     from myna.testbed.adapter import Adapter, Candidate
 
 
+# What an idle copy is spared before memory can unload it: as long as the idle
+# timer it replaces, so the reload that follows is never more frequent than it was.
+IDLE_GRACE_S = 300.0
+
+
 class PooledPair:
     """The service for one pair: what ``ModelPool.route`` hands the transport."""
 
@@ -218,12 +223,17 @@ class ModelPool:
             self._log.info("memory short for %s -> unloading idle %s", entry.pair, victim.pair)
             await victim.life.unload()
 
-    async def relieve(self, floor: int) -> None:
+    async def relieve(self, floor: int, grace: float = IDLE_GRACE_S) -> None:
         """Unload idle copies, longest idle first, while less than ``floor``
         bytes of RAM are free (the same measure ``make_room`` uses). A copy in
-        use is never touched."""
+        use, or idle for less than ``grace`` seconds, is never touched: one
+        that just finished a session would be loaded again for the next."""
         while (short := shortfall(MemoryCost(ram=floor), self._memory)) is not None:
-            idle = [e for e in self._entries.values() if e.life.loaded and not e.life.busy]
+            idle = [
+                e
+                for e in self._entries.values()
+                if e.life.loaded and not e.life.busy and e.life.idle_seconds() >= grace
+            ]
             if not idle:
                 return
             victim = max(idle, key=lambda e: e.life.idle_seconds())

@@ -1948,8 +1948,8 @@ msgstr ""
 
 #: ../myna-control/src/presentation.rs:191
 msgid ""
-"Unload the inference service after this many idle seconds; zero disables the "
-"delay."
+"Unload the inference service after this many idle seconds; zero unloads it "
+"only when memory runs low."
 msgstr ""
 
 #: ../myna-control/src/presentation.rs:198
