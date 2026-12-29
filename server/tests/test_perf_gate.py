@@ -330,3 +330,60 @@ def test_a_plain_cpus_instructions_still_read():
         "1234567,,instructions:u,100,100.00,0.5,insn per cycle\n12,,context-switches,100,100.00,,\n"
     )
     assert perf_gate.parse_perf(plain) == {"instructions": 1234567.0, "context-switches": 12.0}
+
+
+def _fleurs(tmp_path: Path, clips: int, seconds: float) -> Path:
+    import wave
+
+    src = tmp_path / "fleurs"
+    (src / "audio").mkdir(parents=True)
+    items = []
+    for i in range(clips):
+        with wave.open(str(src / f"audio/c{i}.wav"), "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(16000)
+            w.writeframes(b"\x01\x00" * int(16000 * seconds))
+        items.append(
+            {
+                "id": f"c{i}",
+                "path": f"audio/c{i}.wav",
+                "text": f"clip {i}",
+                "duration_seconds": seconds,
+                "language": "en",
+                "category": "read",
+            }
+        )
+    (src / "manifest.json").write_text(json.dumps({"clips": items}))
+    return src
+
+
+def _seconds(path: Path) -> float:
+    import wave
+
+    with wave.open(str(path)) as w:
+        return w.getnframes() / w.getframerate()
+
+
+def test_the_dictation_corpus_has_a_clip_under_the_batch_arm_point_and_one_over(tmp_path):
+    got = perf_gate.corpus(_fleurs(tmp_path, 8, 5.0), tmp_path / "out", 8, 10.0)
+
+    assert _seconds(got.dictation_short) == 15.0
+    assert _seconds(got.dictation) == 30.0
+    assert _seconds(got.dictation_short) < 30.0 <= _seconds(got.dictation)
+
+
+def test_an_old_corpus_without_the_short_dictation_clip_is_rebuilt(tmp_path):
+    src = _fleurs(tmp_path, 8, 5.0)
+    first = perf_gate.corpus(src, tmp_path / "out", 8, 10.0)
+    first.dictation_short.unlink()
+
+    again = perf_gate.corpus(src, tmp_path / "out", 8, 10.0)
+
+    assert again.dictation_short.exists()
+
+
+def test_both_dictation_batch_rows_are_judged_and_run_on_the_batch_server():
+    assert perf_gate.JUDGED["dictation-batch"] == perf_gate.JUDGED["dictation-batch-long"]
+    assert "dictation-batch-long" in perf_gate.JOURNEYS
+    assert "dictation-batch-long" in perf_gate.CLIENT_JOURNEYS
