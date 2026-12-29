@@ -435,7 +435,23 @@ ibus_restart() {
     session_env
     before=$(ibus address)
     ibus restart >/dev/null 2>&1
-    wait_until 20 sh -c "[ \"\$(ibus address)\" != '$before' ] && ibus engine >/dev/null"
+    wait_until 20 sh -c "[ \"\$(ibus address)\" != '$before' ] && ibus engine >/dev/null" && return 0
+    ibus_restart_evidence "$before"
+    return 1
+}
+# What a restart that never came back leaves: whether the daemon ran at all
+# (twice a GNOME session's IBus service ended and never started again, with
+# no engine involved), the unit's last result, and the CLI's own answer.
+ibus_restart_evidence() {
+    local unit=org.freedesktop.IBus.session.GNOME.service
+    {
+        echo "address before: $1; now: $(ibus address 2>&1)"
+        echo "ibus engine: $(ibus engine 2>&1)"
+        pgrep -u "$(id -u)" -ax 'ibus-daemon|ibus-engine.*' || echo "no ibus process"
+        systemctl --user show -p ActiveState,SubState,Result,ExecMainStatus,NRestarts "$unit" 2>&1
+        journalctl --user --no-pager -o short-precise -n 40 -u "$unit" 2>&1
+        ls -la "$HOME/.config/ibus/bus" 2>&1
+    } > "$HOME/myna-shot/out/ibus-restart.txt" 2>&1
 }
 
 # The virtual microphone's node id. On PipeWire 1.6 wpctl files a loopback's
