@@ -70,6 +70,7 @@ _SUSTAIN_LOUD = 50
 CONFIRMED_AFTER = 3
 PROBE_EVERY = 3
 UNSURE_BELOW = 0.85
+HOLD_S = 30.0
 CONFIRMATION_TTL_S = 24 * 3600.0
 
 PARAKEET_LANGUAGES = frozenset(
@@ -319,7 +320,8 @@ class LanguageGuard:
         ``UNSURE_BELOW``."""
         self._detect = detect
         self._deferred = deferred
-        self._pending: tuple[list[NDArray[np.int16]], Detect] | None = None
+        self._held: list[bytes] = []
+        self._held_samples = 0
         self._burst_detect = burst_detect
         self._first_fed: float | None = None
         self._fed = 0
@@ -333,10 +335,19 @@ class LanguageGuard:
         self.language: str | None = None
 
     @property
+    def deferred(self) -> bool:
+        return self._deferred
+
+    @property
     def marker(self) -> str:
         return f"[{language_name(self.language or '')} speech]"
 
     def feed(self, pcm: bytes) -> None:
+        if self._deferred:
+            if self._held_samples < HOLD_S * RATE:
+                self._held.append(pcm)
+                self._held_samples += len(pcm) // 2
+            return
         if self._started:
             return
         if self._first_fed is None:
@@ -362,9 +373,6 @@ class LanguageGuard:
                 else self._detect
             )
             windows = [audio[:step], audio[step : 2 * step], audio[step // 2 : step // 2 + step]]
-            if self._deferred:
-                self._pending = (windows, detect)
-                return
             self._task = asyncio.ensure_future(self._decide(windows, detect))
 
     def _find_onset(self) -> None:
@@ -420,12 +428,13 @@ class LanguageGuard:
         itself: ``confidence`` is the mean probability of the tokens it chose.
         Speech in a language Parakeet cannot follow decodes to low-probability
         garbage; a decode that chose no token has nothing to warn about."""
-        if self._pending is None or confidence is None or confidence >= UNSURE_BELOW:
+        if not self._held or confidence is None or confidence >= UNSURE_BELOW:
             return
-        windows, detect = self._pending
-        self._pending = None
-        burst = self._burst_detect
-        await self._decide(windows, burst if burst is not None else detect)
+        log.info("language guard: the decode's confidence was %.3f", confidence)
+        held, self._held, self._deferred = self._held, [], False
+        for pcm in held:
+            self.feed(pcm)
+        await self.settled()
 
     async def settled(self) -> str | None:
         """The verdict, once the detector has had its say."""

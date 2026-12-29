@@ -1560,7 +1560,7 @@ class ParakeetAdapter:
                 emit,
                 bias=bias,
                 lost=lost,
-                chosen=chosen,
+                chosen=chosen if guard is not None and guard.deferred else None,
                 timestamp_granularity=config.timestamp_granularity,
                 collected_segments=segments,
             )
@@ -1602,7 +1602,7 @@ class ParakeetAdapter:
         *,
         bias: KeywordBias | None = None,
         lost: list[float],
-        chosen: list[float],
+        chosen: list[float] | None,
         timestamp_granularity: str | None = None,
         collected_segments: list[Segment] | None = None,
     ) -> str | None:
