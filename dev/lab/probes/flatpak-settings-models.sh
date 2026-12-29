@@ -57,7 +57,7 @@ open_row() {
     fail "no focus on '$1' after 80 tabs"; return 1
 }
 # steps.txt: batches of driver steps separated by a line of "---"; Settings is
-# photographed after each batch; `open:ROW` Tabs to a list row and presses it (the driver's own shot needs X11).
+# photographed after each batch; `keys:A B` presses keys, `open:ROW` Tabs to a list row and presses it (the driver's own shot needs X11).
 n=0; batch=()
 run_batch() {
     [ "${#batch[@]}" -gt 0 ] || return 0
@@ -72,6 +72,7 @@ run_batch() {
 while IFS= read -r line; do
     case $line in
         ---) run_batch ;;
+        keys:*) run_batch; for k in ${line#keys:}; do key "$k"; sleep 0.5; done; sleep 2 ;;
         open:*) run_batch; open_row "${line#open:}"; sleep 3 ;;
         *) batch+=("$line") ;;
     esac

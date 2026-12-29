@@ -776,6 +776,17 @@ fn the_chip_names_the_model_the_daemon_says_it_uses() {
         ui.set_default_model(Some("myna-parakeet".to_owned()));
         assert_eq!(name(&ui), "Parakeet");
         assert_eq!(checked(&ui), ["Same as everyone (Parakeet)"]);
+        let own = model_list(
+            &ui,
+            "clean-and-tidy",
+            Some("myna-whisper"),
+            &gtk::Popover::new(),
+        );
+        let labels: Vec<_> = radios(own.upcast_ref())
+            .iter()
+            .map(|r| r.label().unwrap_or_default().to_string())
+            .collect();
+        assert_eq!(labels[0], "Same as everyone (Parakeet)", "{labels:?}");
         ui.set_default_model(None);
         assert_eq!(name(&ui), "No speech model");
         assert_eq!(checked(&ui), ["Same as everyone (No speech model)"]);
