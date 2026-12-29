@@ -39,6 +39,19 @@ for side in A B; do
     measure_build "$WORK/$side" "$WORK/bin-$side"
 done
 
+# The detector as each side's tree ships it: the shared export, plus the
+# language probe the tree carries beside it (the snap's layout), if any.
+guard_for() { # side
+    local det="$LAB_HOME/.cache/myna/models/whisper-base-lid-onnx" dir="$WORK/guard-$1"
+    [ "${LAB_GUARD:-export}" = none ] && { echo none; return; }
+    as_lab_user mkdir -p "$dir"
+    for f in "$det"/*; do as_lab_user ln -sf "$f" "$dir"/; done
+    if [ -f "$WORK/$1/dev/language-detector/language-probe.json" ]; then
+        as_lab_user cp "$WORK/$1/dev/language-detector/language-probe.json" "$dir/"
+    fi
+    echo "$dir"
+}
+
 cd "$REPO_DIR"
 gate_run() { # side label
     local rc=0
@@ -47,7 +60,7 @@ gate_run() { # side label
             python dev/perf_gate.py --tree "$WORK/$1" --bin-dir "$WORK/bin-$1" \
             --journeys "$JOURNEYS" --no-baseline-check --label "$2" \
             --corpus corpus/perf-src --metrics-out "$HERE/out/ab-$2.json" \
-            --guard-model "$([ "${LAB_GUARD:-export}" = none ] && echo none || echo "$LAB_HOME/.cache/myna/models/whisper-base-lid-onnx")" \
+            --guard-model "$(guard_for "$1")" \
             2>&1 | tee -a "$HERE/out/ab-$2.out"
         rc=${PIPESTATUS[0]}
         # 3 is the gate refusing an unfit machine (load, governor): a moment may fix it.
