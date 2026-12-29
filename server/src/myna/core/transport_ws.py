@@ -305,7 +305,11 @@ def _bind_atomic_unix(path: Path) -> socket.socket:
     clients could not reach it through a 0700 root directory."""
     mode = 0o666 if os.geteuid() == 0 else 0o600
     if path.parent and str(path.parent) not in ("", "."):
-        path.parent.mkdir(mode=0o755 if mode & 0o007 else 0o700, parents=True, exist_ok=True)
+        parent_mode = 0o755 if mode & 0o007 else 0o700
+        created = not path.parent.exists()
+        path.parent.mkdir(mode=parent_mode, parents=True, exist_ok=True)
+        if created:
+            path.parent.chmod(parent_mode)
     staging = Path(f"{path}.tmp")
     for candidate in (staging, path):
         if candidate.exists() or candidate.is_symlink():

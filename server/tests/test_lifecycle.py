@@ -2,6 +2,7 @@
 memory-pressure detection (T10). No model or sockets."""
 
 import asyncio
+import os
 import platform
 import socket
 from pathlib import Path
@@ -186,8 +187,12 @@ def test_a_root_socket_gets_a_parent_user_clients_can_reach(tmp_path, monkeypatc
     from myna.core import transport_ws
 
     monkeypatch.setattr(transport_ws.os, "geteuid", lambda: 0)
+    previous = os.umask(0o077)
     path = tmp_path / "provider" / "svc.sock"
-    sock = transport_ws._bind_atomic_unix(path)
+    try:
+        sock = transport_ws._bind_atomic_unix(path)
+    finally:
+        os.umask(previous)
     try:
         assert (path.parent.stat().st_mode & 0o777) == 0o755
         assert (path.stat().st_mode & 0o777) == 0o666
