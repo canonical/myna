@@ -1,0 +1,103 @@
+#!/bin/bash
+# Lab probe (Xfce, KDE): what a dictation key costs after a real logout and
+# login. The first press runs the command a desktop shortcut runs (the
+# daemon's Toggle by gdbus; on Xfce a real Super+T on the virtual keyboard,
+# bound in xfconf as Settings binds it). The clip starts playing at the press,
+# so a daemon that is slow to listen drops the first words. Then a second
+# cycle with the daemon warm. Times are seconds from the press.
+# Push: flatpak-lib.sh field-app.py uinput-keys.py en-sentence.wav.
+#       Run with BINS=none FP_PREBUILT=1 FP_GNOME=50.
+# shellcheck disable=SC2012,SC2016,SC2024,SC2086 # remote quoting, word lists
+cd ~/lab || exit 1
+# shellcheck source=dev/lab/probes/flatpak-lib.sh
+source ./flatpak-lib.sh
+APPID=com.canonical.Myna
+DAEMON=com.canonical.Myna.Dictation
+OBJ=/com/canonical/Myna/Dictation
+TOGGLE="gdbus call --session --dest $DAEMON --object-path $OBJ --method $DAEMON.Toggle"
+FAILED=0
+now() { date +%s.%N; }
+owned() { gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+    --method org.freedesktop.DBus.NameHasOwner $DAEMON 2>/dev/null | grep -q true; }
+state() { owned || { echo none; return; }
+    gdbus call --session --dest $DAEMON --object-path $OBJ --method org.freedesktop.DBus.Properties.Get $DAEMON State 2>/dev/null \
+        | sed -E "s/^\(<'?([^'>]*)'?>,\)$/\1/"; }
+since() { awk -v a="$(now)" -v b="$T0" 'BEGIN { printf "%.2f", a - b }'; }
+until_state() { # STATE LIMIT_S: seconds since T0 when reached, or "never"
+    local end
+    end=$(awk -v a="$(now)" -v l="$2" 'BEGIN { printf "%.3f", a + l }')
+    while awk -v a="$(now)" -v e="$end" 'BEGIN { exit !(a < e) }'; do
+        [ "$(state)" = "$1" ] && { since; return; }
+        sleep 0.05
+    done
+    echo never
+}
+key() { timeout 5 sh -c "echo $1 > keys.fifo"; }
+
+mkfifo keys.fifo
+sudo setsid python3 uinput-keys.py keys.fifo > out/uinput.log 2>&1 < /dev/null &
+for _ in $(seq 100); do grep -qx ready out/uinput.log 2>/dev/null && break; sleep 0.1; done
+
+# The autostart the portal writes, on a desktop that has one.
+session_env
+flatpak permission-set background background "$APPID" yes
+gdbus call --session --dest $DAEMON --object-path $OBJ --method org.freedesktop.DBus.Properties.Get $DAEMON State > /dev/null 2>&1
+flatpak run --command=sh "$APPID" -c '
+gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop \
+    --method org.freedesktop.portal.Background.RequestBackground "" \
+    "{\"reason\": <\"Dictation\">, \"autostart\": <true>, \"background\": <true>, \"commandline\": <[\"myna-desktop\", \"--spawn-providers\", \"/app/engines\"]>}"' > out/background.txt 2>&1
+sleep 3
+log "autostart file: $(ls ~/.config/autostart 2>&1 | tr '\n' ' ')"
+flatpak kill "$APPID" 2>/dev/null; sleep 2
+
+if [ "$LAB_DESKTOP" = xubuntu ]; then
+    log "logout and login"
+    sudo loginctl terminate-user "$USER"; sleep 5
+    sudo systemctl restart display-manager
+    for _ in $(seq 120); do systemctl --user show-environment 2>/dev/null | grep -qE '^(WAYLAND_DISPLAY|DISPLAY)=' && break; sleep 1; done
+    session_env
+    sleep 25
+    log "after login: daemon owned=$(owned && echo yes || echo no) state=$(state)"
+fi
+field_up; clear_field
+mic_default || { FAILED=1; log "FAIL: no virtual mic"; exit 1; }
+if [ "$LAB_DESKTOP" = xubuntu ]; then
+    xfconf-query -c xfce4-keyboard-shortcuts -n -t bool -p /commands/custom/override -s true
+    xfconf-query -c xfce4-keyboard-shortcuts -n -t string -p '/commands/custom/<Super><Alt>t' -s "$TOGGLE"
+    sleep 2
+    log "xfconf: $(xfconf-query -c xfce4-keyboard-shortcuts -lv 2>&1 | grep -E 'custom/(override|<Super><Alt>t)' | tr -s ' ' | tr '\n' ';')"
+    log "xfsettingsd: $(pgrep -x xfsettingsd | tr '\n' ' ')"
+fi
+press() { if [ "$LAB_DESKTOP" = xubuntu ]; then key super+alt+t; else sh -c "$TOGGLE" > /dev/null; fi; }
+
+# KDE: the daemon as autostart leaves it, up with its engines, after IBus is the input method.
+if [ "$LAB_DESKTOP" = kde ]; then
+    gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+        --method org.freedesktop.DBus.StartServiceByName $DAEMON 0 > /dev/null
+    waiting() { local n=$1; shift; for _ in $(seq "$n"); do "$@" && return 0; sleep 1; done; return 1; }
+    waiting 60 sh -c "ls $XDG_RUNTIME_DIR/app/$APPID/providers/*/speech.sock 2>/dev/null | wc -l | grep -q '^2$'"
+    log "daemon preloaded: state=$(state)"
+fi
+for cycle in first second; do
+    clear_field
+    was=$(owned && echo up || echo down)
+    T0=$(now); attempts=0; t_rec=never
+    while [ "$attempts" -lt 2 ] && [ "$t_rec" = never ]; do
+        attempts=$((attempts + 1)); press
+        t_rec=$(until_state recording 40)
+    done
+    ( sleep 0.5; clip_once en-sentence.wav ) &
+    sleep 8
+    T0=$(now); press
+    t_idle=$(until_state idle 30)
+    t_text=never
+    for _ in $(seq 100); do [ -n "$(typed)" ] && { t_text=$(since); break; }; sleep 0.1; done
+    log "$cycle press (daemon $was): key -> recording ${t_rec}s after $attempts press(es); stop key -> idle ${t_idle}s, -> text ${t_text}s"
+    log "$cycle press text: '$(typed)'"
+    sleep 2
+done
+snapshot first-press
+journalctl --user --no-pager -o cat > out/journal.txt 2>&1
+flatpak kill "$APPID" 2>/dev/null
+log "done$([ "$FAILED" = 0 ] || echo ", with failures")"
+exit "$FAILED"
