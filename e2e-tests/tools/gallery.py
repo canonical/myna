@@ -43,6 +43,9 @@ def column(name):
 def collect(root):
     """{suite: {checkpoint: {set: path}}} of the downloaded artifacts."""
     suites = defaultdict(lambda: defaultdict(dict))
+    # A run that kept no screenshots (a targeted one) downloads no folder.
+    if not Path(root).is_dir():
+        return suites
     for folder in sorted(Path(root).iterdir()):
         match = ARTIFACT.fullmatch(folder.name)
         if not match:
