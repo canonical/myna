@@ -120,8 +120,11 @@ def settled(
     """Whether a session's field has been still for ``quiet`` seconds since the
     stop: a change that came long before the stop (the text of a long clip stops
     growing while it is still being spoken) says nothing about the final text,
-    which lands after the stop."""
-    return bool(events) and now - max(events[-1][0], stopped) > quiet
+    which lands after the stop. An empty field is no text: the clear that
+    precedes a session fires a change of its own, and the final text of a
+    session that committed nothing before the stop lands seconds later."""
+    texts = [e for e in events if e[1].strip()]
+    return bool(texts) and now - max(texts[-1][0], stopped) > quiet
 
 
 def profile_marks(session: int, stop_mono: int, stopped: float, last: float, first: float) -> None:
