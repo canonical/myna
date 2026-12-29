@@ -480,6 +480,25 @@ def test_a_language_heard_three_times_stops_being_listened_for_except_one_sessio
     assert [rest.due("en") for _ in range(9)] == [False, False, True] * 3
 
 
+def test_a_probe_that_met_an_empty_session_is_owed_to_the_next_one():
+    rest, _ = _rest()
+    _sessions(rest, 3)
+    assert [rest.due("en") for _ in range(2)] == [False, False]
+    assert rest.due("en")
+    rest.refund("en")
+    assert rest.due("en")
+    rest.heard("en", True)
+    assert [rest.due("en") for _ in range(3)] == [False, False, True]
+
+
+def test_a_refund_without_a_probe_changes_nothing():
+    rest, _ = _rest()
+    _sessions(rest, 3)
+    assert not rest.due("en")
+    rest.refund("en")
+    assert [rest.due("en") for _ in range(2)] == [False, True]
+
+
 def test_a_first_window_outside_the_languages_makes_every_session_listen_again():
     rest, _ = _rest()
     _sessions(rest, 3)
