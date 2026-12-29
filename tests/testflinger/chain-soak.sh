@@ -10,6 +10,8 @@
 #   SOAK_ENGINE         parakeet (default) or whisper
 #   SOAK_HOURS          the whole soak, default 4
 #   SOAK_SEGMENT_HOURS  one job's share, default 2
+#   SOAK_KEEP_MACHINE   non-empty: segments after the first skip provisioning
+#   TEST_SECS_SEGMENT   override a segment's suite limit (default hours + 75 min)
 # Results land in out/soak/artifacts/: segment-N/ per job and joined/.
 # Exit 0 when every segment ran and no process drifted over the limit.
 set -uo pipefail
@@ -36,8 +38,11 @@ for hours in "${LENGTHS[@]}"; do
     n=$((n + 1))
     echo "chain-soak: segment $n of ${#LENGTHS[@]}, $hours h of $ENGINE"
     # Setup (packages, toolchain, models, build) takes up to 75 minutes.
-    secs=$(awk -v h="$hours" 'BEGIN { printf "%d", h * 3600 + 4500 }')
-    TESTFLINGER_ENV="SOAK_ENGINE=$ENGINE SOAK_HOURS=$hours SOAK_SEGMENT=$n" TEST_SECS=$secs \
+    secs=${TEST_SECS_SEGMENT:-$(awk -v h="$hours" 'BEGIN { printf "%d", h * 3600 + 4500 }')}
+    # Later segments keep the machine the first one set up, when asked to.
+    skip=
+    [ "$n" = 1 ] || skip=${SOAK_KEEP_MACHINE:+1}
+    TESTFLINGER_SKIP_PROVISION=$skip TESTFLINGER_ENV="SOAK_ENGINE=$ENGINE SOAK_HOURS=$hours SOAK_SEGMENT=$n" TEST_SECS=$secs \
         "$SUBMIT" "$QUEUE" soak || rc=1
     if [ -f "$OUT/artifacts/samples.jsonl" ]; then
         mv "$OUT/artifacts" "$KEEP/segment-$n"

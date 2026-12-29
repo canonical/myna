@@ -16,7 +16,7 @@
 # soak and ab build the tree on the machine and measure it (soak.sh, ab.sh).
 # They take their settings from TESTFLINGER_ENV, "NAME=value ..." for the
 # suite's environment (SOAK_ENGINE, SOAK_HOURS, AB_A, ...), and TEST_SECS, the
-# suite's own limit; the job's limit is that and half an hour more.
+# suite's own limit (OUTPUT_SECS: the quiet the job tolerates, TESTFLINGER_SKIP_PROVISION: keep the machine as the last job left it); the job's limit is that and half an hour more.
 # A job the lab accepted and then dropped (assigned, cleaned up, never ran
 # the suite) is submitted again, up to DROP_TRIES times.
 set -euo pipefail
@@ -178,6 +178,8 @@ poll_job() {
 TEST_SECS=${TEST_SECS:-9000}
 [ "$SUITE" != gpu ] || TEST_SECS=${TEST_SECS_GPU:-4800}
 GLOBAL_SECS=$((TEST_SECS + 1800))
+# The job's heartbeat echoes every 5 minutes, so the default holds for any length.
+OUTPUT_SECS=${OUTPUT_SECS:-1200}
 # Only plain words reach the machine's command line.
 LAB_ENV=${TESTFLINGER_ENV:-}
 if [ -n "$LAB_ENV" ] && ! grep -Eq '^[A-Z_][A-Z0-9_]*=[A-Za-z0-9_.,:/@+-]*( [A-Z_][A-Z0-9_]*=[A-Za-z0-9_.,:/@+-]*)*$' <<<"$LAB_ENV"; then
@@ -198,6 +200,11 @@ fi
 if [ "$SUITE" = gpu ] && [ -n "${TESTFLINGER_SKIP_PROVISION:-}" ]; then
     # Script iteration: keep the driver and session the last run installed.
     PROVISION="skip: true"
+fi
+if [ "$SUITE" = soak ] || [ "$SUITE" = ab ]; then
+    # The build, models and toolchains of the last job stay on a machine kept
+    # as it was (soak.sh and ab.sh find them and skip the work).
+    [ -z "${TESTFLINGER_SKIP_PROVISION:-}" ] || PROVISION="skip: true"
 fi
 IFS=, read -r -a QUEUE_LIST <<<"$QUEUES"
 MULTI=0
@@ -228,7 +235,7 @@ while [ "$qi" -lt "${#QUEUE_LIST[@]}" ]; do
     fi
     sed -e "s/__TEST_SECS__/$TEST_SECS/" -e "s/__QUEUE__/$QUEUE/" -e "s|__PROVISION__|$PROVISION|" -e "s/__SUITE__/$SUITE/g" \
         -e "s/__COMMIT__/$COMMIT/" -e "s/__KEYWORDS__/${MYNA_NPU_KEYWORDS:-}/" \
-        -e "s/__GLOBAL_SECS__/$GLOBAL_SECS/" -e "s|__LAB_ENV__|$LAB_ENV|" "$HERE/job.yaml" > "$WORK/job.yaml"
+        -e "s/__GLOBAL_SECS__/$GLOBAL_SECS/" -e "s/__OUTPUT_SECS__/$OUTPUT_SECS/" -e "s|__LAB_ENV__|$LAB_ENV|" "$HERE/job.yaml" > "$WORK/job.yaml"
     JOB=$(testflinger-cli submit --quiet "$WORK/job.yaml")
     echo "job $JOB: $SUITE on $QUEUE ($DISTRO)"
     # The workflow cancels this job if the runner kills us before the trap runs.

@@ -4,7 +4,7 @@
 # everything else itself.
 job_queue: __QUEUE__
 global_timeout: __GLOBAL_SECS__
-output_timeout: 1200
+output_timeout: __OUTPUT_SECS__
 provision_data:
   __PROVISION__
 test_data:
