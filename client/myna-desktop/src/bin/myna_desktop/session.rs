@@ -17,7 +17,7 @@ use myna_desktop::{Live, Session};
 use myna_graphs::graphs::Graph;
 use myna_orchestrator::backend::share::{BackendSocket, ProviderDirs, ResolveError};
 use myna_orchestrator::{
-    BackendError, OrchestratorEvent, StopHandle, WsUnixIe115Backend, run_dictation,
+    BackendClient, BackendError, OrchestratorEvent, StopHandle, WsUnixIe115Backend, run_dictation,
 };
 
 use super::Args;
@@ -87,7 +87,7 @@ fn open_capture(
     reason = "moves the per-session handles into the single session future"
 )]
 fn build_session_run(
-    socket: PathBuf,
+    dial: Arc<Dial>,
     config: SessionConfig,
     capture: CaptureInput,
     tape: Option<myna_desktop::tape::Tape>,
@@ -100,18 +100,15 @@ fn build_session_run(
     quiet: myna_desktop::sound::quiet::Quiet,
     events: mpsc::Sender<OrchestratorEvent>,
     readiness: Readiness,
-    hurry: Option<Arc<std::sync::atomic::AtomicBool>>,
 ) -> SessionRun {
     Box::pin(async move {
-        let backend = WsUnixIe115Backend::new(&socket);
-        let backend = match hurry {
-            Some(hurry) => backend.hurried_by(hurry),
-            None => backend,
-        };
+        let backend = Arc::clone(&dial);
         // Beside the session rather than ahead of it: preedit is read per
         // transcript event, and the answer lands long before the first one.
         tokio::spawn(async move {
-            live.backend_learned(forced_preedit, backend_streams(&socket).await);
+            if let Ok(socket) = dial.socket().await {
+                live.backend_learned(forced_preedit, backend_streams(&socket).await);
+            }
         });
         if let Some((bus, stats)) = pump {
             tokio::spawn(myna_desktop::dbus::pump::run(bus, stats));
@@ -121,12 +118,18 @@ fn build_session_run(
         let mut sink = ReadinessTee::new(ChannelSink(events), readiness);
         match (capture, tape) {
             (Ok(source), Some(tape)) => {
-                run_dictation(&backend, config, tape.record(quiet.mute(source)), &mut sink).await
+                run_dictation(
+                    &*backend,
+                    config,
+                    tape.record(quiet.mute(source)),
+                    &mut sink,
+                )
+                .await
             }
             (Ok(source), None) => {
-                run_dictation(&backend, config, quiet.mute(source), &mut sink).await
+                run_dictation(&*backend, config, quiet.mute(source), &mut sink).await
             }
-            (Err(pipe), _) => run_dictation(&backend, config, pipe, &mut sink).await,
+            (Err(pipe), _) => run_dictation(&*backend, config, pipe, &mut sink).await,
         }
     })
 }
@@ -168,21 +171,32 @@ pub(super) fn make_session(
         if let Some(served) = served {
             served.set(None);
         }
-        let socket = match backend_socket.resolve_for(wanted.as_deref()) {
-            Ok(provider) => {
-                if let (Some(served), Some(snap)) = (served, provider.id) {
-                    let engine = graph.as_ref().and_then(|g| g.model.engine.clone());
-                    served.set(Some((snap, engine.unwrap_or_default())));
+        let engine = graph.as_ref().and_then(|g| g.model.engine.clone());
+        let resolve: Resolver = {
+            let (dirs, wanted, served) = (backend_socket.clone(), wanted.clone(), served.cloned());
+            let engine = engine.clone().unwrap_or_default();
+            Arc::new(move || {
+                let provider = dirs.resolve_for(wanted.as_deref())?;
+                if let (Some(served), Some(snap)) = (&served, provider.id) {
+                    served.set(Some((snap, engine.clone())));
                 }
-                provider.socket
-            }
-            Err(e) => {
-                if e.needs_restart() {
-                    restart.notify_one();
-                }
-                return no_backend(e);
-            }
+                Ok(provider.socket)
+            })
         };
+        // A model that is not up yet is waited for with the microphone
+        // already recording (a file job has nothing to record).
+        if let Err(e) = resolve()
+            && !(files.is_none() && awaits_model(&e))
+        {
+            if e.needs_restart() {
+                restart.notify_one();
+            }
+            return no_backend(e);
+        }
+        let dial = Arc::new(Dial {
+            resolve,
+            hurry: files.as_ref().map(|files| files.hurry()),
+        });
         let want_speakers = files.is_some() && graph.as_ref().is_some_and(|g| g.speaker_labels);
         let capture = match open_capture(
             files.as_ref(),
@@ -205,7 +219,7 @@ pub(super) fn make_session(
             language: language.get(),
             keywords: vocabulary.get(),
             timestamp_granularity: want_speakers.then(|| "word".to_owned()),
-            engine: graph.as_ref().and_then(|g| g.model.engine.clone()),
+            engine,
             // Nobody watches a file's text arrive.
             commit: files.is_some().then_some(Commit::End),
             ..Default::default()
@@ -215,7 +229,7 @@ pub(super) fn make_session(
             .zip(capture.as_ref().ok())
             .map(|(bus, source)| (bus, source.stats()));
         let run = build_session_run(
-            socket,
+            dial,
             config,
             capture,
             tape,
@@ -225,9 +239,70 @@ pub(super) fn make_session(
             quiet.clone(),
             events,
             readiness,
-            files.as_ref().map(|files| files.hurry()),
         );
         Session { run, stop, stats }
+    }
+}
+
+/// How long a press waits for a speech model that is not connected yet, and
+/// how often it looks: the daemon has just started, or an engine restarted.
+const MODEL_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+const MODEL_POLL: std::time::Duration = std::time::Duration::from_millis(250);
+
+type Resolver = Arc<dyn Fn() -> Result<PathBuf, ResolveError> + Send + Sync>;
+
+/// Whether a model that is not there yet may still come: nothing connected,
+/// or connected and not serving yet. Several, an unusable one or a model that
+/// needs a restart do not get better by waiting.
+fn awaits_model(e: &ResolveError) -> bool {
+    matches!(e, ResolveError::NotConnected(unusable) if unusable.unmounted == 0)
+}
+
+/// `resolve` until it answers, or fails for a reason waiting cannot cure, or
+/// `limit` is up.
+async fn resolve_within<T>(
+    mut resolve: impl FnMut() -> Result<T, ResolveError>,
+    poll: std::time::Duration,
+    limit: std::time::Duration,
+) -> Result<T, ResolveError> {
+    let began = std::time::Instant::now();
+    loop {
+        match resolve() {
+            Err(e) if awaits_model(&e) && began.elapsed() < limit => {
+                myna_orchestrator::clock::sleep(poll).await;
+            }
+            done => return done,
+        }
+    }
+}
+
+/// The backend of one press, found when the session opens. The microphone
+/// records from the press and holds what it hears while this waits, so a
+/// model that is not up yet loses no words.
+struct Dial {
+    resolve: Resolver,
+    hurry: Option<Arc<std::sync::atomic::AtomicBool>>,
+}
+
+impl Dial {
+    async fn socket(&self) -> Result<PathBuf, ResolveError> {
+        resolve_within(|| (self.resolve)(), MODEL_POLL, MODEL_WAIT).await
+    }
+}
+
+#[async_trait::async_trait]
+impl BackendClient for Dial {
+    async fn open_session(
+        &self,
+        config: SessionConfig,
+    ) -> Result<myna_orchestrator::BackendHandle, BackendError> {
+        let socket = self.socket().await?;
+        let backend = WsUnixIe115Backend::new(&socket);
+        let backend = match &self.hurry {
+            Some(hurry) => backend.hurried_by(Arc::clone(hurry)),
+            None => backend,
+        };
+        backend.open_session(config).await
     }
 }
 
@@ -514,5 +589,68 @@ mod funasr_tests {
             whisper
         );
         assert_eq!(prefer_funasr(None, whisper.clone(), None, &both), whisper);
+    }
+}
+
+#[cfg(test)]
+mod model_wait_tests {
+    use super::*;
+    use myna_orchestrator::backend::share::Unusable;
+    use std::time::Duration;
+
+    const POLL: Duration = Duration::from_millis(5);
+
+    fn absent() -> ResolveError {
+        ResolveError::NotConnected(Unusable::default())
+    }
+
+    #[tokio::test]
+    async fn a_model_that_connects_while_the_press_waits_is_used() {
+        let mut looks = 0;
+        let found = resolve_within(
+            || {
+                looks += 1;
+                if looks < 4 { Err(absent()) } else { Ok(looks) }
+            },
+            POLL,
+            Duration::from_secs(5),
+        )
+        .await;
+        assert_eq!(found.ok(), Some(4));
+    }
+
+    #[tokio::test]
+    async fn a_model_that_never_connects_ends_the_wait_with_the_plain_error() {
+        let began = std::time::Instant::now();
+        let found: Result<(), _> =
+            resolve_within(|| Err(absent()), POLL, Duration::from_millis(60)).await;
+        assert!(matches!(found, Err(ResolveError::NotConnected(_))));
+        assert!(began.elapsed() >= Duration::from_millis(60));
+    }
+
+    #[tokio::test]
+    async fn an_error_that_waiting_cannot_cure_is_not_waited_for() {
+        let mut looks = 0;
+        let found: Result<(), _> = resolve_within(
+            || {
+                looks += 1;
+                Err(ResolveError::Absent("myna-whisper".into()))
+            },
+            POLL,
+            Duration::from_secs(5),
+        )
+        .await;
+        assert!(matches!(found, Err(ResolveError::Absent(_))));
+        assert_eq!(looks, 1);
+    }
+
+    #[test]
+    fn a_share_that_needs_a_restart_is_not_a_model_to_wait_for() {
+        let late = ResolveError::NotConnected(Unusable {
+            unmounted: 1,
+            ..Unusable::default()
+        });
+        assert!(!awaits_model(&late));
+        assert!(awaits_model(&absent()));
     }
 }
