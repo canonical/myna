@@ -22,6 +22,10 @@ toggle() { gdbus call --session --dest $DAEMON --object-path $OBJ --method $DAEM
 FAILED=0
 fail() { FAILED=1; log "FAIL: $*"; }
 GRANTS=(--filesystem="$HOME/lab:ro" --filesystem=xdg-config/ibus:ro --filesystem=xdg-cache/ibus --filesystem=xdg-run/pipewire-0)
+# The shipped launch: every engine under /app/engines, and the daemon takes
+# the first by name (32fde1653). Record what is installed.
+{ echo "engines:"; flatpak run --command=ls "$APPID" /app/engines; } > out/engines.txt 2>&1
+log "spawning: ${SPAWN[*]}"
 flatpak run "${GRANTS[@]}" --command="$HOME/lab/myna-desktop" "$APPID" "${SPAWN[@]}" > out/app.log 2>&1 &
 waiting 120 sh -c "busctl --user --no-pager list --acquired | grep -q $DAEMON"
 waiting 120 state_is idle
