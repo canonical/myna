@@ -181,6 +181,7 @@ TEST_SECS=${TEST_SECS:-9000}
 GLOBAL_SECS=$((TEST_SECS + 1800))
 # The job's heartbeat echoes every 5 minutes, so the default holds for any length.
 OUTPUT_SECS=${OUTPUT_SECS:-1200}
+case $TEST_SECS$OUTPUT_SECS in *[!0-9]*) echo "::error::TEST_SECS and OUTPUT_SECS are seconds" >&2; exit 2 ;; esac
 # Only plain words reach the machine's command line.
 LAB_ENV=${TESTFLINGER_ENV:-}
 if [ -n "$LAB_ENV" ] && ! grep -Eq '^[A-Z_][A-Z0-9_]*=[A-Za-z0-9_.,:/@+-]*( [A-Z_][A-Z0-9_]*=[A-Za-z0-9_.,:/@+-]*)*$' <<<"$LAB_ENV"; then
