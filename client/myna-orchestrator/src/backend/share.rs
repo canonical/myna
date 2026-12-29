@@ -605,9 +605,16 @@ mod tests {
         super::speech_providers(&watched(dir))
     }
 
+    /// Sockets bind here, so the path must fit `SUN_LEN`: under the runtime
+    /// directory, never a long `TMPDIR`.
     fn tmpdir() -> PathBuf {
-        let base = std::env::temp_dir().join(format!(
-            "myna-backend-test-{}-{:?}",
+        let root = std::env::var_os("XDG_RUNTIME_DIR")
+            .map(PathBuf::from)
+            .filter(|dir| dir.is_dir())
+            .or_else(|| Some(PathBuf::from("/dev/shm")).filter(|dir| dir.is_dir()))
+            .unwrap_or_else(std::env::temp_dir);
+        let base = root.join(format!(
+            "mbt-{}-{:?}",
             std::process::id(),
             std::thread::current().id()
         ));
