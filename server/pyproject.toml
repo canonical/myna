@@ -214,6 +214,7 @@ select = ["E", "W", "F", "I", "UP", "B", "C90", "S", "SIM", "RET", "PT", "RUF", 
 "../dev/parakeet/export_parakeet_onnx.py" = ["T201"]
 "../dev/parakeet/fetch_parakeet_onnx.py" = ["T201"]
 "../dev/language-detector/export_whisper_lid_onnx.py" = ["T201"]
+"../dev/language-detector/train_language_probe.py" = ["T201"]
 "../dev/patch_cov.py" = ["T201"]
 "../dev/perf_gate.py" = ["T201"]
 "../dev/perf_session.py" = ["T201"]
