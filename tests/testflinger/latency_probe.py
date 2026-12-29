@@ -24,6 +24,7 @@ import numpy as np
 
 from myna.core import AudioFormat, PcmChunk, SessionConfig
 from myna.core.events import TranscriptionDone
+from myna.testbed import parakeet
 from myna.testbed.language_guard import whisper_detector
 from myna.testbed.parakeet import ParakeetAdapter
 
@@ -125,6 +126,14 @@ def isolated_detector(guard: str, threads: int) -> float:
     return statistics.median(times)
 
 
+class _AlwaysListens:
+    def due(self, language: object) -> bool:
+        return True
+
+    def heard(self, language: object, inside: bool) -> None:
+        return None
+
+
 async def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True)
@@ -192,6 +201,18 @@ async def main() -> None:
         )
     for name, adapter in runs:
         result[name] = await variant(name, adapter, clips)
+    shipped = parakeet._encoder_threads
+    for threads in (4, 6, 8):
+        parakeet._encoder_threads = lambda n=threads: n
+        for listened in (False, True):
+            adapter = ParakeetAdapter(args.model, language_guard_model=args.guard)
+            if listened:
+                adapter._rest = _AlwaysListens()
+            name = f"encoder {threads} threads, {'listened' if listened else 'guard off'}"
+            if not listened:
+                adapter = ParakeetAdapter(args.model)
+            result[name] = await variant(name, adapter, clips)
+    parakeet._encoder_threads = shipped
     if args.out:
         args.out.write_text(json.dumps(result, indent=1))
 
