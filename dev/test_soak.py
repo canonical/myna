@@ -1,10 +1,17 @@
 # ruff: noqa: PT009 - stdlib unittest without pytest; approval in lint-suppressions.toml
 """The soak's reader flags a process that grows and spares one that does not."""
 
+import contextlib
+import io
+import json
 import os
+import tempfile
 import unittest
+from pathlib import Path
 
+import ab_report
 import perf_session
+import soak_join
 import soak_report
 import soak_sample
 
@@ -114,3 +121,97 @@ class EmptyClipTests(unittest.TestCase):
             path = Path(d) / "sessions.jsonl"
             path.write_text("\n".join(json.dumps(r) for r in rows))
             self.assertEqual(soak_report.empty_clips(path), [("a.wav", 9, 10)])
+
+
+def write_segment(root: Path, name: str, rows: list[dict], hours: float = 4.0) -> Path:
+    seg = root / name
+    seg.mkdir()
+    (seg / "samples.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    (seg / "sessions.jsonl").write_text(json.dumps({"clip": "a.wav", "chars": 9}) + "\n")
+    (seg / "segment.json").write_text(
+        json.dumps(
+            {
+                "engine": "parakeet",
+                "hours": hours,
+                "warmup": 1800,
+                "window": 1800,
+                "commit": "c" * 40,
+            }
+        )
+    )
+    return seg
+
+
+class JoinTests(unittest.TestCase):
+    def test_segments_are_laid_end_to_end_with_their_own_pids(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            a = write_segment(root, "a", series(7, "server", lambda m: 500_000))
+            b = write_segment(root, "b", series(7, "server", lambda m: 500_000))
+            samples, sessions, metas = soak_join.join([a, b])
+        self.assertEqual({r["pid"] for r in samples}, {10_000_007, 20_000_007})
+        self.assertGreater(metas[1]["begin"], metas[0]["end"])
+        self.assertEqual([json.loads(x)["segment"] for x in sessions], [1, 2])
+
+    def test_a_leak_in_one_segment_is_not_hidden_by_a_flat_one(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            flat = write_segment(root, "flat", series(7, "server", lambda m: 500_000))
+            leak = write_segment(root, "leak", series(7, "server", lambda m: 500_000 + m * 1000))
+            out = root / "out"
+            with contextlib.redirect_stdout(io.StringIO()) as shown:
+                code = soak_join.main([str(flat), str(leak), "--out", str(out)])
+            self.assertEqual(code, 1)
+            self.assertEqual(shown.getvalue().count("<-- over"), 1)
+            self.assertTrue((out / "samples.jsonl").exists())
+
+    def test_flat_segments_are_green(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            segs = [
+                write_segment(root, n, series(7, "server", lambda m: 500_000 + (m % 5) * 50))
+                for n in "ab"
+            ]
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(soak_join.main([*map(str, segs), "--out", str(root / "out")]), 0)
+
+
+def gate_run(root: Path, name: str, latency: float) -> None:
+    (root / f"ab-{name}.json").write_text(
+        json.dumps({"rev": name, "metrics": {"dictation-streaming": {"latency_median": latency}}})
+    )
+
+
+class AbTests(unittest.TestCase):
+    def rows(self, a: list[float], b: list[float], min_delta: float = 0.05):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            for n, v in enumerate(a, 1):
+                gate_run(root, f"A{n}", v)
+            for n, v in enumerate(b, 1):
+                gate_run(root, f"B{n}", v)
+            return ab_report.compare(ab_report.load(root), min_delta)
+
+    def test_a_clear_shift_is_beyond_noise(self):
+        (row,) = self.rows([1.0, 1.02], [1.3, 1.31])
+        self.assertTrue(row["beyond_noise"])
+        self.assertAlmostEqual(row["delta"], 0.3, places=1)
+
+    def test_interleaved_runs_are_within_noise(self):
+        (row,) = self.rows([1.0, 1.3], [1.1, 1.25])
+        self.assertFalse(row["beyond_noise"])
+
+    def test_a_shift_under_the_floor_is_within_noise(self):
+        (row,) = self.rows([1.0, 1.001], [1.02, 1.021])
+        self.assertFalse(row["beyond_noise"])
+
+    def test_runs_sort_by_number_not_by_text(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            for n in (1, 2, 10):
+                gate_run(root, f"A{n}", float(n))
+            gate_run(root, "B1", 1.0)
+            runs = ab_report.load(Path(d))
+        self.assertEqual(
+            [r["dictation-streaming"]["latency_median"] for r in runs["A"]], [1.0, 2.0, 10.0]
+        )
