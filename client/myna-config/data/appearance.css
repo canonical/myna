@@ -2,6 +2,13 @@
   transition: none;
 }
 
+/* The report is read-only with no visible cursor, so the focus ring is its
+   only sign that the keyboard is on it; Adwaita draws none for a text view. */
+textview.diagnostic-report:focus-visible {
+  outline: 2px solid @accent_color;
+  outline-offset: -2px;
+}
+
 .high-contrast textview {
   outline: 2px solid currentColor;
   outline-offset: -2px;
