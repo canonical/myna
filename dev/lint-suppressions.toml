@@ -930,3 +930,13 @@ why = "Runs the repository's chain-soak.sh with a fake submitter; no remote comm
 path = "server/tests/test_chain_soak.py"
 lint = "S607"
 why = "bash is deliberately resolved from the operator-controlled PATH."
+
+[[python.approved]]
+path = "dev/parakeet/fetch_parakeet_onnx.py"
+lint = "S603"
+why = "The argument vector runs the repository's own externalize script through uv, without a shell."
+
+[[python.approved]]
+path = "dev/parakeet/fetch_parakeet_onnx.py"
+lint = "S607"
+why = "uv is looked up on PATH, as the other dev scripts do."

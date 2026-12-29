@@ -1,6 +1,6 @@
 #!/usr/bin/env -S uv run --script
 # /// script
-# requires-python = ">=3.12,<3.13"
+# requires-python = ">=3.12,<3.14"
 # dependencies = [
 #     "onnx==1.22.0",
 # ]
