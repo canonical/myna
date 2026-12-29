@@ -271,7 +271,6 @@ class GuardRest:
         if seen.skipped < PROBE_EVERY - 1:
             seen.skipped += 1
             return False
-        seen.skipped = 0
         return True
 
     def heard(self, language: str | None, inside: bool) -> None:
@@ -281,7 +280,7 @@ class GuardRest:
             seen.confirmed += 1
         else:
             seen.confirmed = 0
-            seen.skipped = 0
+        seen.skipped = 0
 
 
 class _Confirmation:
