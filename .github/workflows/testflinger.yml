@@ -54,6 +54,12 @@ on:
       soak_segment_hours:
         description: soak - one job's share in hours (setup takes up to 75 minutes more)
         default: "2"
+      segment_test_secs:
+        description: soak - override a segment's suite limit in seconds (the job's limit is that plus 30 minutes); empty is hours plus 75 minutes
+        default: ""
+      output_secs:
+        description: soak and ab - the quiet in seconds the job tolerates (default 1200; the job echoes every 5 minutes)
+        default: ""
       keep_machine:
         description: soak - segments after the first skip provisioning (the machine stays as the last job left it)
         type: boolean
@@ -148,6 +154,8 @@ jobs:
           SOAK_HOURS: ${{ inputs.soak_hours }}
           SOAK_SEGMENT_HOURS: ${{ inputs.soak_segment_hours }}
           SOAK_KEEP_MACHINE: ${{ inputs.keep_machine && '1' || '' }}
+          TEST_SECS_SEGMENT: ${{ inputs.segment_test_secs }}
+          OUTPUT_SECS: ${{ inputs.output_secs }}
           AB_A: ${{ inputs.ab_a }}
           AB_B: ${{ inputs.ab_b }}
           AB_JOURNEYS: ${{ inputs.ab_journeys }}
@@ -158,7 +166,7 @@ jobs:
         run: |
           case ${{ matrix.suite }} in
             soak)
-              export SOAK_ENGINE="$SOAK_ENGINE" SOAK_HOURS="$SOAK_HOURS" SOAK_SEGMENT_HOURS="$SOAK_SEGMENT_HOURS" SOAK_KEEP_MACHINE="$SOAK_KEEP_MACHINE"
+              export SOAK_ENGINE="$SOAK_ENGINE" SOAK_HOURS="$SOAK_HOURS" SOAK_SEGMENT_HOURS="$SOAK_SEGMENT_HOURS" SOAK_KEEP_MACHINE="$SOAK_KEEP_MACHINE" TEST_SECS_SEGMENT="$TEST_SECS_SEGMENT"
               exec tests/testflinger/chain-soak.sh "$QUEUE"
               ;;
             ab)
