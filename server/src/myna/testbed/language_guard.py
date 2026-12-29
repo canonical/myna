@@ -420,7 +420,10 @@ class LanguageGuard:
         itself: ``confidence`` is the mean probability of the tokens it chose.
         Speech in a language Parakeet cannot follow decodes to low-probability
         garbage; a decode that chose no token has nothing to warn about."""
-        if self._pending is None or confidence is None or confidence >= UNSURE_BELOW:
+        if self._pending is None or confidence is None:
+            return
+        log.info("language guard: the decode's confidence was %.3f", confidence)
+        if confidence >= UNSURE_BELOW:
             return
         windows, detect = self._pending
         self._pending = None
