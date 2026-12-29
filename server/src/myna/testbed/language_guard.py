@@ -38,6 +38,7 @@ from numpy.typing import NDArray
 
 from myna.core import PcmChunk
 from myna.core.zones import zone
+from myna.testbed.language_probe import LanguageProbe
 
 log = logging.getLogger(__name__)
 
@@ -242,6 +243,22 @@ def whisper_detector(model_dir: str, threads: int = 1) -> Detect:
     return detect
 
 
+def speech_onset(buffer: NDArray[np.int16]) -> int | None:
+    """The sample where speech starts in ``buffer``, or None while there is
+    not enough audio to say."""
+    usable = len(buffer) // _FRAME * _FRAME
+    if usable < _SUSTAIN * _FRAME:
+        return None
+    frames = buffer[:usable].reshape(-1, _FRAME) / 32768.0
+    level = np.sqrt((frames**2).mean(1))
+    loud = level > max(_LOUD_FRACTION * float(np.percentile(level, 90)), _FLOOR_RMS)
+    run = np.convolve(loud, np.ones(_SUSTAIN, dtype=int), "valid")
+    held = np.flatnonzero(run >= _SUSTAIN_LOUD)
+    if not len(held):
+        return None
+    return (int(held[0]) + int(np.argmax(loud[held[0] :]))) * _FRAME
+
+
 class GuardRest:
     """Which sessions of a server need the detector.
 
@@ -268,6 +285,7 @@ class GuardRest:
         if seen is None or now - seen.last > CONFIRMATION_TTL_S:
             seen = self._seen[language] = _Confirmation()
         seen.last = now
+        seen.auditing = False
         if seen.confirmed < CONFIRMED_AFTER:
             return True
         if seen.skipped < PROBE_EVERY - 1:
@@ -277,18 +295,47 @@ class GuardRest:
         seen.probing = True
         return True
 
-    def refund(self, language: str | None) -> None:
-        """A session that was offered the probe carried no audio: the probe
-        is still owed."""
+    def probing(self, language: str | None) -> bool:
+        """Whether the session ``due`` just offered is the periodic probe, which
+        the detector hears whatever any cheaper signal says."""
         seen = self._seen.get(language)
-        if seen is not None and seen.probing:
+        return seen is not None and seen.probing
+
+    def cleared(self, language: str | None) -> None:
+        """A ``language`` session the probe cleared of the detector. It is not
+        a confirmation (only the detector confirms), but it counts toward the
+        next audit."""
+        self._seen.setdefault(language, _Confirmation()).cleared += 1
+
+    def audit_due(self, language: str | None) -> bool:
+        """Whether the session starting now is the one in ``PROBE_EVERY`` the
+        detector hears whatever the probe says, once ``PROBE_EVERY - 1``
+        sessions of ``language`` have gone without it."""
+        seen = self._seen.setdefault(language, _Confirmation())
+        if seen.cleared < PROBE_EVERY - 1:
+            return False
+        seen.cleared = 0
+        seen.auditing = True
+        return True
+
+    def refund(self, language: str | None) -> None:
+        """A session that was offered the probe, or an audit, carried no audio:
+        it is still owed."""
+        seen = self._seen.get(language)
+        if seen is None:
+            return
+        if seen.probing:
             seen.probing = False
             seen.skipped = PROBE_EVERY - 1
+        if seen.auditing:
+            seen.auditing = False
+            seen.cleared = PROBE_EVERY - 1
 
     def heard(self, language: str | None, inside: bool) -> None:
         """What a ``language`` session's first window was: inside Parakeet's languages or not."""
         seen = self._seen.setdefault(language, _Confirmation())
         seen.probing = False
+        seen.cleared = 0
         if inside:
             seen.confirmed += 1
         else:
@@ -302,6 +349,8 @@ class _Confirmation:
     def __init__(self) -> None:
         self.confirmed = 0
         self.skipped = 0
+        self.cleared = 0
+        self.auditing = False
         self.probing = False
         self.last = 0.0
 
@@ -316,6 +365,9 @@ class LanguageGuard:
         burst_detect: Detect | None = None,
         silent: bool = False,
         deferred: bool = False,
+        probe: LanguageProbe | None = None,
+        audit: bool = False,
+        on_cleared: Callable[[], None] | None = None,
         on_flag: Callable[[str], Awaitable[None]] | None = None,
         on_heard: Callable[[bool], None] | None = None,
     ) -> None:
@@ -327,9 +379,14 @@ class LanguageGuard:
         wide, for audio that arrives ahead of the clock (a long press
         buffered) and a decode that waits. ``deferred``: a session the rest
         rule skips keeps its first windows and listens only when
-        ``listen_if_unsure`` finds the decode's confidence below
-        ``UNSURE_BELOW``."""
+        ``review`` finds the decode's confidence below
+        ``UNSURE_BELOW``, or, given a ``probe``, the encoder's frames score at
+        or above its ``g`` (see ``review``)."""
         self._detect = detect
+        self._probe = probe
+        self._audit = audit
+        self._on_cleared = on_cleared
+        self._inside: bool | None = None
         self._deferred = deferred
         self._held: list[bytes] = []
         self._held_samples = 0
@@ -348,6 +405,12 @@ class LanguageGuard:
     @property
     def deferred(self) -> bool:
         return self._deferred
+
+    @property
+    def wants_frames(self) -> bool:
+        """Whether the decode's encoder frames are scored: by a session the probe
+        may clear, or by an audit that logs whether it agreed with the detector."""
+        return self._probe is not None and (self._deferred or self._audit)
 
     @property
     def marker(self) -> str:
@@ -387,17 +450,9 @@ class LanguageGuard:
             self._task = asyncio.ensure_future(self._decide(windows, detect))
 
     def _find_onset(self) -> None:
-        usable = len(self._buffer) // _FRAME * _FRAME
-        if usable < _SUSTAIN * _FRAME:
-            return
-        frames = self._buffer[:usable].reshape(-1, _FRAME) / 32768.0
-        level = np.sqrt((frames**2).mean(1))
-        loud = level > max(_LOUD_FRACTION * float(np.percentile(level, 90)), _FLOOR_RMS)
-        run = np.convolve(loud, np.ones(_SUSTAIN, dtype=int), "valid")
-        held = np.flatnonzero(run >= _SUSTAIN_LOUD)
-        if len(held):
-            first = int(held[0]) + int(np.argmax(loud[held[0] :]))
-            self._speech_from = first * _FRAME
+        onset = speech_onset(self._buffer)
+        if onset is not None:
+            self._speech_from = onset
 
     async def _decide(self, windows: list[NDArray[np.int16]], detect: Detect) -> None:
         def run() -> str | None:
@@ -406,8 +461,9 @@ class LanguageGuard:
             # Two windows must name the same language outside Parakeet's: a
             # first one inside it settles the verdict, and the second costs
             # as much again.
+            self._inside = heard[0][0] in PARAKEET_LANGUAGES
             if self._on_heard is not None:
-                self._on_heard(heard[0][0] in PARAKEET_LANGUAGES)
+                self._on_heard(self._inside)
             if heard[0][0] not in PARAKEET_LANGUAGES:
                 with zone("guard.detect"):
                     heard.append(detect(windows[1].astype(np.float32) / 32768.0))
@@ -434,14 +490,70 @@ class LanguageGuard:
         except Exception:
             log.exception("language guard: the detector failed; the session goes on without it")
 
-    async def listen_if_unsure(self, confidence: float | None) -> None:
-        """Listen now, to what the session kept, when the decode was unsure of
-        itself: ``confidence`` is the mean probability of the tokens it chose.
-        Speech in a language Parakeet cannot follow decodes to low-probability
-        garbage; a decode that chose no token has nothing to warn about."""
-        if not self._held or confidence is None or confidence >= UNSURE_BELOW:
+    async def review(
+        self, confidence: float | None, frames: NDArray[np.float32] | None = None
+    ) -> None:
+        """What the kept session is owed once it is decoded, the cheapest
+        evidence first. With a probe, ``frames`` (the decode's encoder output,
+        [1024, T] from the start of the audio) score below its ``g``: the
+        language is one Parakeet follows, unless the decode itself was unsure.
+        Frames that score at or above ``g``, or that cannot be scored, send
+        the session to the detector. Without a probe, or when the probe has
+        cleared the session, ``confidence`` (the mean probability of the tokens
+        the decode chose) below ``UNSURE_BELOW`` does the same: speech in a
+        language Parakeet cannot follow decodes to low-probability garbage; a
+        decode that chose no token has nothing to warn about."""
+        if self._audit:
+            await self._compare(frames)
             return
-        log.info("language guard: the decode's confidence was %.3f", confidence)
+        if not self._held:
+            return
+        if self._probe is not None:
+            score = self._score(frames)
+            if score is None:
+                await self.escalate("no probe score")
+                return
+            if score >= self._probe.g:
+                await self.escalate(f"probe score {score:.2f} >= {self._probe.g:.2f}")
+                return
+            log.info("language guard: gate passed (probe score %.2f < %.2f)", score, self._probe.g)
+        if confidence is not None and confidence < UNSURE_BELOW:
+            await self.escalate(f"decode confidence {confidence:.3f}")
+        elif self._on_cleared is not None:
+            self._on_cleared()
+
+    async def _compare(self, frames: NDArray[np.float32] | None) -> None:
+        """An audited session heard the detector whatever the probe says; say
+        whether the two agreed."""
+        language = await self.settled()
+        if self._probe is None or self._inside is None:
+            return
+        score = self._score(frames, self._speech_from)
+        if score is None:
+            return
+        cleared = score < self._probe.g
+        log.info(
+            "language guard: audit, the probe %s the session (score %.2f, g %.2f) and the "
+            "detector %s it: %s",
+            "cleared" if cleared else "did not clear",
+            score,
+            self._probe.g,
+            "did not flag" if language is None else "flagged",
+            "agree" if cleared == (language is None) else "DISAGREE",
+        )
+
+    def _score(self, frames: NDArray[np.float32] | None, onset: int | None = None) -> float | None:
+        if frames is None or self._probe is None:
+            return None
+        if onset is None:
+            onset = speech_onset(np.frombuffer(b"".join(self._held), dtype="<i2"))
+        if onset is None:
+            return None
+        return self._probe.score(frames, onset / RATE)
+
+    async def escalate(self, reason: str) -> None:
+        """Listen now, to what the session kept."""
+        log.info("language guard: listening to the held session (%s)", reason)
         held, self._held, self._deferred = self._held, [], False
         for pcm in held:
             self.feed(pcm)

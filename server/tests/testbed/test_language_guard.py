@@ -11,6 +11,7 @@ from testbed.test_parakeet import _FakeParakeetModel
 from myna.core import AudioFormat, PcmChunk, SessionConfig
 from myna.core.events import Disposition, TranscriptionFinal
 from myna.testbed.language_guard import GuardRest, LanguageGuard, log_mel, undecided, verdict
+from myna.testbed.language_probe import FILE, LanguageProbe
 from myna.testbed.parakeet import ParakeetAdapter
 
 FORMAT = AudioFormat(sample_rate_hz=16_000, channels=1, sample_width_bytes=2)
@@ -491,6 +492,23 @@ def test_a_probe_that_met_an_empty_session_is_owed_to_the_next_one():
     assert [rest.due("en") for _ in range(3)] == [False, False, True]
 
 
+def test_an_audit_that_met_an_empty_session_is_owed_to_the_next_one():
+    rest, _ = _rest()
+    for _ in range(2):
+        rest.due("en")
+        rest.cleared("en")
+    rest.due("en")
+    assert rest.audit_due("en")
+    rest.refund("en")
+    rest.due("en")
+    assert rest.audit_due("en")
+    rest.due("en")
+    assert not rest.audit_due("en")
+    rest.refund("en")
+    rest.due("en")
+    assert not rest.audit_due("en")
+
+
 def test_a_refund_without_a_probe_changes_nothing():
     rest, _ = _rest()
     _sessions(rest, 3)
@@ -600,7 +618,7 @@ async def test_a_deferred_guard_listens_only_when_the_decode_was_unsure():
             pass
         assert await guard.settled() is None
         assert heard == []
-        await guard.listen_if_unsure(confidence)
+        await guard.review(confidence)
         assert await guard.settled() == expected
         assert bool(heard) == (expected is not None)
 
@@ -659,3 +677,191 @@ async def test_a_resting_streaming_session_is_not_listened_to_after_the_decode()
     spoken[0] = "ko"
     await run(adapter, tone(8.0), commit="early")
     assert len(heard) == before
+
+
+def probe_of(g: float, encoder: str = "parakeet-tdt-0.6b-v3-int8") -> LanguageProbe:
+    """A probe that scores the mean of the first channel."""
+    weights = np.zeros(2048)
+    weights[0] = 1.0
+    return LanguageProbe(
+        g=g, bias=0.0, mean=np.zeros(2048), scale=np.ones(2048), weights=weights, encoder=encoder
+    )
+
+
+def frames_of(level: float, seconds: float = 12.0) -> np.ndarray:
+    frames = np.zeros((1024, int(seconds / 0.08)), dtype=np.float32)
+    frames[0] = level
+    return frames
+
+
+def test_a_probe_scores_the_frames_after_the_onset():
+    probe = probe_of(0.0)
+    frames = frames_of(1.0)
+    frames[0, :12] = -5.0
+    assert probe.score(frames, 1.0) == pytest.approx(1.0)
+    assert probe.score(frames, 0.0) < 1.0
+    assert probe.score(frames_of(1.0, seconds=3.0), 2.0) is None
+
+
+def test_a_probe_file_is_used_for_its_own_encoder_only(tmp_path):
+    import json
+
+    raw = {
+        "version": 1,
+        "encoder": "parakeet-tdt-0.6b-v3-int8",
+        "frames": 88,
+        "g": -7.0,
+        "bias": 0.5,
+        "mean": [0.0] * 2048,
+        "scale": [1.0] * 2048,
+        "weights": [0.0] * 2048,
+    }
+    (tmp_path / FILE).write_text(json.dumps(raw), encoding="utf-8")
+    assert LanguageProbe.load(tmp_path, "parakeet-tdt-0.6b-v3-int8").g == -7.0
+    assert LanguageProbe.load(tmp_path, "another-encoder") is None
+    assert LanguageProbe.load(tmp_path / "missing", "parakeet-tdt-0.6b-v3-int8") is None
+    (tmp_path / FILE).write_text(json.dumps({**raw, "weights": [0.0]}), encoding="utf-8")
+    assert LanguageProbe.load(tmp_path, "parakeet-tdt-0.6b-v3-int8") is None
+    (tmp_path / FILE).write_text("not json", encoding="utf-8")
+    assert LanguageProbe.load(tmp_path, "parakeet-tdt-0.6b-v3-int8") is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("frames", "confidence", "listens"),
+    [
+        (frames_of(-9.0), 0.95, False),
+        (frames_of(-9.0), None, False),
+        (frames_of(-9.0), 0.4, True),
+        (frames_of(-6.0), 0.95, True),
+        (None, 0.95, True),
+        (frames_of(-9.0, seconds=1.0), 0.95, True),
+    ],
+)
+async def test_a_gated_guard_listens_when_the_probe_or_the_decode_is_not_sure(
+    frames, confidence, listens
+):
+    heard = []
+
+    def detect(window):
+        heard.append(len(window))
+        return "ko", 0.95
+
+    guard = LanguageGuard(detect, deferred=True, probe=probe_of(-7.0))
+    async for _ in guard.watch(audio_of(tone(8.0)), settle=False):
+        pass
+    assert heard == []
+    await guard.review(confidence, frames)
+    assert bool(heard) == listens
+    assert (await guard.settled() == "ko") == listens
+
+
+class _FramesModel(_FakeParakeetModel):
+    def __init__(self, text, level, confidence=0.95):
+        super().__init__(text)
+        self.level = level
+        self.confidence = confidence
+
+    def transcribe_words(self, samples, bias=None, *, display=False, on_lost=None):
+        from myna.testbed import parakeet
+
+        sink = getattr(parakeet._CHOSEN, "sink", None)
+        if sink is not None:
+            sink.extend([self.confidence] * 5)
+        frames = getattr(parakeet._FRAMES, "sink", None)
+        if frames is not None and not frames:
+            frames.append(frames_of(self.level))
+        return super().transcribe_words(samples, bias, display=display, on_lost=on_lost)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("level", "outcome", "listened"), [(-9.0, ["words"], False), (-6.0, ["[Korean speech]"], True)]
+)
+async def test_a_batch_session_is_heard_only_when_its_own_frames_say_so(level, outcome, listened):
+    heard = []
+
+    def detect(window):
+        heard.append(1)
+        return "ko", 0.95
+
+    adapter = ParakeetAdapter(streaming=False, language_detector=detect)
+    adapter._probe = probe_of(-7.0)
+    adapter._model = _FramesModel("words", level)
+    events = await run(adapter, tone(8.0), commit="end")
+    assert bool(heard) == listened
+    assert texts(events) == outcome
+
+
+@pytest.mark.asyncio
+async def test_sessions_the_probe_cleared_do_not_confirm_a_language_and_every_third_is_audited(
+    caplog,
+):
+    heard = []
+
+    def detect(window):
+        heard.append(1)
+        return "en", 0.95
+
+    adapter = ParakeetAdapter(streaming=False, language_detector=detect)
+    adapter._probe = probe_of(-7.0)
+    adapter._model = _FramesModel("words", -9.0)
+    with caplog.at_level("INFO", logger="myna.testbed.language_guard"):
+        for _ in range(7):
+            await run(adapter, tone(8.0), commit="end")
+    assert len(heard) == 2
+    assert adapter._rest._seen["en"].confirmed == 2
+    audits = [r.getMessage() for r in caplog.records if "audit" in r.getMessage()]
+    assert len(audits) == 2
+    assert all("cleared the session" in m and "agree" in m and "DISAGREE" not in m for m in audits)
+
+
+@pytest.mark.asyncio
+async def test_an_audit_says_when_the_detector_flags_what_the_probe_cleared(caplog):
+    def detect(window):
+        return "ko", 0.95
+
+    adapter = ParakeetAdapter(streaming=False, language_detector=detect)
+    adapter._probe = probe_of(-7.0)
+    adapter._model = _FramesModel("words", -9.0)
+    with caplog.at_level("INFO", logger="myna.testbed.language_guard"):
+        for _ in range(3):
+            await run(adapter, tone(8.0), commit="end")
+    assert any("DISAGREE" in r.getMessage() for r in caplog.records)
+
+
+def test_cleared_sessions_count_toward_the_audit_and_a_hearing_resets_it():
+    rest = GuardRest()
+    rest.due("en")
+    assert not rest.audit_due("en")
+    rest.cleared("en")
+    assert not rest.audit_due("en")
+    rest.cleared("en")
+    assert rest.audit_due("en")
+    assert not rest.audit_due("en")
+    rest.cleared("en")
+    rest.heard("en", inside=True)
+    rest.cleared("en")
+    assert not rest.audit_due("en")
+    assert rest._seen["en"].confirmed == 1
+
+
+@pytest.mark.asyncio
+async def test_a_session_the_probe_cleared_is_heard_when_the_decode_was_unsure():
+    heard = []
+
+    def detect(window):
+        heard.append(1)
+        return "ko", 0.95
+
+    adapter = ParakeetAdapter(streaming=False, language_detector=detect)
+    adapter._probe = probe_of(-7.0)
+    adapter._model = _FramesModel("words", -9.0, confidence=0.4)
+    events = await run(adapter, tone(8.0), commit="end")
+    assert heard
+    assert texts(events) == ["[Korean speech]"]
+    adapter._model = _FramesModel("words", -9.0, confidence=0.9)
+    heard.clear()
+    events = await run(adapter, tone(8.0), commit="end")
+    assert not heard
+    assert texts(events) == ["words"]
