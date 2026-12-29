@@ -24,5 +24,5 @@ $GH/bnjbvr/cargo-machete/releases/download/v0.9.1/cargo-machete-v0.9.1-x86_64-un
 $GH/rustsec/rustsec/releases/download/cargo-audit/v0.22.1/cargo-audit-x86_64-unknown-linux-gnu-v0.22.1.tgz 1890badd5f15831a9af4b074399fcd21e6f7c0fe42c84e9254cdffc9f813765c cargo-audit-x86_64-unknown-linux-gnu-v0.22.1/cargo-audit
 $GH/sourcefrog/cargo-mutants/releases/download/v27.1.0/cargo-mutants-x86_64-unknown-linux-gnu.tar.gz dfe6dc37d0342c891d2829b5a695aa57c2d0edecef7e7d0399a30cc6e206411e cargo-mutants
 $GH/koalaman/shellcheck/releases/download/v0.9.0/shellcheck-v0.9.0.linux.x86_64.tar.xz 700324c6dd0ebea0117591c6cc9d7350d9c7c5c287acbad7630fa17b1d4d9e2f shellcheck-v0.9.0/shellcheck
-$GH/rhysd/actionlint/releases/download/v1.7.7/actionlint_1.7.7_linux_amd64.tar.gz 023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757 actionlint
+$GH/rhysd/actionlint/releases/download/v1.7.10/actionlint_1.7.10_linux_amd64.tar.gz f4c76b71db5755a713e6055cbb0857ed07e103e028bda117817660ebadb4386f actionlint
 TOOLS
