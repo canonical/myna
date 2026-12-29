@@ -980,6 +980,7 @@ mod tests {
                 ui.set_features(Some(Features {
                     speech: vec![whisper],
                     diarization: false,
+                    default_speech: None,
                 }));
             };
             says(Some(true));
