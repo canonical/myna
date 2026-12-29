@@ -957,6 +957,26 @@ mod tests {
         assert_eq!(asked.id.as_deref(), Some("myna-whisper"));
     }
 
+    /// The shipped Exec: the daemon discovers from the published directory it
+    /// was handed as a flag, inside a Flatpak, with both engines serving.
+    #[test]
+    fn the_shipped_launch_dictates_with_the_first_engine() {
+        let path = tmpdir();
+        let _a = serving(&path, "provider", "myna-parakeet");
+        let _b = serving(&path, "provider-2", "myna-whisper");
+        let dirs = ProviderDirs::discover_from(
+            vec![path],
+            None,
+            Some("/run/user/1000"),
+            Some("com.canonical.Myna"),
+        )
+        .watching_mounts(false);
+        assert_eq!(
+            super::resolve(&dirs).expect("the first").id.as_deref(),
+            Some("myna-parakeet")
+        );
+    }
+
     #[test]
     fn a_flatpak_picks_first_and_the_rest_do_not() {
         let id =
