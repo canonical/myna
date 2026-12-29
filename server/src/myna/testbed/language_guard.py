@@ -307,6 +307,17 @@ class GuardRest:
         next audit."""
         self._seen.setdefault(language, _Confirmation()).cleared += 1
 
+    def scored(self, language: str | None, cleared: bool) -> None:
+        """The probe scored a ``language`` session: whether it would have
+        cleared it of the detector."""
+        self._seen.setdefault(language, _Confirmation()).clearing = cleared
+
+    def clearing(self, language: str | None) -> bool:
+        """Whether the last ``language`` session the probe scored was one it
+        clears: only then is the detector held back from the next one."""
+        seen = self._seen.get(language)
+        return seen is not None and seen.clearing
+
     def audit_due(self, language: str | None) -> bool:
         """Whether the session starting now is the one in ``PROBE_EVERY`` the
         detector hears whatever the probe says, once ``PROBE_EVERY - 1``
@@ -350,6 +361,7 @@ class _Confirmation:
         self.confirmed = 0
         self.skipped = 0
         self.cleared = 0
+        self.clearing = False
         self.auditing = False
         self.probing = False
         self.last = 0.0
@@ -368,6 +380,7 @@ class LanguageGuard:
         probe: LanguageProbe | None = None,
         audit: bool = False,
         on_cleared: Callable[[], None] | None = None,
+        on_scored: Callable[[bool], None] | None = None,
         on_flag: Callable[[str], Awaitable[None]] | None = None,
         on_heard: Callable[[bool], None] | None = None,
     ) -> None:
@@ -386,6 +399,7 @@ class LanguageGuard:
         self._probe = probe
         self._audit = audit
         self._on_cleared = on_cleared
+        self._on_scored = on_scored
         self._inside: bool | None = None
         self._deferred = deferred
         self._held: list[bytes] = []
@@ -513,6 +527,8 @@ class LanguageGuard:
             if score is None:
                 await self.escalate("no probe score")
                 return
+            if self._on_scored is not None:
+                self._on_scored(score < self._probe.g)
             if score >= self._probe.g:
                 await self.escalate(f"probe score {score:.2f} >= {self._probe.g:.2f}")
                 return
@@ -532,6 +548,8 @@ class LanguageGuard:
         if score is None:
             return
         cleared = score < self._probe.g
+        if self._on_scored is not None:
+            self._on_scored(cleared)
         log.info(
             "language guard: audit, the probe %s the session (score %.2f, g %.2f) and the "
             "detector %s it: %s",

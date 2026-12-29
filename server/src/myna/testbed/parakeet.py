@@ -1420,9 +1420,14 @@ class ParakeetAdapter:
             and not config.streams(self._streaming)
             and model_device == "cpu"
         )
-        # One session in PROBE_EVERY of a language listens whatever the probe
-        # says, and logs whether the two agreed.
-        audit = eligible and self._rest.audit_due(config.language)
+        # The detector is held back only from a language whose last scored
+        # session the probe cleared, so a speaker the probe does not clear
+        # costs what it did before the probe. Every session listens beside the
+        # decode otherwise, and one in PROBE_EVERY of the cleared ones does, to
+        # log whether the probe and the detector agreed.
+        audit = eligible and (
+            not self._rest.clearing(config.language) or self._rest.audit_due(config.language)
+        )
         gated = eligible and not audit
         silent = config.commit is None
 
@@ -1443,6 +1448,7 @@ class ParakeetAdapter:
             probe=self._probe if eligible else None,
             audit=audit,
             on_cleared=lambda: self._rest.cleared(config.language),
+            on_scored=lambda cleared: self._rest.scored(config.language, cleared),
             on_flag=tell if silent else None,
             on_heard=lambda inside: self._rest.heard(config.language, inside),
         )

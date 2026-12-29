@@ -787,6 +787,8 @@ async def test_a_batch_session_is_heard_only_when_its_own_frames_say_so(level, o
 
     adapter = ParakeetAdapter(streaming=False, language_detector=detect)
     adapter._probe = probe_of(-7.0)
+    adapter._rest.due("en")
+    adapter._rest.scored("en", True)
     adapter._model = _FramesModel("words", level)
     events = await run(adapter, tone(8.0), commit="end")
     assert bool(heard) == listened
@@ -805,6 +807,8 @@ async def test_sessions_the_probe_cleared_do_not_confirm_a_language_and_every_th
 
     adapter = ParakeetAdapter(streaming=False, language_detector=detect)
     adapter._probe = probe_of(-7.0)
+    adapter._rest.due("en")
+    adapter._rest.scored("en", True)
     adapter._model = _FramesModel("words", -9.0)
     with caplog.at_level("INFO", logger="myna.testbed.language_guard"):
         for _ in range(7):
@@ -823,6 +827,8 @@ async def test_an_audit_says_when_the_detector_flags_what_the_probe_cleared(capl
 
     adapter = ParakeetAdapter(streaming=False, language_detector=detect)
     adapter._probe = probe_of(-7.0)
+    adapter._rest.due("en")
+    adapter._rest.scored("en", True)
     adapter._model = _FramesModel("words", -9.0)
     with caplog.at_level("INFO", logger="myna.testbed.language_guard"):
         for _ in range(3):
@@ -856,6 +862,8 @@ async def test_a_session_the_probe_cleared_is_heard_when_the_decode_was_unsure()
 
     adapter = ParakeetAdapter(streaming=False, language_detector=detect)
     adapter._probe = probe_of(-7.0)
+    adapter._rest.due("en")
+    adapter._rest.scored("en", True)
     adapter._model = _FramesModel("words", -9.0, confidence=0.4)
     events = await run(adapter, tone(8.0), commit="end")
     assert heard
@@ -865,3 +873,27 @@ async def test_a_session_the_probe_cleared_is_heard_when_the_decode_was_unsure()
     events = await run(adapter, tone(8.0), commit="end")
     assert not heard
     assert texts(events) == ["words"]
+
+
+@pytest.mark.asyncio
+async def test_the_detector_is_held_back_only_from_a_language_the_probe_last_cleared():
+    heard = []
+
+    def detect(window):
+        heard.append(1)
+        return "ko", 0.95
+
+    adapter = ParakeetAdapter(streaming=False, language_detector=detect)
+    adapter._probe = probe_of(-7.0)
+    for level, listens in (
+        (-9.0, True),
+        (-9.0, False),
+        (-6.0, True),
+        (-6.0, True),
+        (-9.0, True),
+        (-9.0, False),
+    ):
+        heard.clear()
+        adapter._model = _FramesModel("words", level)
+        await run(adapter, tone(8.0), commit="end")
+        assert bool(heard) == listens, level
