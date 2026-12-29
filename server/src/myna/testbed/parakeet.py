@@ -1553,6 +1553,7 @@ class ParakeetAdapter:
                 collected_segments=segments,
             )
             if text is None:
+                self._rest.refund(config.language)
                 await emit(TranscriptionDone(text=""))
                 return
             if guard is not None and await guard.settled():
