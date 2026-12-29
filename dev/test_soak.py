@@ -215,3 +215,9 @@ class AbTests(unittest.TestCase):
         self.assertEqual(
             [r["dictation-streaming"]["latency_median"] for r in runs["A"]], [1.0, 2.0, 10.0]
         )
+
+
+class AbSpreadTests(unittest.TestCase):
+    def test_a_change_barely_over_the_spread_is_still_noise(self):
+        rows = AbTests().rows([9.4, 8.25], [7.69, 7.63])
+        self.assertFalse(rows[0]["beyond_noise"])

@@ -6,10 +6,12 @@
 DIR holds ``ab-A<n>.json`` and ``ab-B<n>.json``, one per run of
 ``perf_gate.py --no-baseline-check --metrics-out``. Per journey and metric the
 report lists each side's runs, their medians and the change of B over A. A
-change is "beyond noise" only when it exceeds ``--min-delta`` and the larger
-run-to-run spread of either side (max - min over the median), and every run of
-one side lies on the same side of every run of the other: a mean shifted by a
-slow run and fast run swapping sides is not a change.
+change is "beyond noise" only when it exceeds ``--min-delta`` and twice the
+larger run-to-run spread of either side (max - min over the median; two runs
+a side under-estimate it, and an identical tree flagged a 13% change against a
+12.8% spread), and every run of one side lies on the same side of every run of
+the other: a mean shifted by a slow run and fast run swapping sides is not a
+change.
 """
 
 from __future__ import annotations
@@ -65,7 +67,7 @@ def compare(runs: dict[str, list[dict]], min_delta: float) -> list[dict]:
                     "median_b": mb,
                     "delta": delta,
                     "noise": noise,
-                    "beyond_noise": separated and abs(delta) > max(min_delta, noise),
+                    "beyond_noise": separated and abs(delta) > max(min_delta, 2 * noise),
                 }
             )
     return rows
