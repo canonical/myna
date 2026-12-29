@@ -57,7 +57,22 @@ open_row() {
     fail "no focus on '$1' after 80 tabs"; return 1
 }
 # steps.txt: batches of driver steps separated by a line of "---"; Settings is
-# photographed after each batch; `keys:A B` presses keys, `open:ROW` Tabs to a list row and presses it (the driver's own shot needs X11).
+# photographed after each batch; `dictate` speaks one sentence, `keys:A B` presses keys, `open:ROW` Tabs to a list row and presses it (the driver's own shot needs X11).
+# dictate: one sentence through the daemon; app.log says which backend served it.
+dictate() {
+    mic_default || { fail "no virtual mic"; return 1; }
+    field_up; clear_field
+    : > out/dictation-mark; before=$(grep -c "connected to" out/app.log)
+    gdbus call --session --dest $DAEMON --object-path $OBJ --method $DAEMON.Toggle > /dev/null
+    waiting 30 state_is recording || fail "no recording: $(prop State)"
+    sleep 1; clip_once en-sentence.wav
+    gdbus call --session --dest $DAEMON --object-path $OBJ --method $DAEMON.Toggle > /dev/null
+    waiting 30 state_is idle || fail "no idle: $(prop State)"
+    sleep 2
+    log "backend connections during the dictation: $(grep "connected to" out/app.log | tail -n +$((before + 1)) | tr '\n' ' ')"
+    log "FIELD AFTER DICTATION: '$(typed)'"
+    log "all connections: $(grep "connected to" out/app.log | tr '\n' ' ')"
+}
 n=0; batch=()
 run_batch() {
     [ "${#batch[@]}" -gt 0 ] || return 0
@@ -72,6 +87,7 @@ run_batch() {
 while IFS= read -r line; do
     case $line in
         ---) run_batch ;;
+        dictate) run_batch; dictate ;;
         keys:*) run_batch; for k in ${line#keys:}; do key "$k"; sleep 0.5; done; sleep 2 ;;
         open:*) run_batch; open_row "${line#open:}"; sleep 3 ;;
         *) batch+=("$line") ;;
