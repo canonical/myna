@@ -78,24 +78,40 @@ if [ "$LAB_DESKTOP" = kde ]; then
     waiting 60 sh -c "ls $XDG_RUNTIME_DIR/app/$APPID/providers/*/speech.sock 2>/dev/null | wc -l | grep -q '^2$'"
     log "daemon preloaded: state=$(state)"
 fi
-for cycle in first second; do
-    clear_field
-    was=$(owned && echo up || echo down)
-    T0=$(now); attempts=0; t_rec=never
-    while [ "$attempts" -lt 2 ] && [ "$t_rec" = never ]; do
-        attempts=$((attempts + 1)); press
-        t_rec=$(until_state recording 40)
-    done
-    ( sleep 0.5; clip_once en-sentence.wav ) &
-    sleep 8
-    T0=$(now); press
-    t_idle=$(until_state idle 30)
-    t_text=never
-    for _ in $(seq 100); do [ -n "$(typed)" ] && { t_text=$(since); break; }; sleep 0.1; done
-    log "$cycle press (daemon $was): key -> recording ${t_rec}s after $attempts press(es); stop key -> idle ${t_idle}s, -> text ${t_text}s"
-    log "$cycle press text: '$(typed)'"
-    sleep 2
+# The tree's daemon, when one was pushed, in place of the installed app's.
+if [ -x ./myna-desktop ]; then
+    app=$(find ~/.local/share/flatpak/app/$APPID -path '*files/bin' -type d | head -n 1)
+    cp ./myna-desktop "$app/myna-desktop" && log "the app's myna-desktop is the pushed one"
+fi
+# First press: the user speaks half a second after it and stops after the sentence, whatever
+# the daemon is doing. Nothing may be lost, however late the model comes.
+clear_field
+was=$(owned && echo up || echo down)
+T0=$(now); press
+( sleep 0.5; clip_once en-sentence.wav ) &
+sleep 7
+T1=$(now); press
+t_text=never
+for _ in $(seq 600); do [ -n "$(typed)" ] && { T0=$T1; t_text=$(since); break; }; sleep 0.1; done
+log "first press (daemon $was), spoken at once: stop key -> text ${t_text}s: '$(typed)'"
+sleep 2
+cycle=second
+clear_field
+was=$(owned && echo up || echo down)
+T0=$(now); attempts=0; t_rec=never
+while [ "$attempts" -lt 2 ] && [ "$t_rec" = never ]; do
+    attempts=$((attempts + 1)); press
+    t_rec=$(until_state recording 40)
 done
+( sleep 0.5; clip_once en-sentence.wav ) &
+sleep 8
+T0=$(now); press
+t_idle=$(until_state idle 30)
+t_text=never
+for _ in $(seq 100); do [ -n "$(typed)" ] && { t_text=$(since); break; }; sleep 0.1; done
+log "$cycle press (daemon $was): key -> recording ${t_rec}s after $attempts press(es); stop key -> idle ${t_idle}s, -> text ${t_text}s"
+log "$cycle press text: '$(typed)'"
+sleep 2
 snapshot first-press
 journalctl --user --no-pager -o cat > out/journal.txt 2>&1
 flatpak kill "$APPID" 2>/dev/null
