@@ -157,3 +157,11 @@ def test_a_server_on_the_measured_cores_is_competing(two_cpus):
     finally:
         child.kill()
         child.wait()
+
+
+def test_a_server_whose_cores_cannot_be_read_counts_as_competing(monkeypatch):
+    def gone(pid):
+        raise ProcessLookupError(pid)
+
+    monkeypatch.setattr(os, "sched_getaffinity", gone)
+    assert guard._shares_cpus(1, {0})
