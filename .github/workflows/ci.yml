@@ -69,6 +69,10 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/snaps
+      # `make check` runs its developer-tool tests on the runner, and the
+      # Flatpak sources test regenerates the wheel lists with uv.
+      - uses: astral-sh/setup-uv@v6
+        if: matrix.gate == 'check'
       - uses: ./.github/actions/apt-cache
         with:
           workshop: ${{ matrix.workshop }}
