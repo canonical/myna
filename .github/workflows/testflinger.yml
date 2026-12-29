@@ -60,6 +60,13 @@ on:
       output_secs:
         description: soak and ab - the quiet in seconds the job tolerates (default 1200; the job echoes every 5 minutes)
         default: ""
+      detach:
+        description: soak - submit one job of soak_hours and leave it running (a hosted run lasts 6 h at most and cancels its job); collect it later with collect_job
+        type: boolean
+        default: false
+      collect_job:
+        description: soak and ab - wait for this detached Testflinger job and fetch its artifacts (5.5 h per run; run again if it is still going)
+        default: ""
       keep_machine:
         description: soak - segments after the first skip provisioning (the machine stays as the last job left it)
         type: boolean
@@ -115,6 +122,7 @@ jobs:
           - {suite: latency, platform: nvidia, queue: 202202-29946}
           - {suite: soak, platform: amd, queue: 202104-28937}
           - {suite: soak, platform: nvidia, queue: 202202-29946}
+          - {suite: soak, platform: intel, queue: 202102-28727}
           - {suite: probe, platform: amd, queue: 202104-28937}
           - {suite: probe, platform: arm64, queue: "202204-30166,202204-30167"}
           - {suite: ab, platform: intel, queue: 202102-28727}
@@ -155,6 +163,8 @@ jobs:
           SOAK_SEGMENT_HOURS: ${{ inputs.soak_segment_hours }}
           SOAK_KEEP_MACHINE: ${{ inputs.keep_machine && '1' || '' }}
           TEST_SECS_SEGMENT: ${{ inputs.segment_test_secs }}
+          DETACH_JOB: ${{ inputs.detach && '1' || '' }}
+          COLLECT_JOB: ${{ inputs.collect_job }}
           OUTPUT_SECS: ${{ inputs.output_secs }}
           AB_A: ${{ inputs.ab_a }}
           AB_B: ${{ inputs.ab_b }}
@@ -164,8 +174,30 @@ jobs:
             ${{ matrix.platform == 'krackan' && vars.TESTFLINGER_NPU_IMAGE_KRACKAN
             || matrix.platform == 'strix-halo' && vars.TESTFLINGER_NPU_IMAGE_STRIX_HALO || '' }}
         run: |
+          if [ -n "$COLLECT_JOB" ]; then
+            [[ $COLLECT_JOB =~ ^[0-9a-f-]{36}$ ]] || { echo "::error::collect_job is a job id"; exit 2; }
+            export COLLECT_JOB
+            if [ ${{ matrix.suite }} = soak ]; then
+              rc=0
+              tests/testflinger/submit.sh "$QUEUE" soak || rc=$?
+              d=tests/testflinger/out/soak/artifacts
+              if [ -f $d/samples.jsonl ]; then
+                { echo "gate soak: collected job $COLLECT_JOB"
+                  python3 dev/soak_join.py $d --out $d/joined || rc=1
+                } 2>&1 | tee $d/soak.log
+              fi
+              exit $rc
+            fi
+            exec tests/testflinger/submit.sh "$QUEUE" ${{ matrix.suite }}
+          fi
           case ${{ matrix.suite }} in
             soak)
+              if [ -n "$DETACH_JOB" ]; then
+                secs=${TEST_SECS_SEGMENT:-$(awk -v h="$SOAK_HOURS" 'BEGIN { printf "%d", h * 3600 + 4500 }')}
+                export DETACH=1 TEST_SECS=$secs
+                export TESTFLINGER_ENV="SOAK_ENGINE=$SOAK_ENGINE SOAK_HOURS=$SOAK_HOURS SOAK_SEGMENT=1"
+                exec tests/testflinger/submit.sh "$QUEUE" soak
+              fi
               export SOAK_ENGINE="$SOAK_ENGINE" SOAK_HOURS="$SOAK_HOURS" SOAK_SEGMENT_HOURS="$SOAK_SEGMENT_HOURS" SOAK_KEEP_MACHINE="$SOAK_KEEP_MACHINE" TEST_SECS_SEGMENT="$TEST_SECS_SEGMENT"
               exec tests/testflinger/chain-soak.sh "$QUEUE"
               ;;

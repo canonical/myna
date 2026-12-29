@@ -89,8 +89,7 @@ measure_session() {
 }
 
 # The engine's model under the lab user's ~/.cache/myna/models, where the gate
-# looks; prints its directory. Nemotron's is exported, not downloaded: a lab
-# run of it needs MODEL_DIR to name one already on the machine.
+# looks (nemotron: the snap component's mount); prints its directory.
 measure_model() {
     local models="$LAB_HOME/.cache/myna/models"
     case $1 in
@@ -101,6 +100,15 @@ measure_model() {
         whisper)
             as_lab_user "$REPO_DIR/dev/myna-models" install --dest "$models" "model-${WHISPER_MODEL:-small}-ct2" >&2
             echo "$models/model-${WHISPER_MODEL:-small}-ct2"
+            ;;
+        nemotron)
+            # The store's component, as the nemotron snap ships it: the lab
+            # exports nothing (7 GB of memory and NeMo for a model that is published).
+            snap install --channel=latest/edge/main myna-nemotron+model-nemotron-en >&2
+            local dir
+            dir=$(find /snap/myna-nemotron/components/mnt/model-nemotron-en -mindepth 1 -maxdepth 1 | sort -V | tail -n1)
+            [ -e "$dir/config.json" ] || { echo "no nemotron model under /snap/myna-nemotron" >&2; return 1; }
+            echo "$dir"
             ;;
         *) echo "no model recipe for engine $1" >&2; return 1 ;;
     esac
