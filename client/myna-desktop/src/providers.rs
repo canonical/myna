@@ -93,33 +93,75 @@ fn provider_files(dir: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Run every provider under `dirs` until the daemon exits (a provider's child
-/// dies with its task).
-pub async fn supervise(dirs: Vec<PathBuf>, publish_in: PathBuf) {
-    let tasks: Vec<_> = dirs
+/// The speech providers to load at start: those a setup names (`named`), else
+/// the first by name, which is the one a press takes when nothing is chosen.
+/// Every engine resident would hold the memory of them all for one in use.
+pub fn warm_set(providers: &[Provider], named: &[String]) -> Vec<String> {
+    let mut speech: Vec<&str> = providers
         .iter()
-        .flat_map(|dir| read(dir))
-        .collect::<Vec<_>>()
+        .map(|provider| provider.name.as_str())
+        .filter(|name| myna_core::language::ModelFamily::from_id(name).is_some())
+        .collect();
+    speech.sort_unstable();
+    let wanted: Vec<String> = speech
+        .iter()
+        .filter(|name| named.iter().any(|n| n == **name))
+        .map(|name| (*name).to_owned())
+        .collect();
+    if wanted.is_empty() {
+        speech
+            .first()
+            .map(|name| (*name).to_owned())
+            .into_iter()
+            .collect()
+    } else {
+        wanted
+    }
+}
+
+/// Run every provider under `dirs` until the daemon exits (a provider's child
+/// dies with its task). The speech engines in `warm_set` load their model at
+/// start (`MYNA_PRELOAD=1`), the others when a session first asks.
+pub async fn supervise(dirs: Vec<PathBuf>, publish_in: PathBuf, named: Vec<String>) {
+    let providers: Vec<Provider> = dirs.iter().flat_map(|dir| read(dir)).collect();
+    let warm = warm_set(&providers, &named);
+    let tasks: Vec<_> = providers
         .into_iter()
-        .map(|provider| tokio::spawn(keep_running(provider, publish_in.clone(), RESTART_FIRST)))
+        .map(|provider| {
+            let preload = warm.contains(&provider.name);
+            tokio::spawn(keep_running(
+                provider,
+                publish_in.clone(),
+                RESTART_FIRST,
+                preload,
+            ))
+        })
         .collect();
     for task in tasks {
         drop(task.await);
     }
 }
 
-async fn keep_running(provider: Provider, publish_in: PathBuf, first_delay: Duration) {
+async fn keep_running(
+    provider: Provider,
+    publish_in: PathBuf,
+    first_delay: Duration,
+    preload: bool,
+) {
     let mut delay = first_delay;
     loop {
         myna_core::info_log!("providers", "starting {}", provider.name);
-        let status = Command::new("sh")
+        let mut command = Command::new("sh");
+        command
             .arg("-c")
             .arg(&provider.exec)
             .env("MYNA_PROVIDER_DIR", &publish_in)
             .env("MYNA_ENGINE_DIR", &provider.dir)
-            .kill_on_drop(true)
-            .status()
-            .await;
+            .kill_on_drop(true);
+        if preload {
+            command.env("MYNA_PRELOAD", "1");
+        }
+        let status = command.status().await;
         match status {
             Ok(status) if status.code() == Some(EXIT_CONFIG) => {
                 myna_core::info_log!(
@@ -217,6 +259,7 @@ mod tests {
             },
             PathBuf::from("/published"),
             Duration::ZERO,
+            false,
         )
         .await;
         assert_eq!(
@@ -241,6 +284,7 @@ mod tests {
             },
             dir.path().to_path_buf(),
             Duration::from_millis(5),
+            false,
         )
         .await;
         assert_eq!(
@@ -264,7 +308,12 @@ mod tests {
         };
         write(dir.path(), "top");
         write(&nested, "below");
-        supervise(vec![dir.path().to_path_buf()], PathBuf::from("/pub")).await;
+        supervise(
+            vec![dir.path().to_path_buf()],
+            PathBuf::from("/pub"),
+            Vec::new(),
+        )
+        .await;
         for name in ["top", "below"] {
             assert_eq!(
                 std::fs::read_to_string(out.path().join(name)).expect(name),
@@ -289,6 +338,7 @@ mod tests {
         supervise(
             vec![apps.path().to_path_buf(), engines.path().to_path_buf()],
             PathBuf::from("/pub"),
+            Vec::new(),
         )
         .await;
         for name in ["hud", "engine"] {
@@ -301,8 +351,67 @@ mod tests {
         supervise(
             vec![PathBuf::from("/nonexistent/providers")],
             PathBuf::from("/pub"),
+            Vec::new(),
         )
         .await;
         assert_eq!(read(Path::new("/nonexistent/providers")).len(), 0);
+    }
+
+    fn provider(name: &str) -> Provider {
+        Provider {
+            name: name.into(),
+            exec: "serve".into(),
+            dir: PathBuf::from("/engine"),
+        }
+    }
+
+    #[test]
+    fn with_no_setup_naming_a_model_the_first_engine_by_name_loads_at_start() {
+        let all = [
+            provider("myna-whisper"),
+            provider("myna-hud-host"),
+            provider("myna-parakeet"),
+        ];
+        assert_eq!(warm_set(&all, &[]), ["myna-parakeet"]);
+        assert_eq!(warm_set(&all, &["myna-gone".to_owned()]), ["myna-parakeet"]);
+    }
+
+    #[test]
+    fn the_engines_setups_name_load_at_start_and_no_others() {
+        let all = [provider("myna-parakeet"), provider("myna-whisper")];
+        assert_eq!(
+            warm_set(&all, &["myna-whisper".to_owned()]),
+            ["myna-whisper"]
+        );
+        let both = ["myna-whisper".to_owned(), "myna-parakeet".to_owned()];
+        assert_eq!(warm_set(&all, &both), ["myna-parakeet", "myna-whisper"]);
+        assert_eq!(
+            warm_set(&[provider("myna-hud-host")], &[]),
+            Vec::<String>::new()
+        );
+    }
+
+    #[tokio::test]
+    async fn only_a_provider_in_the_warm_set_is_told_to_preload() {
+        let (dir, out) = (
+            tempfile::tempdir().expect("dir"),
+            tempfile::tempdir().expect("dir"),
+        );
+        for name in ["myna-parakeet", "myna-whisper"] {
+            let exec = format!(
+                "EXEC=echo \"preload=${{MYNA_PRELOAD:-no}}\" > {}/{name}; exit 78\n",
+                out.path().display()
+            );
+            std::fs::write(dir.path().join(format!("{name}.provider")), exec).expect("write");
+        }
+        supervise(
+            vec![dir.path().to_path_buf()],
+            PathBuf::from("/pub"),
+            Vec::new(),
+        )
+        .await;
+        let said = |name: &str| std::fs::read_to_string(out.path().join(name)).expect(name);
+        assert_eq!(said("myna-parakeet"), "preload=1\n");
+        assert_eq!(said("myna-whisper"), "preload=no\n");
     }
 }

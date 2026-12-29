@@ -779,7 +779,11 @@ fn run_headless(backend_socket: BackendSocket, args: Args, resolved: Resolved) -
     };
     let handles = Handles::new(&resolved);
     if let Some((dirs, published)) = args.spawn_providers.clone() {
-        rt.spawn(myna_desktop::providers::supervise(dirs, published));
+        rt.spawn(myna_desktop::providers::supervise(
+            dirs,
+            published,
+            resolved.named_models(),
+        ));
     }
     if myna_desktop::adapters::current().kind == myna_core::packaging::Kind::Flatpak {
         rt.spawn(myna_desktop::autostart::request_once(

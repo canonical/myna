@@ -58,6 +58,18 @@ pub(super) struct Resolved {
 }
 
 impl Resolved {
+    /// The models the settings name: the one a setup without its own uses and
+    /// those setups choose. What a daemon that starts its engines loads.
+    pub(super) fn named_models(&self) -> Vec<String> {
+        let mut named: Vec<String> = self.speech_model.iter().cloned().collect();
+        for graph in &self.processing.graphs {
+            named.extend(graph.model.provider.clone());
+        }
+        named.sort();
+        named.dedup();
+        named
+    }
+
     /// `backend_streams` is the backend's `Capabilities.streaming`, `None`
     /// until a press has asked it.
     pub(super) fn new(
