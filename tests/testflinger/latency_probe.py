@@ -24,6 +24,7 @@ import numpy as np
 
 from myna.core import AudioFormat, PcmChunk, SessionConfig
 from myna.core.events import TranscriptionDone
+from myna.testbed import language_guard
 from myna.testbed.language_guard import whisper_detector
 from myna.testbed.parakeet import ParakeetAdapter
 
@@ -125,6 +126,22 @@ def isolated_detector(guard: str, threads: int) -> float:
     return statistics.median(times)
 
 
+class _AlwaysListens:
+    def due(self, language: object) -> bool:
+        return True
+
+    def heard(self, language: object, inside: bool) -> None:
+        return None
+
+
+class _NeverListens:
+    def due(self, language: object) -> bool:
+        return False
+
+    def heard(self, language: object, inside: bool) -> None:
+        return None
+
+
 async def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True)
@@ -192,6 +209,29 @@ async def main() -> None:
         )
     for name, adapter in runs:
         result[name] = await variant(name, adapter, clips)
+    unsure = language_guard.UNSURE_BELOW
+    schedules = (
+        ("listened, burst detector (shipped)", None, _AlwaysListens),
+        ("listened, 1 thread", 1, _AlwaysListens),
+        ("after the decode, 4 threads", None, _NeverListens),
+        ("after the decode, 1 thread", 1, _NeverListens),
+        ("guard off", None, None),
+    )
+    for _ in range(2):
+        for name, threads, schedule in schedules:
+            language_guard.UNSURE_BELOW = 2.0
+            if schedule is None:
+                adapter = ParakeetAdapter(args.model)
+            elif threads is None:
+                adapter = ParakeetAdapter(args.model, language_guard_model=args.guard)
+            else:
+                adapter = ParakeetAdapter(
+                    args.model, language_detector=whisper_detector(args.guard, threads)
+                )
+            if schedule is not None:
+                adapter._rest = schedule()
+            result[f"{name} #{len(result)}"] = await variant(name, adapter, clips)
+    language_guard.UNSURE_BELOW = unsure
     if args.out:
         args.out.write_text(json.dumps(result, indent=1))
 
