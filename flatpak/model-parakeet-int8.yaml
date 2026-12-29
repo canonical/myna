@@ -2,7 +2,9 @@
 # `flatpak install com.canonical.Myna.Model.parakeet-int8`. Mounted at
 # /app/models/parakeet-int8, which the engine's --model parakeet-int8 resolves.
 # The archive and its hash are the model registry's (model-parakeet-int8-sources.json,
-# written by sources.py).
+# written by sources.py). The build moves the encoder's weights beside its graph
+# with dev/parakeet/externalize_encoder.py and its locked wheels, the layout of
+# every packaging.
 id: com.canonical.Myna.Model.parakeet-int8
 runtime: com.canonical.Myna
 runtime-version: master
@@ -14,6 +16,10 @@ modules:
   - name: model
     buildsystem: simple
     build-commands:
+      - python3 -m pip install --no-index --no-deps --find-links=tool-wheels --target=tool tool-wheels/*.whl
+      - PYTHONPATH=tool python3 externalize_encoder.py model
       - cp -r model/. ${FLATPAK_DEST}/
     sources:
       - model-parakeet-int8-sources.json
+      - type: file
+        path: ../dev/parakeet/externalize_encoder.py
