@@ -48,6 +48,9 @@ class Gallery(unittest.TestCase):
         self.put("e2e-noble-1/setups/02-b")
         self.assertEqual([shot[1] for shot in self.data()[0]["shots"]], ["01-a"])
 
+    def test_a_run_that_kept_no_screenshots_has_nothing_to_collect(self):
+        self.assertEqual(gallery.collect(self.root / "never-downloaded"), {})
+
     def test_an_unreadable_screenshot_is_reported_and_the_rest_still_show(self):
         self.put("screenshots-noble-1/setups/01-a")
         self.put("screenshots-noble-1/setups/02-b")

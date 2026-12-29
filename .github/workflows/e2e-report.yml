@@ -86,13 +86,16 @@ jobs:
           path: shots
       # The runner image's package index serves the install; `update` only
       # when it does not (it cost 8 to 39 s of a page that ends the run).
-      - run: sudo apt-get install -y -q webp || { sudo apt-get update -q && sudo apt-get install -y -q webp; }
+      - if: hashFiles('shots/**') != ''
+        run: sudo apt-get install -y -q webp || { sudo apt-get update -q && sudo apt-get install -y -q webp; }
       - name: Build the page
+        if: hashFiles('shots/**') != ''
         run: |
           python3 -I e2e-tests/tools/gallery.py --shots shots --out screenshots.html \
             --title "Myna screenshots: run $GITHUB_RUN_ID" --run "$GITHUB_RUN_ID" --commit "$GITHUB_SHA"
       - uses: actions/upload-artifact@v7
         id: page
+        if: hashFiles('shots/**') != ''
         with:
           # An unzipped upload takes its file's name; said here so it stays unique.
           name: screenshots.html
@@ -100,7 +103,8 @@ jobs:
           archive: false
           overwrite: true
           retention-days: 30
-      - env:
+      - if: hashFiles('shots/**') != ''
+        env:
           PAGE: ${{ steps.page.outputs.artifact-url }}
         run: echo "### [All screenshots, desktops side by side]($PAGE)" >> "$GITHUB_STEP_SUMMARY"
 
