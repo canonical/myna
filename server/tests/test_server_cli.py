@@ -372,7 +372,7 @@ def whisper_args(*extra):
 
 def test_the_server_reports_the_build_the_flag_the_env_or_the_snap_names(monkeypatch):
     monkeypatch.delenv("MYNA_VERSION", raising=False)
-    monkeypatch.delenv("SNAP_VERSION", raising=False)
+    monkeypatch.delenv(snap_adapter.VERSION_ENV, raising=False)
     monkeypatch.setenv(snap_adapter.VERSION_ENV, "0.3.2+git5.abc")
     assert build_pool(parse("--adapter", "fake")).capabilities().version == "0.3.2+git5.abc"
     monkeypatch.setenv("MYNA_VERSION", "0.4.0")
@@ -386,7 +386,7 @@ def test_the_server_reports_the_build_the_flag_the_env_or_the_snap_names(monkeyp
 
 def test_without_also_cpu_the_server_has_one_pair(monkeypatch):
     monkeypatch.delenv("MYNA_VERSION", raising=False)
-    monkeypatch.delenv("SNAP_VERSION", raising=False)
+    monkeypatch.delenv(snap_adapter.VERSION_ENV, raising=False)
     pool = build_pool(parse("--adapter", "fake"))
 
     assert pool.capabilities() == build_adapter(parse("--adapter", "fake")).capabilities()
