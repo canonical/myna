@@ -50,7 +50,8 @@ OUT_DIR=$PWD/out APP_PID=$SETTINGS timeout 120 python3 shot-driver.py "${BEFORE[
 log "before: $(tail -n 4 out/settings-before.txt | tr '\n' ' ' | cut -c1-400)"
 grep -q "cannot set up the shortcut" out/settings-before.txt && fail "Settings still says the desktop cannot set up the shortcut"
 snapshot 2-before
-mapfile -t PRESS < <(cat steps-press.txt 2>/dev/null || echo "activate:Set up")
+PRESS_DEFAULT="activate:Set up"; [ "$LAB_DESKTOP" = kde ] && PRESS_DEFAULT=request
+mapfile -t PRESS < <(cat steps-press.txt 2>/dev/null || echo "$PRESS_DEFAULT")
 if [ "${PRESS[0]}" = request ]; then
     # Settings' first page is onboarding, which an image without IBus holds at
     # its second step: ask as its button would.
