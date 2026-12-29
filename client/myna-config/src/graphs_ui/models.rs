@@ -116,7 +116,7 @@ pub(super) fn model_menu(
         .find(|c| c.in_use)
         .is_none_or(|c| myna_control::setup_start::suits_captions(&c.snap));
     // Nothing is chosen, so the chip shows the model the daemon reports it
-    // uses, or none: the menu checks the same.
+    // uses, or none: the menu's shared row names it too.
     let fallback = (!shared && own.is_none() && !choices.iter().any(|c| c.in_use))
         .then(|| ui.unchosen_model(&ui.models.borrow()))
         .flatten();
@@ -251,12 +251,12 @@ fn menu_heading(
         let shared_name = choices
             .iter()
             .find(|c| c.in_use)
-            .map_or_else(|| gettextrs::gettext("No speech model"), |c| c.name.clone());
+            .map_or_else(|| super::model_name(fallback), |c| c.name.clone());
         // TRANSLATORS: A model menu row; {model} is the speech model that every setup without its own uses.
         let frame = gettextrs::gettext("Same as everyone ({model})");
         let radio = gtk::CheckButton::builder()
             .label(frame.replace("{model}", &shared_name))
-            .active(own.is_none() && fallback.is_none())
+            .active(own.is_none())
             .sensitive(!switching)
             .hexpand(true)
             .build();
@@ -276,18 +276,16 @@ fn menu_heading(
         line.set_visible(!captions || shared_streams);
         line.append(&radio);
         // The model it names is not listed again below, so its pill is here.
-        if let Some(best) = choices
-            .iter()
-            .find(|c| c.in_use)
-            .and_then(|c| c.best.as_ref())
-        {
+        let shown =
+            |c: &&crate::processing_ui::ModelChoice| c.in_use || fallback == Some(c.snap.as_str());
+        if let Some(best) = choices.iter().find(shown).and_then(|c| c.best.as_ref()) {
             line.append(&best_pill(best));
             describe(radio.upcast_ref(), best);
         }
         let spoken = ui.dictated().language;
         if let Some(note) = choices
             .iter()
-            .find(|c| c.in_use)
+            .find(shown)
             .and_then(|c| myna_control::model_family::cannot_run_on(&c.snap, &spoken))
         {
             line.append(&unsuitable_note(&note));
@@ -320,7 +318,7 @@ fn menu_models(
     for choice in choices {
         // Following the shared model, its own row would be the same choice
         // twice; pinning it is offered once the setup names a model.
-        if following && choice.in_use {
+        if following && (choice.in_use || fallback == Some(choice.snap.as_str())) {
             continue;
         }
         let cell = gtk::Box::new(gtk::Orientation::Vertical, 2);
@@ -332,7 +330,7 @@ fn menu_models(
         let picked = if shared {
             choice.in_use
         } else {
-            own == Some(choice.snap.as_str()) || fallback == Some(choice.snap.as_str())
+            own == Some(choice.snap.as_str())
         };
         let radio = gtk::CheckButton::builder()
             .label(&choice.name)
