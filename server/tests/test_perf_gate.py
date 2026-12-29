@@ -23,7 +23,7 @@ BASE = {
         "instructions_per_audio_s": 1.0e9,
         "context_switches_per_audio_s": 400.0,
         "voluntary_switches_per_audio_s": 100.0,
-        "memory_peak_mb": 2000.0,
+        "anon_peak_mb": 2000.0,
     }
 }
 
@@ -90,7 +90,7 @@ def test_the_repeats_collapse_into_per_audio_second_medians():
     assert got["context_switches_per_audio_s"] == 10.0
     assert got["voluntary_switches_per_audio_s"] == 4.5
     assert got["latency_median"] == pytest.approx(0.275)
-    assert got["memory_peak_mb"] == 1234.0
+    assert got["anon_peak_mb"] == 1234.0
     assert (got["clips"], got["repeats"]) == (2, 3)
 
 
@@ -145,9 +145,9 @@ GREEN_ROW = {
 
 
 def test_breaches_come_as_data_naming_journey_and_metric():
-    now = {"batch": {**BASE["batch"], "memory_peak_mb": 2800.0}}
+    now = {"batch": {**BASE["batch"], "anon_peak_mb": 2800.0}}
     (found,) = perf_gate.breach_list(now, BASE)
-    assert (found["journey"], found["metric"]) == ("batch", "memory_peak_mb")
+    assert (found["journey"], found["metric"]) == ("batch", "anon_peak_mb")
     assert found["baseline"] == 2000.0
     assert found["growth"] == pytest.approx(0.4)
     assert perf_gate.describe(found) == perf_gate.compare(now, BASE)[0]
@@ -209,18 +209,19 @@ def test_a_red_run_writes_its_result_with_the_bad_range(tmp_path, monkeypatch):
     guard.mkdir()
     (guard / "encoder.onnx").write_bytes(b"x")
     (tmp_path / "h.jsonl").write_text(json.dumps(GREEN_ROW) + "\n")
-    bad = {**BASE["batch"], "memory_peak_mb": 2800.0}
+    bad = {**BASE["batch"], "anon_peak_mb": 2800.0}
     baseline = {
         "host": "chug",
         "rev": "base",
         "guard": perf_gate.guard_stamp(guard),
+        "memory_metric": perf_gate.MEMORY_METRIC,
         "metrics": BASE,
     }
     code, res = _run(tmp_path, monkeypatch, bad, baseline, guard)
     assert code == 1
     assert res["status"] == "red"
     assert res["first_bad_range"] == "goodrev..newrev"
-    assert res["breaches"][0]["metric"] == "memory_peak_mb"
+    assert res["breaches"][0]["metric"] == "anon_peak_mb"
 
 
 def test_a_changed_guard_model_refuses_instead_of_reading_as_drift(tmp_path, monkeypatch):
@@ -232,13 +233,46 @@ def test_a_changed_guard_model_refuses_instead_of_reading_as_drift(tmp_path, mon
         tmp_path,
         monkeypatch,
         BASE["batch"],
-        {"host": "chug", "guard": stale, "metrics": BASE},
+        {"host": "chug", "guard": stale, "memory_metric": perf_gate.MEMORY_METRIC, "metrics": BASE},
         guard,
     )
     assert code == 3
     assert res["status"] == "refused"
     assert "not code drift" in res["reason"]
     assert not (tmp_path / "h.jsonl").exists()
+
+
+def test_a_baseline_with_another_memory_metric_refuses(tmp_path, monkeypatch):
+    guard = tmp_path / "lid"
+    guard.mkdir()
+    (guard / "encoder.onnx").write_bytes(b"x")
+    baseline = {
+        "host": "chug",
+        "guard": perf_gate.guard_stamp(guard),
+        "metrics": BASE,
+    }
+    code, res = _run(tmp_path, monkeypatch, BASE["batch"], baseline, guard)
+    assert code == 3
+    assert res["status"] == "refused"
+    assert "memory rows" in res["reason"]
+
+
+def test_dictation_sessions_are_judged_by_whether_the_detector_ran():
+    reps = [
+        {"latencies": [0.09], "cpu_s": 4.6, "listened": 1.0},
+        {"latencies": [0.07], "cpu_s": 2.5, "listened": 0.0},
+        {"latencies": [0.05], "cpu_s": 2.4, "listened": 0.0},
+        {"latencies": [0.11], "cpu_s": 4.4, "listened": 1.0},
+    ]
+    got = perf_gate.by_mode(reps)
+    assert got["listened_share"] == 0.5
+    assert got["latency_median_listened"] == pytest.approx(0.10)
+    assert got["latency_median_skipped"] == pytest.approx(0.06)
+    assert got["session_cpu_s_listened"] == pytest.approx(4.5)
+    assert got["session_cpu_s_skipped"] == pytest.approx(2.45)
+    assert perf_gate.by_mode([{"latencies": [0.1], "cpu_s": 1.0}]) == {}
+    only_skipped = perf_gate.by_mode([{"latencies": [0.1], "cpu_s": 1.0, "listened": 0.0}])
+    assert "latency_median_listened" not in only_skipped
 
 
 def test_the_clients_cpu_split_and_switches_are_recorded_per_audio_second():
