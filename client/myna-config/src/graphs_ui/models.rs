@@ -115,9 +115,9 @@ pub(super) fn model_menu(
         .iter()
         .find(|c| c.in_use)
         .is_none_or(|c| myna_control::setup_start::suits_captions(&c.snap));
-    // Nothing is chosen, so the chip shows the model the daemon reports it
-    // uses, or none: the menu's shared row names it too.
-    let fallback = (!shared && own.is_none() && !choices.iter().any(|c| c.in_use))
+    // No shared model is chosen, so everyone gets the model the daemon
+    // reports it uses, or none: the menu's shared row names it.
+    let fallback = (!shared && !choices.iter().any(|c| c.in_use))
         .then(|| ui.unchosen_model(&ui.models.borrow()))
         .flatten();
     // One switch at a time: the others wait until it is done. A runtime that
