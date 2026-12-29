@@ -255,6 +255,9 @@ def guard_stamp(guard: Path) -> dict[str, str]:
     found = {"model": guard.name, "sha256": digest.hexdigest()[:16]}
     if stamp.is_file():
         found["stamp"] = stamp.read_text(encoding="utf-8").strip()
+    probe = guard / "language-probe.json"
+    if probe.is_file():
+        found["probe"] = json.loads(probe.read_text(encoding="utf-8")).get("stamp", "unstamped")
     return found
 
 
@@ -863,6 +866,18 @@ def dictation(
     return {**summarise(reps, server.anon_peak_mb()), **by_mode(reps)}
 
 
+def session_mode(listened: bool, held: bool, passed: bool) -> str:
+    """How a session met the language detector: ``listened_after`` (the held
+    audio went to it once the decode was done), ``listened_beside`` (it ran
+    beside the decode), ``gated_skip`` (the probe cleared the session) or
+    ``skipped`` (the rest schedule left it out)."""
+    if held:
+        return "listened_after"
+    if listened:
+        return "listened_beside"
+    return "gated_skip" if passed else "skipped"
+
+
 def by_mode(reps: list[dict[str, Any]]) -> dict[str, float]:
     """A session that ran the language detector costs twice one that did not,
     and the rest schedule decides which, so the two are judged apart: the
@@ -876,6 +891,15 @@ def by_mode(reps: list[dict[str, Any]]) -> dict[str, float]:
         if group:
             out[f"latency_median_{mode}"] = statistics.median(r["latencies"][0] for r in group)
             out[f"session_cpu_s_{mode}"] = statistics.median(r["cpu_s"] for r in group)
+    if all("mode" in r for r in reps):
+        # Recorded, not judged: how the gate split the sessions and what each
+        # way cost.
+        for mode in ("gated_skip", "listened_after", "listened_beside"):
+            group = [r for r in reps if r["mode"] == mode]
+            out[f"{mode}_share"] = len(group) / len(reps)
+            if group:
+                out[f"latency_median_{mode}"] = statistics.median(r["latencies"][0] for r in group)
+                out[f"session_cpu_s_{mode}"] = statistics.median(r["cpu_s"] for r in group)
     return out
 
 

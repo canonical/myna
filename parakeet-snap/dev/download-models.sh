@@ -35,6 +35,10 @@ fi
 rm -rf "$snap_dir/detector"
 mkdir -p "$snap_dir/detector"
 cp -a "$detector_cache/." "$snap_dir/detector/"
+# The language probe is read from Parakeet's own encoder frames and is trained
+# here, so it is copied from the tree, not exported: it keeps the detector out
+# of sessions it would only confirm (myna.testbed.language_probe).
+cp "$repo_root/dev/language-detector/language-probe.json" "$snap_dir/detector/"
 
 # The float exports are made here, from NVIDIA's checkpoint, rather than
 # downloaded: the registry pins the checkpoint and records the stamp the

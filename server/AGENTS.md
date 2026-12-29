@@ -32,3 +32,4 @@ The server project exposes model adapters through one session contract and also 
 - `.kb/charlie-evals.md` - Charles' private voice regression cases: adding, running, known failures, privacy.
 - `.kb/backend-facts.md` - One table per backend: model, streaming, language reporting, idle unload, known losses.
 - `.kb/model-evaluation.md` - Change-evaluation rules and durable model findings (Parakeet, Whisper, FunASR, Nemotron, IndicConformer, keyword biasing/correction).
+- `.kb/language-guard.md` - Parakeet's language guard: the Whisper detector, the rest schedule, the encoder-frame probe that spares it, and the evidence order.

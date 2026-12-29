@@ -153,6 +153,15 @@ def test_breaches_come_as_data_naming_journey_and_metric():
     assert perf_gate.describe(found) == perf_gate.compare(now, BASE)[0]
 
 
+def test_the_guard_stamp_names_the_probe_beside_the_detector(tmp_path):
+    guard = tmp_path / "detector"
+    guard.mkdir()
+    (guard / "encoder.onnx").write_bytes(b"a")
+    assert "probe" not in perf_gate.guard_stamp(guard)
+    (guard / "language-probe.json").write_text('{"stamp": "enc+probe1-abc"}', encoding="utf-8")
+    assert perf_gate.guard_stamp(guard)["probe"] == "enc+probe1-abc"
+
+
 def test_the_guard_stamp_follows_the_detector_files_not_the_directory(tmp_path):
     old, new = tmp_path / "lid", tmp_path / "lid2"
     for d, body in ((old, b"30 s"), (new, b"10 s")):
@@ -273,6 +282,29 @@ def test_dictation_sessions_are_judged_by_whether_the_detector_ran():
     assert perf_gate.by_mode([{"latencies": [0.1], "cpu_s": 1.0}]) == {}
     only_skipped = perf_gate.by_mode([{"latencies": [0.1], "cpu_s": 1.0, "listened": 0.0}])
     assert "latency_median_listened" not in only_skipped
+
+
+def test_a_gated_session_is_recorded_by_how_it_met_the_detector():
+    modes = [("gated_skip", 0.05, 2.4), ("gated_skip", 0.07, 2.6), ("listened_after", 0.30, 4.0)]
+    reps = [
+        {
+            "latencies": [lat],
+            "cpu_s": cpu,
+            "listened": float(mode == "listened_after"),
+            "mode": mode,
+        }
+        for mode, lat, cpu in modes
+    ]
+    got = perf_gate.by_mode(reps)
+    assert got["gated_skip_share"] == pytest.approx(2 / 3)
+    assert got["listened_beside_share"] == 0.0
+    assert got["latency_median_gated_skip"] == pytest.approx(0.06)
+    assert got["session_cpu_s_listened_after"] == pytest.approx(4.0)
+    assert "latency_median_listened_beside" not in got
+    assert perf_gate.session_mode(False, True, False) == "listened_after"
+    assert perf_gate.session_mode(True, False, False) == "listened_beside"
+    assert perf_gate.session_mode(False, False, True) == "gated_skip"
+    assert perf_gate.session_mode(False, False, False) == "skipped"
 
 
 def test_the_clients_cpu_split_and_switches_are_recorded_per_audio_second():

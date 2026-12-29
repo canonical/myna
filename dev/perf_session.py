@@ -32,7 +32,7 @@ import wave
 from pathlib import Path
 
 import soak_sample
-from perf_gate import Perf, anon_mb, cgroup_dir, cpu_seconds, cpu_split
+from perf_gate import Perf, anon_mb, cgroup_dir, cpu_seconds, cpu_split, session_mode
 
 BUS_NAME = "com.canonical.Myna.Dictation"
 FIELD = """\
@@ -244,6 +244,13 @@ def track_anon(cg: Path, proc: subprocess.Popen) -> list[float]:
     return peak
 
 
+def log_count(server_log: Path | None, line: str) -> int:
+    """How many times the server's log says ``line``."""
+    if server_log is None or not server_log.exists():
+        return 0
+    return server_log.read_text(errors="replace").count(line)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--daemon", type=Path, required=True)
@@ -357,6 +364,8 @@ def main(argv: list[str] | None = None) -> int:
 
         def session(i: int) -> dict:
             runs0 = detector_runs()
+            passed0 = log_count(args.server_log, "language guard: gate passed")
+            held0 = log_count(args.server_log, "language guard: listening to the held session")
             field.send_signal(signal.SIGUSR1)
             time.sleep(0.5)
             dperf, sperf = Perf(daemon.pid), Perf(args.server_pid)
@@ -416,6 +425,12 @@ def main(argv: list[str] | None = None) -> int:
                 "client_context_switches": dc.get("context-switches", 0.0),
                 "client_memory_mb": max(daemon_anon[0], anon_mb(dcg)),
                 "listened": float(detector_runs() > runs0),
+                "mode": session_mode(
+                    detector_runs() > runs0,
+                    log_count(args.server_log, "language guard: listening to the held session")
+                    > held0,
+                    log_count(args.server_log, "language guard: gate passed") > passed0,
+                ),
                 "wer": 0.0,
                 "text": events[-1][1],
             }
