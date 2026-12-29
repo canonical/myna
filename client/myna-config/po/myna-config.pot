@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-28 23:43+0000\n"
+"POT-Creation-Date: 2026-12-29 00:12+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -101,7 +101,7 @@ msgid "Log Out"
 msgstr ""
 
 #: data/main-window.blp:46 data/onboarding-window.blp:7
-#: src/onboarding_ui/render.rs:346 src/shortcut_ui.rs:652
+#: src/onboarding_ui/render.rs:350 src/shortcut_ui.rs:652
 msgid "Dictation"
 msgstr ""
 
@@ -148,7 +148,7 @@ msgstr ""
 msgid "Cancel"
 msgstr ""
 
-#: data/onboarding-components.blp:18 src/onboarding_ui/render.rs:347
+#: data/onboarding-components.blp:18 src/onboarding_ui/render.rs:351
 msgid "Install components"
 msgstr ""
 
@@ -166,7 +166,7 @@ msgstr ""
 msgid "Installing…"
 msgstr ""
 
-#: data/onboarding-shortcut.blp:18 src/onboarding_ui/render.rs:348
+#: data/onboarding-shortcut.blp:18 src/onboarding_ui/render.rs:352
 msgid "How to dictate"
 msgstr ""
 
@@ -920,7 +920,7 @@ msgid "Could not ask the desktop to log out."
 msgstr ""
 
 #: src/onboarding_ui/mod.rs:613 src/onboarding_ui/mod.rs:620
-#: src/onboarding_ui/render.rs:203
+#: src/onboarding_ui/render.rs:207
 msgid "Could not set up Dictation"
 msgstr ""
 
@@ -957,114 +957,120 @@ msgstr ""
 
 #: src/onboarding_ui/render.rs:178
 msgid ""
+"Dictation needs IBus running on your computer, outside this app. Start it "
+"there, then log out and back in."
+msgstr ""
+
+#: src/onboarding_ui/render.rs:182
+msgid ""
 "The input method IBus is not installed. Install the “ibus” package, then log "
 "out and back in."
 msgstr ""
 
-#: src/onboarding_ui/render.rs:183
+#: src/onboarding_ui/render.rs:187
 msgid "Dictation is not set up yet. Select Next to try again."
 msgstr ""
 
-#: src/onboarding_ui/render.rs:185
+#: src/onboarding_ui/render.rs:189
 msgid "Setup status unavailable. The log has the details."
 msgstr ""
 
-#: src/onboarding_ui/render.rs:212
+#: src/onboarding_ui/render.rs:216
 msgid "Enabling user daemons support"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:213
+#: src/onboarding_ui/render.rs:217
 msgid "Installing Dictation app"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:214
+#: src/onboarding_ui/render.rs:218
 msgid "Installing speech-to-text model"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:215
+#: src/onboarding_ui/render.rs:219
 msgid "Setting up the input method"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:216
+#: src/onboarding_ui/render.rs:220
 msgid "Setting up the dictation indicator"
 msgstr ""
 
 #. TRANSLATORS: {step} is what is installing, such as "Installing speech-to-text model", and {percent} how much of its download has arrived.
-#: src/onboarding_ui/render.rs:227
+#: src/onboarding_ui/render.rs:231
 msgid "{step} ({percent}%)"
 msgstr ""
 
 #. TRANSLATORS: {size} is a download size, such as "740 MB".
-#: src/onboarding_ui/render.rs:235
+#: src/onboarding_ui/render.rs:239
 msgid "Downloading speech-to-text model, {size}"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:240
+#: src/onboarding_ui/render.rs:244
 msgid "Waiting for the store to send the speech-to-text model"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:243
+#: src/onboarding_ui/render.rs:247
 msgid "Waiting for the store to send the Dictation app"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:246
+#: src/onboarding_ui/render.rs:250
 msgid ""
 "Still waiting for the store. Check your internet connection: the install "
 "resumes when it answers."
 msgstr ""
 
 #. TRANSLATORS: {step} is what is installing, such as "Installing speech-to-text model".
-#: src/onboarding_ui/render.rs:250
+#: src/onboarding_ui/render.rs:254
 msgid "{step}: the snap service is not answering"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:261
+#: src/onboarding_ui/render.rs:265
 msgid "Could not let Myna run in the background"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:262
+#: src/onboarding_ui/render.rs:266
 msgid "Installing the Dictation app failed"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:263
+#: src/onboarding_ui/render.rs:267
 msgid "Installing the speech-to-text model failed"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:264
+#: src/onboarding_ui/render.rs:268
 msgid "Setting up the input method failed"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:266
+#: src/onboarding_ui/render.rs:270
 msgid "Setting up the dictation indicator failed"
 msgstr ""
 
 #. TRANSLATORS: {size} is a download size, such as "4.2 GB".
-#: src/onboarding_ui/render.rs:278
+#: src/onboarding_ui/render.rs:282
 msgid "Up to {size}"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:281
+#: src/onboarding_ui/render.rs:285
 msgid "Download size not known yet"
 msgstr ""
 
 #. TRANSLATORS: a download size in megabytes, such as "776 MB"; the space is a no-break space.
-#: src/onboarding_ui/render.rs:292
+#: src/onboarding_ui/render.rs:296
 msgid "{megabytes} MB"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:300
+#: src/onboarding_ui/render.rs:304
 msgid "Checking the installation"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:305
+#: src/onboarding_ui/render.rs:309
 msgid "Waiting for other software changes to finish"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:307
+#: src/onboarding_ui/render.rs:311
 msgid "Setting up speech-to-text model"
 msgstr ""
 
-#: src/onboarding_ui/render.rs:308
+#: src/onboarding_ui/render.rs:312
 msgid "Starting dictation"
 msgstr ""
 
