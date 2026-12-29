@@ -753,6 +753,25 @@ fn with_nothing_connected_the_menu_checks_the_model_the_chip_shows() {
     });
 }
 
+/// With two models connected and none chosen, the chip names the one the
+/// daemon reports it uses (a Flatpak's first), and none when it reports none.
+#[test]
+fn the_chip_names_the_model_the_daemon_says_it_uses() {
+    crate::ui::on_gtk_thread(|| {
+        let (ui, _hub, _asked) = with_switches();
+        let graph = ui.processing().graph("clean-and-tidy").unwrap().clone();
+        *ui.models.borrow_mut() = vec!["myna-parakeet".to_owned(), "myna-whisper".to_owned()];
+        let name = |ui: &Rc<ProcessingUi>| {
+            model_name(model_snap(ui, &graph, &ui.models.borrow()).as_deref())
+        };
+        assert_eq!(name(&ui), "No speech model");
+        ui.set_default_model(Some("myna-parakeet".to_owned()));
+        assert_eq!(name(&ui), "Parakeet");
+        ui.set_default_model(None);
+        assert_eq!(name(&ui), "No speech model");
+    });
+}
+
 fn pills(list: &gtk::Box) -> Vec<gtk::Label> {
     let mut widgets = Vec::new();
     all(list.upcast_ref(), &mut widgets);

@@ -685,6 +685,7 @@ fn parakeet(features: Option<SpeechFeatures>) -> DiagnosticInput {
     input.daemon_report.as_mut().unwrap().features = Some(Features {
         speech: features.into_iter().collect(),
         diarization: true,
+        default_speech: None,
     });
     input
 }
@@ -996,6 +997,7 @@ fn what_components_say_of_themselves_is_redacted() {
             ..SpeechFeatures::default()
         }],
         diarization: false,
+        default_speech: None,
     });
     let text = present_diagnostics(input).copy_text();
     for what in ["headline", "engine", "model", "service", "running"] {
