@@ -54,6 +54,10 @@ on:
       soak_segment_hours:
         description: soak - one job's share in hours (setup takes up to 75 minutes more)
         default: "2"
+      keep_machine:
+        description: soak - segments after the first skip provisioning (the machine stays as the last job left it)
+        type: boolean
+        default: false
       ab_a:
         description: ab - the baseline ref (branch, tag or sha of canonical/myna)
         default: ""
@@ -141,6 +145,7 @@ jobs:
           SOAK_ENGINE: ${{ inputs.soak_engine }}
           SOAK_HOURS: ${{ inputs.soak_hours }}
           SOAK_SEGMENT_HOURS: ${{ inputs.soak_segment_hours }}
+          SOAK_KEEP_MACHINE: ${{ inputs.keep_machine && '1' || '' }}
           AB_A: ${{ inputs.ab_a }}
           AB_B: ${{ inputs.ab_b }}
           AB_JOURNEYS: ${{ inputs.ab_journeys }}
@@ -151,7 +156,7 @@ jobs:
         run: |
           case ${{ matrix.suite }} in
             soak)
-              export SOAK_ENGINE="$SOAK_ENGINE" SOAK_HOURS="$SOAK_HOURS" SOAK_SEGMENT_HOURS="$SOAK_SEGMENT_HOURS"
+              export SOAK_ENGINE="$SOAK_ENGINE" SOAK_HOURS="$SOAK_HOURS" SOAK_SEGMENT_HOURS="$SOAK_SEGMENT_HOURS" SOAK_KEEP_MACHINE="$SOAK_KEEP_MACHINE"
               exec tests/testflinger/chain-soak.sh "$QUEUE"
               ;;
             ab)

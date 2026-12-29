@@ -447,3 +447,21 @@ def test_a_suite_environment_that_is_not_plain_words_is_refused(lab: Lab, env: s
     out, _ = proc.communicate(timeout=RUN_LIMIT)
     assert proc.returncode == 2, out
     assert not [c for c in lab.calls() if c.startswith("submit")]
+
+
+def test_a_long_soak_keeps_the_machine_and_its_quiet_limit_when_asked(lab: Lab) -> None:
+    lab.queue(PAPAT, "waiting")
+    lab.job(PAPAT, "job-p", "running", "complete")
+    proc = lab.start(
+        PAPAT,
+        suite="soak",
+        TEST_SECS="43000",
+        OUTPUT_SECS="7200",
+        TESTFLINGER_SKIP_PROVISION="1",
+    )
+    out, _ = proc.communicate(timeout=RUN_LIMIT)
+    assert proc.returncode == 0, out
+    job = (lab.root / "submitted.yaml").read_text()
+    assert "output_timeout: 7200" in job
+    assert "global_timeout: 44800" in job
+    assert "skip: true" in job
