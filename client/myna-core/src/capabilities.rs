@@ -61,6 +61,32 @@ pub struct Capabilities {
     pub version: Option<String>,
 }
 
+impl Capabilities {
+    /// Where the model runs, `cpu`, `gpu` or `npu`, from what its runtime
+    /// reports; `None` when that names none of them.
+    pub fn device(&self) -> Option<&'static str> {
+        let runtime = self.runtime.as_ref()?;
+        match runtime
+            .get("device")
+            .or_else(|| runtime.get("execution_provider"))?
+            .as_str()
+        {
+            "npu" | "QNNExecutionProvider" => Some("npu"),
+            "cuda" | "CUDAExecutionProvider" => Some("gpu"),
+            "cpu" | "CPUExecutionProvider" => Some("cpu"),
+            _ => None,
+        }
+    }
+
+    /// Why a server set up for the NPU runs without it, in its own words.
+    pub fn npu_refused(&self) -> Option<&str> {
+        self.runtime
+            .as_ref()?
+            .get("npu_refused")
+            .map(String::as_str)
+    }
+}
+
 /// What one loaded copy of a (model, engine) pair holds, in bytes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PairMemory {
@@ -226,6 +252,36 @@ mod tests {
                     "timestamps": true, "version": "0.3.4"}"#
             )
         );
+    }
+
+    #[test]
+    fn the_runtime_says_where_the_model_runs_and_why_not_on_the_npu() {
+        let on = |runtime: &[(&str, &str)]| Capabilities {
+            runtime: Some(
+                runtime
+                    .iter()
+                    .map(|&(key, value)| (key.to_owned(), value.to_owned()))
+                    .collect(),
+            ),
+            ..Capabilities::default()
+        };
+        for (key, value, device) in [
+            ("device", "npu", Some("npu")),
+            ("device", "cuda", Some("gpu")),
+            ("device", "auto", None),
+            ("execution_provider", "QNNExecutionProvider", Some("npu")),
+            ("execution_provider", "CUDAExecutionProvider", Some("gpu")),
+            ("execution_provider", "CPUExecutionProvider", Some("cpu")),
+            ("onnxruntime", "1.27.0", None),
+        ] {
+            assert_eq!(on(&[(key, value)]).device(), device, "{key} {value}");
+        }
+        let refused = on(&[("device", "cpu"), ("npu_refused", "it is off")]);
+        assert_eq!(refused.device(), Some("cpu"));
+        assert_eq!(refused.npu_refused(), Some("it is off"));
+        assert_eq!(on(&[]).npu_refused(), None);
+        assert_eq!(Capabilities::default().device(), None);
+        assert_eq!(Capabilities::default().npu_refused(), None);
     }
 
     #[test]

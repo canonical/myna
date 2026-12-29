@@ -722,6 +722,11 @@ lint = "S603"
 why = "Argument vectors invoke trusted local tools without a shell; no remote command input."
 
 [[python.approved]]
+path = "server/src/myna/testbed/qualcomm_npu/setup.py"
+lint = "S603"
+why = "Runs this interpreter's own NPU check, and zstd on the firmware file the kernel names; no shell."
+
+[[python.approved]]
 path = "server/tests/benchmarker/test_plan.py"
 lint = "S603"
 why = "Argument vectors invoke trusted local tools without a shell; no remote command input."

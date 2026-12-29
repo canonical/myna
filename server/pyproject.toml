@@ -33,6 +33,15 @@ parakeet = [
     # gone, but lifting the cap moves the runtime the perf baseline measured.
     "onnxruntime>=1.27,<1.28",
 ]
+# Parakeet on a Snapdragon X NPU, beside the parakeet extra. Exactly 2.6.0: it
+# is built for onnxruntime 1.27, and 2.9.0 (built for 1.30) fails its first run
+# there with QNN error 6001. onnx converts the model on the laptop itself; from
+# 1.23 it needs protobuf 6, which would move every other extra's protobuf.
+qualcomm-npu = [
+    "onnxruntime>=1.27,<1.28",
+    "onnxruntime-qnn==2.6.0; sys_platform == 'linux' and platform_machine == 'aarch64'",
+    "onnx>=1.22,<1.23",
+]
 # Nemotron cache-aware streaming via ONNX Runtime (no torch): the same
 # runtime pin as parakeet, whose snap runtime it would share.
 nemotron = [
@@ -89,6 +98,7 @@ dev = [
     # published OpenAPI spec, so validating our IE115 frames against them is
     # validating against the spec itself. Dev-only, never imported at runtime.
     "openai>=3.13",
+    "onnx>=1.22,<1.23", # the qualcomm-npu model converter's tests
     "types-psutil>=7.2.2.20260906",
     "types-pyyaml>=6.0.12.20260906",
 ]
@@ -100,6 +110,7 @@ dev = [
 conflicts = [
     [{ extra = "funasr" }, { extra = "whisper" }],
     [{ extra = "funasr" }, { extra = "parakeet" }],
+    [{ extra = "funasr" }, { extra = "qualcomm-npu" }],
     [{ extra = "funasr" }, { extra = "nemotron" }],
     [{ extra = "funasr" }, { extra = "indicconformer" }],
     [{ extra = "funasr" }, { extra = "text" }],
@@ -260,6 +271,8 @@ select = ["E", "W", "F", "I", "UP", "B", "C90", "S", "SIM", "RET", "PT", "RUF", 
 "src/myna/benchmarker/guard.py" = ["T201"]
 "src/myna/server/cuda_probe.py" = ["T201"]
 "src/myna/server/npu_probe.py" = ["T201"]
+"src/myna/server/qualcomm_npu_probe.py" = ["T201"]
+"src/myna/testbed/qualcomm_npu/setup.py" = ["T201"]
 
 [tool.ruff.lint.mccabe]
 # Reject high-complexity orchestration; simple leaf routines need no splitting.
@@ -279,7 +292,9 @@ module = [
     "faster_whisper.*",
     "funasr_onnx.*",
     "huggingface_hub.*",
+    "onnx.*",
     "onnxruntime.*",
+    "onnxruntime_qnn.*",
     "pyarrow.*",
     "soundfile.*",
     "tokenizers.*",

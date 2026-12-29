@@ -44,6 +44,12 @@ pub struct SpeechFeatures {
     /// `None` when it does not say.
     #[serde(default)]
     pub streaming: Option<bool>,
+    /// Where it runs now: `cpu`, `gpu` or `npu`; `None` when it does not say.
+    #[serde(default)]
+    pub device: Option<String>,
+    /// Why it runs without the NPU it is set up for, in its own words.
+    #[serde(default)]
+    pub npu_refused: Option<String>,
 }
 
 impl SpeechFeatures {
@@ -55,6 +61,8 @@ impl SpeechFeatures {
             timestamps: caps.timestamps,
             keywords: caps.keywords,
             streaming: caps.streaming,
+            device: caps.device().map(str::to_owned),
+            npu_refused: caps.npu_refused().map(str::to_owned),
         }
     }
 
@@ -78,6 +86,11 @@ mod tests {
             timestamps: Some(true),
             version: Some("0.3.4".into()),
             streaming: Some(false),
+            runtime: Some(
+                [("device", "cpu"), ("npu_refused", "it is off")]
+                    .map(|(key, value)| (key.to_owned(), value.to_owned()))
+                    .into(),
+            ),
             ..Capabilities::default()
         };
         assert_eq!(
@@ -89,6 +102,8 @@ mod tests {
                 timestamps: Some(true),
                 keywords: true,
                 streaming: Some(false),
+                device: Some("cpu".into()),
+                npu_refused: Some("it is off".into()),
             }
         );
     }
@@ -99,6 +114,7 @@ mod tests {
         let features = SpeechFeatures::from_capabilities("myna-parakeet", &Capabilities::default());
         assert_eq!((features.timestamps, features.version), (None, None));
         assert_eq!(features.streaming, None);
+        assert_eq!((features.device, features.npu_refused), (None, None));
         assert!(features.answered);
         assert!(!SpeechFeatures::silent("myna-whisper").answered);
     }

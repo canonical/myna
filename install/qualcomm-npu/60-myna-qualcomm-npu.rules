@@ -1,0 +1,4 @@
+# The NPU of a Snapdragon X laptop, and the buffers shared with it, for the
+# person logged in at the machine. /dev/fastrpc-cdsp-secure stays root's.
+SUBSYSTEM=="misc", KERNEL=="fastrpc-cdsp", TAG+="uaccess"
+SUBSYSTEM=="dma_heap", KERNEL=="system", TAG+="uaccess"

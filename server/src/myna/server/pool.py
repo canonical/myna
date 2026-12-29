@@ -126,8 +126,10 @@ class ModelPool:
         memory: MemoryProbe | None = None,
         log: logging.Logger | None = None,
         version: str | None = None,
+        npu_refused: str | None = None,
     ) -> None:
         self._version = version
+        self._npu_refused = npu_refused
         self._memory = memory or HostMemory()
         self._log = log or logging.getLogger(__name__)
         self._lock = asyncio.Lock()
@@ -158,6 +160,10 @@ class ModelPool:
         caps = self.default.capabilities()
         if self._version is not None:
             caps = dataclasses.replace(caps, version=self._version)
+        if self._npu_refused is not None:
+            # A configured NPU was passed over: say so where Settings looks.
+            runtime = {**(caps.runtime or {}), "npu_refused": self._npu_refused}
+            caps = dataclasses.replace(caps, runtime=runtime)
         if len(self._entries) == 1:
             return caps
         pairs = [self._default, *(p for p in self._entries if p != self._default)]

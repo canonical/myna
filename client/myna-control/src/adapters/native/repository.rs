@@ -202,6 +202,17 @@ impl BackendRepository for NativeBackendRepository {
                 "",
             )),
         }
+        let said = served
+            .features
+            .speech
+            .iter()
+            .find(|speech| speech.provider == provider);
+        snapshot.set_device(said.and_then(|speech| speech.device.clone()));
+        let notices = said
+            .and_then(|speech| speech.npu_refused.as_deref())
+            .map(npu_notice)
+            .into_iter()
+            .collect();
         // A provider with a listening socket is up: a socket-activated one
         // sleeps until its first connection and still answers.
         let up = served
@@ -223,7 +234,7 @@ impl BackendRepository for NativeBackendRepository {
                     ServiceState::Inactive
                 },
             }],
-            notices: Vec::new(),
+            notices,
         });
         snapshot
     }
@@ -234,6 +245,12 @@ impl BackendRepository for NativeBackendRepository {
     ) -> Result<ConnectionSnapshot, BackendSurfaceError> {
         self.discover(cancellation).await
     }
+}
+
+/// What a page says of a backend set up for the NPU that runs without it.
+fn npu_notice(reason: &str) -> String {
+    // TRANSLATORS: {reason} is the speech server's own words, in English.
+    gettextrs::gettext("Not using the NPU: {reason}").replace("{reason}", reason)
 }
 
 fn components(served: &Served) -> Vec<ComponentBuild> {
@@ -529,6 +546,30 @@ mod tests {
             block_on(repository.read_snapshot(&identity("myna-whisper"), CancellationToken::new()));
         assert!(!silent.status().unwrap().services()[0].is_active());
         assert!(silent.models().is_none());
+    }
+
+    #[test]
+    fn a_snapshot_says_where_the_backend_runs_and_why_not_on_the_npu() {
+        let served = |said: &str| {
+            let mut daemon = FakeDaemon::default();
+            let speech = format!(r#"{{"provider":"myna-parakeet","answered":true{said}}}"#);
+            daemon
+                .0
+                .insert("Features", format!(r#"{{"speech":[{speech}]}}"#));
+            let rig = Rig::new("device", daemon);
+            let repository = NativeBackendRepository::new(rig.sources.clone());
+            block_on(repository.read_snapshot(&identity("myna-parakeet"), CancellationToken::new()))
+        };
+        let npu = served(r#","device":"npu""#);
+        assert_eq!(npu.device(), Some("npu"));
+        assert!(npu.status().unwrap().notices().is_empty());
+        let cpu = served(r#","device":"cpu","npu_refused":"it is off""#);
+        assert_eq!(cpu.device(), Some("cpu"));
+        assert_eq!(
+            cpu.status().unwrap().notices(),
+            ["Not using the NPU: it is off"]
+        );
+        assert_eq!(served("").device(), None);
     }
 
     #[test]

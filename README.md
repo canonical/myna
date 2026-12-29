@@ -53,6 +53,33 @@ you dictate. If Fcitx 5 was already running when myna-config was installed,
 Settings restarts it; on Plasma, log out and back in. Plasma on X11 is best effort; Plasma 5 (Kubuntu 24.04) is
 not supported.
 
+## Snapdragon X laptops (NPU)
+
+Parakeet can run on the NPU of a Snapdragon X laptop instead of the CPU. It is
+tested on one, a Lenovo IdeaPad Slim 5 with an X1P-42-100, in English. This
+needs the install without snaps for now, on an arm64 Linux whose kernel runs
+the NPU's firmware (`cat /sys/class/remoteproc/*/name` lists `cdsp`), and two
+things Myna cannot ship:
+
+- **FastRPC**, Qualcomm's open source library: build
+  [qualcomm/fastrpc](https://github.com/qualcomm/fastrpc) (1.0.10 is tested).
+- **The DSP files** (`fastrpc_shell_unsigned_3` and the files beside it) from a
+  Windows driver package of the very firmware build your NPU runs. The setup
+  command checks them against the firmware and refuses another build's.
+
+```
+make install-build         # the packages it needs: .kb/install.md
+sudo make install SKIP_BUILD=1 UV="$(command -v uv)"
+sudo udevadm control --reload && sudo udevadm trigger
+myna-models install model-parakeet-int8
+myna-qualcomm-npu-setup --library <dir of libcdsprpc.so> --dsp-files <dir of the DSP files>
+systemctl --user daemon-reload
+systemctl --user enable --now myna-server@parakeet.socket myna-desktop.service
+```
+
+Myna Settings shows the engine in use on the model's page. When the NPU fails
+its check, Parakeet runs on the CPU and the page says why.
+
 ## Develop
 
 This repository is written to be explored with a coding agent. Point one at

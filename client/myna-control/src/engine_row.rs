@@ -22,11 +22,13 @@ pub fn parse(json: Option<&str>) -> Vec<ModelEngines> {
         .unwrap_or_default()
 }
 
-/// The words for an engine: `cpu`, `gpu`.
+/// The words for an engine: `cpu`, `gpu`, `npu`.
 pub fn engine_label(engine: &str) -> String {
     match engine {
         "cpu" => gettextrs::gettext("CPU"),
         "gpu" => gettextrs::gettext("GPU"),
+        // TRANSLATORS: Neural processing unit, the AI chip of some laptops.
+        "npu" => gettextrs::gettext("NPU"),
         other => other.to_uppercase(),
     }
 }

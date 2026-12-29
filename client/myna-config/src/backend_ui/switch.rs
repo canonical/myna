@@ -15,6 +15,7 @@ use myna_control::model_family::{
     better_model_hint, installing_hint, is_recommended, model_family, recommendation_label,
     recommended_first,
 };
+use myna_control::runtime::RuntimeKind;
 
 use super::apply::system_error_details;
 use super::catalog::{AskRemove, ModelInstall};
@@ -422,6 +423,10 @@ impl crate::processing_ui::ModelHub for BackendUi {
         self.sync_backend_streams();
         if let Some(ui) = self.this.upgrade() {
             ui.rebuild_diagnostics_page();
+            // A native backend's page shows what the daemon just said of it.
+            if ui.runtime.kind() == RuntimeKind::Native {
+                ui.rediscover();
+            }
         }
     }
 
@@ -710,6 +715,8 @@ mod tests {
         plans: RefCell<Vec<String>>,
         /// A connect that waits on a password prompt nobody answers.
         stalled: std::cell::Cell<bool>,
+        kind: std::cell::Cell<RuntimeKind>,
+        refreshes: std::cell::Cell<usize>,
     }
 
     impl SideBySide {
@@ -748,14 +755,15 @@ mod tests {
             &self,
             _cancellation: CancellationToken,
         ) -> Result<ConnectionSnapshot, myna_control::domain::BackendSurfaceError> {
+            self.refreshes.set(self.refreshes.get() + 1);
             Ok(self.snapshot())
         }
     }
 
     #[async_trait::async_trait(?Send)]
     impl PackageRuntime for SideBySide {
-        fn kind(&self) -> myna_control::runtime::RuntimeKind {
-            myna_control::runtime::RuntimeKind::Snap
+        fn kind(&self) -> RuntimeKind {
+            self.kind.get()
         }
 
         fn capabilities(&self) -> myna_control::runtime::RuntimeCapabilities {
@@ -862,6 +870,8 @@ mod tests {
             store: snapd_store,
             plans: RefCell::default(),
             stalled: std::cell::Cell::default(),
+            kind: std::cell::Cell::new(RuntimeKind::Snap),
+            refreshes: std::cell::Cell::default(),
         });
         let repo = Rc::clone(&machine);
         let runtime = Rc::clone(&machine);
@@ -989,6 +999,37 @@ mod tests {
             assert_eq!(shown(), "batch", "one that cannot, as on an NPU");
             says(None);
             assert_eq!(shown(), "batch", "an older model: its family's default");
+        });
+    }
+
+    /// The daemon asks a native backend after the page is built, so what it
+    /// answers has to be read again; a snap's page comes from snapd.
+    #[test]
+    fn a_native_page_is_read_again_when_the_daemon_says_more() {
+        on_gtk_thread(|| {
+            use crate::processing_ui::ModelHub;
+            use myna_graphs::features::{Features, SpeechFeatures};
+
+            for (kind, reads) in [(RuntimeKind::Native, 1), (RuntimeKind::Snap, 0)] {
+                let (ui, machine) = side_by_side();
+                settle(|| !ui.controller.discovery_loading());
+                machine.kind.set(kind);
+                let before = machine.refreshes.get();
+                for _ in 0..2 {
+                    ui.set_features(Some(Features {
+                        speech: vec![SpeechFeatures {
+                            provider: "myna-parakeet".into(),
+                            answered: true,
+                            device: Some("npu".into()),
+                            ..SpeechFeatures::default()
+                        }],
+                        default_speech: None,
+                        diarization: false,
+                    }));
+                    settle(|| !ui.controller.discovery_loading());
+                }
+                assert_eq!(machine.refreshes.get() - before, reads, "{kind:?}");
+            }
         });
     }
 

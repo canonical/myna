@@ -87,7 +87,16 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--adapter",
         default="whisper",
-        choices=("whisper", "parakeet", "nemotron", "indicconformer", "funasr", "amd-npu", "fake"),
+        choices=(
+            "whisper",
+            "parakeet",
+            "nemotron",
+            "indicconformer",
+            "funasr",
+            "amd-npu",
+            "qualcomm-npu",
+            "fake",
+        ),
         help="ASR backend ('fake' = scripted, no model — for wire/contract testing)",
     )
     parser.add_argument(
@@ -105,20 +114,21 @@ def build_parser() -> argparse.ArgumentParser:
         "(whisper: model-tiny-ct2; "
         "funasr: ONNX model dir — default: staged cache snapshot; "
         "nemotron, indicconformer: exported model dir — default: $MODEL_DIR; "
-        "amd-npu: required)",
+        "amd-npu, qualcomm-npu: required)",
     )
     parser.add_argument(
         "--npu-runtime",
         default=None,
         type=Path,
         help="amd-npu: directory holding lib/libmyna_npu_whisper.so, the AMD libraries "
-        "it links and xclbins/",
+        "it links and xclbins/; qualcomm-npu: directory holding lib/libcdsprpc.so (lib/ also "
+        "on LD_LIBRARY_PATH) and dsp/, the DSP files of the firmware the NPU runs",
     )
     parser.add_argument(
         "--npu-model",
         default=None,
-        help="whisper with --device auto: the NPU model directory; the NPU is tried "
-        "first when this and --npu-runtime are given",
+        help="whisper (AMD) and parakeet (Qualcomm) with --device auto: the NPU model "
+        "directory; the NPU is tried first when this and --npu-runtime are given",
     )
     parser.add_argument(
         "--device",
@@ -457,12 +467,44 @@ def build_adapter(args: argparse.Namespace) -> Adapter:
             raise ValueError("the NPU engine is batch only")
         return AmdNpuWhisperAdapter(args.model, args.npu_runtime)
 
+    if args.adapter == "qualcomm-npu":
+        from myna.testbed.parakeet import PARTIAL_CADENCE_S, PARTIAL_TAIL_S
+        from myna.testbed.qualcomm_npu import ARM_S, FORCE_CUT_S, QualcommNpuParakeetAdapter
+
+        if args.model is None:
+            raise ValueError("--model names the NPU model directory")
+        if getattr(args, "npu_runtime", None) is None:
+            raise ValueError("--npu-runtime names the Qualcomm NPU runtime directory")
+        if getattr(args, "language_guard_model", None):
+            raise ValueError("the NPU engine has no language guard: it would run on the CPU")
+        return QualcommNpuParakeetAdapter(
+            args.model,
+            args.npu_runtime,
+            verified=getattr(args, "npu_verified", False),
+            streaming=bool(args.streaming),
+            stream_arm_s=getattr(args, "stream_arm_s", None) or ARM_S,
+            stream_silence_cut_s=getattr(args, "stream_silence_cut_s", None) or 0.5,
+            stream_force_cut_s=getattr(args, "stream_force_cut_s", None) or FORCE_CUT_S,
+            stream_partial_cadence_s=_default_if_none(
+                getattr(args, "stream_partial_cadence_s", None), PARTIAL_CADENCE_S
+            ),
+            stream_partial_tail_s=_default_if_none(
+                getattr(args, "stream_partial_tail_s", None), PARTIAL_TAIL_S
+            ),
+        )
+
     raise ValueError(f"unknown adapter: {args.adapter!r}")
 
 
-def resolve_args(args: argparse.Namespace, environ: Mapping[str, str] | None = None) -> None:
+def resolve_args(
+    args: argparse.Namespace,
+    environ: Mapping[str, str] | None = None,
+    *,
+    serving: bool = True,
+) -> None:
     """Fill every setting a flag left open: the config file, then the family's
-    profile, then ``--device auto``'s probes. Idempotent."""
+    profile, then ``--device auto``'s probes. Idempotent. A process that will
+    not serve only glances at the NPU, which a server may be using."""
     from myna.server import config, hardware, installed_models, profiles, snap_adapter
 
     environ = os.environ if environ is None else environ
@@ -486,12 +528,23 @@ def resolve_args(args: argparse.Namespace, environ: Mapping[str, str] | None = N
     profile = profiles.profile(args.adapter)
     if args.device == "auto":
         npu = None
-        if args.adapter == "whisper" and args.npu_model and args.npu_runtime:
+        npu_adapter = hardware.NPU_ADAPTERS.get(args.adapter)
+        if npu_adapter and args.npu_model and args.npu_runtime:
             npu = (Path(args.npu_model), Path(args.npu_runtime))
-        chosen = hardware.select(profile, npu=npu)
+        check = hardware.npu_check if serving else hardware.npu_glance
+        chosen = hardware.select(
+            profile,
+            npu=npu,
+            npu_check=check(npu_adapter) if npu_adapter else None,
+            on_npu_refused=lambda reason: setattr(args, "npu_refused", reason),
+        )
         log.info("--device auto: %s", chosen)
         if chosen == hardware.NPU:
-            args.adapter, args.model, args.device = "amd-npu", args.npu_model, "cpu"
+            args.adapter, args.model, args.device = npu_adapter, args.npu_model, "cpu"
+            args.npu_verified = serving
+            if args.language_guard_model:
+                log.info("no language guard: it would run on the CPU beside the NPU")
+                args.language_guard_model = None
             profile = profiles.profile(args.adapter)
         else:
             args.device = chosen
@@ -534,7 +587,7 @@ def effective_settings(
     would run with, as the config file spells it."""
     from myna.server import config
 
-    resolve_args(args, environ)
+    resolve_args(args, environ, serving=False)
     if args.adapter == "whisper":
         from myna.testbed import whisper
 
@@ -588,7 +641,13 @@ def build_pool(args: argparse.Namespace) -> ModelPool:
     for adapter, pair_engine in adapters:
         model = adapter.capabilities().models[0]
         entries.append((adapter, pair_engine, pair_cost(args.adapter, model, pair_engine)))
-    return ModelPool(entries, default=engine, log=log, version=resolve_version(args))
+    return ModelPool(
+        entries,
+        default=engine,
+        log=log,
+        version=resolve_version(args),
+        npu_refused=getattr(args, "npu_refused", None),
+    )
 
 
 def turn_away_pending(listener: socket.socket | None) -> None:

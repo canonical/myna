@@ -79,6 +79,13 @@ def test_the_pool_says_which_build_serves():
     assert ModelPool([(StubAdapter(), CPU, None)], default=CPU).capabilities().version is None
 
 
+def test_a_passed_over_npu_is_said_beside_the_runtime():
+    pool = ModelPool([(StubAdapter(), CPU, None)], default=CPU, npu_refused="it is off")
+    plain = ModelPool([(StubAdapter(), CPU, None)], default=CPU)
+    assert pool.capabilities().runtime["npu_refused"] == "it is off"
+    assert "npu_refused" not in (plain.capabilities().runtime or {})
+
+
 def test_several_pairs_list_the_default_first():
     pool, _, _ = both()
 

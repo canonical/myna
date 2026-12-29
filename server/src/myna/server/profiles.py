@@ -117,6 +117,16 @@ PROFILES: dict[str, Profile] = {
     "indicconformer": _chunked(2.0),
     "nemotron": Profile(streaming=True),
     "amd-npu": Profile(),
+    # The NPU's encoder window is 20 s (myna.testbed.qualcomm_npu). It keeps an
+    # idle timer: it loads in a few seconds, and an NPU error, which a suspend
+    # with the model loaded might bring, stops the engine until the next boot.
+    "qualcomm-npu": replace(
+        _chunked(0.5),
+        idle_seconds=300.0,
+        stream_arm_s=10.0,
+        stream_force_cut_s=18.0,
+        stream_partial_tail_s=0.0,
+    ),
     "fake": Profile(),
 }
 

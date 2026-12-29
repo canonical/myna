@@ -78,7 +78,9 @@ impl BackendPage {
     }
 
     /// Concise summary of a backend's connection, model and refresh state.
+    /// The engine is the one it runs on, when it says; else the chosen one.
     pub fn short_status(&self) -> BackendShortStatus {
+        let device = self.snapshot.as_ref().and_then(BackendSnapshot::device);
         BackendShortStatus {
             connection: self.connection,
             active_model: self
@@ -86,11 +88,12 @@ impl BackendPage {
                 .as_ref()
                 .and_then(|snapshot| snapshot.models())
                 .and_then(|models| models.active().map(str::to_owned)),
-            active_engine: self
-                .snapshot
-                .as_ref()
-                .and_then(|snapshot| snapshot.engines())
-                .and_then(|engines| engines.active().map(str::to_owned)),
+            active_engine: device.map(crate::engine_row::engine_label).or_else(|| {
+                self.snapshot
+                    .as_ref()
+                    .and_then(|snapshot| snapshot.engines())
+                    .and_then(|engines| engines.active().map(str::to_owned))
+            }),
             loading: self.loading,
             partial: self.partial,
         }

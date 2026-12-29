@@ -31,6 +31,14 @@ Read the top-level `.kb/agents.md` file before continuing below.
 - The Rust providers adopt the socket through `myna_core::socket`, which clears `LISTEN_*`; they must call it before any thread starts (`myna-diarization` builds its runtime afterwards for this reason).
 - Units name no snap path and no `SNAP*`. `dev/test_install.py` pins that, that every command is an installed file, that each service serves the socket its unit listens on, and that systemd accepts the units.
 
+## Qualcomm NPU
+
+On a Snapdragon X laptop (an aarch64 machine with a remoteproc named `cdsp`, no `DESTDIR`; `QUALCOMM_NPU=1` or `0` decides instead) the `parakeet` family also gets the `qualcomm-npu` extra, `bin/myna-qualcomm-npu-setup`, a udev rule and a drop-in for `myna-server@parakeet.service`. Until the setup command has run, the server is the plain CPU one.
+
+- The drop-in sets `Restart=no` and `TimeoutStopSec=infinity`: a second try after an NPU error, or killing a process that waits on the NPU, can crash the kernel. It also unloads instead of exiting when idle, so the NPU is checked once a login and not at every first dictation. It starts the server in the directory of the DSP files, the one place where FastRPC finds the first of them whatever its own build names. `dev/test_install.py` pins these.
+- The rule tags `/dev/fastrpc-cdsp` and `/dev/dma_heap/system` `uaccess`, so the person at the machine may open them with no group. It takes effect after `udevadm control --reload` and `udevadm trigger`, or a restart.
+- `myna-qualcomm-npu-setup --library DIR --dsp-files DIR` copies what Myna cannot ship to `~/.local/share/myna/qualcomm-npu` (the directory the drop-in names), converts the installed int8 model there, checks the NPU and writes `device`, `npu-model` and `npu-runtime` to `$XDG_CONFIG_HOME/myna/backends/myna-parakeet.toml`. The engine itself: `server/.kb/inference-packaging.md`.
+
 ## System packages
 
 The one list a packaging reads: the Debian names of what a machine needs besides what `make install` puts down. `install/install.sh` warns, naming the package, when a run-time one is absent or an installed binary has a library that does not resolve, and fails before writing anything when an install-time tool is. `dev/test_install.py` pins this list against `e2e-tests/native/guest-install.sh` and the myna-config deb's Depends.
@@ -60,4 +68,4 @@ The snapless lane (`e2e-tests/native/`, `.github/workflows/native.yml`, per merg
 
 ## Not covered
 
-A user unit directory outside systemd's search path (a `PREFIX` other than `/usr` or `/usr/local`) needs `systemctl --user link`. GPU libraries and the NPU runtime are not installed. Settings reaches a native install through `NativeRuntime`, behind the `PackageRuntime` port (`.kb/packaging-agnostic-core.md`).
+A user unit directory outside systemd's search path (a `PREFIX` other than `/usr` or `/usr/local`) needs `systemctl --user link`. GPU libraries and the AMD NPU runtime are not installed, nor Qualcomm's DSP files. Settings reaches a native install through `NativeRuntime`, behind the `PackageRuntime` port (`.kb/packaging-agnostic-core.md`).
