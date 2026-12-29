@@ -154,10 +154,15 @@ if [ -z "${SHOT_KEEP_SIZE:-}" ]; then
     shadow=${shadow:-0}
     w=$((aw + 2 * shadow)) h=$((ah + 2 * shadow))
     w=$((w < 1100 ? w : 1100)) h=$((h < 800 ? h : 800))
-    xdotool windowmove "$wid" 0 0 windowsize "$wid" "$w" "$h"
+    # A window of the app's last run can still be on screen as it is found and
+    # gone by the time it is moved (BadWindow): find the app's window again.
+    for _ in 1 2 3; do
+        xdotool windowmove "$wid" 0 0 windowsize "$wid" "$w" "$h" 2>/dev/null && break
+        wid=$(timeout 30 xdotool search --sync --onlyvisible --pid $pid | head -1)
+    done
     # The window has its size once the server says so (1 s at most, as the sleep was).
     for _ in $(seq 20); do
-        xdotool getwindowgeometry "$wid" | grep -q "Geometry: ${w}x${h}" && break
+        xdotool getwindowgeometry "$wid" 2>/dev/null | grep -q "Geometry: ${w}x${h}" && break
         sleep 0.05
     done
 else
