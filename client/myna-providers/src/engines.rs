@@ -41,6 +41,7 @@ pub async fn scan(backend: &BackendSocket) -> Scan {
             }
         }
     }
+    found.features.default_speech = backend.resolve().ok().and_then(|provider| provider.id);
     if let BackendSocket::Search(dir) = backend {
         found.features.diarization = crate::diarization::discover_socket(Some(dir)).is_some();
     }

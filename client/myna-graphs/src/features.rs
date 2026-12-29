@@ -17,6 +17,11 @@ pub struct Features {
     /// A speaker identification provider is connected.
     #[serde(default)]
     pub diarization: bool,
+    /// The speech model a dictation uses when its setup names none and none
+    /// is chosen in Settings: the one the daemon resolves now. `None` when
+    /// it would refuse (several connected, no rule to pick) or none is.
+    #[serde(default)]
+    pub default_speech: Option<String>,
 }
 
 /// One connected speech model, as its `capabilities.query` answered.
@@ -103,11 +108,13 @@ mod tests {
         let features = Features {
             speech: vec![SpeechFeatures::silent("myna-whisper")],
             diarization: true,
+            default_speech: Some("myna-whisper".into()),
         };
         let json = serde_json::to_string(&features).unwrap();
         assert_eq!(serde_json::from_str::<Features>(&json).unwrap(), features);
         let sparse: Features = serde_json::from_str(r#"{"speech": [{"provider": "x"}]}"#).unwrap();
         assert_eq!(sparse.speech[0], SpeechFeatures::silent("x"));
         assert!(!sparse.diarization);
+        assert_eq!(sparse.default_speech, None);
     }
 }

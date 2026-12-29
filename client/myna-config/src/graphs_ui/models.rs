@@ -115,13 +115,10 @@ pub(super) fn model_menu(
         .iter()
         .find(|c| c.in_use)
         .is_none_or(|c| myna_control::setup_start::suits_captions(&c.snap));
-    // Nothing is chosen, so the chip shows the one model the daemon serves,
-    // or none among several: the menu checks the same.
+    // Nothing is chosen, so the chip shows the model the daemon reports it
+    // uses, or none: the menu checks the same.
     let fallback = (!shared && own.is_none() && !choices.iter().any(|c| c.in_use))
-        .then(|| match ui.models.borrow().as_slice() {
-            [only] => Some(only.clone()),
-            _ => None,
-        })
+        .then(|| ui.unchosen_model(&ui.models.borrow()))
         .flatten();
     // One switch at a time: the others wait until it is done. A runtime that
     // switches nothing shows the model in use and waits for nothing.

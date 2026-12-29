@@ -305,6 +305,7 @@ impl ConnectionSnapshot {
 pub struct ProviderStanding {
     feeding: BTreeSet<String>,
     speech_models: Vec<String>,
+    default_speech: Option<String>,
 }
 
 impl ProviderStanding {
@@ -312,7 +313,19 @@ impl ProviderStanding {
         Self {
             feeding,
             speech_models,
+            default_speech: None,
         }
+    }
+
+    /// The model the daemon says it uses for a setup that names none.
+    #[must_use]
+    pub fn with_default_speech(mut self, default_speech: Option<String>) -> Self {
+        self.default_speech = default_speech;
+        self
+    }
+
+    pub fn default_speech(&self) -> Option<&str> {
+        self.default_speech.as_deref()
     }
 
     /// Whether the daemon is fed by `provider`.

@@ -267,6 +267,7 @@ impl NativeObserver {
     fn standing_of(&self, served: &Served) -> ProviderStanding {
         let (_, connected) = self.sources.standing(served);
         ProviderStanding::new(connected.iter().cloned().collect(), connected)
+            .with_default_speech(served.features.default_speech.clone())
     }
 }
 

@@ -103,6 +103,8 @@ pub struct ProcessingUi {
     radios: gtk::CheckButton,
     /// The speech model snaps Myna is connected to, as snapd last said.
     pub(crate) models: RefCell<Vec<String>>,
+    /// The model the daemon says it uses for a setup that names none.
+    pub(crate) default_model: RefCell<Option<String>>,
     /// Shows Model Settings; the window sets it.
     open_model: RefCell<Option<OpenModel>>,
     /// Model Settings' installed models, its switch and its installs.
@@ -240,6 +242,7 @@ impl ProcessingUi {
             requested: RefCell::default(),
             radios: gtk::CheckButton::new(),
             models: RefCell::default(),
+            default_model: RefCell::default(),
             open_model: RefCell::default(),
             model_hub: RefCell::default(),
             live: RefCell::default(),
@@ -475,6 +478,7 @@ impl ProcessingUi {
             match (installed, connections) {
                 (Ok(installed), Ok(connections)) => {
                     let models = connections.speech_models();
+                    ui.set_default_model(connections.default_speech().map(str::to_owned));
                     ui.set_models(models);
                     let standings = text_install::standings(&installed, &connections, &network);
                     if *ui.standings.borrow() != standings {
@@ -487,6 +491,27 @@ impl ProcessingUi {
                 }
             }
         });
+    }
+
+    /// The model the daemon resolves when none is chosen, as it reports it.
+    pub(crate) fn set_default_model(self: &Rc<Self>, model: Option<String>) {
+        if *self.default_model.borrow() != model {
+            *self.default_model.borrow_mut() = model;
+            crate::graph_editor_ui::refresh(self);
+        }
+    }
+
+    /// The model a setup that names none, with none chosen, is transcribed
+    /// by: the one the daemon reports, else the only one served. With several
+    /// and no report the daemon refuses to guess, so there is none.
+    pub(crate) fn unchosen_model(&self, models: &[String]) -> Option<String> {
+        self.default_model
+            .borrow()
+            .clone()
+            .or_else(|| match models {
+                [only] => Some(only.clone()),
+                _ => None,
+            })
     }
 
     /// Keep every open model-dependent page current after connection discovery.
