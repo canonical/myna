@@ -6,13 +6,19 @@
 # TESTFLINGER_SECRET_KEY set. A failed or interrupted run cancels the job so
 # it does not hold the machine.
 #
-# Usage: submit.sh QUEUE[,QUEUE...] accuracy|continuity|npu|gpu
+# Usage: submit.sh QUEUE[,QUEUE...] accuracy|continuity|npu|latency|gpu|soak|ab
 # Several queues are alternatives, best first: a queue whose agents are all
 # reserved or offline is skipped at once, a busy one after BUSY_WAIT_SECS,
 # and a machine that fails to provision hands the job to the next. When none
 # can take it the run fails within TOTAL_LIMIT_SECS naming each one's state.
 # npu provisions TESTFLINGER_IMAGE, a noble OEM ISO URL. MYNA_NPU_KEYWORDS=1
 # adds the keyword (distractor) tier, with keywords sent.
+# soak and ab build the tree on the machine and measure it (soak.sh, ab.sh).
+# They take their settings from TESTFLINGER_ENV, "NAME=value ..." for the
+# suite's environment (SOAK_ENGINE, SOAK_HOURS, AB_A, ...), and TEST_SECS, the
+# suite's own limit; the job's limit is that and half an hour more.
+# A job the lab accepted and then dropped (assigned, cleaned up, never ran
+# the suite) is submitted again, up to DROP_TRIES times.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 QUEUES=${1:?usage: submit.sh QUEUE[,QUEUE...] SUITE}
@@ -25,6 +31,8 @@ case $SUITE in
     npu) DISTRO=noble ;;
     latency) DISTRO=noble ;;
     gpu) DISTRO=noble ;;
+    soak) DISTRO=noble ;;
+    ab) DISTRO=noble ;;
     *) echo "unknown suite $SUITE" >&2; exit 2 ;;
 esac
 # Inside $HOME: the testflinger-cli snap cannot read /tmp.
@@ -167,8 +175,15 @@ poll_job() {
 
 # The suite's own limit on the machine, under the job's global_timeout: a job
 # the lab cannot cancel still ends there and frees the machine.
-TEST_SECS=9000
-[ "$SUITE" != gpu ] || TEST_SECS=4800
+TEST_SECS=${TEST_SECS:-9000}
+[ "$SUITE" != gpu ] || TEST_SECS=${TEST_SECS_GPU:-4800}
+GLOBAL_SECS=$((TEST_SECS + 1800))
+# Only plain words reach the machine's command line.
+LAB_ENV=${TESTFLINGER_ENV:-}
+if [ -n "$LAB_ENV" ] && ! grep -Eq '^[A-Z_][A-Z0-9_]*=[A-Za-z0-9_.,:/@+-]*( [A-Z_][A-Z0-9_]*=[A-Za-z0-9_.,:/@+-]*)*$' <<<"$LAB_ENV"; then
+    echo "::error::TESTFLINGER_ENV is not NAME=value words: $LAB_ENV" >&2
+    exit 2
+fi
 
 COMMIT=$(git -C "$HERE" rev-parse HEAD)
 PROVISION="distro: $DISTRO"
@@ -190,7 +205,12 @@ MULTI=0
 mkdir -p "$HERE/out/$SUITE"
 START=$SECONDS
 RAN=
-for QUEUE in "${QUEUE_LIST[@]}"; do
+DROP_TRIES=${DROP_TRIES:-2}
+DROPS=0
+qi=0
+while [ "$qi" -lt "${#QUEUE_LIST[@]}" ]; do
+    QUEUE=${QUEUE_LIST[$qi]}
+    qi=$((qi + 1))
     if [ "$MULTI" = 1 ]; then
         LIMIT=$((TOTAL_LIMIT_SECS - (SECONDS - START)))
         [ "$LIMIT" -le "$BUSY_WAIT_SECS" ] || LIMIT=$BUSY_WAIT_SECS
@@ -207,7 +227,8 @@ for QUEUE in "${QUEUE_LIST[@]}"; do
         fi
     fi
     sed -e "s/__TEST_SECS__/$TEST_SECS/" -e "s/__QUEUE__/$QUEUE/" -e "s|__PROVISION__|$PROVISION|" -e "s/__SUITE__/$SUITE/g" \
-        -e "s/__COMMIT__/$COMMIT/" -e "s/__KEYWORDS__/${MYNA_NPU_KEYWORDS:-}/" "$HERE/job.yaml" > "$WORK/job.yaml"
+        -e "s/__COMMIT__/$COMMIT/" -e "s/__KEYWORDS__/${MYNA_NPU_KEYWORDS:-}/" \
+        -e "s/__GLOBAL_SECS__/$GLOBAL_SECS/" -e "s|__LAB_ENV__|$LAB_ENV|" "$HERE/job.yaml" > "$WORK/job.yaml"
     JOB=$(testflinger-cli submit --quiet "$WORK/job.yaml")
     echo "job $JOB: $SUITE on $QUEUE ($DISTRO)"
     # The workflow cancels this job if the runner kills us before the trap runs.
@@ -228,6 +249,18 @@ for QUEUE in "${QUEUE_LIST[@]}"; do
         JOB=
         # An install can take an hour to fail; the limit is on the search.
         START=$SECONDS
+        continue
+    fi
+    # The lab sometimes takes a job, runs only its cleanup and calls it
+    # complete: no test status at all, which a failing suite always has.
+    if [ "$(jq -r '.test_status // "none"' <<<"$RESULTS")" = none ] \
+        && [ "$(testflinger-cli status "$JOB" 2>/dev/null)" = complete ] && [ "$DROPS" -lt "$DROP_TRIES" ]; then
+        DROPS=$((DROPS + 1))
+        NOTES+=("$QUEUE: job $JOB was dropped by the lab (complete, no test status), submitted again")
+        echo "::warning::${NOTES[-1]}"
+        FINISHED=
+        JOB=
+        qi=$((qi - 1))
         continue
     fi
     RAN=$QUEUE

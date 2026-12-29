@@ -35,6 +35,7 @@ args = sys.argv[1:]
 cmd = args[0]
 if cmd == "submit":
     text = Path(args[-1]).read_text()
+    (root / "submitted.yaml").write_text(text)
     target = next(l.split(":")[1].strip() for l in text.splitlines() if l.startswith("job_queue"))
 elif cmd == "artifacts":
     target = args[-1]
@@ -383,3 +384,66 @@ def test_a_job_that_stays_running_after_every_cancel_is_reported(lab: Lab) -> No
     assert rc == 1, out
     assert [c for c in lab.calls() if c.startswith("cancel")] == ["cancel:job-p"] * 3
     assert "job job-p is still test after 3 cancels" in out
+
+
+def test_a_job_the_lab_dropped_is_submitted_again(lab: Lab) -> None:
+    lab.queue(PAPAT, "waiting")
+    lab.job(PAPAT, "job-p", "running", "complete", results={"provision_status": 0})
+    lab.script[f"submit:{PAPAT}"] = ["job-p", "job-q"]
+    lab.script["status:job-q"] = ["running", "complete"]
+    lab.script["poll:job-q"] = [""]
+    lab.script["results:job-q"] = [json.dumps({"test_status": 0})]
+    lab.script["artifacts:job-q"] = [{"machine": "papat"}]
+    lab.script["cancel:job-q"] = [""]
+    rc, out, _ = lab.run(PAPAT)
+    assert rc == 0, out
+    assert lab.calls().count(f"submit:{PAPAT}") == 2
+    assert "job-p was dropped by the lab" in lab.summary()
+    assert "ran on papat (queue" in lab.summary()
+    assert "job job-q" in lab.summary()
+
+
+def test_a_lab_that_keeps_dropping_the_job_fails_the_run(lab: Lab) -> None:
+    lab.queue(PAPAT, "waiting")
+    lab.job(PAPAT, "job-p", "running", "complete", results={"provision_status": 0})
+    rc, out, _ = lab.run(PAPAT, DROP_TRIES="1")
+    assert rc == 1
+    assert lab.calls().count(f"submit:{PAPAT}") == 2
+    assert "test_status: none" in out
+
+
+def test_a_cancelled_job_is_not_taken_for_a_dropped_one(lab: Lab) -> None:
+    lab.queue(PAPAT, "waiting")
+    lab.job(PAPAT, "job-p", "running", "cancelled", results={"provision_status": 0})
+    rc, _, _ = lab.run(PAPAT)
+    assert rc == 1
+    assert lab.calls().count(f"submit:{PAPAT}") == 1
+
+
+def test_a_soak_reaches_the_machine_with_its_settings_and_its_own_limits(lab: Lab) -> None:
+    lab.queue(PAPAT, "waiting")
+    lab.job(PAPAT, "job-p", "running", "complete")
+    proc = lab.start(
+        PAPAT,
+        suite="soak",
+        TESTFLINGER_ENV="SOAK_ENGINE=parakeet SOAK_HOURS=2.5 SOAK_SEGMENT=2",
+        TEST_SECS="15000",
+    )
+    out, _ = proc.communicate(timeout=RUN_LIMIT)
+    assert proc.returncode == 0, out
+    job = (lab.root / "submitted.yaml").read_text()
+    assert (
+        "sudo MYNA_NPU_KEYWORDS= SOAK_ENGINE=parakeet SOAK_HOURS=2.5 SOAK_SEGMENT=2 timeout" in job
+    )
+    assert "--kill-after=60 15000 myna/tests/testflinger/soak.sh" in job
+    assert "global_timeout: 16800" in job
+    assert "distro: noble" in job
+
+
+@pytest.mark.parametrize("env", ["A=1; reboot", "a=1", "A=$(id)", "A=1  B=2"])
+def test_a_suite_environment_that_is_not_plain_words_is_refused(lab: Lab, env: str) -> None:
+    lab.queue(PAPAT, "waiting")
+    proc = lab.start(PAPAT, suite="soak", TESTFLINGER_ENV=env)
+    out, _ = proc.communicate(timeout=RUN_LIMIT)
+    assert proc.returncode == 2, out
+    assert not [c for c in lab.calls() if c.startswith("submit")]
