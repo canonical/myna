@@ -60,8 +60,8 @@ segments=("$OUT"/artifacts/segment-*/)
 if [ -e "${segments[0]}samples.jsonl" ]; then
     {
         echo "gate soak: $ENGINE, $TOTAL h in ${#LENGTHS[@]} segments of up to $SEGMENT h"
-        python3 "$HERE/../../dev/soak_join.py" "${segments[@]}" --out "$OUT/artifacts/joined" || rc=1
-    } 2>&1 | tee "$OUT/artifacts/soak.log"
+        python3 "$HERE/../../dev/soak_join.py" "${segments[@]}" --out "$OUT/artifacts/joined"
+    } 2>&1 | tee "$OUT/artifacts/soak.log" || rc=1
 else
     echo "gate soak: no segment ran" | tee "$OUT/artifacts/soak.log"
     rc=1

@@ -202,9 +202,11 @@ jobs:
               tests/testflinger/submit.sh "$QUEUE" soak || rc=$?
               d=tests/testflinger/out/soak/artifacts
               if [ -f $d/samples.jsonl ]; then
+                # pipefail: the join's verdict, not tee's, is the group's.
+                set -o pipefail
                 { echo "gate soak: collected job $COLLECT_JOB"
-                  python3 dev/soak_join.py $d --out $d/joined || rc=1
-                } 2>&1 | tee $d/soak.log
+                  python3 dev/soak_join.py $d --out $d/joined
+                } 2>&1 | tee $d/soak.log || rc=1
               fi
               exit $rc
             fi

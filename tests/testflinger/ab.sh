@@ -75,5 +75,7 @@ for n in $(seq "$ROUNDS"); do
     gate_run A "A$n" || rc=1
     gate_run B "B$n" || rc=1
 done
+# pipefail: the report's verdict, not tee's, is the group's.
+set -o pipefail
 { echo "gate ab: ${AB_A} (A) against ${AB_B} (B), $ROUNDS pairs of $JOURNEYS"; python3 -I "$REPO_DIR/dev/ab_report.py" "$HERE/out"; } 2>&1 | tee "$HERE/out/ab-report.out" || rc=1
 exit "$rc"
