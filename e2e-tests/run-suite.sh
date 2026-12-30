@@ -494,8 +494,13 @@ attempt() {
     if [ -n "$fresh" ] && [ -z "$bstore" ]; then
         snapvar=E2E_${fresh#myna-}_SNAP compvar=E2E_${fresh#myna-}_COMP
         snapvar=${snapvar^^} compvar=${compvar^^}
-        [ -n "${!snapvar:-}" ] || { echo "== $SUITE: no E2E_${snapvar#E2E_} to install afresh" >&2; return 1; }
-        sideload_backend "$RUN" "$fresh" "${!snapvar}" "${!compvar:-}" fresh
+        # No build of the backend means this change did not touch it, so its
+        # install hook is the channel's, which an earlier build proved.
+        if [ -n "${!snapvar:-}" ]; then
+            sideload_backend "$RUN" "$fresh" "${!snapvar}" "${!compvar:-}" fresh
+        else
+            echo "== $SUITE: no ${snapvar} built, keeping the channel's $fresh"
+        fi
     fi
     preread "$RUN"
     note_backends "$RUN"

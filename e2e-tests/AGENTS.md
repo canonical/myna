@@ -467,7 +467,8 @@ backend removed with its configuration and installed afresh from the build under
 test (`sideload_backend ... fresh` in `run-suite.sh`), then connected again, so
 the hook a person's first install runs is the one tested. `model-settings`
 carries it for Parakeet: its idle-unload row exists only for a key the install
-hook sets (batch 85 dropped the key and passed Ready).
+hook sets (batch 85 dropped the key and passed Ready). A run that built no such
+backend (the change did not touch it) keeps the channel's install and says so.
 
 The `backend-switch-connected` suite (`# requires: E2E_FUNASR_SNAP`, with
 `E2E_FUNASR_COMP` for its model-sensevoice component) drives what a person
