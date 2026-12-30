@@ -461,6 +461,14 @@ systemd's start limit window, which the apply must wait out. Its
 gpu-nvidia for a sideloaded build ("snap not known to the store", in a
 second), so this suite never exercises a branch's own Parakeet build.
 
+A sideload over an installed backend is a refresh: it runs post-refresh and
+never the install hook. A suite headed `# fresh-install: myna-NAME` has that
+backend removed with its configuration and installed afresh from the build under
+test (`sideload_backend ... fresh` in `run-suite.sh`), then connected again, so
+the hook a person's first install runs is the one tested. `model-settings`
+carries it for Parakeet: its idle-unload row exists only for a key the install
+hook sets (batch 85 dropped the key and passed Ready).
+
 The `backend-switch-connected` suite (`# requires: E2E_FUNASR_SNAP`, with
 `E2E_FUNASR_COMP` for its model-sensevoice component) drives what a person
 does on a machine with several models connected side by side: it stores
