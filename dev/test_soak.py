@@ -62,6 +62,16 @@ class DriftTests(unittest.TestCase):
         wobble = [dict(r, fds=20 + (r["t"] > 7200)) for r in series(6, "ok", lambda m: 1000)]
         self.assertFalse(any(row[-1] for row in soak_report.drift(wobble, 1800, 1800, 0.05)))
 
+    def test_a_daemon_that_records_in_the_sampled_phase_is_not_over(self):
+        """Idle 32 descriptors, 51 while recording; the early window samples only
+        idle and the late one mostly recording, as the 60 s sampler did against
+        a 20 s session cycle."""
+        rows = [
+            dict(r, fds=32 if r["t"] < 7200 else (51 if r["t"] % 240 else 32))
+            for r in series(7, "recorder", lambda m: 1000)
+        ]
+        self.assertFalse(any(row[-1] for row in soak_report.drift(rows, 1800, 1800, 0.05)))
+
 
 class SampleTests(unittest.TestCase):
     def test_this_process_is_sampled_with_its_descriptors_and_threads(self):
