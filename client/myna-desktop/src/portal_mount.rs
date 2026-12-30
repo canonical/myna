@@ -11,7 +11,9 @@ use std::time::Duration;
 
 use tokio::sync::watch;
 
-/// How often the mount is looked at: two stats.
+/// How often the mount is looked at while something is happening: two
+/// stats. When nothing has been for a while, see
+/// `myna_orchestrator::backend::lost::Pace`.
 const INTERVAL: Duration = Duration::from_secs(2);
 
 /// Where the portal is mounted for a process that keeps its first mount, as
@@ -21,21 +23,32 @@ pub fn path() -> Option<PathBuf> {
 }
 
 /// Whether the mount at `path` died under this process. Needs a tokio
-/// runtime; stops with the last receiver.
-pub fn watch(path: PathBuf) -> watch::Receiver<bool> {
+/// runtime; stops with the last receiver. A press or a session's start or
+/// end looks again at once.
+pub fn watch(
+    path: PathBuf,
+    cues: &myna_orchestrator::backend::lost::Cues,
+) -> watch::Receiver<bool> {
     let (dead, seen) = watch::channel(false);
+    let mut cues = cues.clone();
     tokio::spawn(async move {
-        let mut tick = myna_clock::interval(INTERVAL);
+        let mut pace = myna_orchestrator::backend::lost::Pace::new();
         let mut mount = Mount::default();
         let mut round = 0_u64;
         while !dead.is_closed() {
-            tick.tick().await;
+            tokio::select! {
+                () = myna_clock::sleep(pace.wait(INTERVAL, cues.session())) => {}
+                () = cues.changed() => pace.stir(),
+            }
             round += 1;
             // A portal that hangs must not hold up a worker.
             let looked = path.clone();
             let looked = tokio::task::spawn_blocking(move || look(&looked, round));
             let Ok(looked) = looked.await else { continue };
             let now = mount.died(&looked);
+            if now != *dead.borrow() {
+                pace.stir();
+            }
             if now && !*dead.borrow() {
                 myna_core::info_log!("process", "the file portal's mount is dead: {path:?}");
             }
@@ -119,7 +132,10 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_folder_that_stays_is_never_dead() {
-        let mut dead = watch(std::env::temp_dir());
+        let mut dead = watch(
+            std::env::temp_dir(),
+            &myna_orchestrator::backend::lost::Cues::never(),
+        );
         let wait = dead.wait_for(|dead| *dead);
         assert!(myna_clock::timeout(INTERVAL * 5, wait).await.is_err());
     }

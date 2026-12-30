@@ -116,6 +116,8 @@ pub struct Poke {
     /// Told of every poke, set once the backend exists ([`ControlTrigger::hear`]).
     activation: Arc<Mutex<Activation>>,
     requested: Requested,
+    /// How many pokes there have been; changes with each.
+    pokes: Arc<tokio::sync::watch::Sender<u64>>,
 }
 
 /// The setup the latest poke named, none for the dictation shortcut's. A
@@ -146,6 +148,11 @@ impl Poke {
         self.requested.clone()
     }
 
+    /// Changes with every poke, for what must look again when one comes.
+    pub fn pokes(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.pokes.subscribe()
+    }
+
     /// A poke from a desktop shortcut's command (the control socket, or the
     /// `Toggle` method over D-Bus, which `myna toggle` and `gdbus call` use):
     /// the command runs on every press and again on every repeat of a held
@@ -173,6 +180,7 @@ impl Poke {
 
     fn send(&self, setup: Option<String>, single: bool) {
         self.requested.set(setup);
+        self.pokes.send_modify(|count| *count += 1);
         let activation = self
             .activation
             .lock()
@@ -208,6 +216,7 @@ impl ControlTrigger {
                 last: Arc::new(Mutex::new(None)),
                 activation: Arc::new(Mutex::new(Activation::none())),
                 requested: Requested::default(),
+                pokes: Arc::new(tokio::sync::watch::channel(0).0),
             },
             rx,
             pressed: false,

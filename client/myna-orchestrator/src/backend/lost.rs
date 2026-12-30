@@ -25,8 +25,98 @@ use std::time::Duration;
 use tokio::sync::watch;
 use tokio::time::Instant;
 
-/// How often the shares are looked at: a directory listing and a stat each.
+/// How often the shares are looked at while something is happening: a
+/// directory listing and a stat each.
 pub const INTERVAL: Duration = Duration::from_secs(2);
+
+/// How often they are looked at when nothing has happened for [`HOLD`]: an
+/// idle process makes one wake-up in this, not in [`INTERVAL`].
+pub const IDLE_INTERVAL: Duration = Duration::from_secs(30);
+
+/// How long after a change, or a poke, the quick pace stays.
+pub const HOLD: Duration = Duration::from_secs(30);
+
+/// What makes a watcher look again: a press (the count of pokes changes) and
+/// a session beginning or ending (`active` changes).
+#[derive(Debug, Clone)]
+pub struct Cues {
+    pub pokes: watch::Receiver<u64>,
+    pub active: watch::Receiver<bool>,
+}
+
+impl Cues {
+    pub fn new(pokes: watch::Receiver<u64>, active: watch::Receiver<bool>) -> Self {
+        Self { pokes, active }
+    }
+
+    /// Cues that never fire.
+    pub fn never() -> Self {
+        Self {
+            pokes: watch::channel(0).1,
+            active: watch::channel(false).1,
+        }
+    }
+
+    /// Whether a session is under way.
+    pub fn session(&self) -> bool {
+        *self.active.borrow()
+    }
+
+    /// Resolves at the next change of either; never if neither can again.
+    pub async fn changed(&mut self) {
+        let (mut pokes_over, mut active_over) = (false, false);
+        loop {
+            tokio::select! {
+                pressed = self.pokes.changed(), if !pokes_over => match pressed {
+                    Ok(()) => return,
+                    Err(_) => pokes_over = true,
+                },
+                moved = self.active.changed(), if !active_over => match moved {
+                    Ok(()) => return,
+                    Err(_) => active_over = true,
+                },
+                else => std::future::pending().await,
+            }
+        }
+    }
+}
+
+/// How a watcher paces its looks: quick during a session, and from a change,
+/// a poke or a session's end for [`HOLD`], then slow.
+#[derive(Debug)]
+pub struct Pace {
+    stirred: Instant,
+}
+
+impl Pace {
+    /// Quick to begin with: a process that has just started looks for [`HOLD`].
+    pub fn new() -> Self {
+        Self {
+            stirred: Instant::now(),
+        }
+    }
+
+    /// Something happened: look quickly for [`HOLD`] more.
+    pub fn stir(&mut self) {
+        self.stirred = Instant::now();
+    }
+
+    /// The wait before the next look: `quick` during a session (`session`)
+    /// and while stirred.
+    pub fn wait(&self, quick: Duration, session: bool) -> Duration {
+        if session || self.stirred.elapsed() < HOLD {
+            quick
+        } else {
+            IDLE_INTERVAL
+        }
+    }
+}
+
+impl Default for Pace {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 /// How long the shares must stay as they are before a loss counts. A new
 /// process must not start between snapd's unmount and its mount.
@@ -34,21 +124,25 @@ pub const SETTLE: Duration = Duration::from_secs(5);
 
 /// Whether a share under `dir` that this process saw filled is no longer the
 /// directory it was. True only after [`SETTLE`]; false again if every one
-/// comes back. Needs a tokio runtime; stops with the last receiver.
-pub fn watch(dirs: &[PathBuf]) -> watch::Receiver<bool> {
+/// comes back. A press or a session's start or end looks again at once and
+/// quickly for a while, and a session is looked at quickly throughout. Needs a tokio runtime; stops with the last receiver.
+pub fn watch(dirs: &[PathBuf], cues: &Cues) -> watch::Receiver<bool> {
     let (lost, seen) = watch::channel(false);
-    tokio::spawn(follow(dirs.to_vec(), lost));
+    tokio::spawn(follow(dirs.to_vec(), cues.clone(), lost));
     seen
 }
 
-async fn follow(dirs: Vec<PathBuf>, lost: watch::Sender<bool>) {
-    let mut tick = myna_clock::interval(INTERVAL);
+async fn follow(dirs: Vec<PathBuf>, mut cues: Cues, lost: watch::Sender<bool>) {
+    let mut pace = Pace::new();
     // The directory each share was when it was last seen filled.
     let mut held: BTreeMap<PathBuf, Id> = BTreeMap::new();
     let mut prev = BTreeMap::new();
     let mut unchanged_since = Instant::now();
     while !lost.is_closed() {
-        tick.tick().await;
+        tokio::select! {
+            () = myna_clock::sleep(pace.wait(INTERVAL, cues.session())) => {}
+            () = cues.changed() => pace.stir(),
+        }
         let Ok(now) = look_all(&dirs) else { continue };
         for (path, share) in &now {
             if share.filled {
@@ -63,6 +157,7 @@ async fn follow(dirs: Vec<PathBuf>, lost: watch::Sender<bool>) {
         let changed = now != prev;
         if changed {
             unchanged_since = Instant::now();
+            pace.stir();
         }
         let settled = !gone.is_empty() && unchanged_since.elapsed() >= SETTLE;
         if settled && !*lost.borrow() {
@@ -196,7 +291,7 @@ mod tests {
         let backend = Backend::new("detach");
         backend.mount("provider");
         backend.mount("provider-2");
-        let mut lost = watch(&[backend.dir()]);
+        let mut lost = watch(&[backend.dir()], &quiet());
         looked().await;
         backend.detach("provider");
         assert!(!lost_within(&mut lost, SETTLE).await, "not settled yet");
@@ -207,7 +302,7 @@ mod tests {
     async fn a_removed_share_is_lost() {
         let backend = Backend::new("removed");
         backend.mount("provider");
-        let mut lost = watch(&[backend.dir()]);
+        let mut lost = watch(&[backend.dir()], &quiet());
         looked().await;
         std::fs::remove_dir_all(backend.dir().join("provider")).expect("disconnect");
         assert!(lost_within(&mut lost, LONG).await);
@@ -217,7 +312,7 @@ mod tests {
     async fn a_share_filled_after_the_start_counts_once_lost() {
         let backend = Backend::new("late");
         std::fs::create_dir_all(backend.dir().join("provider")).expect("mounted, empty");
-        let mut lost = watch(&[backend.dir()]);
+        let mut lost = watch(&[backend.dir()], &quiet());
         looked().await;
         backend.mount("provider");
         looked().await;
@@ -229,7 +324,7 @@ mod tests {
     async fn what_the_process_started_without_is_no_loss() {
         let backend = Backend::new("never");
         std::fs::create_dir_all(backend.dir().join("provider")).expect("never mounted");
-        let mut lost = watch(&[backend.dir()]);
+        let mut lost = watch(&[backend.dir()], &quiet());
         looked().await;
         std::fs::remove_dir(backend.dir().join("provider")).expect("disconnect");
         looked().await;
@@ -242,7 +337,7 @@ mod tests {
     async fn a_share_its_provider_empties_is_no_loss() {
         let backend = Backend::new("emptied");
         backend.mount("provider");
-        let mut lost = watch(&[backend.dir()]);
+        let mut lost = watch(&[backend.dir()], &quiet());
         looked().await;
         backend.empty("provider");
         assert!(!lost_within(&mut lost, LONG).await);
@@ -253,7 +348,7 @@ mod tests {
     async fn a_share_that_comes_back_is_not_lost() {
         let backend = Backend::new("back");
         backend.mount("provider");
-        let mut lost = watch(&[backend.dir()]);
+        let mut lost = watch(&[backend.dir()], &quiet());
         looked().await;
         backend.detach("provider");
         looked().await;
@@ -271,7 +366,7 @@ mod tests {
         let backend = Backend::new("churn");
         backend.mount("provider");
         backend.mount("provider-2");
-        let mut lost = watch(&[backend.dir()]);
+        let mut lost = watch(&[backend.dir()], &quiet());
         looked().await;
         backend.detach("provider");
         myna_clock::sleep(SETTLE.saturating_sub(Duration::from_secs(1))).await;
@@ -286,11 +381,84 @@ mod tests {
     async fn a_backend_directory_may_be_missing() {
         let backend = Backend::new("missing");
         std::fs::remove_dir(backend.dir()).expect("none yet");
-        let mut lost = watch(&[backend.dir()]);
+        let mut lost = watch(&[backend.dir()], &quiet());
         assert!(!lost_within(&mut lost, LONG).await);
         backend.mount("provider");
         looked().await;
         std::fs::remove_dir_all(backend.dir()).expect("gone");
         assert!(lost_within(&mut lost, LONG).await);
+    }
+
+    /// Pokes and sessions that never come.
+    fn quiet() -> Cues {
+        Cues::never()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_pace_is_quick_for_a_while_after_anything_then_slow() {
+        let mut pace = Pace::new();
+        assert_eq!(pace.wait(INTERVAL, false), INTERVAL);
+        myna_clock::sleep(HOLD + Duration::from_secs(1)).await;
+        assert_eq!(pace.wait(INTERVAL, false), IDLE_INTERVAL);
+        assert_eq!(pace.wait(INTERVAL, true), INTERVAL, "a session");
+        pace.stir();
+        assert_eq!(pace.wait(INTERVAL, false), INTERVAL);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_idle_process_looks_at_the_shares_once_in_thirty_seconds() {
+        let backend = Backend::new("idle-pace");
+        backend.mount("provider");
+        let mut lost = watch(&[backend.dir()], &quiet());
+        myna_clock::sleep(HOLD + Duration::from_secs(5)).await;
+        backend.detach("provider");
+        assert!(
+            !lost_within(&mut lost, Duration::from_secs(20)).await,
+            "nobody looked yet"
+        );
+        assert!(lost_within(&mut lost, LONG).await);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_press_looks_at_once_and_quickly_even_when_idle() {
+        let backend = Backend::new("poked");
+        backend.mount("provider");
+        let (poke, pokes) = watch::channel(0_u64);
+        let mut lost = watch(
+            &[backend.dir()],
+            &Cues {
+                pokes,
+                ..Cues::never()
+            },
+        );
+        myna_clock::sleep(HOLD + Duration::from_secs(1)).await;
+        backend.detach("provider");
+        poke.send_modify(|n| *n += 1);
+        assert!(
+            lost_within(&mut lost, SETTLE + INTERVAL * 2).await,
+            "noticed within the settling time, not the idle pace"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_session_of_sixty_seconds_is_looked_at_every_two_seconds_throughout() {
+        let backend = Backend::new("session");
+        backend.mount("provider");
+        let (active, session) = watch::channel(false);
+        let mut lost = watch(
+            &[backend.dir()],
+            &Cues {
+                active: session,
+                ..Cues::never()
+            },
+        );
+        myna_clock::sleep(HOLD + Duration::from_secs(1)).await;
+        active.send_replace(true);
+        myna_clock::sleep(Duration::from_secs(55)).await;
+        backend.detach("provider");
+        assert!(
+            lost_within(&mut lost, SETTLE + INTERVAL * 2).await,
+            "55 s into a session the loss is seen within the settling time"
+        );
     }
 }

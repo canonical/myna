@@ -257,6 +257,8 @@ pub struct Tracker {
     /// Told whenever the phase is set again, for whoever ticks only while
     /// [`Tracker::timed`].
     set: Notify,
+    /// Whether a session is under way: a phase, of any kind, is set.
+    active: tokio::sync::watch::Sender<bool>,
     cancel: Arc<Cancel>,
     epoch: Instant,
 }
@@ -292,6 +294,7 @@ impl Tracker {
             out,
             skip: Notify::new(),
             set: Notify::new(),
+            active: tokio::sync::watch::channel(false).0,
             cancel: Arc::default(),
             epoch: Instant::now(),
         };
@@ -390,6 +393,12 @@ impl Tracker {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .policy
             .timed()
+    }
+
+    /// Whether a session is under way, from its first phase to the end of
+    /// its last.
+    pub fn active(&self) -> tokio::sync::watch::Receiver<bool> {
+        self.active.subscribe()
     }
 
     /// Resolves once the phase has been set after this (a stored permit
@@ -531,6 +540,9 @@ impl Tracker {
             .map(|c| (c.phase.kind, c.phase.name.clone()));
         let said = inner.policy.set(now_ms, phase.clone(), ending);
         self.set.notify_one();
+        let running = phase.is_some();
+        self.active
+            .send_if_modified(|active| std::mem::replace(active, running) != running);
         let after = phase.as_ref().map(|p| (p.kind, p.name.clone()));
         if before != after {
             inner.since_wall_ms = wall_ms();
@@ -1130,5 +1142,20 @@ mod tests {
         tracker.end(Ending::Done);
         tracker.phase_set().await;
         assert!(!tracker.timed());
+    }
+
+    #[tokio::test]
+    async fn a_tracker_is_active_from_the_first_phase_to_the_last() {
+        let (tracker, _out) = Tracker::new(timing());
+        let active = tracker.active();
+        assert!(!*active.borrow());
+        tracker.base(Some(Kind::Listening));
+        assert!(*active.borrow());
+        tracker.begin(Kind::Step, "Ask AI");
+        assert!(*active.borrow());
+        tracker.end(Ending::Done);
+        assert!(*active.borrow(), "still listening");
+        tracker.base(None);
+        assert!(!*active.borrow());
     }
 }

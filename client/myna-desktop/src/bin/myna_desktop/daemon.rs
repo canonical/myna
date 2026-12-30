@@ -317,6 +317,7 @@ pub(super) async fn run_controller(
     // Held for the controller's whole life, and no longer.
     let _settings_watch = live.follow(&args, pump_bus.clone());
     let restart = Arc::new(tokio::sync::Notify::new());
+    let cues = lost::Cues::new(trigger.poke().pokes(), activity.active());
 
     let wired = wire_pipelines(
         &backend_socket,
@@ -361,11 +362,11 @@ pub(super) async fn run_controller(
         None => builder,
     };
     let builder = match &wired.backend_dir {
-        Some(dirs) if dirs.watch_mounts() => builder.retire_when(lost::watch(dirs.dirs())),
+        Some(dirs) if dirs.watch_mounts() => builder.retire_when(lost::watch(dirs.dirs(), &cues)),
         _ => builder,
     };
     let builder = match portal_mount::path() {
-        Some(mount) => builder.retire_when(portal_mount::watch(mount)),
+        Some(mount) => builder.retire_when(portal_mount::watch(mount, &cues)),
         None => builder,
     };
 
