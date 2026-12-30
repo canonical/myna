@@ -310,7 +310,7 @@ COMPETING_PROCESS_MARKERS = ("myna.server", "myna-server")
 # a shared box - several sessions keep one warm - and failing hard on those
 # would make the guard permanently red, and therefore ignored.
 COMPETING_CPU_BUSY_FRACTION = 0.05
-_CPU_SAMPLE_SECONDS = 0.3
+_CPU_SAMPLE_SECONDS = 1.0
 
 
 def _shares_cpus(pid: int, mine: set[int]) -> bool:
