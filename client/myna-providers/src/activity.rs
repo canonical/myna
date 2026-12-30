@@ -82,6 +82,14 @@ impl Policy {
         Some(words)
     }
 
+    /// Whether time changes what is said: a phase that is not the listening
+    /// one is under way. With none, [`Policy::tick`] has nothing to say.
+    pub fn timed(&self) -> bool {
+        self.current
+            .as_ref()
+            .is_some_and(|cur| cur.phase.kind != Kind::Listening)
+    }
+
     /// Time has passed: what to say now, if anything.
     pub fn tick(&mut self, now_ms: u64) -> Option<String> {
         let timing = self.timing;
@@ -246,6 +254,9 @@ pub struct Tracker {
     inner: Mutex<Inner>,
     out: mpsc::UnboundedSender<Out>,
     skip: Notify,
+    /// Told whenever the phase is set again, for whoever ticks only while
+    /// [`Tracker::timed`].
+    set: Notify,
     cancel: Arc<Cancel>,
     epoch: Instant,
 }
@@ -280,6 +291,7 @@ impl Tracker {
             }),
             out,
             skip: Notify::new(),
+            set: Notify::new(),
             cancel: Arc::default(),
             epoch: Instant::now(),
         };
@@ -368,6 +380,22 @@ impl Tracker {
         if inner.over.take().is_some() {
             self.apply(&mut inner, now_ms, ending);
         }
+    }
+
+    /// Whether time changes what is said, so [`tick`](Self::tick) is worth
+    /// calling: a phase other than listening is under way.
+    pub fn timed(&self) -> bool {
+        self.inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .policy
+            .timed()
+    }
+
+    /// Resolves once the phase has been set after this (a stored permit
+    /// covers one set that came first).
+    pub fn phase_set(&self) -> tokio::sync::futures::Notified<'_> {
+        self.set.notified()
     }
 
     /// Time has passed.
@@ -502,6 +530,7 @@ impl Tracker {
             .as_ref()
             .map(|c| (c.phase.kind, c.phase.name.clone()));
         let said = inner.policy.set(now_ms, phase.clone(), ending);
+        self.set.notify_one();
         let after = phase.as_ref().map(|p| (p.kind, p.name.clone()));
         if before != after {
             inner.since_wall_ms = wall_ms();
@@ -1072,5 +1101,34 @@ mod tests {
             !tracker.was_skipped("Ask AI"),
             "a new dictation runs it again"
         );
+    }
+
+    #[test]
+    fn time_matters_only_while_a_phase_other_than_listening_is_under_way() {
+        let mut policy = Policy::new(timing());
+        assert!(!policy.timed(), "idle");
+        let listening = Phase {
+            kind: Kind::Listening,
+            name: "Listening".into(),
+            ..Phase::default()
+        };
+        policy.set(0, Some(listening), Ending::Done);
+        assert!(!policy.timed(), "listening says nothing as time passes");
+        policy.set(S, Some(step("Ask AI", "")), Ending::Done);
+        assert!(policy.timed());
+        policy.set(2 * S, None, Ending::Done);
+        assert!(!policy.timed(), "a finished phase");
+    }
+
+    #[tokio::test]
+    async fn a_tracker_says_when_its_phase_was_set() {
+        let (tracker, _out) = Tracker::new(timing());
+        assert!(!tracker.timed());
+        tracker.begin(Kind::Step, "Ask AI");
+        tracker.phase_set().await;
+        assert!(tracker.timed());
+        tracker.end(Ending::Done);
+        tracker.phase_set().await;
+        assert!(!tracker.timed());
     }
 }
