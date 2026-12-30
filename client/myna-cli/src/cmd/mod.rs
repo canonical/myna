@@ -3,6 +3,7 @@
 pub(crate) mod captions;
 pub(crate) mod config;
 pub(crate) mod daemon;
+mod decoded;
 pub(crate) mod devices;
 pub(crate) mod dictate;
 pub(crate) mod live;
