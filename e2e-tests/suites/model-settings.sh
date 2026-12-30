@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # snapshot: installed
 # shard: 19
+# fresh-install: myna-parakeet
 # A Model Settings backend setting applies through one pkexec prompt: a dismissed
 # prompt (pkexec 126) reverts the row silently and writes nothing; an
-# allowed one lands in snapd's config for the connected backend.
+# allowed one lands in snapd's config for the connected backend. Parakeet is
+# installed afresh from the build under test, so its install hook runs: the
+# idle-unload row exists only for a key that hook sets.
 set -uo pipefail
 # shellcheck source=e2e-tests/suites/lib.sh
 source "$(dirname "$0")/lib.sh"

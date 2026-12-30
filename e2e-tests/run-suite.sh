@@ -318,10 +318,13 @@ note_backends() {
 # anyone; a sideload gets neither, so a plug the build adds is connected here.
 STORE_GRANTS="hardware-observe system-observe"
 
-# sideload_backend VM NAME SNAP "COMP...": SNAP over the VM's NAME (when it
-# has one), with each component that install had, taken from COMP.
+# sideload_backend VM NAME SNAP "COMP..." [fresh]: SNAP over the VM's NAME (when
+# it has one), with each component that install had, taken from COMP. A sideload
+# over an install is a refresh, which runs post-refresh and never the install
+# hook; `fresh` removes the snap first, with its configuration, so the build's
+# install hook runs as a person's first install does, and connects it again.
 sideload_backend() {
-    local vm=$1 name=$2 snap=$3 comps=$4 c f x plug iface files=() share
+    local vm=$1 name=$2 snap=$3 comps=$4 fresh=${5:-} c f x plug iface files=() share links=''
     lxc exec "$vm" -- snap list "$name" >/dev/null 2>&1 || return 0
     # The files go in as a read-only shared directory, not pushed through
     # LXD's API: 45 s for parakeet's 730 MB component on a runner.
@@ -342,6 +345,11 @@ sideload_backend() {
         files+=("/mnt/sideload/$name+$c.comp")
     done
     echo "== $SUITE: $name from $snap ${files[*]}"
+    if [ -n "$fresh" ]; then
+        links=$(lxc exec "$vm" -- snap connections "$name" </dev/null \
+            | awk -v n="$name:" '$2 != "-" && index($3, n) == 1 { print $2, $3 }')
+        lxc exec "$vm" -- snap remove --purge "$name"
+    fi
     lxc config device add "$vm" sideload disk source="$share" path=/mnt/sideload readonly=true
     lxc exec "$vm" -- snap install --dangerous "/mnt/sideload/$name.snap" "${files[@]}"
     lxc config device remove "$vm" sideload
@@ -351,6 +359,10 @@ sideload_backend() {
         | while read -r iface plug; do
             [[ " $STORE_GRANTS " != *" $iface "* ]] || lxc exec "$vm" -- snap connect "$plug" </dev/null
         done
+    # What the removal disconnected: the daemon's backend plug.
+    while read -r plug iface; do
+        [ -z "$plug" ] || lxc exec "$vm" -- snap connect "$plug" "$iface" </dev/null
+    done <<< "$links"
 }
 
 # A copy's disk is cold: the first dictation reads the backends' snaps and
@@ -474,6 +486,16 @@ attempt() {
         boot_copy "$VM/$SNAP" "$RUN"
         [ "$SNAP" != bare ] || snapd_cache_seed "$RUN"
         setup_copy "$RUN" "$store" "$bstore"
+    fi
+    # A suite headed `# fresh-install: myna-NAME` has that backend installed
+    # anew from the build under test, which runs its install hook.
+    local fresh snapvar compvar
+    fresh=$(sed -n 's/^# fresh-install: *//p' "$FILE")
+    if [ -n "$fresh" ] && [ -z "$bstore" ]; then
+        snapvar=E2E_${fresh#myna-}_SNAP compvar=E2E_${fresh#myna-}_COMP
+        snapvar=${snapvar^^} compvar=${compvar^^}
+        [ -n "${!snapvar:-}" ] || { echo "== $SUITE: no E2E_${snapvar#E2E_} to install afresh" >&2; return 1; }
+        sideload_backend "$RUN" "$fresh" "${!snapvar}" "${!compvar:-}" fresh
     fi
     preread "$RUN"
     note_backends "$RUN"
