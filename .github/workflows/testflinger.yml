@@ -232,6 +232,11 @@ jobs:
             ab)
               if [ -z "$AB_A" ] || [ -z "$AB_B" ]; then echo "::error::ab needs ab_a and ab_b"; exit 2; fi
               [[ $AB_ROUNDS =~ ^[1-9][0-9]?$ ]] || { echo "::error::ab_rounds is a number up to 99"; exit 2; }
+              # Full shas only reach the lab: an abbreviated one fails its fetch hours in.
+              git fetch -q --no-tags --filter=blob:none origin '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*'
+              AB_A=$(tests/testflinger/resolve-ref.sh "$AB_A") || { echo "::error::ab_a does not resolve"; exit 2; }
+              AB_B=$(tests/testflinger/resolve-ref.sh "$AB_B") || { echo "::error::ab_b does not resolve"; exit 2; }
+              echo "ab: A=$AB_A B=$AB_B"
               # Builds of both refs and the models first, then a run per
               # journey and side: 25 minutes each is more than any takes.
               njourneys=$(tr ',' '\n' <<<"$AB_JOURNEYS" | wc -l)

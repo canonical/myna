@@ -514,3 +514,40 @@ def test_a_sole_machine_between_two_jobs_gets_time_to_come_back(lab: Lab) -> Non
     assert rc == 0, out
     assert "cancel:job-p" not in lab.calls()
     assert "waiting for one" in out
+
+
+def _repo_with_a_commit(tmp_path: Path) -> tuple[Path, str]:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.com"]
+    subprocess.run([*git, "init", "-q", "-b", "main"], check=True)  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "one"], check=True)  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+    sha = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+        [*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True
+    ).stdout.strip()
+    return repo, sha
+
+
+def _resolve(repo: Path, ref: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
+        [str(REPO / "tests/testflinger/resolve-ref.sh"), ref],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_resolve_ref_expands_an_abbreviated_sha_and_names(tmp_path):
+    repo, sha = _repo_with_a_commit(tmp_path)
+    subprocess.run(["git", "-C", str(repo), "tag", "v1"], check=True)  # noqa: S603, S607 - trusted local argv; approval in lint-suppressions.toml
+    for ref in (sha[:9], sha, "v1", "main"):
+        done = _resolve(repo, ref)
+        assert done.stdout.strip() == sha, (ref, done.stderr)
+
+
+def test_resolve_ref_refuses_a_ref_that_names_nothing(tmp_path):
+    repo, _ = _repo_with_a_commit(tmp_path)
+    done = _resolve(repo, "deadbeef0")
+    assert done.returncode == 1
+    assert "names no commit" in done.stderr
