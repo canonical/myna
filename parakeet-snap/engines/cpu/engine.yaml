@@ -21,6 +21,9 @@ model:
     - parakeet-tdt-0.6b-v3
 
 configurations:
+  # No idle timer: the model unloads only when memory runs low. Every engine
+  # declares the key, or Settings hides it on the engines that do not.
+  sleep-idle-seconds: 0
   # SilenceCut chunked-commit knobs (seconds). Lower stream-arm-seconds for
   # earlier chunks; the 15/0.5/60 defaults are murmure's proven constants.
   stream-arm-seconds: 15
