@@ -6,9 +6,6 @@ use std::path::{Path, PathBuf};
 
 use myna_core::provider_env::{self, ROLE_SPEECH};
 
-const USER_LEAF: &str = "myna/providers";
-const SYSTEM_DIR: &str = "/run/myna/providers";
-
 /// Where providers are searched for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProviderDirs(Vec<PathBuf>);
@@ -18,33 +15,18 @@ impl ProviderDirs {
         Self(dirs)
     }
 
-    /// `MYNA_PROVIDER_DIRS` (colon-separated), else the user's runtime
-    /// directory and the system's.
+    /// `MYNA_PROVIDER_DIRS` (colon-separated), else the Flatpak's, the user's
+    /// runtime directory and the system's.
     pub fn from_env() -> Self {
         Self::from_vars(
             std::env::var("MYNA_PROVIDER_DIRS").ok().as_deref(),
             std::env::var("XDG_RUNTIME_DIR").ok().as_deref(),
+            std::env::var("FLATPAK_ID").ok().as_deref(),
         )
     }
 
-    fn from_vars(listed: Option<&str>, runtime: Option<&str>) -> Self {
-        let listed: Vec<PathBuf> = listed
-            .into_iter()
-            .flat_map(|list| list.split(':'))
-            .filter(|dir| !dir.is_empty())
-            .map(PathBuf::from)
-            .collect();
-        if !listed.is_empty() {
-            return Self(listed);
-        }
-        let user = runtime
-            .filter(|dir| !dir.is_empty())
-            .map(|dir| Path::new(dir).join(USER_LEAF));
-        Self(
-            user.into_iter()
-                .chain([PathBuf::from(SYSTEM_DIR)])
-                .collect(),
-        )
+    fn from_vars(listed: Option<&str>, runtime: Option<&str>, flatpak_id: Option<&str>) -> Self {
+        Self(provider_env::search_dirs(listed, runtime, flatpak_id))
     }
 
     pub fn dirs(&self) -> &[PathBuf] {
@@ -117,9 +99,9 @@ mod tests {
 
     #[test]
     fn the_listed_directories_win_over_the_default_ones() {
-        let dirs = ProviderDirs::from_vars(Some("/a::/b"), Some("/run/user/1000"));
+        let dirs = ProviderDirs::from_vars(Some("/a::/b"), Some("/run/user/1000"), None);
         assert_eq!(dirs.dirs(), [PathBuf::from("/a"), PathBuf::from("/b")]);
-        let dirs = ProviderDirs::from_vars(None, Some("/run/user/1000"));
+        let dirs = ProviderDirs::from_vars(None, Some("/run/user/1000"), None);
         assert_eq!(
             dirs.dirs(),
             [
@@ -128,9 +110,25 @@ mod tests {
             ]
         );
         assert_eq!(
-            ProviderDirs::from_vars(Some(""), None).dirs(),
+            ProviderDirs::from_vars(Some(""), None, None).dirs(),
             [PathBuf::from("/run/myna/providers")]
         );
+    }
+
+    #[test]
+    fn a_flatpak_looks_where_its_daemon_publishes_before_the_default_ones() {
+        let dirs =
+            ProviderDirs::from_vars(None, Some("/run/user/1000"), Some("com.canonical.Myna"));
+        assert_eq!(
+            dirs.dirs(),
+            [
+                PathBuf::from("/run/user/1000/app/com.canonical.Myna/providers"),
+                PathBuf::from("/run/user/1000/myna/providers"),
+                PathBuf::from("/run/myna/providers")
+            ]
+        );
+        let dirs = ProviderDirs::from_vars(None, Some("/run/user/1000"), Some(""));
+        assert_eq!(dirs.dirs().len(), 2);
     }
 
     #[test]

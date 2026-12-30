@@ -27,12 +27,6 @@ use crate::i18n::tr;
 /// The `provider.env` key a provider declares its role in.
 const ROLE_KEY: &str = "ROLE";
 
-/// The runtime-directory leaf Myna's providers publish under.
-const PROVIDERS_LEAF: &str = "myna/providers";
-
-/// The system-wide directory searched after the user's.
-const SYSTEM_DIR: &str = "/run/myna/providers";
-
 /// Where providers are searched for, and whether a directory that is empty
 /// and not a mount point counts as a share connected after start. That
 /// last check exists for snapd's content shares; it is off unless asked for.
@@ -82,30 +76,7 @@ impl ProviderDirs {
         if !flags.is_empty() {
             return Self::new(flags);
         }
-        let from_env: Vec<PathBuf> = env
-            .into_iter()
-            .flat_map(|list| list.split(':'))
-            .filter(|dir| !dir.is_empty())
-            .map(PathBuf::from)
-            .collect();
-        if !from_env.is_empty() {
-            return Self::new(from_env);
-        }
-        let runtime = runtime.filter(|dir| !dir.is_empty()).map(Path::new);
-        // In a Flatpak the daemon's providers publish in the app's own runtime
-        // directory, which every instance of the app shares: Settings and the
-        // CLI find what the daemon started.
-        let sandbox = runtime
-            .zip(flatpak_id.filter(|id| !id.is_empty()))
-            .map(|(dir, id)| dir.join("app").join(id).join("providers"));
-        let user = runtime.map(|dir| dir.join(PROVIDERS_LEAF));
-        Self::new(
-            sandbox
-                .into_iter()
-                .chain(user)
-                .chain([PathBuf::from(SYSTEM_DIR)])
-                .collect(),
-        )
+        Self::new(provider_env::search_dirs(env, runtime, flatpak_id))
     }
 
     /// Notice shares connected after this process started (snapd).
