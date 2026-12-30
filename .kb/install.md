@@ -33,7 +33,7 @@ Read the top-level `.kb/agents.md` file before continuing below.
 
 ## System packages
 
-The one list a packaging reads: the Debian names of what a machine needs besides what `make install` puts down. `install/install.sh` warns, naming the package, when a run-time one is absent or an installed binary has a library that does not resolve, and fails before writing anything when an install-time tool is. `dev/test_install.py` pins this list against `e2e-tests/native/guest-install.sh` and the myna-config deb's Depends.
+The one list a packaging reads: the Debian names of what a machine needs besides what `make install` puts down, and of what `make install-build` needs to build it. `install/install.sh` warns, naming the package, when a run-time one is absent or an installed binary has a library that does not resolve, and fails before writing anything when an install-time tool is. `dev/test_install.py` pins this list against `e2e-tests/native/guest-install.sh`, the myna-config deb's Depends and the workshop's `setup-base`.
 
 Run time:
 
@@ -49,6 +49,26 @@ Install time:
 - `gettext` - `msgfmt` compiles the translations (the `desktop` part).
 - `libglib2.0-bin` - `glib-compile-schemas` (the `schemas` part, unless `COMPILE_SCHEMAS=0`).
 - `uv` - builds the Python environments (the `venvs` part).
+
+Build time (`make install-build`; Rust 1.89 or newer from rustup or the distribution comes besides these):
+
+- `build-essential` - the C toolchain the `-sys` crates and the fcitx5 addon compile with.
+- `pkg-config` - how the build finds every library below.
+- `cmake` - builds the fcitx5 addon.
+- `libclang-dev` - bindgen for the PipeWire bindings.
+- `libpipewire-0.3-dev` - capture.
+- `libglib2.0-dev` - GLib and GIO.
+- `libglib2.0-dev-bin` - `glib-compile-resources` and `glib-compile-schemas`.
+- `libgtk-4-dev` - Settings, the HUD and the caption window.
+- `libadwaita-1-dev` - the same, for libadwaita.
+- `libsoup-3.0-dev` - Settings' HTTP client.
+- `blueprint-compiler` - compiles the `.blp` interface files.
+- `libepoxy-dev` - GTK's GL loader, which the HUD's renderer links.
+- `libegl-dev` - EGL headers for the HUD.
+- `libgl1-mesa-dev` - GL headers for the HUD.
+- `libfcitx5core-dev` - the fcitx5 addon.
+- `fcitx5-modules-dev` - the fcitx5 addon.
+- `libgtk4-layer-shell-dev` - the HUD's layer-shell host (resolute and later; noble's archive lacks it).
 
 The myna-config deb carries Settings only, not these programs: its Depends names the gstreamer packages Settings itself runs and none of the others.
 

@@ -238,14 +238,17 @@ class MachineChecksTest(unittest.TestCase):
         assert "uv-not-installed (uv)" in result.stderr
 
 
+GROUPS = ("Run time", "Install time", "Build time")
+
+
 def listed(text: str) -> dict[str, set[str]]:
-    """The packages of .kb/install.md's "System packages", by "Run time" and "Install time"."""
+    """The packages of .kb/install.md's "System packages", by group."""
     section = text.split("## System packages\n", 1)[1].split("\n## ", 1)[0]
     found: dict[str, set[str]] = {}
     group = ""
     for line in section.splitlines():
-        if line.rstrip(":") in ("Run time", "Install time"):
-            group = line.rstrip(":")
+        if line.split(" (")[0].rstrip(":") in GROUPS:
+            group = line.split(" (")[0].rstrip(":")
             found[group] = set()
         elif group and (match := re.match(r"- `([^`]+)` - ", line)):
             found[group].add(match.group(1))
@@ -256,8 +259,8 @@ class PackageListTest(unittest.TestCase):
     def setUp(self) -> None:
         self.packages = listed((ROOT / ".kb/install.md").read_text())
 
-    def test_the_list_has_both_groups(self) -> None:
-        assert set(self.packages) == {"Run time", "Install time"}
+    def test_the_list_has_all_groups(self) -> None:
+        assert set(self.packages) == set(GROUPS)
         assert all(self.packages.values())
 
     def test_the_snapless_lane_installs_exactly_the_list(self) -> None:
@@ -266,6 +269,19 @@ class PackageListTest(unittest.TestCase):
         installed = set(install.replace("\\\n", " ").split())
         wanted = self.packages["Run time"] | (self.packages["Install time"] - {"uv"})
         assert installed == wanted
+
+    def test_the_build_list_is_what_the_workshop_and_the_deb_build_with(self) -> None:
+        setup = (ROOT / ".workshop/desktop/hooks/setup-base").read_text()
+        blocks = re.findall(r"--no-install-recommends((?:[^\n]*\\\n)*[^\n]*)", setup)
+        workshop = {p for block in blocks for p in block.replace("\\\n", " ").split()}
+        control = (ROOT / "myna-config-deb/debian/control").read_text()
+        depends = control.split("Build-Depends:", 1)[1].split("Standards-Version", 1)[0]
+        deb = set(re.findall(r"^\s*(?:Build-Depends:)?\s*([a-z0-9][a-z0-9+.-]+)", depends, re.M))
+        tools = {"blueprint-compiler", "cmake", "pkg-config"}
+        building = {p for p in workshop | deb if p.endswith(("-dev", "-dev-bin")) or p in tools}
+        listed_here = self.packages["Build time"]
+        assert not building - listed_here, sorted(building - listed_here)
+        assert not listed_here - {"build-essential"} - workshop - deb
 
     def test_the_deb_depends_on_no_gstreamer_package_the_list_lacks(self) -> None:
         control = (ROOT / "myna-config-deb/debian/control").read_text()
