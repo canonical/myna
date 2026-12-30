@@ -6,7 +6,7 @@
 # so a daemon that is slow to listen drops the first words. Then a second
 # cycle with the daemon warm. Times are seconds from the press.
 # Push: flatpak-lib.sh field-app.py uinput-keys.py en-sentence.wav; optionally
-#       preload, speech-model and clip-delay (seconds from the first press to the clip).
+#       preload, speech-model, history, headphones and clip-delay (seconds from the first press to the clip).
 #       Run with BINS=none FP_PREBUILT=1 FP_GNOME=50.
 # shellcheck disable=SC2012,SC2016,SC2024,SC2086 # remote quoting, word lists
 cd ~/lab || exit 1
@@ -107,6 +107,14 @@ if [ -e ./speech-model ] || [ -e ./history ]; then
         [ -e ./history ] && echo 'processing-history=true'
     } > "$store/keyfile"
     log "settings: $(tr '\n' ' ' < "$store/keyfile")"
+fi
+# A pushed file named headphones: the default output is a headphone-style sink, as with a
+# headset or a worn pair, so the start cue cannot reach the microphone.
+if [ -e ./headphones ]; then
+    pw-cli create-node adapter '{ factory.name=support.null-audio-sink node.name=myna-test-headphones media.class=Audio/Sink object.linger=true audio.position=[FL FR] device.icon_name=audio-headphones }' > /dev/null
+    sleep 1
+    pw-metadata 0 default.audio.sink '{"name":"myna-test-headphones"}' > /dev/null
+    log "default output: $(pw-metadata 0 default.audio.sink | grep -o 'value:.*')"
 fi
 # First press: the user speaks half a second after it and stops after the sentence, whatever
 # the daemon is doing. Nothing may be lost, however late the model comes.
