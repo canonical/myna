@@ -114,6 +114,7 @@ if [ -e ./headphones ]; then
     pw-cli create-node adapter '{ factory.name=support.null-audio-sink node.name=myna-test-headphones media.class=Audio/Sink object.linger=true audio.position=[FL FR] device.icon_name=audio-headphones }' > /dev/null
     sleep 1
     pw-metadata 0 default.audio.sink '{"name":"myna-test-headphones"}' > /dev/null
+    log "sink props: $(pw-dump 2>/dev/null | python3 -c 'import json,sys; [print({k: v for k, v in o["info"]["props"].items() if "icon" in k or "form" in k or "device" in k}) for o in json.load(sys.stdin) if o.get("info", {}).get("props", {}).get("node.name") == "myna-test-headphones"]')"
     log "default output: $(pw-metadata 0 default.audio.sink | grep -o 'value:.*')"
 fi
 # First press: the user speaks half a second after it and stops after the sentence, whatever
