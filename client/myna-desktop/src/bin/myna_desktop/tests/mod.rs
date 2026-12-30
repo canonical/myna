@@ -1128,3 +1128,17 @@ async fn both_activation_paths_keep_the_control_socket() {
         Ok(press)
     );
 }
+
+#[test]
+fn stopping_the_runtime_does_not_wait_for_stuck_blocking_work() {
+    let rt = daemon_runtime().unwrap();
+    rt.spawn_blocking(|| std::thread::sleep(Duration::from_secs(30)));
+    std::thread::sleep(Duration::from_millis(100));
+    let began = std::time::Instant::now();
+    stop_runtime(rt);
+    assert!(
+        began.elapsed() < Duration::from_secs(3),
+        "{:?}",
+        began.elapsed()
+    );
+}
