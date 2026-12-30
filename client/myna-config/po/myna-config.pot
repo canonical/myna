@@ -69,11 +69,11 @@ msgid ""
 "audio, transcripts, or filesystem paths."
 msgstr ""
 
-#: data/diagnostics-page.blp:94
+#: data/diagnostics-page.blp:98
 msgid "Diagnostic report"
 msgstr ""
 
-#: data/diagnostics-page.blp:95
+#: data/diagnostics-page.blp:99
 msgid "Read-only privacy-safe diagnostic text."
 msgstr ""
 
@@ -101,7 +101,7 @@ msgid "Log Out"
 msgstr ""
 
 #: data/main-window.blp:46 data/onboarding-window.blp:7
-#: src/onboarding_ui/render.rs:350 src/shortcut_ui.rs:652
+#: src/onboarding_ui/render.rs:350 src/shortcut_ui.rs:663
 msgid "Dictation"
 msgstr ""
 
@@ -142,8 +142,8 @@ msgid "Press a shortcut…"
 msgstr ""
 
 #: data/myna-page.blp:57 data/onboarding-components.blp:121
-#: data/onboarding-shortcut.blp:142 src/shortcut_ui.rs:562
-#: src/graphs_ui/start.rs:84 src/graphs_ui/start.rs:167 src/plugins_ui.rs:733
+#: data/onboarding-shortcut.blp:142 src/shortcut_ui.rs:573
+#: src/graphs_ui/start.rs:84 src/graphs_ui/start.rs:170 src/plugins_ui.rs:733
 #: src/switch_wait.rs:53
 msgid "Cancel"
 msgstr ""
@@ -224,7 +224,7 @@ msgstr ""
 msgid "translator-credits"
 msgstr ""
 
-#: src/app/mod.rs:170 src/graphs_ui/models.rs:452 src/processing_ui.rs:1060
+#: src/app/mod.rs:170 src/graphs_ui/models.rs:447 src/processing_ui.rs:1085
 msgid "Model Settings"
 msgstr ""
 
@@ -440,13 +440,13 @@ msgstr ""
 msgid "Remove {model}"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:558 src/graphs_ui/mod.rs:100
+#: src/backend_ui/catalog.rs:558 src/graphs_ui/mod.rs:97
 msgid ""
 "A model loads once, however many setups use it, and lets go of its memory "
 "after five minutes unused."
 msgstr ""
 
-#: src/backend_ui/catalog.rs:675 src/processing_ui.rs:590
+#: src/backend_ui/catalog.rs:675 src/processing_ui.rs:615
 msgid "Removing…"
 msgstr ""
 
@@ -499,7 +499,7 @@ msgstr ""
 msgid "Diagnostics copied. Paste them into the issue."
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:145 src/processing_ui.rs:1598
+#: src/backend_ui/diagnostics.rs:145 src/processing_ui.rs:1623
 msgid "Could not open the web browser"
 msgstr ""
 
@@ -563,16 +563,16 @@ msgstr ""
 msgid "Available engines"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:412 src/backend_ui/diagnostics.rs:502
+#: src/backend_ui/diagnostics.rs:412 src/backend_ui/diagnostics.rs:503
 msgid "Applying changes…"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:414 src/backend_ui/diagnostics.rs:494
+#: src/backend_ui/diagnostics.rs:414 src/backend_ui/diagnostics.rs:495
 #: src/backend_ui/page.rs:488
 msgid "Refreshing…"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:416 src/backend_ui/diagnostics.rs:498
+#: src/backend_ui/diagnostics.rs:416 src/backend_ui/diagnostics.rs:499
 msgid "Refresh"
 msgstr ""
 
@@ -1125,54 +1125,58 @@ msgstr ""
 msgid "Keep the shortcut as it was."
 msgstr ""
 
-#: src/shortcut_ui.rs:538 src/graphs_ui/start.rs:156
+#: src/shortcut_ui.rs:497
+msgid "That key needs Ctrl, Alt or Super with it. Press a different shortcut."
+msgstr ""
+
+#: src/shortcut_ui.rs:549 src/graphs_ui/start.rs:159
 msgid "{keys} is reserved for “{action}”. Press a different shortcut."
 msgstr ""
 
-#: src/shortcut_ui.rs:556 src/graphs_ui/start.rs:162
+#: src/shortcut_ui.rs:567 src/graphs_ui/start.rs:165
 msgid ""
 "{keys} is already used for “{action}”. Replacing it removes it from there."
 msgstr ""
 
-#: src/shortcut_ui.rs:561 src/graphs_ui/start.rs:166
+#: src/shortcut_ui.rs:572 src/graphs_ui/start.rs:169
 msgid "Replace Shortcut?"
 msgstr ""
 
-#: src/shortcut_ui.rs:563 src/graphs_ui/start.rs:168
+#: src/shortcut_ui.rs:574 src/graphs_ui/start.rs:171
 msgid "Replace"
 msgstr ""
 
-#: src/shortcut_ui.rs:623 src/graphs_ui/start.rs:184 src/processing_ui.rs:436
+#: src/shortcut_ui.rs:634 src/graphs_ui/start.rs:187 src/processing_ui.rs:439
 msgid "Could not set up the shortcut"
 msgstr ""
 
-#: src/shortcut_ui.rs:734
+#: src/shortcut_ui.rs:765
 msgid "Set up a keyboard shortcut to trigger Dictation."
 msgstr ""
 
-#: src/shortcut_ui.rs:738
+#: src/shortcut_ui.rs:769
 msgid "You can trigger Dictation anytime by using the keyboard shortcut:"
 msgstr ""
 
-#: src/shortcut_ui.rs:741
+#: src/shortcut_ui.rs:772
 msgid "Myna is not running yet. The shortcut can be set up once it starts."
 msgstr ""
 
-#: src/shortcut_ui.rs:748
+#: src/shortcut_ui.rs:779
 msgid "The shortcut is set up. Change it in your desktop's keyboard settings."
 msgstr ""
 
-#: src/shortcut_ui.rs:754
+#: src/shortcut_ui.rs:785
 msgid ""
 "This desktop cannot set up the shortcut. Bind this command to a key in its "
 "settings: {command}"
 msgstr ""
 
-#: src/shortcut_ui.rs:765
+#: src/shortcut_ui.rs:796
 msgid "Not set up"
 msgstr ""
 
-#: src/shortcut_ui.rs:766 ../myna-control/src/sound_preview.rs:66
+#: src/shortcut_ui.rs:797 ../myna-control/src/sound_preview.rs:66
 msgid "Myna is not running"
 msgstr ""
 
@@ -1358,7 +1362,7 @@ msgstr ""
 
 #: ../myna-control/src/diagnostics/render.rs:182
 #: ../myna-control/src/diagnostics/render.rs:303
-#: ../myna-control/src/diagnostics/render.rs:543 src/graphs_ui/mod.rs:83
+#: ../myna-control/src/diagnostics/render.rs:543 src/graphs_ui/mod.rs:80
 msgid "not running"
 msgstr ""
 
@@ -1404,7 +1408,7 @@ msgid "(none installed)"
 msgstr ""
 
 #: ../myna-control/src/diagnostics/render.rs:295 src/diarization_row.rs:94
-#: src/processing_ui.rs:813
+#: src/processing_ui.rs:838
 msgid "Speaker identification"
 msgstr ""
 
@@ -2142,31 +2146,31 @@ msgstr ""
 msgid "{item}, in use"
 msgstr ""
 
-#: src/graphs_ui/mod.rs:54 src/graphs_ui/models.rs:257
+#: src/graphs_ui/mod.rs:51
 msgid "No speech model"
 msgstr ""
 
-#: src/graphs_ui/mod.rs:62 src/kind_tabs.rs:139
+#: src/graphs_ui/mod.rs:59 src/kind_tabs.rs:139
 msgid "Choose File…"
 msgstr ""
 
 #. TRANSLATORS: the Choose File button read aloud; {setup} is the setup's name.
-#: src/graphs_ui/mod.rs:68
+#: src/graphs_ui/mod.rs:65
 msgid "Choose File to transcribe with {setup}"
 msgstr ""
 
-#: src/graphs_ui/mod.rs:91
+#: src/graphs_ui/mod.rs:88
 msgid "No speech model is connected."
 msgstr ""
 
 #. TRANSLATORS: {models} lists each speech model and its memory.
-#: src/graphs_ui/mod.rs:94
+#: src/graphs_ui/mod.rs:91
 msgid "Loaded: {models}."
 msgstr ""
 
 #. TRANSLATORS: the switch on a dictation setup's editor; {name} is the setup.
 #. TRANSLATORS: the switch on a graph's card; {name} is the graph.
-#: src/graphs_ui/mod.rs:123 src/captions_live.rs:151
+#: src/graphs_ui/mod.rs:120 src/captions_live.rs:151
 msgid "Use {name}"
 msgstr ""
 
@@ -2175,33 +2179,33 @@ msgstr ""
 msgid "{model}, speech model, choose another or open its settings"
 msgstr ""
 
-#: src/graphs_ui/models.rs:224
+#: src/graphs_ui/models.rs:221
 msgid "Back"
 msgstr ""
 
-#: src/graphs_ui/models.rs:245
+#: src/graphs_ui/models.rs:242
 msgid "Used by every setup that does not choose its own model"
 msgstr ""
 
 #. TRANSLATORS: A model menu row; {model} is the speech model that every setup without its own uses.
-#: src/graphs_ui/models.rs:259
+#: src/graphs_ui/models.rs:256
 msgid "Same as everyone ({model})"
 msgstr ""
 
-#: src/graphs_ui/models.rs:352
+#: src/graphs_ui/models.rs:347
 msgid "Changing model…"
 msgstr ""
 
 #. TRANSLATORS: Under a speech model a captions setup cannot use: it writes only once the speaker pauses.
-#: src/graphs_ui/models.rs:354
+#: src/graphs_ui/models.rs:349
 msgid "Writes only after a pause"
 msgstr ""
 
-#: src/graphs_ui/models.rs:405
+#: src/graphs_ui/models.rs:400
 msgid "Manage Speech Models"
 msgstr ""
 
-#: src/graphs_ui/models.rs:421
+#: src/graphs_ui/models.rs:416
 msgid "Change the Shared Model"
 msgstr ""
 
@@ -2299,11 +2303,11 @@ msgstr ""
 msgid "Press the keys to use, or Escape to cancel."
 msgstr ""
 
-#: src/graphs_ui/start.rs:134
+#: src/graphs_ui/start.rs:137
 msgid "{keys} is the dictation shortcut. Press a different shortcut."
 msgstr ""
 
-#: src/graphs_ui/start.rs:140
+#: src/graphs_ui/start.rs:143
 msgid "{keys} already starts “{setup}”. Press a different shortcut."
 msgstr ""
 
@@ -2338,7 +2342,7 @@ msgstr ""
 msgid "Modified"
 msgstr ""
 
-#: src/captions_live.rs:164 src/processing_ui.rs:874
+#: src/captions_live.rs:164 src/processing_ui.rs:899
 msgid "Could not save the change"
 msgstr ""
 
@@ -2695,128 +2699,128 @@ msgstr ""
 msgid "Not connected ({source})"
 msgstr ""
 
-#: src/processing_ui.rs:196
+#: src/processing_ui.rs:198
 msgid "What Myna Does to Your Words"
 msgstr ""
 
-#: src/processing_ui.rs:198 src/processing_ui.rs:1144
+#: src/processing_ui.rs:200 src/processing_ui.rs:1169
 msgid "Configure how Myna behaves with your audio."
 msgstr ""
 
-#: src/processing_ui.rs:258 src/plugins_ui.rs:91
+#: src/processing_ui.rs:261 src/plugins_ui.rs:91
 msgid "Plugins"
 msgstr ""
 
-#: src/processing_ui.rs:260
+#: src/processing_ui.rs:263
 msgid "What steps can be added, and the memory models use"
 msgstr ""
 
-#: src/processing_ui.rs:535
+#: src/processing_ui.rs:560
 msgid "Included in the download"
 msgstr ""
 
-#: src/processing_ui.rs:548
+#: src/processing_ui.rs:573
 msgid "Waiting for the other change"
 msgstr ""
 
 #. TRANSLATORS: {addon} is a set of steps, such as "Translation".
-#: src/processing_ui.rs:727
+#: src/processing_ui.rs:752
 msgid "Could not install {addon}"
 msgstr ""
 
 #. TRANSLATORS: {addon} is a set of steps, such as "Translation".
-#: src/processing_ui.rs:753
+#: src/processing_ui.rs:778
 msgid "Could not restart {addon}"
 msgstr ""
 
 #. TRANSLATORS: {addon} is a set of steps, such as "Translation".
-#: src/processing_ui.rs:765
+#: src/processing_ui.rs:790
 msgid "Could not remove {addon}"
 msgstr ""
 
-#: src/processing_ui.rs:810 src/plugins_ui.rs:547
+#: src/processing_ui.rs:835 src/plugins_ui.rs:547
 msgid "Piper Voices"
 msgstr ""
 
-#: src/processing_ui.rs:859
+#: src/processing_ui.rs:884
 msgid ""
 "These setups come from a newer version of Myna. Update Myna Settings to edit "
 "them."
 msgstr ""
 
-#: src/processing_ui.rs:1048
+#: src/processing_ui.rs:1073
 msgid ""
 "Also used by {setups}. Its settings belong to the model and apply to every "
 "setup using it."
 msgstr ""
 
 #. TRANSLATORS: the title of a speech model's settings page; {model} is its name.
-#: src/processing_ui.rs:1059
+#: src/processing_ui.rs:1084
 msgid "{model} Settings"
 msgstr ""
 
-#: src/processing_ui.rs:1084
+#: src/processing_ui.rs:1109
 msgid "New caption setup"
 msgstr ""
 
-#: src/processing_ui.rs:1085
+#: src/processing_ui.rs:1110
 msgid "New setup"
 msgstr ""
 
 #. TRANSLATORS: the name of a copy of a setup; {setup} is its name.
-#: src/processing_ui.rs:1111
+#: src/processing_ui.rs:1136
 msgid "{setup} copy"
 msgstr ""
 
 #. TRANSLATORS: a graph's steps, then why it does not run yet.
-#: src/processing_ui.rs:1162 src/processing_ui.rs:1579
+#: src/processing_ui.rs:1187 src/processing_ui.rs:1604
 msgid "{steps} (needs a download)"
 msgstr ""
 
-#: src/processing_ui.rs:1268
+#: src/processing_ui.rs:1293
 msgid "In use."
 msgstr ""
 
 #. TRANSLATORS: appended to a setup's description for screen readers.
-#: src/processing_ui.rs:1276
+#: src/processing_ui.rs:1301
 msgid "Modified from the ready-made setup."
 msgstr ""
 
 #. TRANSLATORS: a setup's name for screen readers when it is the one on.
-#: src/processing_ui.rs:1285
+#: src/processing_ui.rs:1310
 msgid "{setup}, in use"
 msgstr ""
 
 #. TRANSLATORS: said by the screen reader when a setup is picked.
-#: src/processing_ui.rs:1310
+#: src/processing_ui.rs:1335
 msgid "{setup} in use"
 msgstr ""
 
-#: src/processing_ui.rs:1317
+#: src/processing_ui.rs:1342
 msgid "{setup} is experimental and works on English only"
 msgstr ""
 
 #. TRANSLATORS: names the language picker of a setup such as "Write it in another language".
-#: src/processing_ui.rs:1365
+#: src/processing_ui.rs:1390
 msgid "Language for {setup}"
 msgstr ""
 
 #. TRANSLATORS: a toast after deleting a setup; {setup} is its name.
-#: src/processing_ui.rs:1406
+#: src/processing_ui.rs:1431
 msgid "Deleted {setup}"
 msgstr ""
 
 #. TRANSLATORS: names a setup's radio button; {setup} is its name.
-#: src/processing_ui.rs:1450
+#: src/processing_ui.rs:1475
 msgid "Use {setup}"
 msgstr ""
 
-#: src/processing_ui.rs:1568
+#: src/processing_ui.rs:1593
 msgid "No steps"
 msgstr ""
 
 #. TRANSLATORS: a graph's steps, then why some do not run.
-#: src/processing_ui.rs:1583
+#: src/processing_ui.rs:1608
 msgid "{steps} (some steps cannot run)"
 msgstr ""
 
