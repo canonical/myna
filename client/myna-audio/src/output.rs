@@ -6,16 +6,17 @@
 //! silence. [`cue_stays_out_of_mic`] answers from the default output the
 //! graph has now, and says `false` whenever it is not sure.
 
+use std::any::Any;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
 use pipewire::{
     context::ContextRc,
-    device::{Device, DeviceListener},
+    device::Device,
     main_loop::MainLoopRc,
-    metadata::{Metadata, MetadataListener},
-    node::{Node, NodeListener},
+    metadata::Metadata,
+    node::Node,
     registry::{GlobalObject, RegistryRc},
     spa::utils::dict::DictRef,
     types::ObjectType,
@@ -62,13 +63,8 @@ fn copy(props: &DictRef) -> Props {
         .collect()
 }
 
-/// Proxies kept alive while their events arrive.
-#[expect(dead_code, reason = "held so the listeners keep firing")]
-enum Held {
-    Node(Node, NodeListener),
-    Device(Device, DeviceListener),
-    Metadata(Metadata, MetadataListener),
-}
+/// A bound proxy and its listener, kept alive while events arrive.
+type Held = Box<dyn Any>;
 
 type Sinks = Rc<RefCell<HashMap<u32, (String, Props)>>>;
 type Devices = Rc<RefCell<HashMap<u32, Props>>>;
@@ -92,7 +88,7 @@ fn bind_sink(
             }
         })
         .register();
-    Some(Held::Node(node, listener))
+    Some(Box::new((node, listener)))
 }
 
 fn bind_device(
@@ -112,7 +108,7 @@ fn bind_device(
             }
         })
         .register();
-    Some(Held::Device(device, listener))
+    Some(Box::new((device, listener)))
 }
 
 fn bind_default(
@@ -131,7 +127,7 @@ fn bind_default(
             0
         })
         .register();
-    Some(Held::Metadata(metadata, listener))
+    Some(Box::new((metadata, listener)))
 }
 
 /// Round trips to the server: the globals, then the bound proxies' first
