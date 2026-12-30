@@ -428,9 +428,9 @@ install-schema: ## Install the client GSettings schema on the host (needs sudo)
 # the application id, so a build-tree run shows the fallback icon until both
 # the entry and the icons exist in a data dir. This installs them for the
 # current user and points Exec at the debug binary; the deb installs the same
-# two files under /usr.
-.PHONY: install-desktop
-install-desktop: ## Install the Myna Settings desktop entry + icons for this user
+# two files under /usr, and `make install` installs the real entry.
+.PHONY: dev-desktop-entry
+dev-desktop-entry: ## For a build-tree run: Settings entry + icons for this user, Exec at the debug binary (`make install` installs the real entry)
 	install -Dm644 client/data/icons/hicolor/scalable/apps/com.canonical.Myna.Config.svg \
 		$(HOME)/.local/share/icons/hicolor/scalable/apps/com.canonical.Myna.Config.svg
 	install -Dm644 client/data/icons/hicolor/scalable/apps/com.canonical.Myna.svg \
