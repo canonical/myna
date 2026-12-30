@@ -44,6 +44,9 @@ model:
     - parakeet-tdt-0.6b-v3-fp32
 
 configurations:
+  # The memory floor reads RAM, and video memory is shared with other GPU
+  # users, so a CUDA engine keeps an idle timer (the cpu engine has none).
+  sleep-idle-seconds: 300
   stream-arm-seconds: 15
   stream-silence-cut-seconds: 0.5
   # modelctl does not validate these values at set time (no schema for
