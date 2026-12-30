@@ -96,7 +96,10 @@ pub(super) fn record_shortcut(ui: &std::rc::Weak<ProcessingUi>, id: &str, over: 
                 crate::shortcut_ui::Capture::Cancel => {
                     dialog.close();
                 }
-                crate::shortcut_ui::Capture::Ignore => return glib::Propagation::Stop,
+                crate::shortcut_ui::Capture::Ignore
+                | crate::shortcut_ui::Capture::NeedsModifier => {
+                    return glib::Propagation::Stop;
+                }
                 crate::shortcut_ui::Capture::Take(keys) => {
                     dialog.close();
                     if let Some(ui) = ui.upgrade() {

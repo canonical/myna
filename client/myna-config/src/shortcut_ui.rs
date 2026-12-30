@@ -492,6 +492,17 @@ impl ShortcutControl {
         }
         let accelerator = match capture_key(key, state) {
             Capture::Ignore => return glib::Propagation::Proceed,
+            Capture::NeedsModifier => {
+                let reason = gettextrs::gettext(
+                    "That key needs Ctrl, Alt or Super with it. Press a different shortcut.",
+                );
+                if let Some(cancel) = self.in_place.cancel.upgrade() {
+                    cancel.announce(&reason, gtk::AccessibleAnnouncementPriority::Medium);
+                }
+                self.refusal.replace(Some(reason));
+                self.render();
+                return glib::Propagation::Stop;
+            }
             Capture::Cancel => {
                 self.end_capture(true);
                 return glib::Propagation::Stop;
@@ -674,6 +685,9 @@ pub(crate) enum Capture {
     Cancel,
     /// Typing, or a key no shortcut can be: let it through.
     Ignore,
+    /// A key that scrolls the page and no shortcut can be bare: keep it from
+    /// the page and say what it needs.
+    NeedsModifier,
     /// The accelerator to bind, as the desktop spells it.
     Take(String),
 }
@@ -693,7 +707,11 @@ pub(crate) fn capture_key(key: gdk::Key, state: gdk::ModifierType) -> Capture {
     if !(modifiers.intersects(chord) || stands_alone(key))
         || !gtk::accelerator_valid(key, modifiers)
     {
-        return Capture::Ignore;
+        return if scrolls(key) && modifiers.is_empty() {
+            Capture::NeedsModifier
+        } else {
+            Capture::Ignore
+        };
     }
     Capture::Take(accelerator_name(key, modifiers))
 }
@@ -703,6 +721,19 @@ pub(crate) fn capture_key(key: gdk::Key, state: gdk::ModifierType) -> Capture {
 fn portal_state(proxy: &gio::DBusProxy, owned: bool) -> Option<ShortcutState> {
     let setup = proxy.cached_property("Setup")?.get::<String>()?;
     myna_control::shortcut::observe_portal(owned, &setup)
+}
+
+/// The keys that move a page, and would while a shortcut is waited for.
+fn scrolls(key: gdk::Key) -> bool {
+    [
+        gdk::Key::Page_Up,
+        gdk::Key::Page_Down,
+        gdk::Key::Home,
+        gdk::Key::End,
+        gdk::Key::Up,
+        gdk::Key::Down,
+    ]
+    .contains(&key)
 }
 
 /// The XF86 media keys: Calculator, Mail, ...
@@ -809,4 +840,31 @@ fn key_caps(accelerator: &str) -> Option<Vec<String>> {
         .collect();
     caps.push(key_label.to_string());
     Some(caps)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bare_scrolling_key_is_refused_not_passed_to_the_page() {
+        crate::ui::on_gtk_thread(|| {
+            let none = gdk::ModifierType::empty();
+            for key in [
+                gdk::Key::Page_Down,
+                gdk::Key::Page_Up,
+                gdk::Key::Home,
+                gdk::Key::End,
+                gdk::Key::Up,
+                gdk::Key::Down,
+            ] {
+                assert_eq!(capture_key(key, none), Capture::NeedsModifier);
+            }
+            assert_eq!(capture_key(gdk::Key::a, none), Capture::Ignore);
+            assert!(matches!(
+                capture_key(gdk::Key::Page_Down, gdk::ModifierType::CONTROL_MASK),
+                Capture::Take(_)
+            ));
+        });
+    }
 }
