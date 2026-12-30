@@ -47,6 +47,9 @@ if TYPE_CHECKING:
     from myna.testbed.adapter import Adapter, Candidate
 
 
+_LOG = logging.getLogger(__name__)
+
+
 def _malloc_trim() -> bool:
     """Hand freed heap back to the OS. True if glibc's malloc_trim ran.
 
@@ -72,6 +75,10 @@ def _malloc_trim() -> bool:
 # held 410 MB of freed ORT scratch in glibc's per-thread arenas (1566 MB RSS,
 # 1142 MB after one malloc_trim) that nothing returned until the model unloaded.
 TRIM_INTERVAL_S = 60.0
+
+# After the last session ends, wait this long before trimming: a user who
+# presses again straight away never meets the trim at all.
+TRIM_SETTLE_S = 1.0
 
 
 # --- Runtime memory-pressure detection (T10) --------------------------------
@@ -375,7 +382,8 @@ class LifecycleService:
     def __init__(self, service: Adapter) -> None:
         self._service = service
         self._active = 0
-        self._trims: set[asyncio.Task[bool]] = set()
+        self._trim_task: asyncio.Task[None] | None = None
+        self._trimming = False
         self._last = time.monotonic()
         self._released = False
         self._loaded = False
@@ -404,6 +412,7 @@ class LifecycleService:
     async def run_session(
         self, config: SessionConfig, audio: AsyncIterator[PcmChunk], emit: EventSink
     ) -> None:
+        await self._settle_trim()
         self._active += 1
         self._released = False  # re-arm: a fresh session means a loaded model
         self._loaded = True
@@ -415,14 +424,32 @@ class LifecycleService:
             self._active -= 1
             self._last = time.monotonic()
             if not self._active:
-                self._trim_after_session()
+                self._trim_task = asyncio.create_task(self._trim_when_idle())
 
-    def _trim_after_session(self) -> None:
+    async def _trim_when_idle(self) -> None:
         # Off the session's path: the client has its text already, and trim
         # holds the malloc lock while it walks every arena.
-        task = asyncio.create_task(asyncio.to_thread(_malloc_trim))
-        self._trims.add(task)
-        task.add_done_callback(self._trims.discard)
+        await asyncio.sleep(TRIM_SETTLE_S)
+        if self._active:
+            return
+        self._trimming = True
+        try:
+            started = time.monotonic()
+            await asyncio.to_thread(_malloc_trim)
+            _LOG.info("trimmed the heap in %.0f ms", (time.monotonic() - started) * 1000)
+        finally:
+            self._trimming = False
+
+    async def _settle_trim(self) -> None:
+        """A session never starts while a trim holds the malloc lock: wait out
+        one that has begun (tens of ms), cancel one still in its settle delay."""
+        task = self._trim_task
+        if task is None or task.done():
+            return
+        if self._trimming:
+            await asyncio.shield(task)
+        else:
+            task.cancel()
 
     async def _trim_while_active(self) -> None:
         # Off-loop: trim walks every arena holding the malloc lock.

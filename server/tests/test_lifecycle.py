@@ -115,10 +115,11 @@ async def test_a_long_session_trims_the_heap_while_it_runs():
 
     with (
         mock.patch.object(lifecycle, "TRIM_INTERVAL_S", 0.05),
+        mock.patch.object(lifecycle, "TRIM_SETTLE_S", 0.0),
         mock.patch.object(lifecycle, "_malloc_trim", record_trim),
     ):
         await _run_one(life)
-        await asyncio.gather(*life._trims)
+        await life._trim_task
         count = len(seen)
         await asyncio.sleep(0.15)
     assert seen.count(True) >= 2
@@ -135,10 +136,61 @@ async def test_a_finished_session_trims_the_heap_once_idle():
     def record_trim():
         seen.append(life.busy)
 
-    with mock.patch.object(lifecycle, "_malloc_trim", record_trim):
+    with (
+        mock.patch.object(lifecycle, "TRIM_SETTLE_S", 0.01),
+        mock.patch.object(lifecycle, "_malloc_trim", record_trim),
+    ):
         await _run_one(life)
-        await asyncio.gather(*life._trims)
+        await life._trim_task
     assert seen == [False]
+
+
+async def test_a_press_right_after_a_session_skips_the_trim():
+    life = LifecycleService(StubService())
+    seen = []
+
+    def record_trim():
+        seen.append(1)
+
+    with (
+        mock.patch.object(lifecycle, "TRIM_SETTLE_S", 0.2),
+        mock.patch.object(lifecycle, "_malloc_trim", record_trim),
+    ):
+        await _run_one(life)
+        await _run_one(life)
+        await asyncio.sleep(0.05)
+        assert seen == []
+        await life._trim_task
+    assert seen == [1], "only the last session's trim runs"
+
+
+async def test_a_session_never_starts_while_a_trim_runs():
+    import threading
+    import time as _time
+
+    trimming = threading.Event()
+    log = []
+
+    def slow_trim():
+        trimming.set()
+        _time.sleep(0.2)
+        log.append("trim done")
+
+    class Probe(StubService):
+        async def run_session(self, config, audio, emit):
+            log.append("session")
+
+    life = LifecycleService(Probe())
+    with (
+        mock.patch.object(lifecycle, "TRIM_SETTLE_S", 0.0),
+        mock.patch.object(lifecycle, "_malloc_trim", slow_trim),
+    ):
+        await _run_one(life)
+        while not trimming.is_set():
+            await asyncio.sleep(0.005)
+        await _run_one(life)
+        await life._trim_task
+    assert log[:3] == ["session", "trim done", "session"]
 
 
 @pytest.mark.skipif(platform.libc_ver()[0] != "glibc", reason="malloc_trim is glibc-only")
