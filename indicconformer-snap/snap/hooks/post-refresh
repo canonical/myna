@@ -21,3 +21,20 @@ elif lscpu -V &> /dev/null; then
 else
     echo "hardware-observe interface not connected. Skip fixing the active engine."
 fi
+
+# Idle unload used to default to 300 s, and an install hook set that value on
+# every snap, so refreshed installs still unload after 5 minutes. The default is
+# now none (0): an idle model unloads only when memory runs low. Move an
+# untouched 300 over, once. A CUDA engine keeps its own timer, and any other
+# value is the user's choice.
+idle_marker="$SNAP_COMMON/idle-default-migrated"
+if [ ! -e "$idle_marker" ]; then
+    idle_engine="$(modelctl status --format=json | jq -r '.engine // empty')" || idle_engine=""
+    if [ -n "$idle_engine" ]; then
+        idle_now="$(modelctl get sleep-idle-seconds 2>/dev/null || true)"
+        if [ "$idle_engine" != nvidia-gpu ] && [ "${idle_now%.0}" = 300 ]; then
+            modelctl set --package sleep-idle-seconds="0" --assume-yes
+        fi
+        mkdir -p "$SNAP_COMMON" && : > "$idle_marker"
+    fi
+fi

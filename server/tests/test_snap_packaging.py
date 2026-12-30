@@ -396,6 +396,8 @@ def _run_reselect_hook(
     components: tuple[str, ...] = ("model-base",),
     auto_rc: int | None = None,
     active_model: str = "",
+    idle: str = "",
+    migrated: bool = False,
 ):
     """Run a hook that re-selects an installed snap's engine against fake
     modelctl/snapctl (hardware-observe connected); return the calls."""
@@ -420,6 +422,7 @@ case "$1 $2" in
 esac
 case "$1" in
     status) printf '%s' '{status}'; [ -n '{status}' ] ;;
+    get) printf '%s' '{idle}'; [ -n '{idle}' ] ;;
     use-engine) exit {use_engine_rc} ;;
 esac
 """,
@@ -430,6 +433,8 @@ case " $* " in *" --stderr "*) cat >&2 ;; *) cat >/dev/null ;; esac
     for tool, body in fakes.items():
         (bin_dir / tool).write_text(body, encoding="utf-8")
         (bin_dir / tool).chmod(0o755)
+    if migrated:
+        (tmp_path / "idle-default-migrated").touch()
     result = subprocess.run(  # noqa: S603 - trusted local argv; approval in lint-suppressions.toml
         [str(REPO_ROOT / snap_dir / "snap" / "hooks" / hook)],
         env={
@@ -2129,3 +2134,58 @@ def test_the_parakeet_int8_encoder_is_externalized_after_the_install() -> None:
     step = script.index("dev/parakeet/externalize_encoder.py")
     assert install < step
     assert 'components/model-parakeet-int8"' in script[step:].splitlines()[0]
+
+
+def _idle_sets(ran: list[str]) -> list[str]:
+    return [c for c in ran if c.startswith("set --package sleep-idle-seconds")]
+
+
+@pytest.mark.parametrize("snap_dir", sorted(INFERENCE_SNAPS))
+def test_a_refresh_moves_the_old_idle_default_to_none(snap_dir: str, tmp_path: Path) -> None:
+    """Installs before the models stayed loaded still hold the 300 an install hook set."""
+    result, ran = _run_reselect_hook(
+        snap_dir, tmp_path, status='{"engine": "cpu"}', hook="post-refresh", idle="300"
+    )
+    assert result.returncode == 0, result.stderr
+    assert _idle_sets(ran) == ["set --package sleep-idle-seconds=0 --assume-yes"], ran
+    assert (tmp_path / "idle-default-migrated").exists()
+
+
+@pytest.mark.parametrize("snap_dir", sorted(INFERENCE_SNAPS))
+@pytest.mark.parametrize(("engine", "idle"), [("cpu", "450"), ("cpu", "0"), ("nvidia-gpu", "300")])
+def test_a_refresh_keeps_a_chosen_idle_time_and_the_cuda_timer(
+    snap_dir: str, tmp_path: Path, engine: str, idle: str
+) -> None:
+    result, ran = _run_reselect_hook(
+        snap_dir, tmp_path, status=f'{{"engine": "{engine}"}}', hook="post-refresh", idle=idle
+    )
+    assert result.returncode == 0, result.stderr
+    assert _idle_sets(ran) == [], ran
+    assert (tmp_path / "idle-default-migrated").exists()
+
+
+@pytest.mark.parametrize("snap_dir", sorted(INFERENCE_SNAPS))
+def test_the_idle_migration_runs_once(snap_dir: str, tmp_path: Path) -> None:
+    """A 300 the user sets after the migration is theirs."""
+    result, ran = _run_reselect_hook(
+        snap_dir,
+        tmp_path,
+        status='{"engine": "cpu"}',
+        hook="post-refresh",
+        idle="300",
+        migrated=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert _idle_sets(ran) == [], ran
+
+
+@pytest.mark.parametrize(
+    "snap_dir", ["parakeet-snap", "nemotron-snap", "funasr-snap", "indicconformer-snap"]
+)
+def test_install_sets_the_idle_row_to_none_and_marks_it_migrated(
+    snap_dir: str, tmp_path: Path
+) -> None:
+    """The row only shows for a key that is set."""
+    ran = _run_install_hook(snap_dir, tmp_path, components=[])
+    assert "modelctl set --package sleep-idle-seconds=0 --assume-yes" in ran, ran
+    assert (tmp_path / "idle-default-migrated").exists()
