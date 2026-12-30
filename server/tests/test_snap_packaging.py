@@ -2208,3 +2208,15 @@ def test_install_sets_the_idle_row_to_none_and_marks_it_migrated(
     ran = _run_install_hook(snap_dir, tmp_path, components=[])
     assert "modelctl set --package sleep-idle-seconds=0 --assume-yes" in ran, ran
     assert (tmp_path / "idle-default-migrated").exists()
+
+
+@pytest.mark.parametrize("snap_dir", MULTI_ENGINE_SNAPS)
+def test_every_engine_declares_the_idle_key(snap_dir: str) -> None:
+    """Settings hides a key the active engine does not declare while another
+    engine does: Parakeet's cpu engine lost its "Unload when idle" row so."""
+    paths = (REPO_ROOT / snap_dir / "engines").glob("*/engine.yaml")
+    declared = {
+        p.parent.name: yaml.safe_load(p.read_text()).get("configurations") or {} for p in paths
+    }
+    missing = sorted(e for e, keys in declared.items() if "sleep-idle-seconds" not in keys)
+    assert not missing or len(missing) == len(declared), f"{snap_dir}: {missing} lack the key"
