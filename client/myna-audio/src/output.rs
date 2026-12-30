@@ -12,8 +12,12 @@ use std::rc::Rc;
 
 use pipewire::{
     context::ContextRc,
+    device::{Device, DeviceListener},
     main_loop::MainLoopRc,
     metadata::{Metadata, MetadataListener},
+    node::{Node, NodeListener},
+    registry::{GlobalObject, RegistryRc},
+    spa::utils::dict::DictRef,
     types::ObjectType,
 };
 
@@ -49,66 +53,91 @@ pub fn cue_stays_out_of_mic() -> bool {
     probe().unwrap_or(false)
 }
 
-fn probe() -> Option<bool> {
-    let main_loop = MainLoopRc::new(None).ok()?;
-    let context = ContextRc::new(&main_loop, None).ok()?;
-    let core = context.connect_rc(None).ok()?;
-    let registry = core.get_registry_rc().ok()?;
-    let sinks: Rc<RefCell<HashMap<String, HashMap<String, String>>>> = Rc::default();
-    let devices: Rc<RefCell<HashMap<u32, HashMap<String, String>>>> = Rc::default();
-    let default: Rc<RefCell<Option<String>>> = Rc::default();
-    let bound: Rc<RefCell<Vec<(Metadata, MetadataListener)>>> = Rc::default();
-    let _registry_listener = registry
+type Props = HashMap<String, String>;
+
+fn copy(props: &DictRef) -> Props {
+    props
+        .iter()
+        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        .collect()
+}
+
+/// Proxies kept alive while their events arrive.
+#[expect(dead_code, reason = "held so the listeners keep firing")]
+enum Held {
+    Node(Node, NodeListener),
+    Device(Device, DeviceListener),
+    Metadata(Metadata, MetadataListener),
+}
+
+type Sinks = Rc<RefCell<HashMap<u32, (String, Props)>>>;
+type Devices = Rc<RefCell<HashMap<u32, Props>>>;
+
+fn bind_sink(
+    registry: &RegistryRc,
+    global: &GlobalObject<&DictRef>,
+    sinks: &Sinks,
+) -> Option<Held> {
+    let props = global.props?;
+    let id = global.id;
+    let name = props.get("node.name")?.to_owned();
+    let node = registry.bind::<Node, _>(global).ok()?;
+    sinks.borrow_mut().insert(id, (name, copy(props)));
+    let sinks = Rc::clone(sinks);
+    let listener = node
         .add_listener_local()
-        .global({
-            let sinks = Rc::clone(&sinks);
-            let devices = Rc::clone(&devices);
-            let default = Rc::clone(&default);
-            let bound = Rc::clone(&bound);
-            let registry = registry.clone();
-            move |global| {
-                let Some(props) = &global.props else { return };
-                let node = matches!(global.type_, ObjectType::Node);
-                let metadata = matches!(global.type_, ObjectType::Metadata);
-                let device = matches!(global.type_, ObjectType::Device);
-                if device {
-                    let all = props
-                        .iter()
-                        .map(|(k, v)| (k.to_owned(), v.to_owned()))
-                        .collect();
-                    devices.borrow_mut().insert(global.id, all);
-                    return;
-                }
-                if node && props.get("media.class").is_some_and(|c| c == "Audio/Sink") {
-                    let Some(name) = props.get("node.name") else {
-                        return;
-                    };
-                    let all = props
-                        .iter()
-                        .map(|(k, v)| (k.to_owned(), v.to_owned()))
-                        .collect();
-                    sinks.borrow_mut().insert(name.to_owned(), all);
-                } else if metadata && props.get("metadata.name") == Some("default") {
-                    let Ok(metadata) = registry.bind::<Metadata, _>(global) else {
-                        return;
-                    };
-                    let default = Rc::clone(&default);
-                    let listener = metadata
-                        .add_listener_local()
-                        .property(move |_, key, _, value| {
-                            if key == Some("default.audio.sink") {
-                                *default.borrow_mut() = value.and_then(sink_name);
-                            }
-                            0
-                        })
-                        .register();
-                    bound.borrow_mut().push((metadata, listener));
-                }
+        .info(move |info| {
+            if let (Some(own), Some((_, all))) = (info.props(), sinks.borrow_mut().get_mut(&id)) {
+                all.extend(copy(own));
             }
         })
         .register();
-    // The globals first; the metadata's properties arrive after it is bound.
-    for _ in 0..2 {
+    Some(Held::Node(node, listener))
+}
+
+fn bind_device(
+    registry: &RegistryRc,
+    global: &GlobalObject<&DictRef>,
+    devices: &Devices,
+) -> Option<Held> {
+    let id = global.id;
+    let device = registry.bind::<Device, _>(global).ok()?;
+    devices.borrow_mut().insert(id, copy(global.props?));
+    let devices = Rc::clone(devices);
+    let listener = device
+        .add_listener_local()
+        .info(move |info| {
+            if let (Some(own), Some(all)) = (info.props(), devices.borrow_mut().get_mut(&id)) {
+                all.extend(copy(own));
+            }
+        })
+        .register();
+    Some(Held::Device(device, listener))
+}
+
+fn bind_default(
+    registry: &RegistryRc,
+    global: &GlobalObject<&DictRef>,
+    default: &Rc<RefCell<Option<String>>>,
+) -> Option<Held> {
+    let metadata = registry.bind::<Metadata, _>(global).ok()?;
+    let default = Rc::clone(default);
+    let listener = metadata
+        .add_listener_local()
+        .property(move |_, key, _, value| {
+            if key == Some("default.audio.sink") {
+                *default.borrow_mut() = value.and_then(sink_name);
+            }
+            0
+        })
+        .register();
+    Some(Held::Metadata(metadata, listener))
+}
+
+/// Round trips to the server: the globals, then the bound proxies' first
+/// events, then the properties of what they name.
+fn settle(core: &pipewire::core::CoreRc, main_loop: &MainLoopRc) -> Option<()> {
+    for _ in 0..3 {
         let seq = core.sync(0).ok()?;
         let _done = core
             .add_listener_local()
@@ -123,19 +152,61 @@ fn probe() -> Option<bool> {
             .register();
         main_loop.run();
     }
+    Some(())
+}
+
+fn probe() -> Option<bool> {
+    let main_loop = MainLoopRc::new(None).ok()?;
+    let context = ContextRc::new(&main_loop, None).ok()?;
+    let core = context.connect_rc(None).ok()?;
+    let registry = core.get_registry_rc().ok()?;
+    // The registry's global properties are a short list; a node's or device's
+    // own `info` carries the icon and form factor.
+    let sinks = Sinks::default();
+    let devices = Devices::default();
+    let default: Rc<RefCell<Option<String>>> = Rc::default();
+    let held: Rc<RefCell<Vec<Held>>> = Rc::default();
+    let _registry_listener = registry
+        .add_listener_local()
+        .global({
+            let (sinks, devices, default, held) = (
+                Rc::clone(&sinks),
+                Rc::clone(&devices),
+                Rc::clone(&default),
+                Rc::clone(&held),
+            );
+            let registry = registry.clone();
+            move |global| {
+                let Some(props) = global.props else { return };
+                let bound = if matches!(global.type_, ObjectType::Node)
+                    && props.get("media.class") == Some("Audio/Sink")
+                {
+                    bind_sink(&registry, global, &sinks)
+                } else if matches!(global.type_, ObjectType::Device) {
+                    bind_device(&registry, global, &devices)
+                } else if matches!(global.type_, ObjectType::Metadata)
+                    && props.get("metadata.name") == Some("default")
+                {
+                    bind_default(&registry, global, &default)
+                } else {
+                    None
+                };
+                held.borrow_mut().extend(bound);
+            }
+        })
+        .register();
+    settle(&core, &main_loop)?;
     let name = default.borrow().clone();
     let sinks = sinks.borrow();
     let devices = devices.borrow();
-    myna_core::dbg_log!(
-        "audio",
-        "default output {name:?} among {} sinks, {} devices",
-        sinks.len(),
-        devices.len()
-    );
-    let node = sinks.get(&name?)?;
+    let node = &sinks.values().find(|(n, _)| Some(n) == name.as_ref())?.1;
     let mut keys: Vec<_> = node.keys().map(String::as_str).collect();
     keys.sort_unstable();
-    myna_core::dbg_log!("audio", "default output properties: {keys:?}");
+    myna_core::dbg_log!(
+        "audio",
+        "default output {name:?}, {} devices, properties {keys:?}",
+        devices.len()
+    );
     let device = node
         .get("device.id")
         .and_then(|id| id.parse::<u32>().ok())
