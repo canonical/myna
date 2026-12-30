@@ -271,3 +271,28 @@ def test_the_daemons_blocking_waits_are_judged_so_a_wakeup_regression_is_red():
     assert perf_gate.compare(near, base) == []
     (breach,) = perf_gate.compare(bad, base)
     assert breach.startswith("dictation-streaming client_voluntary_switches_per_audio_s")
+
+
+# Captured from `perf stat -x, -e instructions,context-switches -p PID` on the
+# lab's HP Z2 Mini G9 (hybrid Intel), where the gate counted no instructions.
+HYBRID_PERF = """\
+# started on Tue Dec 29 22:36:26 2026
+
+343689711,,cpu_atom/instructions/,139439008,67.00,,
+460047703,,cpu_core/instructions/,68409631,32.00,,
+6242,,context-switches,207848639,100.00,,
+
+"""
+
+
+def test_a_hybrid_cpus_per_core_type_instructions_sum_to_one_count():
+    counts = perf_gate.parse_perf(HYBRID_PERF)
+    assert counts["instructions"] == 343689711 + 460047703
+    assert counts["context-switches"] == 6242
+
+
+def test_a_plain_cpus_instructions_still_read():
+    plain = (
+        "1234567,,instructions:u,100,100.00,0.5,insn per cycle\n12,,context-switches,100,100.00,,\n"
+    )
+    assert perf_gate.parse_perf(plain) == {"instructions": 1234567.0, "context-switches": 12.0}

@@ -286,13 +286,17 @@ def summarise(reps: list[dict[str, Any]], memory_peak_mb: float) -> dict[str, fl
 
 
 def parse_perf(text: str) -> dict[str, float]:
-    """``perf stat -x,`` lines: value,unit,event,..."""
+    """``perf stat -x,`` lines: value,unit,event,...
+
+    A hybrid CPU (Intel P and E cores) reports a hardware event once per core
+    type, as ``cpu_core/instructions/`` and ``cpu_atom/instructions/``. A task
+    runs on one type at a time, so the two sum to the event's count."""
     out: dict[str, float] = {}
     for line in text.splitlines():
         fields = line.split(",")
         if len(fields) < 3 or not re.fullmatch(r"\d+", fields[0].strip() or "x"):
             continue
-        event = fields[2].split(":")[0]
+        event = re.sub(r"^cpu_(?:core|atom)/(.+)/$", r"\1", fields[2].split(":")[0])
         out[event] = out.get(event, 0.0) + float(fields[0])
     return out
 
