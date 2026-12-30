@@ -1,0 +1,144 @@
+[
+ {
+  "id": 57,
+  "type": "Device",
+  "props": {
+   "device.api": "alsa",
+   "device.bus": "usb",
+   "device.icon-name": "audio-card-analog-usb",
+   "device.name": "alsa_card.usb-Generic_USB_Audio_200901010001-00"
+  },
+  "routes": []
+ },
+ {
+  "id": 85,
+  "type": "Device",
+  "props": {
+   "device.api": "alsa",
+   "device.bus": "pci",
+   "device.icon-name": "audio-card-analog-pci",
+   "device.name": "alsa_card.pci-0000_c1_00.6"
+  },
+  "routes": [
+   {
+    "name": "[In] Headset",
+    "direction": "Input",
+    "available": "unknown",
+    "port.type": "headset"
+   },
+   {
+    "name": "[In] Mic1",
+    "direction": "Input",
+    "available": "unknown",
+    "port.type": "mic"
+   },
+   {
+    "name": "[Out] Headphones",
+    "direction": "Output",
+    "available": "yes",
+    "port.type": "headphones"
+   }
+  ]
+ },
+ {
+  "id": 133,
+  "type": "Device",
+  "props": {
+   "device.api": "alsa",
+   "device.bus": "pci",
+   "device.icon-name": "audio-card-analog-pci",
+   "device.name": "alsa_card.pci-0000_c1_00.1"
+  },
+  "routes": [
+   {
+    "name": "[Out] HDMI3",
+    "direction": "Output",
+    "available": "yes",
+    "port.type": "hdmi"
+   }
+  ]
+ },
+ {
+  "id": 71,
+  "type": "Device",
+  "props": {
+   "device.api": "alsa",
+   "device.bus": "usb",
+   "device.icon-name": "audio-card-analog-usb",
+   "device.name": "alsa_card.usb-0c76_USB_PnP_Audio_Device-00"
+  },
+  "routes": [
+   {
+    "name": "analog-input-mic",
+    "direction": "Input",
+    "available": "unknown",
+    "port.type": "mic"
+   }
+  ]
+ },
+ {
+  "id": 106,
+  "type": "Node",
+  "props": {
+   "device.api": "alsa",
+   "device.icon-name": "audio-card-analog",
+   "device.icon_name": "video-display",
+   "device.id": 133,
+   "device.profile.name": "HiFi: HDMI4: sink",
+   "media.class": "Audio/Sink",
+   "node.name": "alsa_output.pci-0000_c1_00.1.HiFi__HDMI4__sink"
+  }
+ },
+ {
+  "id": 112,
+  "type": "Node",
+  "props": {
+   "device.api": "alsa",
+   "device.icon-name": "audio-card-analog",
+   "device.icon_name": "video-display",
+   "device.id": 133,
+   "device.profile.name": "HiFi: HDMI3: sink",
+   "media.class": "Audio/Sink",
+   "node.name": "alsa_output.pci-0000_c1_00.1.HiFi__HDMI3__sink"
+  }
+ },
+ {
+  "id": 117,
+  "type": "Node",
+  "props": {
+   "device.api": "alsa",
+   "device.icon-name": "audio-card-analog",
+   "device.icon_name": "video-display",
+   "device.id": 133,
+   "device.profile.name": "HiFi: HDMI2: sink",
+   "media.class": "Audio/Sink",
+   "node.name": "alsa_output.pci-0000_c1_00.1.HiFi__HDMI2__sink"
+  }
+ },
+ {
+  "id": 54,
+  "type": "Node",
+  "props": {
+   "device.api": "alsa",
+   "device.icon-name": "audio-card-analog",
+   "device.icon_name": "video-display",
+   "device.id": 133,
+   "device.profile.name": "HiFi: HDMI1: sink",
+   "media.class": "Audio/Sink",
+   "node.name": "alsa_output.pci-0000_c1_00.1.HiFi__HDMI1__sink"
+  }
+ },
+ {
+  "id": 79,
+  "type": "Node",
+  "props": {
+   "device.api": "alsa",
+   "device.icon-name": "audio-card-analog",
+   "device.icon_name": "audio-headphones",
+   "device.id": 85,
+   "device.profile.name": "HiFi: Headphones: sink",
+   "media.class": "Audio/Sink",
+   "node.name": "alsa_output.pci-0000_c1_00.6.HiFi__Headphones__sink"
+  }
+ }
+]

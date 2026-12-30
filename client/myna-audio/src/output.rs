@@ -209,4 +209,25 @@ mod tests {
         assert!(!worn(&hdmi));
         assert!(!worn(&chug_hdmi));
     }
+
+    /// `pw-dump` of the laptop's sinks and sound devices, headphones plugged in.
+    #[test]
+    fn the_laptops_headphones_are_worn_and_its_hdmi_is_not() {
+        let dump: Vec<serde_json::Value> =
+            serde_json::from_str(include_str!("../tests/data/pw-dump-laptop-sinks.json")).unwrap();
+        let text = |o: &serde_json::Value, key: &str| o["props"][key].as_str().map(str::to_owned);
+        let mut verdicts = Vec::new();
+        for node in dump.iter().filter(|o| o["type"] == "Node") {
+            let device = dump
+                .iter()
+                .find(|o| o["type"] == "Device" && o["id"] == node["props"]["device.id"]);
+            let verdict =
+                is_worn(|key| text(node, key).or_else(|| device.and_then(|d| text(d, key))));
+            verdicts.push((text(node, "node.name").unwrap(), verdict));
+        }
+        assert_eq!(verdicts.len(), 5);
+        for (name, worn) in verdicts {
+            assert_eq!(worn, name.contains("Headphones"), "{name}");
+        }
+    }
 }

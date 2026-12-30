@@ -1355,6 +1355,7 @@ dependencies = [
  "myna-graphs",
  "pipewire",
  "rtrb",
+ "serde_json",
  "tokio",
 ]
 
