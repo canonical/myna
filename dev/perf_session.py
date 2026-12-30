@@ -74,6 +74,14 @@ def wait_for(what: str, test, seconds: float) -> None:
         time.sleep(0.1)
 
 
+def die_with_parent() -> None:
+    """For ``preexec_fn``: the kernel kills the child when this process
+    dies, so a killed run cannot leave its daemon spinning behind."""
+    import ctypes
+
+    ctypes.CDLL(None, use_errno=True).prctl(1, signal.SIGKILL)  # PR_SET_PDEATHSIG
+
+
 def scoped(argv: list[str], real_runtime: str, out: Path) -> subprocess.Popen:
     """``argv`` in a scope of its own under the real user manager, with this
     (private) environment: the scope's cgroup is then the process's alone."""
@@ -99,6 +107,7 @@ def scoped(argv: list[str], real_runtime: str, out: Path) -> subprocess.Popen:
         env=env,
         stdout=out.open("w"),
         stderr=subprocess.STDOUT,
+        preexec_fn=die_with_parent,
     )
 
 
