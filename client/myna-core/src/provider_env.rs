@@ -7,10 +7,47 @@
 use std::collections::HashMap;
 use std::io;
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// The descriptor's file name.
 pub const FILE: &str = "provider.env";
+
+/// The runtime-directory leaf Myna's providers publish under.
+const USER_LEAF: &str = "myna/providers";
+
+/// The system-wide directory searched after the user's.
+const SYSTEM_DIR: &str = "/run/myna/providers";
+
+/// The directories providers publish in: those `listed` (colon-separated,
+/// `MYNA_PROVIDER_DIRS`), else the app's own in a Flatpak, the user's runtime
+/// directory and the system's. The daemon and Settings both read this, so
+/// they look in the same places.
+pub fn search_dirs(
+    listed: Option<&str>,
+    runtime: Option<&str>,
+    flatpak_id: Option<&str>,
+) -> Vec<PathBuf> {
+    let listed: Vec<PathBuf> = listed
+        .into_iter()
+        .flat_map(|list| list.split(':'))
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from)
+        .collect();
+    if !listed.is_empty() {
+        return listed;
+    }
+    let runtime = runtime.filter(|dir| !dir.is_empty()).map(Path::new);
+    // Every instance of a Flatpak shares its app's runtime directory, so
+    // Settings and the CLI find what the daemon started.
+    let sandbox = runtime
+        .zip(flatpak_id.filter(|id| !id.is_empty()))
+        .map(|(dir, id)| dir.join("app").join(id).join("providers"));
+    sandbox
+        .into_iter()
+        .chain(runtime.map(|dir| dir.join(USER_LEAF)))
+        .chain([PathBuf::from(SYSTEM_DIR)])
+        .collect()
+}
 
 pub const ROLE_SPEECH: &str = "speech";
 pub const ROLE_TEXT: &str = "text";
@@ -99,6 +136,37 @@ pub fn parse(text: &str) -> Option<HashMap<String, String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_search_goes_listed_dirs_then_the_flatpak_then_the_user_then_the_system() {
+        let paths = |dirs: Vec<PathBuf>| -> Vec<String> {
+            dirs.iter().map(|d| d.display().to_string()).collect()
+        };
+        assert_eq!(
+            paths(search_dirs(
+                Some("/a::/b"),
+                Some("/run/user/1"),
+                Some("x.Y")
+            )),
+            ["/a", "/b"]
+        );
+        assert_eq!(
+            paths(search_dirs(None, Some("/run/user/1"), Some("x.Y"))),
+            [
+                "/run/user/1/app/x.Y/providers",
+                "/run/user/1/myna/providers",
+                "/run/myna/providers"
+            ]
+        );
+        assert_eq!(
+            paths(search_dirs(Some(""), Some("/run/user/1"), Some(""))),
+            ["/run/user/1/myna/providers", "/run/myna/providers"]
+        );
+        assert_eq!(
+            paths(search_dirs(None, None, Some("x.Y"))),
+            ["/run/myna/providers"]
+        );
+    }
 
     #[test]
     fn the_neutral_keys_come_first_then_the_packagings_own() {
