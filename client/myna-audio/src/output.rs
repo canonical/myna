@@ -55,12 +55,14 @@ fn probe() -> Option<bool> {
     let core = context.connect_rc(None).ok()?;
     let registry = core.get_registry_rc().ok()?;
     let sinks: Rc<RefCell<HashMap<String, HashMap<String, String>>>> = Rc::default();
+    let devices: Rc<RefCell<HashMap<u32, HashMap<String, String>>>> = Rc::default();
     let default: Rc<RefCell<Option<String>>> = Rc::default();
     let bound: Rc<RefCell<Vec<(Metadata, MetadataListener)>>> = Rc::default();
     let _registry_listener = registry
         .add_listener_local()
         .global({
             let sinks = Rc::clone(&sinks);
+            let devices = Rc::clone(&devices);
             let default = Rc::clone(&default);
             let bound = Rc::clone(&bound);
             let registry = registry.clone();
@@ -68,6 +70,15 @@ fn probe() -> Option<bool> {
                 let Some(props) = &global.props else { return };
                 let node = matches!(global.type_, ObjectType::Node);
                 let metadata = matches!(global.type_, ObjectType::Metadata);
+                let device = matches!(global.type_, ObjectType::Device);
+                if device {
+                    let all = props
+                        .iter()
+                        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+                        .collect();
+                    devices.borrow_mut().insert(global.id, all);
+                    return;
+                }
                 if node && props.get("media.class").is_some_and(|c| c == "Audio/Sink") {
                     let Some(name) = props.get("node.name") else {
                         return;
@@ -112,10 +123,25 @@ fn probe() -> Option<bool> {
             .register();
         main_loop.run();
     }
-    let name = default.borrow().clone()?;
+    let name = default.borrow().clone();
     let sinks = sinks.borrow();
-    let props = sinks.get(&name)?;
-    Some(is_worn(|key| props.get(key).cloned()))
+    let devices = devices.borrow();
+    myna_core::dbg_log!(
+        "audio",
+        "default output {name:?} among {} sinks, {} devices",
+        sinks.len(),
+        devices.len()
+    );
+    let node = sinks.get(&name?)?;
+    let device = node
+        .get("device.id")
+        .and_then(|id| id.parse::<u32>().ok())
+        .and_then(|id| devices.get(&id));
+    Some(is_worn(|key| {
+        node.get(key)
+            .or_else(|| device.and_then(|d| d.get(key)))
+            .cloned()
+    }))
 }
 
 #[cfg(test)]
@@ -156,5 +182,31 @@ mod tests {
             Some("alsa_output.pci-0000_c1_00.6.HiFi__Headphones__sink")
         );
         assert_eq!(sink_name("{}"), None);
+    }
+
+    /// Properties of the sink nodes `pw-dump` shows on real machines.
+    #[test]
+    fn real_sinks_from_pw_dump() {
+        let headphones = [
+            ("device.api", "alsa"),
+            ("device.icon-name", "audio-card-analog"),
+            ("device.icon_name", "audio-headphones"),
+            ("device.profile.name", "HiFi: Headphones: sink"),
+            ("media.class", "Audio/Sink"),
+        ];
+        let hdmi = [
+            ("device.api", "alsa"),
+            ("device.icon-name", "audio-card-analog"),
+            ("device.icon_name", "video-display"),
+            ("device.profile.name", "HiFi: HDMI3: sink"),
+        ];
+        let chug_hdmi = [
+            ("device.api", "alsa"),
+            ("device.profile.name", "hdmi-stereo"),
+            ("media.class", "Audio/Sink"),
+        ];
+        assert!(worn(&headphones));
+        assert!(!worn(&hdmi));
+        assert!(!worn(&chug_hdmi));
     }
 }
