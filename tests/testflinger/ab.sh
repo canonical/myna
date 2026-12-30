@@ -12,6 +12,9 @@
 #   AB_JOURNEYS     comma separated gate journeys, default dictation-streaming
 #   AB_ROUNDS       pairs, default 2
 #   LAB_GUARD       none: no language guard detector, so none is measured
+#   AB_GUARD        "A,B": the guard of each side, none or export (default both
+#                   LAB_GUARD): the same ref twice with "none,export" measures
+#                   what the guard costs on this machine
 set -eux
 HERE=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=tests/testflinger/lib.sh
@@ -41,9 +44,12 @@ done
 
 # The detector as each side's tree ships it: the shared export, plus the
 # language probe the tree carries beside it (the snap's layout), if any.
+# shellcheck disable=SC2034 # read through ${!mode}
+IFS=, read -r GUARD_A GUARD_B <<<"${AB_GUARD:-${LAB_GUARD:-export},${LAB_GUARD:-export}}"
 guard_for() { # side
     local det="$LAB_HOME/.cache/myna/models/whisper-base-lid-onnx" dir="$WORK/guard-$1"
-    [ "${LAB_GUARD:-export}" = none ] && { echo none; return; }
+    local mode=GUARD_$1
+    [ "${!mode}" = none ] && { echo none; return; }
     as_lab_user mkdir -p "$dir"
     for f in "$det"/*; do as_lab_user ln -sf "$f" "$dir"/; done
     if [ -f "$WORK/$1/dev/language-detector/language-probe.json" ]; then

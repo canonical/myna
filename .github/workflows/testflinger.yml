@@ -83,6 +83,9 @@ on:
       ab_journeys:
         description: ab - perf gate journeys, comma separated
         default: dictation-streaming
+      ab_guard:
+        description: ab - the language guard of side A and B, "none,export" (default both as the lab default)
+        default: ""
       ab_rounds:
         description: ab - A B pairs (2 is ABAB)
         default: "2"
@@ -196,6 +199,7 @@ jobs:
           AB_B: ${{ inputs.ab_b }}
           AB_JOURNEYS: ${{ inputs.ab_journeys }}
           AB_ROUNDS: ${{ inputs.ab_rounds }}
+          AB_GUARD: ${{ inputs.ab_guard }}
           TESTFLINGER_IMAGE: >-
             ${{ matrix.platform == 'krackan' && vars.TESTFLINGER_NPU_IMAGE_KRACKAN
             || matrix.platform == 'strix-halo' && vars.TESTFLINGER_NPU_IMAGE_STRIX_HALO || '' }}
@@ -242,6 +246,11 @@ jobs:
               njourneys=$(tr ',' '\n' <<<"$AB_JOURNEYS" | wc -l)
               export TEST_SECS=$((6000 + 2 * AB_ROUNDS * njourneys * 1500))
               export TESTFLINGER_ENV="AB_A=$AB_A AB_B=$AB_B AB_JOURNEYS=$AB_JOURNEYS AB_ROUNDS=$AB_ROUNDS"
+              if [ -n "$AB_GUARD" ]; then
+                [[ $AB_GUARD =~ ^(none|export),(none|export)$ ]] || { echo "::error::ab_guard is none,export or similar"; exit 2; }
+                TESTFLINGER_ENV="$TESTFLINGER_ENV AB_GUARD=$AB_GUARD"
+                export TESTFLINGER_ENV
+              fi
               [ -z "$DETACH_JOB" ] || export DETACH=1
               exec tests/testflinger/submit.sh "$QUEUE" ab
               ;;
