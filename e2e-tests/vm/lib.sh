@@ -282,3 +282,15 @@ stop_target() {
     lxc delete --force "$vm-run" 2>/dev/null || true
     lxc stop --force "$vm" 2>/dev/null || true
 }
+
+# Run "$@" under the shared perf-gate lock, after any waiting exclusive
+# measurement (its want-x file) has gone. Without E2E_PERF_LOCK, just run it.
+under_perf_lock() {
+    [ -n "${E2E_PERF_LOCK:-}" ] || { "$@"; return; }
+    local want="${E2E_PERF_LOCK%.lock}.want-x"
+    while [ -e "$want" ]; do sleep "${E2E_PERF_WANT_POLL:-30}"; done
+    (
+        flock -s 9 || exit 1
+        "$@"
+    ) 9>>"$E2E_PERF_LOCK"
+}
