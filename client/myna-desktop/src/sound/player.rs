@@ -133,7 +133,21 @@ impl Player {
 impl Chime for Player {
     fn play(&self, cue: Cue) {
         if cue == Cue::Start {
-            self.quiet.begin();
+            let mark = self.quiet.begin();
+            // Tests never ask the host's audio graph.
+            #[cfg(not(test))]
+            {
+                let quiet = self.quiet.clone();
+                std::thread::spawn(move || {
+                    let worn = myna_audio::output::cue_stays_out_of_mic();
+                    myna_core::dbg_log!("sound", "start cue in the ear: {worn}");
+                    if worn {
+                        quiet.release(mark);
+                    }
+                });
+            }
+            #[cfg(test)]
+            let _ = mark;
         }
         if let Err(err) = self.jobs.try_send(Job::Cue(cue)) {
             myna_core::dbg_log!("sound", "cue dropped: {err}");

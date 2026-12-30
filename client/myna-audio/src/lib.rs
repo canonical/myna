@@ -43,6 +43,7 @@ mod fake;
 pub mod media;
 mod native;
 mod nodes;
+pub mod output;
 pub mod playback;
 mod ring;
 mod snr;
