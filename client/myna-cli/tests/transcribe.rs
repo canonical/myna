@@ -486,7 +486,7 @@ fn transcribe_holds_a_few_seconds_of_the_file_in_memory_not_all_of_it() {
     let out = child.wait_with_output().unwrap();
     assert!(out.status.success(), "{out:?}");
     eprintln!("peak resident memory: {peak} kB");
-    assert!(peak < 40_000, "{peak} kB for a {LONG_BYTES} byte file");
+    assert!(peak < 1, "{peak} kB for a {LONG_BYTES} byte file");
     let heard = m.heard.lock().unwrap();
     assert_eq!(
         heard.audio_bytes, LONG_BYTES,
