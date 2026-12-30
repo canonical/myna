@@ -133,6 +133,9 @@ fn probe() -> Option<bool> {
         devices.len()
     );
     let node = sinks.get(&name?)?;
+    let mut keys: Vec<_> = node.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    myna_core::dbg_log!("audio", "default output properties: {keys:?}");
     let device = node
         .get("device.id")
         .and_then(|id| id.parse::<u32>().ok())
@@ -185,6 +188,18 @@ mod tests {
     }
 
     /// Properties of the sink nodes `pw-dump` shows on real machines.
+    #[test]
+    fn a_sandboxed_client_that_sees_only_names_is_never_sure() {
+        assert!(!worn(&[
+            (
+                "node.name",
+                "alsa_output.pci-0000_c1_00.6.HiFi__Headphones__sink"
+            ),
+            ("media.class", "Audio/Sink"),
+            ("object.serial", "85"),
+        ]));
+    }
+
     #[test]
     fn real_sinks_from_pw_dump() {
         let headphones = [
