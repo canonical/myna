@@ -13,7 +13,6 @@ use std::rc::Rc;
 
 use pipewire::{
     context::ContextRc,
-    device::Device,
     main_loop::MainLoopRc,
     metadata::Metadata,
     node::Node,
@@ -67,7 +66,6 @@ fn copy(props: &DictRef) -> Props {
 type Held = Box<dyn Any>;
 
 type Sinks = Rc<RefCell<HashMap<u32, (String, Props)>>>;
-type Devices = Rc<RefCell<HashMap<u32, Props>>>;
 
 fn bind_sink(
     registry: &RegistryRc,
@@ -89,26 +87,6 @@ fn bind_sink(
         })
         .register();
     Some(Box::new((node, listener)))
-}
-
-fn bind_device(
-    registry: &RegistryRc,
-    global: &GlobalObject<&DictRef>,
-    devices: &Devices,
-) -> Option<Held> {
-    let id = global.id;
-    let device = registry.bind::<Device, _>(global).ok()?;
-    devices.borrow_mut().insert(id, copy(global.props?));
-    let devices = Rc::clone(devices);
-    let listener = device
-        .add_listener_local()
-        .info(move |info| {
-            if let (Some(own), Some(all)) = (info.props(), devices.borrow_mut().get_mut(&id)) {
-                all.extend(copy(own));
-            }
-        })
-        .register();
-    Some(Box::new((device, listener)))
 }
 
 fn bind_default(
@@ -156,21 +134,15 @@ fn probe() -> Option<bool> {
     let context = ContextRc::new(&main_loop, None).ok()?;
     let core = context.connect_rc(None).ok()?;
     let registry = core.get_registry_rc().ok()?;
-    // The registry's global properties are a short list; a node's or device's
-    // own `info` carries the icon and form factor.
+    // The registry's global properties are a short list; a node's own
+    // `info` carries the icon.
     let sinks = Sinks::default();
-    let devices = Devices::default();
     let default: Rc<RefCell<Option<String>>> = Rc::default();
     let held: Rc<RefCell<Vec<Held>>> = Rc::default();
     let _registry_listener = registry
         .add_listener_local()
         .global({
-            let (sinks, devices, default, held) = (
-                Rc::clone(&sinks),
-                Rc::clone(&devices),
-                Rc::clone(&default),
-                Rc::clone(&held),
-            );
+            let (sinks, default, held) = (Rc::clone(&sinks), Rc::clone(&default), Rc::clone(&held));
             let registry = registry.clone();
             move |global| {
                 let Some(props) = global.props else { return };
@@ -178,8 +150,6 @@ fn probe() -> Option<bool> {
                     && props.get("media.class") == Some("Audio/Sink")
                 {
                     bind_sink(&registry, global, &sinks)
-                } else if matches!(global.type_, ObjectType::Device) {
-                    bind_device(&registry, global, &devices)
                 } else if matches!(global.type_, ObjectType::Metadata)
                     && props.get("metadata.name") == Some("default")
                 {
@@ -194,24 +164,8 @@ fn probe() -> Option<bool> {
     settle(&core, &main_loop)?;
     let name = default.borrow().clone();
     let sinks = sinks.borrow();
-    let devices = devices.borrow();
     let node = &sinks.values().find(|(n, _)| Some(n) == name.as_ref())?.1;
-    let mut keys: Vec<_> = node.keys().map(String::as_str).collect();
-    keys.sort_unstable();
-    myna_core::dbg_log!(
-        "audio",
-        "default output {name:?}, {} devices, properties {keys:?}",
-        devices.len()
-    );
-    let device = node
-        .get("device.id")
-        .and_then(|id| id.parse::<u32>().ok())
-        .and_then(|id| devices.get(&id));
-    Some(is_worn(|key| {
-        node.get(key)
-            .or_else(|| device.and_then(|d| d.get(key)))
-            .cloned()
-    }))
+    Some(is_worn(|key| node.get(key).cloned()))
 }
 
 #[cfg(test)]
