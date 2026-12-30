@@ -182,6 +182,7 @@ impl<F: Fn(Ending) + Clone + 'static> LegOpener<F> {
                 let shared = Arc::clone(shared);
                 let dead = Rc::clone(dead);
                 move |_stream, _ud, _old, new| {
+                    myna_core::dbg_log!("audio", "capture: stream {new:?}");
                     shared.epoch.fetch_add(1, Ordering::AcqRel);
                     if matches!(new, StreamState::Paused | StreamState::Streaming) {
                         supervisor.borrow_mut().wired();

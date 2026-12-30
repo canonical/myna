@@ -20,7 +20,9 @@ use pipewire::{
 use super::continuity::{Loss, note_gaps, tail_loss};
 use super::datapath::Mixer;
 use super::stream::{Leg, LegCtx, LegOpener, close_leg};
-use super::supervisor::{Ending, Supervisor, final_ending, no_source_message, target_matches};
+use super::supervisor::{
+    Ending, Phase, Supervisor, final_ending, no_source_message, target_matches,
+};
 use crate::backend::{CaptureSpec, Producer, TargetKind};
 
 /// The core's own object id, and the errno `PipeWire` reports on it when the
@@ -88,6 +90,7 @@ pub(super) fn capture_session(
         &end,
     );
 
+    myna_core::dbg_log!("audio", "capture: connecting to PipeWire");
     let (_context, core) = match connect_core(&main_loop, remote) {
         Ok(handles) => handles,
         Err(err) => return Some(err),
@@ -97,6 +100,7 @@ pub(super) fn capture_session(
         return err;
     }
 
+    myna_core::dbg_log!("audio", "capture: graph checked, opening the stream");
     let _restart_watch = core
         .add_listener_local()
         .error({
@@ -227,6 +231,9 @@ fn attach_poll_timer<'a, F: Fn(Ending) + Clone + 'static>(
                 let drained = mixer.borrow_mut().run(producer);
                 note_gaps(drained.gaps);
                 if drained.delivered {
+                    if supervisor.borrow().phase != Phase::Capturing {
+                        myna_core::dbg_log!("audio", "capture: first audio");
+                    }
                     supervisor.borrow_mut().delivered(now);
                 }
                 if drained.abandoned {
