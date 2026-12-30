@@ -961,6 +961,35 @@ def report(history: Path, out: Path) -> None:
     )
 
 
+def dictation_manifest(name: str, manifests: Any) -> Path:
+    """The utterance a dictation journey speaks: the short clip never meets a cut."""
+    return manifests.dictation_short if name == "dictation-batch" else manifests.dictation
+
+
+def measure(
+    name: str, server: Server, args: argparse.Namespace, bins: Any, manifests: Any, bench_src: Path
+) -> dict[str, float]:
+    """One journey's metrics, by what kind of journey it is."""
+    if name.startswith("dictation"):
+        return dictation(
+            name,
+            server,
+            bins,
+            dictation_manifest(name, manifests),
+            args.session_repeats,
+            args.keep_logs,
+        )
+    if name == "transcribe":
+        return transcribe(
+            server,
+            bins,
+            long_clip(manifests.file),
+            long_seconds(manifests.file),
+            max(args.repeats, TRANSCRIBE_REPEATS),
+        )
+    return journey(name, server, args.python, bench_src, manifests, args.repeats)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--tree", type=Path, default=REPO, help="checkout whose server is measured")
@@ -1071,29 +1100,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         try:
             for name in names:
-                if name.startswith("dictation"):
-                    current[name] = dictation(
-                        name,
-                        server,
-                        bins,
-                        manifests.dictation_short
-                        if name == "dictation-batch"
-                        else manifests.dictation,
-                        args.session_repeats,
-                        args.keep_logs,
-                    )
-                elif name == "transcribe":
-                    current[name] = transcribe(
-                        server,
-                        bins,
-                        long_clip(manifests.file),
-                        long_seconds(manifests.file),
-                        max(args.repeats, TRANSCRIBE_REPEATS),
-                    )
-                else:
-                    current[name] = journey(
-                        name, server, args.python, bench_src, manifests, args.repeats
-                    )
+                current[name] = measure(name, server, args, bins, manifests, bench_src)
         finally:
             server.stop()
     if args.no_baseline_check:
