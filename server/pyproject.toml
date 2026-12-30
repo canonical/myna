@@ -60,7 +60,7 @@ benchmarker = [
 # `myna-bench export --parquet` only. Not in the pyz (it would grow it by
 # ~150 MB); a host without it gets told to install python3-pyarrow.
 parquet = [
-    "pyarrow>=22",
+    "pyarrow>=26.0.1",
 ]
 
 [project.scripts]
@@ -75,7 +75,7 @@ dev = [
     "hypothesis>=6",
     "pyyaml>=6",   # myna-bench run config
     "psutil>=5",   # myna-bench run peak RSS/VRAM sampling
-    "pyarrow>=22", # myna-bench export --parquet
+    "pyarrow>=26.0.1", # myna-bench export --parquet
     # Quality gates (feature 006): patch-coverage gate, lint, scoped types,
     # dead-code scan, scheduled lockfile audit.
     "diff-cover>=9",
