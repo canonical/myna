@@ -100,7 +100,7 @@ PY
 fi
 
 step=start
-trap 'rc=$?; [ $rc -eq 0 ] || { [ -s "$RUN" ] || record error "failed at: $step (exit $rc)"; }' EXIT
+trap 'rc=$?; [ -z "${mine:-}" ] || rm -f "$WANT"; [ $rc -eq 0 ] || { [ -s "$RUN" ] || record error "failed at: $step (exit $rc)"; }; exit $rc' EXIT
 
 # The corpus lives beside the tree, which is thrown away and made again from
 # the fetched commit each night: nothing hand-edited in it (a rebaseline's
@@ -146,7 +146,13 @@ attempt=1
 while :; do
   step="perf gate (waiting up to ${LOCK_WAIT}s for the lock)"
   rc=0
+  # An exclusive waiter says so first: flock is not FIFO, so streams of
+  # shared holders (the lab refresh's VMs) would starve it; they wait on this file.
+  WANT=${LOCK%.lock}.want-x
+  mine=
+  if [ ! -e "$WANT" ]; then echo "perf-nightly: nightly perf gate" >"$WANT" && mine=1; fi
   flock -E 99 -w "$LOCK_WAIT" -x "$LOCK" "$0" measure || rc=$?
+  [ -z "$mine" ] || rm -f "$WANT"
   if [ "$rc" -eq 99 ]; then
     record skipped "the perf-gate lock was held for ${LOCK_WAIT}s"
     exit 1
