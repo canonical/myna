@@ -16,6 +16,10 @@ LOCK=${PERF_GATE_LOCK:-$HOME/perf-gate.lock}
 LOCK_WAIT=${PERF_NIGHTLY_LOCK_WAIT:-10800}
 # The language detector measured with: the 7 s (onnx3) export, which is what ships.
 GUARD=${PERF_NIGHTLY_GUARD:-$HOME/.cache/myna/models/whisper-base-lid-onnx-onnx3}
+# The one detector build the baseline is judged with: perf_gate.guard_stamp's
+# hash of that directory. Any other bytes under the same name are refused
+# before the cargo build, not after a 20 minute measurement.
+GUARD_STAMP=${PERF_NIGHTLY_GUARD_STAMP:-d83b291899e62aa7}
 UNFIT_RETRIES=${PERF_NIGHTLY_UNFIT_RETRIES:-3}
 UNFIT_SLEEP=${PERF_NIGHTLY_UNFIT_SLEEP:-1200}
 
@@ -137,6 +141,14 @@ if ! { [ -d "$MIRROR" ] && mirror_up; }; then
   mirror_up
 fi
 ln -s "$CORPUS" "$TREE/corpus"
+
+step="check the language guard"
+have=$(cd "$TREE/dev" && python3 -I -c 'import sys; sys.path.insert(0, "."); from pathlib import Path; import perf_gate; print(perf_gate.guard_stamp(Path(sys.argv[1]))["sha256"])' "$GUARD" 2>/dev/null || echo missing)
+if [ "$have" != "$GUARD_STAMP" ]; then
+  trap - EXIT
+  record refused "the language guard $GUARD hashes to $have, not the pinned $GUARD_STAMP: restore that export or re-baseline and change PERF_NIGHTLY_GUARD_STAMP"
+  exit 3
+fi
 
 # Build under the shared lock: heavy, but it must not disturb a measurement.
 step="cargo build --release (waiting up to ${LOCK_WAIT}s for the lock)"
