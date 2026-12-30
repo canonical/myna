@@ -402,6 +402,11 @@ lint = "S607"
 why = "systemd-run, perf and git are looked up on PATH of the machine the gate measures."
 
 [[python.approved]]
+path = "dev/checks/test_perf_orphans.py"
+lint = "S603"
+why = "Starts this interpreter with a fixed script to kill it; no external input."
+
+[[python.approved]]
 path = "dev/perf_session.py"
 lint = "S603"
 why = "Argument vectors invoke systemd-run, Xvfb and the built client without a shell; no remote command input."
