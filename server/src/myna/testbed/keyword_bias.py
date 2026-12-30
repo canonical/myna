@@ -40,9 +40,13 @@ ROOT = 0
 # hits hold flat up to 0.8 and climb past it.
 CORRECT_BELOW_CONFIDENCE = 0.8
 
-# murmure's distances: none under five letters, one edit under eight, two from
-# eight. Two edits on a shorter word reach ordinary words.
+# murmure's distances: one edit under eight letters, two from eight. Two edits
+# on a shorter word reach ordinary words. Under five letters only one vowel
+# swapped for another is a candidate ("Evan" for "Evyn"): any edit at four
+# letters spiked false hits, and a different consonant is a different name.
 _CORRECT_MIN_LETTERS = 5
+_CORRECT_SHORT_LETTERS = 4
+_VOWELS = frozenset("aeiouy")
 _CORRECT_TWO_EDITS_LETTERS = 8
 
 # A keyword shorter than this is a candidate one edit away at most: with two,
@@ -246,6 +250,8 @@ class KeywordCorrector:
 
     def _nearest(self, folded: str) -> str | None:
         """The one keyword strictly closest to ``folded`` within its reach."""
+        if len(folded) == _CORRECT_SHORT_LETTERS:
+            return self._nearest_short(folded)
         if len(folded) < _CORRECT_MIN_LETTERS:
             return None
         reach = 2 if len(folded) >= _CORRECT_TWO_EDITS_LETTERS else 1
@@ -262,6 +268,20 @@ class KeywordCorrector:
             elif edits == best_edits:
                 best.append(keyword)
         return best[0] if len(best) == 1 else None
+
+    def _nearest_short(self, folded: str) -> str | None:
+        """The one four-letter keyword ``folded`` spells but for one vowel."""
+        best = [
+            keyword
+            for spelling, keyword in self._spellings.items()
+            if len(spelling) == len(folded) and _one_vowel_apart(folded, spelling)
+        ]
+        return best[0] if len(best) == 1 else None
+
+
+def _one_vowel_apart(a: str, b: str) -> bool:
+    apart = [(x, y) for x, y in zip(a, b, strict=True) if x != y]
+    return len(apart) == 1 and apart[0][0] in _VOWELS and apart[0][1] in _VOWELS
 
 
 class KeywordBias(KeywordCorrector):

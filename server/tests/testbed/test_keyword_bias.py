@@ -273,8 +273,27 @@ def test_a_short_word_two_edits_away_is_left_alone():
     assert _correct(["Siobhan", "Myna"], (" Minya", 0.1))[0] == [" Minya"]
 
 
-def test_a_word_under_five_letters_is_never_fuzzy_corrected():
+def test_a_four_letter_word_one_vowel_away_from_a_keyword_becomes_it():
+    # github.com/canonical/myna/issues/131: Parakeet wrote "Evan" for "Evyn".
+    assert _correct(["Siobhan", "Evyn"], (" Evan", 0.5))[0] == [" Evyn"]
+
+
+def test_a_confident_four_letter_word_is_left_alone():
+    assert _correct(["Siobhan", "Evyn"], (" Evan", 0.95))[0] == [" Evan"]
+
+
+def test_a_four_letter_word_one_consonant_away_is_left_alone():
     assert _correct(["Siobhan", "Kivu"], (" Kibu", 0.1))[0] == [" Kibu"]
+    assert _correct(["Siobhan", "Evyn"], (" Ewyn", 0.1))[0] == [" Ewyn"]
+
+
+def test_a_four_letter_word_with_a_letter_more_or_less_is_left_alone():
+    assert _correct(["Siobhan", "Evyn"], (" Evans", 0.1))[0] == [" Evans"]
+    assert _correct(["Siobhan", "Evyn"], (" Evn", 0.1))[0] == [" Evn"]
+
+
+def test_a_three_letter_word_is_never_fuzzy_corrected():
+    assert _correct(["Siobhan", "Evyn"], (" Eva", 0.1))[0] == [" Eva"]
 
 
 def test_a_word_equally_close_to_two_keywords_is_left_alone():
