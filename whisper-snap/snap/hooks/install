@@ -16,8 +16,6 @@ fi
 #
 
 modelctl set --package verbose="false" --assume-yes
-# The engine seeds sleep-idle-seconds; a refresh must not mistake it for an old default.
-mkdir -p "$SNAP_COMMON" && : > "$SNAP_COMMON/idle-default-migrated"
 # Idle-unload: release the model after this many idle seconds (0 = never).
 # 5 min keeps frequent dictation warm but frees GPU/RAM when you walk away.
 # Emission mode. false = commit-on-finalize (one final at end of audio),
