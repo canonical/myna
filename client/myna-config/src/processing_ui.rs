@@ -1792,6 +1792,22 @@ pub(crate) mod tests {
         }
     }
 
+    /// Run the main loop until `done` holds or `ms` pass; whether it held.
+    /// For what the compositor or an idle callback settles in its own time.
+    pub(crate) fn pump_until(ms: u64, mut done: impl FnMut() -> bool) -> bool {
+        let end = std::time::Instant::now() + std::time::Duration::from_millis(ms);
+        loop {
+            glib::MainContext::default().iteration(false);
+            if done() {
+                return true;
+            }
+            if std::time::Instant::now() >= end {
+                return false;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+
     /// Type `text` a key at a time into whatever holds `window`'s focus,
     /// as a person would: a key goes nowhere once focus has left its field.
     pub(crate) fn type_keys(window: &gtk::Window, text: &str) {

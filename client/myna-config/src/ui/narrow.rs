@@ -309,6 +309,7 @@ pub fn stack_when_narrow(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::processing_ui::tests::pump_until;
 
     #[test]
     fn responsive_controls_keep_focus_when_reparented() {
@@ -331,14 +332,34 @@ mod tests {
             assert!(button.grab_focus());
             let focused = GtkWindowExt::focus(&window).expect("control focus");
             assert!(focused == button || focused.is_ancestor(&button));
-            crate::processing_ui::tests::pump(200);
-            assert!(row.width() >= NARROW_ROW);
-            assert_eq!(GtkWindowExt::focus(&window), Some(focused.clone()));
+            let focus_kept = || GtkWindowExt::focus(&window) == Some(focused.clone());
+            assert!(
+                pump_until(5000, || row.width() >= NARROW_ROW),
+                "the row never got wide: {}",
+                row.width()
+            );
+            assert!(
+                pump_until(5000, focus_kept),
+                "focus was not kept through the first layout"
+            );
             for width in [360, 800] {
-                window.set_default_size(width, 200);
-                crate::processing_ui::tests::pump(200);
-                assert_eq!(row.width() < NARROW_ROW, width < NARROW_ROW);
-                assert_eq!(GtkWindowExt::focus(&window), Some(focused.clone()));
+                // A size asked for while the window's last configure is in
+                // flight is dropped, and asking again for the same size is a
+                // no-op: ask for one pixel more on every other try.
+                let right_side = || (row.width() < NARROW_ROW) == (width < NARROW_ROW);
+                let resized = (0..20).any(|attempt| {
+                    window.set_default_size(width + attempt % 2, 200);
+                    pump_until(250, right_side)
+                });
+                assert!(
+                    resized,
+                    "a window {width} wide never put the row on the right side of {NARROW_ROW}: {}",
+                    row.width()
+                );
+                assert!(
+                    pump_until(5000, focus_kept),
+                    "focus was not kept when the window became {width} wide"
+                );
             }
             window.destroy();
         });
