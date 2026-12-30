@@ -737,6 +737,16 @@ fn daemon_runtime() -> std::io::Result<tokio::runtime::Runtime> {
         .build()
 }
 
+/// How long the daemon's exit waits for blocking work before leaving it.
+const RUNTIME_GRACE: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// Stop the runtime without waiting on blocking work: dropping it waits for
+/// every `spawn_blocking` task for as long as it runs, so one stuck sleep
+/// kept a daemon that had already decided to exit alive and deaf to SIGTERM.
+fn stop_runtime(rt: tokio::runtime::Runtime) {
+    rt.shutdown_timeout(RUNTIME_GRACE);
+}
+
 fn report_exit(exit: ControllerExit) -> ExitCode {
     match exit {
         ControllerExit::TriggerClosed => {
@@ -804,6 +814,7 @@ fn run_headless(backend_socket: BackendSocket, args: Args, resolved: Resolved) -
     } else {
         rt.block_on(run_headless_dbus(backend_socket, args, resolved, handles))
     };
+    stop_runtime(rt);
     report_exit(exit)
 }
 
