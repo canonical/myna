@@ -2,9 +2,14 @@
 """Reads a soak's samples and says which process grew.
 
 The first ``warmup`` seconds are dropped. Per process and per metric the
-drift is how far the median of the last ``window`` seconds sits above the
-median of the first ``window`` seconds after the warm-up, as a fraction of
-the latter. Over ``limit`` is a leak until proved otherwise.
+drift is how far the last ``window`` seconds sit above the first ``window``
+seconds after the warm-up, as a fraction of the latter. Memory is compared by
+median. Descriptors, threads and sockets are compared by their lowest value:
+a daemon holds more of them while a session records, and a sampler whose period
+is a multiple of the session period lands on the same phase every time, so a
+median shows a step the first time that phase slips (a 7.5 h lab soak read
++30..59% on a daemon whose idle count never moved). A leak raises the floor.
+Over ``limit`` is a leak until proved otherwise.
 
     python3 dev/soak_report.py samples.jsonl [--warmup 1800] [--window 1800]
 """
@@ -49,8 +54,9 @@ def drift(
         early = [r for r in series if base <= r["t"] < base + window]
         late = [r for r in series if r["t"] > series[-1]["t"] - window]
         for metric in METRICS:
-            a = statistics.median(r[metric] for r in early)
-            b = statistics.median(r[metric] for r in late)
+            level = statistics.median if metric == "rss_kb" else min
+            a = level(r[metric] for r in early)
+            b = level(r[metric] for r in late)
             change = (b - a) / a if a else (1.0 if b else 0.0)
             # A handful of descriptors or threads is noise, not a leak.
             small = metric != "rss_kb" and abs(b - a) < 3
