@@ -38,9 +38,21 @@ impl Quiet {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The start cue is about to play.
-    pub fn begin(&self) {
-        *self.spell() = Spell::Sounding(Instant::now());
+    /// The start cue is about to play. The mark names this cue for
+    /// [`Quiet::release`].
+    pub fn begin(&self) -> Instant {
+        let now = Instant::now();
+        *self.spell() = Spell::Sounding(now);
+        now
+    }
+
+    /// The cue `mark` named cannot reach the microphone (it plays in the ear):
+    /// stop silencing it. A later cue is not touched.
+    pub fn release(&self, mark: Instant) {
+        let mut spell = self.spell();
+        if matches!(*spell, Spell::Sounding(since) if since == mark) {
+            *spell = Spell::Off;
+        }
     }
 
     /// The player is done with the cue (played, or failed): the microphone
@@ -138,6 +150,21 @@ mod tests {
     /// What the daemon sends up while its start cue plays: the chime and its
     /// ring, a cue-length lead-in, never reach the backend, and the speech
     /// after them does, whole.
+    #[tokio::test(start_paused = true)]
+    async fn a_cue_in_the_ear_stops_being_silenced_but_a_later_cue_is_not_released() {
+        let quiet = Quiet::default();
+        let first = quiet.begin();
+        assert!(quiet.muted());
+        quiet.release(first);
+        assert!(!quiet.muted());
+        tokio::time::advance(Duration::from_millis(10)).await;
+        let second = quiet.begin();
+        quiet.release(first);
+        assert!(quiet.muted());
+        quiet.release(second);
+        assert!(!quiet.muted());
+    }
+
     #[tokio::test(start_paused = true)]
     async fn a_cue_length_lead_in_is_not_sent_to_the_backend() {
         let quiet = Quiet::default();
