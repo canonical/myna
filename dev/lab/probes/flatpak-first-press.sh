@@ -6,7 +6,7 @@
 # so a daemon that is slow to listen drops the first words. Then a second
 # cycle with the daemon warm. Times are seconds from the press.
 # Push: flatpak-lib.sh field-app.py uinput-keys.py en-sentence.wav; optionally
-#       preload, and clip-delay (seconds from the first press to the clip).
+#       preload, speech-model and clip-delay (seconds from the first press to the clip).
 #       Run with BINS=none FP_PREBUILT=1 FP_GNOME=50.
 # shellcheck disable=SC2012,SC2016,SC2024,SC2086 # remote quoting, word lists
 cd ~/lab || exit 1
@@ -96,6 +96,18 @@ if [ -e ./preload ]; then
     find ~/.local/share/flatpak -name 'myna-*.provider' -exec sed -i 's/--share-provider/--preload --share-provider/' {} +
     log "preload: $(grep -rl --include='myna-*.provider' -e '--preload' ~/.local/share/flatpak | wc -l) provider files"
 fi
+# Pushed files set what Settings would store: speech-model (myna-whisper), history (keep the
+# dictations and their audio, copied to out/ at the end).
+if [ -e ./speech-model ] || [ -e ./history ]; then
+    store=~/.var/app/$APPID/config/glib-2.0/settings
+    mkdir -p "$store"
+    {
+        echo '[com/canonical/myna/dictation]'
+        [ -e ./speech-model ] && echo "speech-model='$(cat ./speech-model)'"
+        [ -e ./history ] && echo 'processing-history=true'
+    } > "$store/keyfile"
+    log "settings: $(tr '\n' ' ' < "$store/keyfile")"
+fi
 # First press: the user speaks half a second after it and stops after the sentence, whatever
 # the daemon is doing. Nothing may be lost, however late the model comes.
 clear_field
@@ -149,6 +161,7 @@ if [ -e ./idle ]; then
     log "after ${wait_s} s idle: key -> recording ${t_rec}s; stop -> text ${t_text}s: '$(typed)'"
 fi
 snapshot first-press
+find ~/.var/app/$APPID -name 'history-audio*' -exec cp -r {} out/ \; 2>/dev/null
 journalctl --user --no-pager -o cat > out/journal.txt 2>&1
 journalctl --user --no-pager -o short-precise 2>&1 | grep -E "audio: capture|ctrl: press|activation|daemon ready" > out/first-frame.txt
 flatpak kill "$APPID" 2>/dev/null
