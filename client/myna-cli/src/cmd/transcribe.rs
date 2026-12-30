@@ -5,15 +5,16 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use async_trait::async_trait;
-use myna_audio::media::{self, BYTES_PER_SECOND, Decoder, MediaError};
-use myna_core::{AudioFormat, Commit, Segment, SessionConfig, normalize_keywords};
+use myna_audio::media::{self, Decoder, MediaError};
+use myna_core::{Commit, Segment, SessionConfig, normalize_keywords};
 use myna_orchestrator::backend::share::{ProviderDirs, resolve_for};
 use myna_orchestrator::{
-    OrchestratorEvent, SessionOutcome, TextSink, WavFileSource, WsUnixIe115Backend, run_dictation,
+    OrchestratorEvent, SessionOutcome, TextSink, WsUnixIe115Backend, run_dictation,
 };
 use myna_providers::{diarization, text};
 use serde_json::json;
 
+use super::decoded;
 use super::setup::{Setup, catalog, processing};
 use crate::cli::{Args, Failure, Outcome, Report};
 
@@ -77,10 +78,7 @@ pub(crate) async fn run(args: &mut Args) -> Outcome {
     }
     let speech = resolve_for(&dirs, setup.speech_provider().as_deref())
         .map_err(|e| Failure::failed("no_provider", format!("{}\n{e}", e.headline())))?;
-    let pcm = decode(&file).await?;
-    let audio_seconds =
-        f64::from(u32::try_from(pcm.len()).unwrap_or(u32::MAX)) / f64::from(BYTES_PER_SECOND);
-    eprintln!("myna: {} s of audio", audio_seconds.round());
+    let (source, streamed) = decoded::open(&file).await?;
     let config = SessionConfig {
         language: language.clone(),
         keywords: normalize_keywords(&setup.settings.vocabulary),
@@ -89,7 +87,6 @@ pub(crate) async fn run(args: &mut Args) -> Outcome {
         commit: Some(Commit::End),
         ..Default::default()
     };
-    let source = WavFileSource::from_pcm(AudioFormat::default(), pcm.clone().into());
     let mut heard = Heard::default();
     let found = catalog(&dirs).await;
     let backend = WsUnixIe115Backend::new(&speech.socket);
@@ -114,11 +111,12 @@ pub(crate) async fn run(args: &mut Args) -> Outcome {
         Err(e) => return Err(Failure::failed("transcription_failed", e.headline())),
     };
     let spoken = started.elapsed();
+    let audio_seconds = streamed.finish();
 
     let mut speakers = None;
     let mut text_in = transcript.trim().to_owned();
     if want_speakers && !text_in.is_empty() {
-        match label(&dirs, &pcm, &heard.words).await {
+        match label(&dirs, &file, &heard.words).await {
             Ok(Some(labelled)) => {
                 speakers = Some(labelled.transcript.speakers.len());
                 text_in = labelled.text;
@@ -148,9 +146,11 @@ pub(crate) async fn run(args: &mut Args) -> Outcome {
     ))
 }
 
+/// Speaker labelling takes the whole sound at once, so it decodes the file
+/// again: only a `--diarize` run holds the PCM in memory.
 async fn label(
     dirs: &ProviderDirs,
-    pcm: &[u8],
+    file: &Path,
     words: &[Segment],
 ) -> Result<Option<diarization::Labelled>, String> {
     if words.is_empty() {
@@ -158,10 +158,13 @@ async fn label(
     }
     let socket = diarization::discover_socket(Some(dirs))
         .ok_or("speaker identification is not installed")?;
-    diarization::label(&socket, pcm, words).await
+    let pcm = decode(file)
+        .await
+        .map_err(|failure| failure.message().to_owned())?;
+    diarization::label(&socket, &pcm, words).await
 }
 
-fn unreadable(file: &Path, why: &str) -> Failure {
+pub(super) fn unreadable(file: &Path, why: &str) -> Failure {
     Failure::failed("unreadable", format!("{}: {why}", file.display()))
 }
 
