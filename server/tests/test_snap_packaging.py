@@ -2165,6 +2165,24 @@ def test_a_refresh_keeps_a_chosen_idle_time_and_the_cuda_timer(
 
 
 @pytest.mark.parametrize("snap_dir", sorted(INFERENCE_SNAPS))
+@pytest.mark.parametrize(("engine", "seeded"), [("cpu", "0"), ("nvidia-gpu", "CUDA")])
+def test_a_refresh_seeds_the_idle_key_where_it_is_missing(
+    snap_dir: str, tmp_path: Path, engine: str, seeded: str
+) -> None:
+    """Settings lists only keys that are set: installs since the default changed
+    never set this one, so their Model Settings had no row."""
+    result, ran = _run_reselect_hook(
+        snap_dir, tmp_path, status=f'{{"engine": "{engine}"}}', hook="post-refresh"
+    )
+    assert result.returncode == 0, result.stderr
+    [call] = _idle_sets(ran)
+    if seeded == "CUDA":
+        assert re.fullmatch(r"set --package sleep-idle-seconds=[1-9]\d* --assume-yes", call), ran
+    else:
+        assert call == "set --package sleep-idle-seconds=0 --assume-yes", ran
+
+
+@pytest.mark.parametrize("snap_dir", sorted(INFERENCE_SNAPS))
 def test_the_idle_migration_runs_once(snap_dir: str, tmp_path: Path) -> None:
     """A 300 the user sets after the migration is theirs."""
     result, ran = _run_reselect_hook(
