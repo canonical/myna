@@ -5,7 +5,8 @@
 # bound in xfconf as Settings binds it). The clip starts playing at the press,
 # so a daemon that is slow to listen drops the first words. Then a second
 # cycle with the daemon warm. Times are seconds from the press.
-# Push: flatpak-lib.sh field-app.py uinput-keys.py en-sentence.wav.
+# Push: flatpak-lib.sh field-app.py uinput-keys.py en-sentence.wav; optionally
+#       preload, and clip-delay (seconds from the first press to the clip).
 #       Run with BINS=none FP_PREBUILT=1 FP_GNOME=50.
 # shellcheck disable=SC2012,SC2016,SC2024,SC2086 # remote quoting, word lists
 cd ~/lab || exit 1
@@ -98,10 +99,12 @@ fi
 # First press: the user speaks half a second after it and stops after the sentence, whatever
 # the daemon is doing. Nothing may be lost, however late the model comes.
 clear_field
+flatpak override --user --env=MYNA_DEBUG=1 "$APPID"
 was=$(owned && echo up || echo down)
 T0=$(now); press
+log "first press at $(date -d @"$T0" +%T.%3N)"
 ( until_state recording 40 > out/first-recording.txt ) &
-( sleep 0.5; clip_once en-sentence.wav ) &
+( sleep "$(cat ./clip-delay 2>/dev/null || echo 0.5)"; clip_once en-sentence.wav ) &
 sleep 7
 T1=$(now); press
 t_text=never
@@ -147,6 +150,7 @@ if [ -e ./idle ]; then
 fi
 snapshot first-press
 journalctl --user --no-pager -o cat > out/journal.txt 2>&1
+journalctl --user --no-pager -o short-precise 2>&1 | grep -E "audio: capture|ctrl: press|activation|daemon ready" > out/first-frame.txt
 flatpak kill "$APPID" 2>/dev/null
 log "done$([ "$FAILED" = 0 ] || echo ", with failures")"
 exit "$FAILED"
