@@ -58,9 +58,3 @@ else
     modelctl use-engine --auto --assume-yes --no-restart --verbose ||
         modelctl use-engine cpu --assume-yes --no-restart
 fi
-
-# A CUDA engine keeps a 300 s timer: the memory floor reads RAM, and video
-# memory is shared with other GPU users.
-if [ "$(modelctl status --format=json | jq -r '.engine // empty')" = nvidia-gpu ]; then
-    modelctl set --package sleep-idle-seconds="300" --assume-yes
-fi
