@@ -186,8 +186,8 @@ impl Machine {
         });
     }
 
-    fn myna(&self, args: &[&str], stdin: &str) -> Output {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_myna"))
+    fn spawn(&self, args: &[&str]) -> std::process::Child {
+        Command::new(env!("CARGO_BIN_EXE_myna"))
             .args(args)
             .arg("--provider-dir")
             .arg(self.providers())
@@ -204,7 +204,11 @@ impl Machine {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .unwrap();
+            .unwrap()
+    }
+
+    fn myna(&self, args: &[&str], stdin: &str) -> Output {
+        let mut child = self.spawn(args);
         child
             .stdin
             .take()
@@ -245,9 +249,15 @@ fn gst() -> bool {
 
 /// Two seconds of 16 kHz mono silence.
 fn silence(dir: &Path) -> PathBuf {
-    let data = vec![0_u8; 64_000];
+    silence_of(dir, 64_000)
+}
+
+/// `bytes` of 16 kHz mono 16-bit silence as a WAV file.
+fn silence_of(dir: &Path, bytes: usize) -> PathBuf {
+    let data = vec![0_u8; bytes];
+    let size = u32::try_from(bytes).unwrap();
     let mut wav = b"RIFF".to_vec();
-    wav.extend_from_slice(&(36 + 64_000_u32).to_le_bytes());
+    wav.extend_from_slice(&(36 + size).to_le_bytes());
     wav.extend_from_slice(b"WAVEfmt ");
     wav.extend_from_slice(&16_u32.to_le_bytes());
     wav.extend_from_slice(&1_u16.to_le_bytes());
@@ -257,7 +267,7 @@ fn silence(dir: &Path) -> PathBuf {
     wav.extend_from_slice(&2_u16.to_le_bytes());
     wav.extend_from_slice(&16_u16.to_le_bytes());
     wav.extend_from_slice(b"data");
-    wav.extend_from_slice(&64_000_u32.to_le_bytes());
+    wav.extend_from_slice(&size.to_le_bytes());
     wav.extend_from_slice(&data);
     let path = dir.join("talk ä.wav");
     std::fs::write(&path, wav).unwrap();
@@ -437,4 +447,52 @@ fn asking_for_speakers_without_a_diarization_provider_fails() {
         (code, &json["error"]["code"]),
         (1, &json!("no_diarization"))
     );
+}
+
+/// Twenty minutes of 16 kHz mono 16-bit sound.
+const LONG_BYTES: usize = 20 * 60 * 32_000;
+
+/// The child's peak resident memory in kB, sampled until it exits.
+fn peak_rss_kb(child: &mut std::process::Child) -> u64 {
+    let status = format!("/proc/{}/status", child.id());
+    let mut peak = 0;
+    while child.try_wait().unwrap().is_none() {
+        let Ok(text) = std::fs::read_to_string(&status) else {
+            break;
+        };
+        let hwm = text
+            .lines()
+            .find_map(|line| line.strip_prefix("VmHWM:"))
+            .and_then(|rest| rest.trim().trim_end_matches("kB").trim().parse().ok());
+        peak = peak.max(hwm.unwrap_or(0));
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    peak
+}
+
+#[test]
+fn transcribe_holds_a_few_seconds_of_the_file_in_memory_not_all_of_it() {
+    if !gst() {
+        return;
+    }
+    // Twenty minutes: 38 MB of PCM, which read whole, doubled by its buffer and
+    // copied for the session, took the client past 100 MB.
+    let m = Machine::new();
+    m.speech();
+    let file = silence_of(m.dir.path(), LONG_BYTES);
+    let mut child = m.spawn(&["transcribe", file.to_str().unwrap(), "--json"]);
+    drop(child.stdin.take());
+    let peak = peak_rss_kb(&mut child);
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    eprintln!("peak resident memory: {peak} kB");
+    assert!(peak < 40_000, "{peak} kB for a {LONG_BYTES} byte file");
+    let heard = m.heard.lock().unwrap();
+    assert_eq!(
+        heard.audio_bytes, LONG_BYTES,
+        "the provider heard every byte once"
+    );
+    let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(json["text"], "um hello there");
+    assert!((json["audio_seconds"].as_f64().unwrap() - 1200.0).abs() < 0.01);
 }
