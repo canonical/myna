@@ -1652,6 +1652,95 @@ fn a_cue_plays_through_on_the_default_sink() {
     );
 }
 
+/// A `default` metadata value as `pw-metadata` prints it, `None` when unset.
+fn default_metadata(key: &str) -> Option<String> {
+    let out = Command::new("pw-metadata")
+        .args(["-n", "default", "0", key])
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    let after = text.split("value:'").nth(1)?;
+    after.split("' type:").next().map(str::to_owned)
+}
+
+/// Makes a virtual sink the default and puts the old choice back on drop. The
+/// session manager owns `default.audio.sink` and follows the configured one.
+struct DefaultSink {
+    before: Option<String>,
+    _sink: VirtualSource,
+}
+
+impl DefaultSink {
+    const KEY: &'static str = "default.configured.audio.sink";
+
+    /// A sink named `name` carrying `props` as its node properties, made the
+    /// default for as long as this value lives.
+    fn make(name: &str, props: &str) -> Self {
+        let before = default_metadata(Self::KEY);
+        let child = Command::new("pw-loopback")
+            .args([
+                "--capture-props",
+                &format!("media.class=Audio/Sink node.name={name} {props}"),
+                "--playback-props",
+                &format!("node.name={name}-out node.passive=true"),
+            ])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap_or_else(|e| panic!("spawn pw-loopback for {name} ({e}). {HOW_TO_RUN}"));
+        let sink = VirtualSource {
+            child,
+            node_name: name.to_string(),
+            feed_name: String::new(),
+        };
+        sink.await_registered();
+        let value = format!("{{\"name\":\"{name}\"}}");
+        let set = Command::new("pw-metadata")
+            .args(["-n", "default", "0", Self::KEY, &value, "Spa:String:JSON"])
+            .output()
+            .expect("pw-metadata runs");
+        assert!(set.status.success(), "the default sink is set");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while default_metadata("default.audio.sink").is_none_or(|v| !v.contains(name)) {
+            assert!(
+                Instant::now() < deadline,
+                "the session never made {name} the default"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        Self {
+            before,
+            _sink: sink,
+        }
+    }
+}
+
+impl Drop for DefaultSink {
+    fn drop(&mut self) {
+        let mut cmd = Command::new("pw-metadata");
+        cmd.args(["-n", "default"]);
+        match &self.before {
+            Some(value) => cmd.args(["0", Self::KEY, value, "Spa:String:JSON"]),
+            None => cmd.args(["-d", "0", Self::KEY]),
+        };
+        drop(cmd.output());
+    }
+}
+
+/// The start cue is left unsilenced for headphones, as the graph describes
+/// them, and silenced for any other default output.
+#[test]
+fn the_default_output_is_worn_when_the_graph_says_headphones() {
+    skip_unless_enabled!();
+    {
+        let _sink = DefaultSink::make("myna-test-headphones", "device.icon_name=audio-headphones");
+        assert!(myna_audio::output::cue_stays_out_of_mic());
+    }
+    let _sink = DefaultSink::make("myna-test-speakers", "device.icon_name=audio-speakers");
+    assert!(!myna_audio::output::cue_stays_out_of_mic());
+}
+
 /// A clip that fits one buffer is flushed in the same callback that fills it,
 /// and still drains instead of waiting for the give-up.
 #[test]

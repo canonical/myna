@@ -44,17 +44,21 @@ pub struct Player {
     jobs: mpsc::SyncSender<Job>,
     quiet: Quiet,
     previewing: Arc<AtomicBool>,
+    /// Whether the cue is played where the microphone cannot hear it.
+    in_ear: fn() -> bool,
 }
 
 impl Player {
     /// Start the player thread, playing through `PipeWire` from whichever set
     /// `set` holds at each cue.
     pub fn spawn(set: Live<SoundSet>) -> std::io::Result<Self> {
-        Self::spawn_with(
+        let mut player = Self::spawn_with(
             set,
             |clip| playback::play(clip).map_err(|e| e.to_string()),
             std::thread::sleep,
-        )
+        )?;
+        player.in_ear = myna_audio::output::cue_stays_out_of_mic;
+        Ok(player)
     }
 
     /// A player with `output` in place of `PipeWire` and no real pauses, for
@@ -112,6 +116,7 @@ impl Player {
             jobs,
             quiet,
             previewing,
+            in_ear: || false,
         })
     }
 
@@ -134,20 +139,14 @@ impl Chime for Player {
     fn play(&self, cue: Cue) {
         if cue == Cue::Start {
             let mark = self.quiet.begin();
-            // Tests never ask the host's audio graph.
-            #[cfg(not(test))]
-            {
-                let quiet = self.quiet.clone();
-                std::thread::spawn(move || {
-                    let worn = myna_audio::output::cue_stays_out_of_mic();
-                    myna_core::dbg_log!("sound", "start cue in the ear: {worn}");
-                    if worn {
-                        quiet.release(mark);
-                    }
-                });
-            }
-            #[cfg(test)]
-            let _ = mark;
+            let (quiet, in_ear) = (self.quiet.clone(), self.in_ear);
+            std::thread::spawn(move || {
+                let worn = in_ear();
+                myna_core::dbg_log!("sound", "start cue in the ear: {worn}");
+                if worn {
+                    quiet.release(mark);
+                }
+            });
         }
         if let Err(err) = self.jobs.try_send(Job::Cue(cue)) {
             myna_core::dbg_log!("sound", "cue dropped: {err}");
@@ -253,6 +252,33 @@ mod tests {
         for cue in CUES {
             assert_eq!(next(&heard), expected(SoundSet::Myna, cue));
         }
+    }
+
+    /// A cue played in the ear is not silenced; one the microphone hears is.
+    #[test]
+    fn the_start_cue_is_silenced_unless_it_is_played_in_the_ear() {
+        let (mut chime, heard, _) = recording_player(Live::new(SoundSet::Myna));
+        chime.in_ear = || false;
+        chime.play(Cue::Start);
+        next(&heard);
+        assert!(
+            chime.quiet().muted(),
+            "the tail after the cue keeps it silenced"
+        );
+
+        let (mut chime, heard, _) = recording_player(Live::new(SoundSet::Myna));
+        chime.in_ear = || true;
+        let quiet = chime.quiet();
+        chime.play(Cue::Start);
+        next(&heard);
+        let waited = std::time::Instant::now();
+        while quiet.muted() && waited.elapsed() < Duration::from_secs(2) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(
+            waited.elapsed() < TAIL,
+            "released at once, not after the tail"
+        );
     }
 
     /// A set picked in Settings is heard from the next cue, no restart.
