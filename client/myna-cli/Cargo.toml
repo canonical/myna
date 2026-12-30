@@ -21,6 +21,7 @@ myna-platform = { path = "../myna-platform" }
 myna-providers = { path = "../myna-providers" }
 myna-platform-linux = { path = "../myna-platform-linux", features = ["inject"] }
 futures-util = { workspace = true }
+bytes = { workspace = true }
 zbus = "6"
 serde = { workspace = true }
 gio.workspace = true

@@ -1379,6 +1379,7 @@ version = "0.0.0"
 dependencies = [
  "async-trait",
  "audioadapter-buffers",
+ "bytes",
  "futures-util",
  "gio",
  "myna-audio",

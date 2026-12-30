@@ -5,6 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use bytes::Bytes;
 use myna_audio::media::{self, BYTES_PER_SECOND, Decoder, MediaError};
 use myna_core::capture::{AudioSource, CaptureError, CaptureStream};
 use myna_core::{AudioFormat, CaptureHealth, CaptureHealthStream, PcmChunk};
@@ -12,15 +13,18 @@ use myna_core::{AudioFormat, CaptureHealth, CaptureHealthStream, PcmChunk};
 use super::transcribe::unreadable;
 use crate::cli::Failure;
 
-/// What one channel slot holds: a tenth of a second, as the capture streams.
+/// What the capture streams at a time: a tenth of a second.
 const CHUNK_BYTES: usize = 3_200;
+/// What one channel slot holds: a second, so the decoder thread and the
+/// session meet ten times less often. The session still gets `CHUNK_BYTES`.
+const BLOCK_BYTES: usize = CHUNK_BYTES * 10;
 /// A few seconds of look-ahead: the decoder runs ahead of the provider by
 /// this much, so the client's memory does not grow with the file.
-const CHUNKS_AHEAD: usize = 32;
+const BLOCKS_AHEAD: usize = 4;
 
 /// The sound of a file as the speech models take it, a chunk at a time.
 pub(super) struct DecodedSource {
-    chunks: tokio::sync::mpsc::Receiver<Result<Vec<u8>, CaptureError>>,
+    chunks: tokio::sync::mpsc::Receiver<Result<Bytes, CaptureError>>,
 }
 
 /// How much sound was streamed, and whether its length was announced.
@@ -48,7 +52,7 @@ impl Streamed {
 pub(super) async fn open(file: &Path) -> Result<(DecodedSource, Streamed), Failure> {
     let uri = media::file_uri(file).map_err(|e| unreadable(file, &e.to_string()))?;
     let (first_tx, first_rx) = tokio::sync::oneshot::channel();
-    let (tx, chunks) = tokio::sync::mpsc::channel(CHUNKS_AHEAD);
+    let (tx, chunks) = tokio::sync::mpsc::channel(BLOCKS_AHEAD);
     let bytes = Arc::new(AtomicU64::new(0));
     let count = Arc::clone(&bytes);
     let decode_uri = uri.clone();
@@ -80,7 +84,7 @@ pub(super) async fn open(file: &Path) -> Result<(DecodedSource, Streamed), Failu
 /// provider hangs up or the read fails. `first` learns how the start went.
 fn feed(
     uri: &str,
-    tx: &tokio::sync::mpsc::Sender<Result<Vec<u8>, CaptureError>>,
+    tx: &tokio::sync::mpsc::Sender<Result<Bytes, CaptureError>>,
     count: &AtomicU64,
     first: tokio::sync::oneshot::Sender<Result<(), MediaError>>,
 ) {
@@ -93,14 +97,14 @@ fn feed(
     };
     let mut first = Some(first);
     loop {
-        let item = match read_chunk(&mut decoder) {
-            Ok(chunk) if chunk.is_empty() => break,
-            Ok(chunk) => {
+        let item = match read_block(&mut decoder) {
+            Ok(block) if block.is_empty() => break,
+            Ok(block) => {
                 count.fetch_add(
-                    chunk.len().try_into().unwrap_or(u64::MAX),
+                    block.len().try_into().unwrap_or(u64::MAX),
                     Ordering::Relaxed,
                 );
-                Ok(chunk)
+                Ok(Bytes::from(block))
             }
             Err(e) => {
                 myna_core::info_log!("transcribe", "reading the decoded sound failed: {e}");
@@ -130,9 +134,9 @@ fn tell(
     }
 }
 
-/// Up to one chunk of the decode, fewer only at its end.
-fn read_chunk(decoder: &mut Decoder) -> std::io::Result<Vec<u8>> {
-    let mut chunk = vec![0; CHUNK_BYTES];
+/// Up to one block of the decode, fewer only at its end.
+fn read_block(decoder: &mut Decoder) -> std::io::Result<Vec<u8>> {
+    let mut chunk = vec![0; BLOCK_BYTES];
     let mut filled = 0;
     while let Some(rest) = chunk.get_mut(filled..).filter(|rest| !rest.is_empty()) {
         match decoder.read(rest)? {
