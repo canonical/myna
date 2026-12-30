@@ -78,7 +78,7 @@ Words that sound like a keyword (2026-12-11, "Myna"):
 Streaming/latency rules and rejected ideas:
 
 - Score only committed text (live-pass correction stalls Whisper local agreement and doubles Parakeet finalize latency).
-- Keep the candidate filter tight (<=1 edit under 6 letters, >=5-letter floor for `correct`, banded `_edits_within`); loosening to 4 letters or 2 edits on short words spikes false hits.
+- Keep the candidate filter tight (<=1 edit under 6 letters, >=5-letter floor for `correct` except one vowel swapped for another at exactly four letters, "Evan" for "Evyn" (#131), banded `_edits_within`); any edit at 4 letters or 2 edits on short words spikes false hits. Text-level exposure on the 7,029-token dev-clean tier text with the tier's ten 4-letter keywords as vocabulary: any one edit puts 48 tokens in reach (like, life, well, eyes...), one vowel swap 2 (done for Dene); audio false hits not re-run.
 - Word alignment for keyword confidences must not alter Whisper's coverage check.
 - Rejected on Parakeet: top-K boost gate, list-size boost scaling (both hurt recall because rewind already prevents runaways), logit-deficit cap, phonetic keys as a general filter (`sounds_like` is the one narrow exception).
 
