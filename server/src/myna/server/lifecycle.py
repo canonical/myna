@@ -375,6 +375,7 @@ class LifecycleService:
     def __init__(self, service: Adapter) -> None:
         self._service = service
         self._active = 0
+        self._trims: set[asyncio.Task[bool]] = set()
         self._last = time.monotonic()
         self._released = False
         self._loaded = False
@@ -413,6 +414,15 @@ class LifecycleService:
             trimming.cancel()
             self._active -= 1
             self._last = time.monotonic()
+            if not self._active:
+                self._trim_after_session()
+
+    def _trim_after_session(self) -> None:
+        # Off the session's path: the client has its text already, and trim
+        # holds the malloc lock while it walks every arena.
+        task = asyncio.create_task(asyncio.to_thread(_malloc_trim))
+        self._trims.add(task)
+        task.add_done_callback(self._trims.discard)
 
     async def _trim_while_active(self) -> None:
         # Off-loop: trim walks every arena holding the malloc lock.

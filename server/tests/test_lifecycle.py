@@ -118,11 +118,27 @@ async def test_a_long_session_trims_the_heap_while_it_runs():
         mock.patch.object(lifecycle, "_malloc_trim", record_trim),
     ):
         await _run_one(life)
+        await asyncio.gather(*life._trims)
         count = len(seen)
         await asyncio.sleep(0.15)
-    assert count >= 2
-    assert all(seen)
+    assert seen.count(True) >= 2
     assert len(seen) == count, "the trimming stops with the session"
+
+
+async def test_a_finished_session_trims_the_heap_once_idle():
+    """A short dictation never reaches the periodic trim: whisper's 400 MB
+    of freed decode scratch stayed in the arenas for hours (intel soak, 7.5 h,
+    1.80 to 2.22 GB), while a trim between sessions took it back to 1.0 GB."""
+    life = LifecycleService(StubService())
+    seen = []
+
+    def record_trim():
+        seen.append(life.busy)
+
+    with mock.patch.object(lifecycle, "_malloc_trim", record_trim):
+        await _run_one(life)
+        await asyncio.gather(*life._trims)
+    assert seen == [False]
 
 
 @pytest.mark.skipif(platform.libc_ver()[0] != "glibc", reason="malloc_trim is glibc-only")
