@@ -275,10 +275,12 @@ def test_a_short_word_two_edits_away_is_left_alone():
 
 def test_a_four_letter_word_one_vowel_away_from_a_keyword_becomes_it():
     # github.com/canonical/myna/issues/131: Parakeet wrote "Evan" for "Evyn".
-    assert _correct(["Siobhan", "Evyn"], (" Evan", 0.5))[0] == [" Evyn"]
+    assert _correct(["Siobhan", "Evyn"], (" Evan", 0.4))[0] == [" Evyn"]
 
 
-def test_a_confident_four_letter_word_is_left_alone():
+def test_a_four_letter_word_the_decoder_was_half_sure_of_is_left_alone():
+    # "done" at 0.55 became the keyword tier's distractor "Dene" at the 0.8 gate.
+    assert _correct(["Siobhan", "Evyn"], (" Evan", 0.55))[0] == [" Evan"]
     assert _correct(["Siobhan", "Evyn"], (" Evan", 0.95))[0] == [" Evan"]
 
 

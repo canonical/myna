@@ -46,6 +46,9 @@ CORRECT_BELOW_CONFIDENCE = 0.8
 # letters spiked false hits, and a different consonant is a different name.
 _CORRECT_MIN_LETTERS = 5
 _CORRECT_SHORT_LETTERS = 4
+# At four letters the decoder must be this unsure: on the keyword tier "done"
+# (0.55) became the distractor "Dene" at the common gate.
+_SHORT_BELOW_CONFIDENCE = 0.5
 _VOWELS = frozenset("aeiouy")
 _CORRECT_TWO_EDITS_LETTERS = 8
 
@@ -242,6 +245,8 @@ class KeywordCorrector:
             return None
         if keyword is None and confidence < CORRECT_BELOW_CONFIDENCE:
             keyword = self._nearest(folded)
+            if len(folded) == _CORRECT_SHORT_LETTERS and confidence >= _SHORT_BELOW_CONFIDENCE:
+                keyword = None
         if keyword is None or keyword == core:
             return None
         if keyword.islower() and core[0].isupper():
