@@ -20,7 +20,9 @@
 #      HudStyle property); the silence timeout has no observable but the
 #      keyfile short of waiting it out, so that the daemon takes it live is
 #      not proven here
-#   6. the keyboard shortcut row records keys and the desktop binds them
+#   6. the keyboard shortcut row records keys and the desktop binds them;
+#      a bare Page Down or Home neither scrolls the page nor is taken, and
+#      the row says the key needs a modifier
 #   7. the main menu: About names the snap's version; Report an Issue hands
 #      the desktop the issue form with the diagnostics report prefilled
 #      (the browser is a stand-in that records the URI)
@@ -196,7 +198,10 @@ assert_on "the silence timeout is 45 in the keyfile" "$(stored silence-timeout 4
 
 step 6 "the keyboard shortcut row records keys"
 shot --polkit allow \
-    waitfor:Diagnostics "opens:Set up@$BTN=Press a shortcut…" shot:$S/07-recording.png \
+    waitfor:Diagnostics "place:When to transcribe@combo box" \
+    "opens:Set up@$BTN=Press a shortcut…" shot:$S/07-recording.png \
+    key:Page_Down wait:1 key:Home wait:1 "placed:When to transcribe@combo box" \
+    "waitfor:That key needs Ctrl, Alt or Super with it. Press a different shortcut." \
     key:super+alt+m "waitfor:Change@$BTN" shot:$S/08-recorded.png \
     || { echo "recording the shortcut failed" >&2; FAILED=1; }
 # shellcheck disable=SC2016 # expands in the VM

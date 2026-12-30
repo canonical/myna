@@ -422,6 +422,7 @@ def region_pixels(node):
 
 
 MARKED = []  # the widgets showing when `mark` ran
+PLACES = {}  # where `place` saw a widget, by step argument
 WINDOW_CONTROLS = ("Minimize", "Maximize", "Restore", "Close")  # the window manager's
 
 
@@ -927,6 +928,13 @@ def main(steps):
         sys.exit(f"shot-driver: {len(FINDINGS)} accessibility findings")
 
 
+def place_of(arg):
+    name, _, role = arg.rpartition("@") if "@" in arg else (arg, "", "")
+    node = wait_for(name, roles=(role,) if role else None)
+    box = node.get_extents(Atspi.CoordType.WINDOW)
+    return box.x, box.y
+
+
 def run_step(step):
     verb, _, arg = step.partition(":")
     print(f"shot-driver: {step}", flush=True)
@@ -1035,6 +1043,14 @@ def run_step(step):
         wait_until(f"{arg!r} valid", lambda arg=arg: not is_invalid(arg))
     elif verb == "stamp":
         print(f"shot-driver: stamp {arg} {time.time():.2f}", flush=True)
+    elif verb == "place":
+        # place:NAME[@ROLE]: remember where the widget is in the window
+        PLACES[arg] = place_of(arg)
+    elif verb == "placed":
+        # placed:NAME[@ROLE]: fail unless the widget is where `place` saw it
+        now = place_of(arg)
+        if now != PLACES.get(arg):
+            sys.exit(f"shot-driver: {arg!r} moved from {PLACES.get(arg)} to {now}")
     elif verb == "mark":
         MARKED[:] = [n for n, _ in walk(app())]
     elif verb == "a11y":
