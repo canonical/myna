@@ -238,6 +238,46 @@ def compare(
     return [describe(b) for b in breach_list(current, baseline, thresholds)]
 
 
+def cpu_list(text: str) -> set[int]:
+    """The CPUs of a sysfs list such as ``8-15,24-31``."""
+    cpus: set[int] = set()
+    for part in text.strip().split(","):
+        low, _, high = part.partition("-")
+        cpus.update(range(int(low), int(high or low) + 1))
+    return cpus
+
+
+def l3_pin(sysfs: Path = Path("/sys/devices/system/cpu")) -> str:
+    """The CPUs of the smaller L3 domain, or "" on a host with one L3.
+
+    On a chip with two L3 domains (a Ryzen 9 7950X3D: one 96 MB V-cache CCD, one
+    32 MB CCD that clocks higher) the scheduler splits the gate's processes
+    between them and the same code costs 10% more cycles on one than the other.
+    The smaller L3 sits on the faster CCD; equal domains tie on the lowest CPU.
+    """
+    domains: dict[str, int] = {}
+    for cache in sysfs.glob("cpu[0-9]*/cache/index*"):
+        try:
+            if (cache / "level").read_text().strip() != "3":
+                continue
+            shared = (cache / "shared_cpu_list").read_text().strip()
+            size = int((cache / "size").read_text().strip().rstrip("K"))
+        except (OSError, ValueError):
+            continue
+        domains[shared] = size
+    if len(domains) < 2:
+        return ""
+    return min(domains, key=lambda shared: (domains[shared], min(cpu_list(shared))))
+
+
+def pin_to_l3() -> str:
+    """Pin this process, and so every process the gate starts, to one L3 domain."""
+    pin = l3_pin()
+    if pin:
+        os.sched_setaffinity(0, cpu_list(pin))
+    return pin
+
+
 def guard_stamp(guard: Path) -> dict[str, str]:
     """What the language guard was measured with: its directory name and a hash
     of its files, so a re-exported detector (30 s to 10 s windows) is told apart
@@ -1049,6 +1089,7 @@ def main(argv: list[str] | None = None) -> int:
     bench_src = REPO / "server/src"
     guard = guard_stamp(args.guard_model)
     host = socketlib.gethostname()
+    pin = pin_to_l3()
 
     def result(status: str, code: int, **extra: Any) -> int:
         if args.result:
@@ -1132,6 +1173,14 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(f"perf-gate: {reason}", file=sys.stderr)
         return result("refused", 3, reason=reason)
+    if baseline_file and not args.update_baseline and baseline_file.get("pin", "") != pin:
+        reason = (
+            f"the baseline was measured on CPUs {baseline_file.get('pin', '') or 'unpinned'},"
+            f" this run on {pin or 'unpinned'}: the same code costs different cycles on each L3;"
+            " re-measure the baseline (--update-baseline) on a good build"
+        )
+        print(f"perf-gate: {reason}", file=sys.stderr)
+        return result("refused", 3, reason=reason)
     baseline_guard = baseline_file.get("guard")
     if baseline_guard and baseline_guard != guard and not args.update_baseline:
         reason = (
@@ -1155,6 +1204,7 @@ def main(argv: list[str] | None = None) -> int:
         "rev": rev,
         "label": args.label or rev,
         "guard": guard,
+        "pin": pin,
         "baseline_rev": baseline_file.get("rev"),
         "verdict": "red" if breaches else "ok",
         "metrics": current,
@@ -1178,6 +1228,7 @@ def main(argv: list[str] | None = None) -> int:
                     "rev": record["rev"],
                     "when": record["when"],
                     "guard": guard,
+                    "pin": pin,
                     "memory_metric": MEMORY_METRIC,
                     "metrics": current,
                 },

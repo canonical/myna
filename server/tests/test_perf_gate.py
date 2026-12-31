@@ -387,3 +387,42 @@ def test_both_dictation_batch_rows_are_judged_and_run_on_the_batch_server():
     assert perf_gate.JUDGED["dictation-batch"] == perf_gate.JUDGED["dictation-batch-long"]
     assert "dictation-batch-long" in perf_gate.JOURNEYS
     assert "dictation-batch-long" in perf_gate.CLIENT_JOURNEYS
+
+
+def fake_sysfs(root: Path, domains: dict[str, str]) -> Path:
+    """One cpuN/cache/index3 per CPU, shared inside each domain; index0 is an L1."""
+    for shared, size in domains.items():
+        for cpu in perf_gate.cpu_list(shared):
+            cache = root / f"cpu{cpu}/cache"
+            (cache / "index0").mkdir(parents=True)
+            (cache / "index0/level").write_text("1\n")
+            (cache / "index0/size").write_text("32K\n")
+            (cache / "index0/shared_cpu_list").write_text(f"{cpu}\n")
+            (cache / "index3").mkdir(parents=True)
+            (cache / "index3/level").write_text("3\n")
+            (cache / "index3/size").write_text(f"{size}\n")
+            (cache / "index3/shared_cpu_list").write_text(f"{shared}\n")
+    return root
+
+
+def test_one_l3_domain_sets_no_pin(tmp_path):
+    root = fake_sysfs(tmp_path, {"0-7": "32768K"})
+    assert perf_gate.l3_pin(root) == ""
+
+
+def test_two_l3_domains_pin_the_smaller_one(tmp_path):
+    root = fake_sysfs(tmp_path, {"0-7,16-23": "98304K", "8-15,24-31": "32768K"})
+    assert perf_gate.l3_pin(root) == "8-15,24-31"
+
+
+def test_two_equal_l3_domains_pin_the_lowest_cpu(tmp_path):
+    root = fake_sysfs(tmp_path, {"8-15": "32768K", "0-7": "32768K"})
+    assert perf_gate.l3_pin(root) == "0-7"
+
+
+def test_a_host_without_cache_topology_sets_no_pin(tmp_path):
+    assert perf_gate.l3_pin(tmp_path) == ""
+
+
+def test_cpu_lists_expand_ranges_and_singles():
+    assert perf_gate.cpu_list("0-2,5,8-9") == {0, 1, 2, 5, 8, 9}
