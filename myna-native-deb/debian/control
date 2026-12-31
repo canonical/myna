@@ -4,16 +4,25 @@ Priority: optional
 Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
 XSBC-Original-Maintainer: Charles <charles05@canonical.com>
 Build-Depends: debhelper-compat (= 13),
+               blueprint-compiler (>= 0.12),
                cargo (>= 1.89),
                dh-python,
-               python3:any,
+               gettext,
+               gir1.2-adw-1,
+               gir1.2-gtk-4.0,
                libadwaita-1-dev (>= 1.6),
                libclang-dev,
+               libegl-dev,
+               libepoxy-dev,
+               libgl1-mesa-dev,
                libglib2.0-dev,
+               libglib2.0-dev-bin,
                libgtk-4-dev (>= 4.14),
                libgtk4-layer-shell-dev,
                libpipewire-0.3-dev,
+               libsoup-3.0-dev,
                pkgconf,
+               python3:any,
                rustc (>= 1.89),
 Standards-Version: 4.7.4
 Rules-Requires-Root: no
