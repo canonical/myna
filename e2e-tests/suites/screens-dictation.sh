@@ -141,7 +141,20 @@ assert_on "with sounds on it played cues" '[ "$(cat myna-shot/out/cues-on.txt)" 
 
 step 3 "Sound style Marimba, and Preview plays that set"
 on "setsid -f dbus-monitor --session > $MON 2>&1 </dev/null" >/dev/null 2>&1
-mapfile_pick PICK_MARIMBA "Sound style" 3
+# The dropdown lists the schema's default first, then the rest in schema order, and the
+# open list starts on the saved choice: the Downs to Marimba are its place in that order.
+MARIMBA_DOWNS=$(python3 -I - "$REPO/client/data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+
+root = ET.parse(sys.argv[1]).getroot()
+nicks = [v.get("nick") for e in root.iter("enum") if e.get("id", "").endswith(".SoundSet") for v in e]
+key = next(k for k in root.iter("key") if k.get("name") == "sound-set")
+default = key.findtext("default").strip("'")
+print(([default] + [n for n in nicks if n != default]).index("marimba"))
+PY
+)
+mapfile_pick PICK_MARIMBA "Sound style" "$MARIMBA_DOWNS"
 shot --polkit allow \
     waitfor:Diagnostics "${PICK_MARIMBA[@]}" \
     "$(poll "$(stored sound-set "'marimba'")")" shot:$S/03-marimba.png \
