@@ -132,6 +132,36 @@ class InstallTest(unittest.TestCase):
         assert "model-tiny-ct2" in listed.stdout.split()
         assert not list(prefix.rglob("__pycache__"))
 
+    def test_the_qualcomm_npu_needs_its_laptop_or_to_be_asked_for(self) -> None:
+        dropin = "lib/systemd/user/myna-server@parakeet.service.d/qualcomm-npu.conf"
+        added = {dropin, "lib/udev/rules.d/60-myna-qualcomm-npu.rules"}
+        added |= {"bin/myna-qualcomm-npu-setup"}
+        names = {str(p.relative_to(self.root)) for p in self.files()}
+        assert not added & names
+
+        run([str(SCRIPT), "install", *PARTS], {**self.env, "QUALCOMM_NPU": "1"})
+        assert {str(p.relative_to(self.root)) for p in self.files()} == names | added
+        run([str(SCRIPT), "uninstall"], self.env)
+        assert self.files() == set()
+
+        env = {**self.env, "QUALCOMM_NPU": "1", "FAMILIES": "whisper"}
+        run([str(SCRIPT), "install", *PARTS], env)
+        assert {str(p.relative_to(self.root)) for p in self.files()} == names
+
+    def test_the_qualcomm_service_is_never_retried_or_killed(self) -> None:
+        run([str(SCRIPT), "install", *PARTS], {**self.env, "QUALCOMM_NPU": "1"})
+        units = self.root / "lib/systemd/user"
+        dropin = (units / "myna-server@parakeet.service.d/qualcomm-npu.conf").read_text()
+        assert "\nRestart=no\n" in dropin
+        assert "\nTimeoutStopSec=infinity\n" in dropin
+        # Where FastRPC finds the shell when its own build names another place.
+        assert "\nWorkingDirectory=-%h/.local/share/myna/qualcomm-npu/dsp\n" in dropin
+        assert "\nEnvironment=PYTHONSAFEPATH=1\n" in dropin
+        # The unit's own command but for what an idle server does.
+        command = re.compile(r"^ExecStart=(.+)$", re.M)
+        plain = command.findall((units / "myna-server@.service").read_text())
+        assert command.findall(dropin) == [plain[0].replace("exit", "unload")]
+
     @unittest.skipUnless(shutil.which("systemd-analyze"), "needs systemd-analyze")
     def test_systemd_accepts_the_units(self) -> None:
         prefix = self.tmp / "prefix"

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Make this laptop's Qualcomm NPU serve Parakeet (myna.testbed.qualcomm_npu.setup).
+exec "@LIBDIR@/myna/parakeet/bin/python" -P -m myna.testbed.qualcomm_npu.setup "$@"

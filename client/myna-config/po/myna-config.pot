@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-29 00:12+0000\n"
+"POT-Creation-Date: 2026-12-29 20:06+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -69,11 +69,11 @@ msgid ""
 "audio, transcripts, or filesystem paths."
 msgstr ""
 
-#: data/diagnostics-page.blp:94
+#: data/diagnostics-page.blp:98
 msgid "Diagnostic report"
 msgstr ""
 
-#: data/diagnostics-page.blp:95
+#: data/diagnostics-page.blp:99
 msgid "Read-only privacy-safe diagnostic text."
 msgstr ""
 
@@ -224,7 +224,7 @@ msgstr ""
 msgid "translator-credits"
 msgstr ""
 
-#: src/app/mod.rs:170 src/graphs_ui/models.rs:452 src/processing_ui.rs:1060
+#: src/app/mod.rs:170 src/graphs_ui/models.rs:447 src/processing_ui.rs:1085
 msgid "Model Settings"
 msgstr ""
 
@@ -339,7 +339,7 @@ msgid "The model rejected the value."
 msgstr ""
 
 #: src/backend_ui/apply/mod.rs:469 src/backend_ui/apply/mod.rs:500
-#: src/backend_ui/switch.rs:251
+#: src/backend_ui/switch.rs:252
 msgid "The change could not be made."
 msgstr ""
 
@@ -359,12 +359,12 @@ msgstr ""
 msgid "Completed operations:\n"
 msgstr ""
 
-#: src/backend_ui/apply/mod.rs:538 src/backend_ui/switch.rs:337
+#: src/backend_ui/apply/mod.rs:538 src/backend_ui/switch.rs:338
 #: ../myna-control/src/failure.rs:40
 msgid "Exit status:"
 msgstr ""
 
-#: src/backend_ui/apply/mod.rs:547 src/backend_ui/switch.rs:346
+#: src/backend_ui/apply/mod.rs:547 src/backend_ui/switch.rs:347
 #: ../myna-control/src/failure.rs:48
 msgid "Standard error:"
 msgstr ""
@@ -440,13 +440,13 @@ msgstr ""
 msgid "Remove {model}"
 msgstr ""
 
-#: src/backend_ui/catalog.rs:558 src/graphs_ui/mod.rs:100
+#: src/backend_ui/catalog.rs:558 src/graphs_ui/mod.rs:97
 msgid ""
 "A model loads once, however many setups use it, and lets go of its memory "
 "after five minutes unused."
 msgstr ""
 
-#: src/backend_ui/catalog.rs:675 src/processing_ui.rs:590
+#: src/backend_ui/catalog.rs:675 src/processing_ui.rs:615
 msgid "Removing…"
 msgstr ""
 
@@ -499,7 +499,7 @@ msgstr ""
 msgid "Diagnostics copied. Paste them into the issue."
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:145 src/processing_ui.rs:1598
+#: src/backend_ui/diagnostics.rs:145 src/processing_ui.rs:1623
 msgid "Could not open the web browser"
 msgstr ""
 
@@ -563,16 +563,16 @@ msgstr ""
 msgid "Available engines"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:412 src/backend_ui/diagnostics.rs:502
+#: src/backend_ui/diagnostics.rs:412 src/backend_ui/diagnostics.rs:503
 msgid "Applying changes…"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:414 src/backend_ui/diagnostics.rs:494
+#: src/backend_ui/diagnostics.rs:414 src/backend_ui/diagnostics.rs:495
 #: src/backend_ui/page.rs:488
 msgid "Refreshing…"
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:416 src/backend_ui/diagnostics.rs:498
+#: src/backend_ui/diagnostics.rs:416 src/backend_ui/diagnostics.rs:499
 msgid "Refresh"
 msgstr ""
 
@@ -642,8 +642,7 @@ msgstr ""
 msgid "None selected. Choose one below."
 msgstr ""
 
-#: src/backend_ui/page.rs:384 src/backend_ui/page.rs:1084
-#: ../myna-control/src/diagnostics/render.rs:254
+#: src/backend_ui/page.rs:384 ../myna-control/src/diagnostics/render.rs:254
 msgid "Services"
 msgstr ""
 
@@ -651,7 +650,7 @@ msgstr ""
 msgid "No service health reported"
 msgstr ""
 
-#: src/backend_ui/page.rs:394 src/backend_ui/page.rs:1083
+#: src/backend_ui/page.rs:394
 msgid "Needs attention"
 msgstr ""
 
@@ -720,77 +719,77 @@ msgstr ""
 msgid "Sensitive value (redacted)"
 msgstr ""
 
-#: src/backend_ui/switch.rs:51
+#: src/backend_ui/switch.rs:52
 msgid "This model is no longer installed."
 msgstr ""
 
-#: src/backend_ui/switch.rs:157
+#: src/backend_ui/switch.rs:158
 msgid "Changing to {model} failed"
 msgstr ""
 
-#: src/backend_ui/switch.rs:159
+#: src/backend_ui/switch.rs:160
 msgid "Changing to {model} could not be confirmed"
 msgstr ""
 
-#: src/backend_ui/switch.rs:249
+#: src/backend_ui/switch.rs:250
 msgid "Error:\n"
 msgstr ""
 
-#: src/backend_ui/switch.rs:258
+#: src/backend_ui/switch.rs:259
 msgid "snapd is still working on:\n"
 msgstr ""
 
-#: src/backend_ui/switch.rs:261
+#: src/backend_ui/switch.rs:262
 msgid ""
 "The system is still installing or updating this model or Myna. Try again "
 "once it is done."
 msgstr ""
 
-#: src/backend_ui/switch.rs:270
+#: src/backend_ui/switch.rs:271
 msgid "The change ran, but the connections do not match it."
 msgstr ""
 
-#: src/backend_ui/switch.rs:274
+#: src/backend_ui/switch.rs:275
 msgid "The connections changed before the change could start. Try again."
 msgstr ""
 
-#: src/backend_ui/switch.rs:278
+#: src/backend_ui/switch.rs:279
 msgid "Discovery error:\n"
 msgstr ""
 
-#: src/backend_ui/switch.rs:280
+#: src/backend_ui/switch.rs:281
 msgid "The change ran, but the connections could not be read back."
 msgstr ""
 
-#: src/backend_ui/switch.rs:300
+#: src/backend_ui/switch.rs:301
 msgid "Final connections:"
 msgstr ""
 
-#: src/backend_ui/switch.rs:308
+#: src/backend_ui/switch.rs:309
 msgid "Final connections could not be verified:"
 msgstr ""
 
-#: src/backend_ui/switch.rs:313
+#: src/backend_ui/switch.rs:314
 msgid "Final connections could not be verified.\n"
 msgstr ""
 
-#: src/backend_ui/switch.rs:322
+#: src/backend_ui/switch.rs:323
 msgid "No snapd operations completed.\n"
 msgstr ""
 
-#: src/backend_ui/switch.rs:326
+#: src/backend_ui/switch.rs:327
 msgid "Completed snapd operations:\n"
 msgstr ""
 
-#: src/backend_ui/switch.rs:356
+#: src/backend_ui/switch.rs:357
 msgid "no model connected"
 msgstr ""
 
-#: src/backend_ui/switch.rs:360 ../myna-control/src/diagnostics/render.rs:297
+#: src/backend_ui/switch.rs:361 ../myna-control/src/diagnostics/render.rs:297
 msgid "connected"
 msgstr ""
 
-#: src/backend_ui/switch.rs:370
+#: src/backend_ui/switch.rs:371
 msgid "several models"
 msgstr ""
 
@@ -837,6 +836,11 @@ msgstr ""
 #: ../myna-control/src/backend_apply/mod.rs:568
 msgctxt "service state"
 msgid "unknown"
+msgstr ""
+
+#. TRANSLATORS: {reason} is the speech server's own words, in English.
+#: ../myna-control/src/adapters/native/repository.rs:253
+msgid "Not using the NPU: {reason}"
 msgstr ""
 
 #: ../myna-control/src/failure.rs:27
@@ -1142,7 +1146,7 @@ msgstr ""
 msgid "Replace"
 msgstr ""
 
-#: src/shortcut_ui.rs:623 src/graphs_ui/start.rs:184 src/processing_ui.rs:436
+#: src/shortcut_ui.rs:623 src/graphs_ui/start.rs:184 src/processing_ui.rs:439
 msgid "Could not set up the shortcut"
 msgstr ""
 
@@ -1358,7 +1362,7 @@ msgstr ""
 
 #: ../myna-control/src/diagnostics/render.rs:182
 #: ../myna-control/src/diagnostics/render.rs:303
-#: ../myna-control/src/diagnostics/render.rs:543 src/graphs_ui/mod.rs:83
+#: ../myna-control/src/diagnostics/render.rs:543 src/graphs_ui/mod.rs:80
 msgid "not running"
 msgstr ""
 
@@ -1404,7 +1408,7 @@ msgid "(none installed)"
 msgstr ""
 
 #: ../myna-control/src/diagnostics/render.rs:295 src/diarization_row.rs:94
-#: src/processing_ui.rs:813
+#: src/processing_ui.rs:838
 msgid "Speaker identification"
 msgstr ""
 
@@ -2142,31 +2146,31 @@ msgstr ""
 msgid "{item}, in use"
 msgstr ""
 
-#: src/graphs_ui/mod.rs:54 src/graphs_ui/models.rs:257
+#: src/graphs_ui/mod.rs:51
 msgid "No speech model"
 msgstr ""
 
-#: src/graphs_ui/mod.rs:62 src/kind_tabs.rs:139
+#: src/graphs_ui/mod.rs:59 src/kind_tabs.rs:139
 msgid "Choose File…"
 msgstr ""
 
 #. TRANSLATORS: the Choose File button read aloud; {setup} is the setup's name.
-#: src/graphs_ui/mod.rs:68
+#: src/graphs_ui/mod.rs:65
 msgid "Choose File to transcribe with {setup}"
 msgstr ""
 
-#: src/graphs_ui/mod.rs:91
+#: src/graphs_ui/mod.rs:88
 msgid "No speech model is connected."
 msgstr ""
 
 #. TRANSLATORS: {models} lists each speech model and its memory.
-#: src/graphs_ui/mod.rs:94
+#: src/graphs_ui/mod.rs:91
 msgid "Loaded: {models}."
 msgstr ""
 
 #. TRANSLATORS: the switch on a dictation setup's editor; {name} is the setup.
 #. TRANSLATORS: the switch on a graph's card; {name} is the graph.
-#: src/graphs_ui/mod.rs:123 src/captions_live.rs:151
+#: src/graphs_ui/mod.rs:120 src/captions_live.rs:151
 msgid "Use {name}"
 msgstr ""
 
@@ -2175,33 +2179,33 @@ msgstr ""
 msgid "{model}, speech model, choose another or open its settings"
 msgstr ""
 
-#: src/graphs_ui/models.rs:224
+#: src/graphs_ui/models.rs:221
 msgid "Back"
 msgstr ""
 
-#: src/graphs_ui/models.rs:245
+#: src/graphs_ui/models.rs:242
 msgid "Used by every setup that does not choose its own model"
 msgstr ""
 
 #. TRANSLATORS: A model menu row; {model} is the speech model that every setup without its own uses.
-#: src/graphs_ui/models.rs:259
+#: src/graphs_ui/models.rs:256
 msgid "Same as everyone ({model})"
 msgstr ""
 
-#: src/graphs_ui/models.rs:352
+#: src/graphs_ui/models.rs:347
 msgid "Changing model…"
 msgstr ""
 
 #. TRANSLATORS: Under a speech model a captions setup cannot use: it writes only once the speaker pauses.
-#: src/graphs_ui/models.rs:354
+#: src/graphs_ui/models.rs:349
 msgid "Writes only after a pause"
 msgstr ""
 
-#: src/graphs_ui/models.rs:405
+#: src/graphs_ui/models.rs:400
 msgid "Manage Speech Models"
 msgstr ""
 
-#: src/graphs_ui/models.rs:421
+#: src/graphs_ui/models.rs:416
 msgid "Change the Shared Model"
 msgstr ""
 
@@ -2338,7 +2342,7 @@ msgstr ""
 msgid "Modified"
 msgstr ""
 
-#: src/captions_live.rs:164 src/processing_ui.rs:874
+#: src/captions_live.rs:164 src/processing_ui.rs:899
 msgid "Could not save the change"
 msgstr ""
 
@@ -2695,156 +2699,161 @@ msgstr ""
 msgid "Not connected ({source})"
 msgstr ""
 
-#: src/processing_ui.rs:196
+#: src/processing_ui.rs:198
 msgid "What Myna Does to Your Words"
 msgstr ""
 
-#: src/processing_ui.rs:198 src/processing_ui.rs:1144
+#: src/processing_ui.rs:200 src/processing_ui.rs:1169
 msgid "Configure how Myna behaves with your audio."
 msgstr ""
 
-#: src/processing_ui.rs:258 src/plugins_ui.rs:91
+#: src/processing_ui.rs:261 src/plugins_ui.rs:91
 msgid "Plugins"
 msgstr ""
 
-#: src/processing_ui.rs:260
+#: src/processing_ui.rs:263
 msgid "What steps can be added, and the memory models use"
 msgstr ""
 
-#: src/processing_ui.rs:535
+#: src/processing_ui.rs:560
 msgid "Included in the download"
 msgstr ""
 
-#: src/processing_ui.rs:548
+#: src/processing_ui.rs:573
 msgid "Waiting for the other change"
 msgstr ""
 
 #. TRANSLATORS: {addon} is a set of steps, such as "Translation".
-#: src/processing_ui.rs:727
+#: src/processing_ui.rs:752
 msgid "Could not install {addon}"
 msgstr ""
 
 #. TRANSLATORS: {addon} is a set of steps, such as "Translation".
-#: src/processing_ui.rs:753
+#: src/processing_ui.rs:778
 msgid "Could not restart {addon}"
 msgstr ""
 
 #. TRANSLATORS: {addon} is a set of steps, such as "Translation".
-#: src/processing_ui.rs:765
+#: src/processing_ui.rs:790
 msgid "Could not remove {addon}"
 msgstr ""
 
-#: src/processing_ui.rs:810 src/plugins_ui.rs:547
+#: src/processing_ui.rs:835 src/plugins_ui.rs:547
 msgid "Piper Voices"
 msgstr ""
 
-#: src/processing_ui.rs:859
+#: src/processing_ui.rs:884
 msgid ""
 "These setups come from a newer version of Myna. Update Myna Settings to edit "
 "them."
 msgstr ""
 
-#: src/processing_ui.rs:1048
+#: src/processing_ui.rs:1073
 msgid ""
 "Also used by {setups}. Its settings belong to the model and apply to every "
 "setup using it."
 msgstr ""
 
 #. TRANSLATORS: the title of a speech model's settings page; {model} is its name.
-#: src/processing_ui.rs:1059
+#: src/processing_ui.rs:1084
 msgid "{model} Settings"
 msgstr ""
 
-#: src/processing_ui.rs:1084
+#: src/processing_ui.rs:1109
 msgid "New caption setup"
 msgstr ""
 
-#: src/processing_ui.rs:1085
+#: src/processing_ui.rs:1110
 msgid "New setup"
 msgstr ""
 
 #. TRANSLATORS: the name of a copy of a setup; {setup} is its name.
-#: src/processing_ui.rs:1111
+#: src/processing_ui.rs:1136
 msgid "{setup} copy"
 msgstr ""
 
 #. TRANSLATORS: a graph's steps, then why it does not run yet.
-#: src/processing_ui.rs:1162 src/processing_ui.rs:1579
+#: src/processing_ui.rs:1187 src/processing_ui.rs:1604
 msgid "{steps} (needs a download)"
 msgstr ""
 
-#: src/processing_ui.rs:1268
+#: src/processing_ui.rs:1293
 msgid "In use."
 msgstr ""
 
 #. TRANSLATORS: appended to a setup's description for screen readers.
-#: src/processing_ui.rs:1276
+#: src/processing_ui.rs:1301
 msgid "Modified from the ready-made setup."
 msgstr ""
 
 #. TRANSLATORS: a setup's name for screen readers when it is the one on.
-#: src/processing_ui.rs:1285
+#: src/processing_ui.rs:1310
 msgid "{setup}, in use"
 msgstr ""
 
 #. TRANSLATORS: said by the screen reader when a setup is picked.
-#: src/processing_ui.rs:1310
+#: src/processing_ui.rs:1335
 msgid "{setup} in use"
 msgstr ""
 
-#: src/processing_ui.rs:1317
+#: src/processing_ui.rs:1342
 msgid "{setup} is experimental and works on English only"
 msgstr ""
 
 #. TRANSLATORS: names the language picker of a setup such as "Write it in another language".
-#: src/processing_ui.rs:1365
+#: src/processing_ui.rs:1390
 msgid "Language for {setup}"
 msgstr ""
 
 #. TRANSLATORS: a toast after deleting a setup; {setup} is its name.
-#: src/processing_ui.rs:1406
+#: src/processing_ui.rs:1431
 msgid "Deleted {setup}"
 msgstr ""
 
 #. TRANSLATORS: names a setup's radio button; {setup} is its name.
-#: src/processing_ui.rs:1450
+#: src/processing_ui.rs:1475
 msgid "Use {setup}"
 msgstr ""
 
-#: src/processing_ui.rs:1568
+#: src/processing_ui.rs:1593
 msgid "No steps"
 msgstr ""
 
 #. TRANSLATORS: a graph's steps, then why some do not run.
-#: src/processing_ui.rs:1583
+#: src/processing_ui.rs:1608
 msgid "{steps} (some steps cannot run)"
 msgstr ""
 
-#: ../myna-control/src/engine_row.rs:63
+#. TRANSLATORS: Neural processing unit, the AI chip of some laptops.
+#: ../myna-control/src/engine_row.rs:31
+msgid "NPU"
+msgstr ""
+
+#: ../myna-control/src/engine_row.rs:65
 msgid "{model} on {engine}: about {video} of video memory and {ram} of memory."
 msgstr ""
 
 #. TRANSLATORS: {model} on {engine}: what it holds. {ram} is a size such as "0.5 GB".
-#: ../myna-control/src/engine_row.rs:71
+#: ../myna-control/src/engine_row.rs:73
 msgid "{model} on {engine}: about {ram} of memory."
 msgstr ""
 
 #. TRANSLATORS: {model} on {engine}, whose memory nobody has measured.
-#: ../myna-control/src/engine_row.rs:76
+#: ../myna-control/src/engine_row.rs:78
 msgid "{model} on {engine}."
 msgstr ""
 
-#: ../myna-control/src/engine_row.rs:86
+#: ../myna-control/src/engine_row.rs:88
 msgid "Shared with {setups}."
 msgstr ""
 
 #. TRANSLATORS: {free} is what is left, such as "2.0 GB".
-#: ../myna-control/src/engine_row.rs:96
+#: ../myna-control/src/engine_row.rs:98
 msgid "Not enough video memory: {free} free."
 msgstr ""
 
 #. TRANSLATORS: {free} is what is left, such as "1.0 GB".
-#: ../myna-control/src/engine_row.rs:101
+#: ../myna-control/src/engine_row.rs:103
 msgid "Not enough memory: {free} free."
 msgstr ""
 

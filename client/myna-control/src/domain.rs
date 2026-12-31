@@ -534,6 +534,7 @@ pub struct BackendSnapshot {
     status: Option<BackendStatus>,
     models: Option<ModelOptions>,
     engines: Option<EngineOptions>,
+    device: Option<String>,
     errors: BTreeMap<BackendSurface, BackendSurfaceError>,
 }
 
@@ -545,6 +546,7 @@ impl BackendSnapshot {
             status: None,
             models: None,
             engines: None,
+            device: None,
             errors: BTreeMap::new(),
         }
     }
@@ -567,6 +569,12 @@ impl BackendSnapshot {
 
     pub fn engines(&self) -> Option<&EngineOptions> {
         self.engines.as_ref()
+    }
+
+    /// Where the backend says it runs now (`cpu`, `gpu`, `npu`), whatever it
+    /// was asked for.
+    pub fn device(&self) -> Option<&str> {
+        self.device.as_deref()
     }
 
     pub fn errors(&self) -> &BTreeMap<BackendSurface, BackendSurfaceError> {
@@ -606,6 +614,10 @@ impl BackendSnapshot {
 
     pub fn set_engines(&mut self, engines: EngineOptions) {
         self.engines = Some(engines);
+    }
+
+    pub fn set_device(&mut self, device: Option<String>) {
+        self.device = device;
     }
 
     pub fn add_error(&mut self, error: BackendSurfaceError) {

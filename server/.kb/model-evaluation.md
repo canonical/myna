@@ -96,6 +96,22 @@ Streaming/latency rules and rejected ideas:
 - NPU memory while loaded 722 MiB (system RAM on these APUs), RSS 341 MiB; idle unload leaves 66 MiB and 120 MiB RSS. The encoder's dequantised-weight cache is off: on, it is 2.0 GiB for 0.17 s off the median, same WER.
 - Keywords cost latency, not accuracy: each scored candidate is one 17 ms NPU step per token of its whole text.
 
+## Parakeet on a Snapdragon X NPU
+
+`qualcomm-npu`, one laptop (Lenovo 83HL, X1P42100, Hexagon v73, 2026-12-28), 25 English clips of 0.7 to 7.8 s. Only English has been measured.
+
+- LibriSpeech test-clean, all of it (2620 recordings, 40 speakers, 5.4 h, 53027 words) through a running server with each engine's default settings, Whisper's English normaliser: 1.98% WER on the NPU, 2.10% on the int8 CPU engine. NPU minus CPU: -0.12 pp, 95% interval -0.18 to -0.06 (paired bootstrap over speakers). By length: up to 10 s 2.13 against 2.33%, 10 to 18 s 1.61 against 1.70%, over 18 s, where only the NPU's shorter cuts apply, 2.27 against 2.13% (125 recordings). All 120137 profiled model runs were on `QNNExecutionProvider`.
+- The same run, both engines at once: 957 s on the NPU, 592 s on the CPU, but 255 s of processor time against 2196 s. The NPU pays for its full 20 s window at every decode, drafts included.
+- Text: 23 of 25 the same as the int8 CPU engine's ("example. org", "Newline" for "New Line"). The clips joined into 103 s: 5.1% WER between the two engines' texts, which includes "17" against "seventeen".
+- One speaker reading 263 English words into the laptop's microphone (8 recordings, 168 s, Whisper's English normaliser): 13 word errors on the NPU (4.9%), 11 on the int8 CPU engine (4.2%), 8 of them the same. The CPU engine with the NPU's 10 s / 18 s cuts makes 14, so nothing here points to fp16; the shorter cuts cost a few words and some punctuation at the joins.
+- The encoder takes 138 ms for its 20 s window whatever the clip's length (70 ms with a 10 s window, same texts), a decoder step 0.6 ms. The int8 CPU encoder takes 94 ms at the median of these clips and 178 ms at the longest, for 12 times the processor time per clip. One window, not two, because a second costs another 1.2 GB of memory.
+- 40 s sent at speaking speed: first draft after 1.6 s, a new one every 0.5 s, done 0.23 s after the last audio.
+- Whole laptop on battery, four encoder runs a second (10 s window): about 5 W against 12 W on the CPU.
+- fp16, not int8: the int8 graph with QDQ nodes runs on the NPU too, but at 584 ms for 10 s of audio, mostly in rescaling.
+- Lost speech (a window that decodes to too little text): of 100 random 6 to 18 s pieces of the same recordings, 5 on the NPU and 6 on the int8 CPU engine at the first decode, none on either after the re-decodes.
+- Memory: 279 decodes of 18 s in one process, resident and mapped memory and open files the same from the 9th to the last, and the same text at every repeat.
+- The keyword paths score one frame and one token a call; whether keywords help as much as on the CPU is not measured.
+
 ## Nemotron streaming ONNX adapter
 
 `myna.testbed.nemotron` (`--adapter nemotron`) runs cache-aware `nvidia/nemotron-speech-streaming-en-0.6b` torch-free for low-latency live captions (~0.3-0.7 s commit latency, never rewrites committed words).

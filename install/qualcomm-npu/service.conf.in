@@ -1,0 +1,18 @@
+# Parakeet on a Snapdragon X laptop: the server takes the NPU once
+# myna-qualcomm-npu-setup has set it up, and is the plain CPU one until then.
+[Service]
+# QNN opens libcdsprpc.so by name.
+Environment=LD_LIBRARY_PATH=%h/.local/share/myna/qualcomm-npu/lib
+# FastRPC looks for fastrpc_shell_unsigned_3 where its own build says and in
+# the working directory, whatever DSP_LIBRARY_PATH names.
+WorkingDirectory=-%h/.local/share/myna/qualcomm-npu/dsp
+# Never import Python code from there: those files came with a driver package.
+Environment=PYTHONSAFEPATH=1
+# An idle server gives the NPU back and stays, so that the NPU is checked once
+# a login rather than at every first dictation.
+ExecStart=
+ExecStart=@LIBDIR@/myna/%i/bin/python -m myna.server --adapter %i --socket %t/myna/providers/myna-%i/speech.sock --share-provider --provider-id myna-%i --idle-action unload
+# A second try after an NPU error, or killing a process that waits on the NPU,
+# can crash the kernel.
+Restart=no
+TimeoutStopSec=infinity

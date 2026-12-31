@@ -1051,10 +1051,17 @@ mod tests {
     }
 
     /// The notice rows a backend page shows for `status`, and whether the
-    /// page was built at all (its Services row is there). Call it inside
-    /// `on_gtk_thread`: without a display that skips the closure, and a
-    /// result carried out of it would read as no rows.
+    /// page was built at all (its Services row is there).
     fn notice_rows(status: &str) -> (Vec<String>, bool) {
+        let rows = rows_titled(status, None, &["Needs attention", "Services"]);
+        (rows[0].clone(), !rows[1].is_empty())
+    }
+
+    /// The subtitles of a backend page's rows with each title, for `status`
+    /// on `device`. Call it inside `on_gtk_thread`: without a display that
+    /// skips the closure, and a result carried out of it would read as no
+    /// rows.
+    fn rows_titled(status: &str, device: Option<&str>, wanted: &[&str]) -> Vec<Vec<String>> {
         let TestUi { ui, .. } = test_ui(BackendController::detached());
         let request = ui.controller.begin_discovery();
         ui.controller
@@ -1064,6 +1071,7 @@ mod tests {
         snapshot.set_status(
             myna_control::adapters::snap::modelctl::parse_status(status).expect("status"),
         );
+        snapshot.set_device(device.map(str::to_owned));
         let request = ui
             .controller
             .begin_snapshot("myna-parakeet")
@@ -1071,7 +1079,7 @@ mod tests {
         ui.controller.complete_snapshot(request, snapshot);
         ui.rebuild_backend_page("myna-parakeet");
         let widgets = descendants(ui.backend_page.upcast_ref());
-        let titled = |title: String| {
+        let titled = |title: &str| {
             widgets
                 .iter()
                 .filter_map(|widget| widget.downcast_ref::<adw::ActionRow>())
@@ -1079,10 +1087,21 @@ mod tests {
                 .map(|row| shown(&row.subtitle().unwrap_or_default()))
                 .collect::<Vec<_>>()
         };
-        (
-            titled(gettextrs::gettext("Needs attention")),
-            !titled(gettextrs::gettext("Services")).is_empty(),
-        )
+        wanted
+            .iter()
+            .map(|title| titled(&gettextrs::gettext(*title)))
+            .collect()
+    }
+
+    #[test]
+    fn the_engine_row_names_where_the_backend_says_it_runs() {
+        on_gtk_thread(|| {
+            let status = include_str!("../../../myna-control/tests/fixtures/snap-status.json");
+            for (device, words) in [("npu", "NPU"), ("gpu", "GPU"), ("cpu", "CPU")] {
+                let rows = rows_titled(status, Some(device), &["Active engine"]);
+                assert_eq!(rows, [[words]]);
+            }
+        });
     }
 
     #[test]

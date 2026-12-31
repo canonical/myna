@@ -16,7 +16,8 @@
 # `fake` adds the scripted test double),
 # MYNA_VERSION (dev/version.sh's, for a tree with no git history),
 # BINARIES (the programs to install, default all), SYSCONFDIR (/etc), PYTHON (python3), UV (uv), COMPILE_SCHEMAS (1; a packaging that merges
-# schemas compiles them itself), LDD (ldd), CHECK_RUNTIME (1 without DESTDIR, 0 with:
+# schemas compiles them itself), QUALCOMM_NPU (1 on a Snapdragon X laptop without DESTDIR,
+# else 0: whether parakeet gets what its NPU engine needs), LDD (ldd), CHECK_RUNTIME (1 without DESTDIR, 0 with:
 # whether to warn about system packages the installed programs need and the machine
 # lacks). `install` records every path in $PREFIX/share/myna/install-manifest;
 # `uninstall` removes exactly those. The packages are listed in .kb/install.md.
@@ -36,6 +37,10 @@ UV=${UV:-uv}
 COMPILE_SCHEMAS=${COMPILE_SCHEMAS:-1}
 LDD=${LDD:-ldd}
 CHECK_RUNTIME=${CHECK_RUNTIME:-$([ -n "$DESTDIR" ] && echo 0 || echo 1)}
+# The NPU of a Snapdragon X is the remoteproc named cdsp.
+has_cdsp() { grep -qsx cdsp /sys/class/remoteproc/*/name; }
+QUALCOMM_NPU=${QUALCOMM_NPU:-$([ -z "$DESTDIR" ] && [ "$(uname -m)" = aarch64 ] && has_cdsp && echo 1 || echo 0)}
+[[ " $FAMILIES " == *" parakeet "* ]] || QUALCOMM_NPU=0
 # XDG_CONFIG_DIRS searches /etc/xdg, not /usr/local/etc/xdg.
 SYSCONFDIR=${SYSCONFDIR:-/etc}
 
@@ -142,6 +147,17 @@ install_units() {
         subst "$unit" "$LIBDIR/systemd/user/$name"
     done
     put 755 "$root/install/libexec/myna-provider-env" "$LIBEXECDIR/myna/myna-provider-env"
+    [ "$QUALCOMM_NPU" != 1 ] || install_qualcomm_npu
+}
+
+# The parakeet service as its NPU engine needs it, access to the NPU for the
+# person at the machine, and the command that sets the engine up.
+install_qualcomm_npu() {
+    subst "$root/install/qualcomm-npu/service.conf.in" \
+        "$LIBDIR/systemd/user/myna-server@parakeet.service.d/qualcomm-npu.conf"
+    put 644 "$root/install/qualcomm-npu/60-myna-qualcomm-npu.rules" \
+        "$LIBDIR/udev/rules.d/60-myna-qualcomm-npu.rules"
+    subst "$root/install/bin/myna-qualcomm-npu-setup.in" "$BINDIR/myna-qualcomm-npu-setup" 755
 }
 
 install_schemas() {
@@ -219,6 +235,7 @@ install_venvs() {
         # `fake` is the scripted test double: the base package, no extra.
         local extra=(--extra "$family")
         [ "$family" != fake ] || extra=()
+        [ "$family$QUALCOMM_NPU" != parakeet1 ] || extra+=(--extra qualcomm-npu)
         UV_PROJECT_ENVIRONMENT=$(dest "$venv") "$UV" sync --project "$root/server" --frozen \
             --no-dev --no-editable --no-managed-python --reinstall-package myna \
             --python "$PYTHON" "${extra[@]}" >&2
@@ -251,6 +268,8 @@ do_install() {
     sort -u "$records" >"$(dest "$manifest")"
     echo "installed $(wc -l <"$(dest "$manifest")") entries under $DESTDIR$PREFIX"
     [ "$CHECK_RUNTIME" != 1 ] || [[ " ${parts[*]} " != *" binaries "* ]] || check_runtime
+    [ "$QUALCOMM_NPU" != 1 ] || [ -n "$DESTDIR" ] || [[ " ${parts[*]} " != *" units "* ]] ||
+        echo "this laptop has a Qualcomm NPU: $BINDIR/myna-qualcomm-npu-setup --help"
 }
 
 do_uninstall() {

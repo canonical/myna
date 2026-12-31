@@ -157,7 +157,8 @@ mod tests {
         tokio::spawn(answer_with(
             listener,
             vec!["parakeet"],
-            json!({"keywords": true, "timestamps": false, "version": "0.3.2", "streaming": true}),
+            json!({"keywords": true, "timestamps": false, "version": "0.3.2", "streaming": true,
+                   "runtime": {"device": "npu"}}),
         ));
 
         let found = scan(&BackendSocket::Search(dir.clone().into())).await;
@@ -171,6 +172,8 @@ mod tests {
                 timestamps: Some(false),
                 keywords: true,
                 streaming: Some(true),
+                device: Some("npu".into()),
+                npu_refused: None,
             }]
         );
         assert!(!found.features.diarization);

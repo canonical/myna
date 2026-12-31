@@ -153,7 +153,9 @@ FP32_ENCODER_FILE = "encoder-model.onnx"
 FP32_JOINT_FILE = "decoder_joint-model.onnx"
 INT8_JOINT_FILE = "decoder_joint-model.int8.onnx"
 
-Device = Literal["cpu", "cuda"]
+# "npu" is myna.testbed.qualcomm_npu's model; `_ParakeetOnnx` itself builds
+# the other two.
+Device = Literal["cpu", "cuda", "npu"]
 
 
 @dataclass(frozen=True)
@@ -682,6 +684,10 @@ class _ParakeetOnnx:
         if device == "cuda":
             _require_cuda(self._decoder_joint, "decoder_joint")
         self._encoder_run_options = encoder_run_options(ort, device)
+        self._prepare_decode(model_dir)
+
+    def _prepare_decode(self, model_dir: str) -> None:
+        """What the decode loop reads besides the sessions."""
         self._vocab, self._blank_idx = _load_vocab(model_dir)
         self._bias: tuple[tuple[str, ...], KeywordBias | None] | None = None
         self._pieces: dict[str, int] | None = None
@@ -737,10 +743,11 @@ class _ParakeetOnnx:
             state_out=state_out,
             logits=out.reshape(-1),
         )
-        if self.device == "cuda":
+        if self.device != "cpu":
             # A CUDA session copies a bound host buffer to the device once, at
             # bind time, so the in-place writes each step makes never reach it
-            # and the decode comes back empty. `_decode_step` runs it unbound.
+            # and the decode comes back empty. `_decode_step` runs it unbound,
+            # on the NPU too.
             return buffers
 
         import onnxruntime as ort
@@ -1243,10 +1250,7 @@ class _ParakeetOnnx:
     ) -> tuple[list[str], list[float]]:
         """``samples`` cut at the quietest frame of its middle, each half
         decoded on its own: the cut leaves a quiet edge on both."""
-        lo, hi = int(len(samples) * 0.3), int(len(samples) * 0.7)
-        starts = range(lo, max(lo + 1, hi - _CUT_FRAME), _CUT_HOP)
-        energy = [float(np.mean(samples[a : a + _CUT_FRAME] ** 2)) for a in starts]
-        cut = starts[int(np.argmin(energy))] + _CUT_FRAME // 2
+        cut = quietest_middle(samples)
         head = self._transcribe_guarded(samples[:cut], bias, splits, budget)
         tail = self._transcribe_guarded(samples[cut:], bias, splits, budget)
         shift = cut / PARAKEET_RATE
@@ -1288,6 +1292,14 @@ class _ParakeetOnnx:
             elif not tokens and has_speech(samples):
                 on_lost(len(samples) / PARAKEET_RATE)
         return _tokens_to_words(tokens, timestamps)
+
+
+def quietest_middle(samples: NDArray[np.float32]) -> int:
+    """The sample at the centre of the quietest frame of the middle 40%."""
+    lo, hi = int(len(samples) * 0.3), int(len(samples) * 0.7)
+    starts = range(lo, max(lo + 1, hi - _CUT_FRAME), _CUT_HOP)
+    energy = [float(np.mean(samples[a : a + _CUT_FRAME] ** 2)) for a in starts]
+    return starts[int(np.argmin(energy))] + _CUT_FRAME // 2
 
 
 def _gap(samples: NDArray[np.float32], timestamps: list[float]) -> float:
@@ -1371,6 +1383,9 @@ class ParakeetAdapter:
             raise ValueError("stream_partial_cadence_s must be >= 0 (0 disables partials)")
         if self._stream_partial_tail_s < 0:
             raise ValueError("stream_partial_tail_s must be >= 0 (0 = whole window)")
+        self._batch_arm_s = BATCH_ARM_S
+        self._batch_force_cut_s = BATCH_FORCE_CUT_S
+        self._batch_window_cap_s = BATCH_WINDOW_CAP_S
         self._model: _ParakeetOnnx | None = None
         self._model_lock = asyncio.Lock()
         self._guard_model = language_guard_model
@@ -1468,9 +1483,16 @@ class ParakeetAdapter:
                     if self._model_dir
                     else await asyncio.to_thread(_default_model_dir)
                 )
-                model = await asyncio.to_thread(_ParakeetOnnx, model_dir, device=self._device)
+                model = await asyncio.to_thread(self._build, model_dir)
                 self._model = model
         return self._model
+
+    def _build(self, model_dir: str) -> _ParakeetOnnx:
+        return _ParakeetOnnx(model_dir, device=self._device)
+
+    async def _failed(self, exc: Exception) -> TranscriptionError:
+        """The error a session that raised ``exc`` ends in."""
+        return TranscriptionError(code="inference_failed", message=f"{type(exc).__name__}: {exc}")
 
     async def unload(self) -> None:
         """Release the ONNX sessions (idle-unload, T27). Idempotent."""
@@ -1591,9 +1613,7 @@ class ParakeetAdapter:
             )
             await heard(TranscriptionDone(text=text, segments=segs))
         except Exception as exc:
-            await emit(
-                TranscriptionError(code="inference_failed", message=f"{type(exc).__name__}: {exc}")
-            )
+            await emit(await self._failed(exc))
 
     async def _run_batch_session(
         self,
@@ -1646,12 +1666,12 @@ class ParakeetAdapter:
             progress_only,
             decode,
             SilenceCut(
-                arm_seconds=BATCH_ARM_S,
+                arm_seconds=self._batch_arm_s,
                 silence_cut_seconds=self._stream_silence_cut_s,
-                force_cut_seconds=BATCH_FORCE_CUT_S,
+                force_cut_seconds=self._batch_force_cut_s,
             ),
             cadence_seconds=_PROGRESS_INTERVAL_SECONDS,
-            window_cap_seconds=BATCH_WINDOW_CAP_S,
+            window_cap_seconds=self._batch_window_cap_s,
             overlap_seconds=STREAM_OVERLAP_S,
             timestamp_granularity=timestamp_granularity,
             collected_segments=collected_segments,
