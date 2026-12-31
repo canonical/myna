@@ -628,13 +628,13 @@ mod tests {
         assert!(!Settings::from_store(&store).chat_newlines);
     }
 
-    /// The chime is heard out of the box, with or without a schema, and a set
-    /// picked in Settings reaches the value the daemon reads.
+    /// The short tap is heard out of the box, with or without a schema, and a
+    /// set picked in Settings reaches the value the daemon reads.
     #[test]
     fn sound_set_reads_the_schema_default_and_round_trips() {
         let store = test_store();
-        assert_eq!(Settings::from_store(&store).sound_set, SoundSet::Tine);
-        assert_eq!(Settings::default().sound_set, SoundSet::Tine);
+        assert_eq!(Settings::from_store(&store).sound_set, SoundSet::Dot);
+        assert_eq!(Settings::default().sound_set, SoundSet::Dot);
         let default = store
             .settings
             .default_value(KEY_SOUND_SET)
@@ -663,6 +663,23 @@ mod tests {
             assert_eq!(SoundSet::from_nick(set.nick()), Some(set));
         }
         assert_eq!(SoundSet::from_nick("kazoo"), None);
+    }
+
+    /// A user who saved the old default, or any other set, keeps it: the
+    /// default only answers for a key nobody wrote.
+    #[test]
+    fn a_saved_sound_set_outlives_a_new_default() {
+        let path = std::env::temp_dir().join(format!("myna-saved-set-{}.ini", std::process::id()));
+        for (saved, expected) in [("tine", SoundSet::Tine), ("myna", SoundSet::Myna)] {
+            std::fs::write(&path, format!("[dictation]\nsound-set='{saved}'\n")).unwrap();
+            assert_eq!(Settings::from_store(&store_on(&path)).sound_set, expected);
+        }
+        std::fs::write(&path, "[dictation]\nsounds=true\n").unwrap();
+        assert_eq!(
+            Settings::from_store(&store_on(&path)).sound_set,
+            SoundSet::Dot
+        );
+        drop(std::fs::remove_file(&path));
     }
 
     /// A hand edit can put anything in the keyfile; it reads as the default
