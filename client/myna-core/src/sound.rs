@@ -7,7 +7,6 @@ pub enum SoundSet {
     /// Whistled chirps, after the bird.
     Myna,
     /// A struck bar.
-    #[default]
     Tine,
     /// The pitch contours of spoken backchannels.
     Hum,
@@ -20,7 +19,8 @@ pub enum SoundSet {
     /// A plucked koto.
     Koto,
     /// One dry tap, the shortest set: the microphone is muted while the
-    /// start cue plays.
+    /// start cue plays, so the shorter the cue the less speech is lost.
+    #[default]
     Dot,
 }
 

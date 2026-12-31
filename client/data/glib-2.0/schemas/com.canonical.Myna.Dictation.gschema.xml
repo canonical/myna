@@ -204,7 +204,7 @@
     </key>
 
     <key name="sound-set" enum="com.canonical.Myna.Dictation.SoundSet">
-      <default>'tine'</default>
+      <default>'dot'</default>
       <summary>Sound style</summary>
       <description>
         Which sounds play: Chime is a struck bar, Bird whistled chirps, Voice
