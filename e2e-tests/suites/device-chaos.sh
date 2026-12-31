@@ -150,6 +150,9 @@ assert_dict "the dictation says there is no microphone" "wait_until 15 chaos_mes
 assert_dict "and is not recording silence" '! dictation_state_is recording'
 evidence no-source
 dict 'pipewire_restart' >/dev/null 2>&1
+# The step above stopped the microphone's player: the graph is back, the speech must be too.
+# Without it the level this case waits for was the start cue's, which a quieter cue set misses.
+dict 'mic_stop; mic_start myna-shot/speech.wav' >/dev/null 2>&1
 assert_dict "no-source: idle" 'dictation_idle 20'
 next_dictation no-source
 
