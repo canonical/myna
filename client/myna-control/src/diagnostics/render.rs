@@ -160,28 +160,31 @@ fn render_daemon(out: &mut String, input: &DiagnosticInput) {
         );
     }
     let installed = !input.version_skew || myna.is_some();
-    match input.daemon.filter(|_| installed) {
-        Some(memory) => {
+    // A daemon in another sandbox (the Flatpak's own) is not in this one's
+    // /proc, so no memory is known for it; one that answers on the bus runs.
+    let memory = input.daemon.filter(|_| installed);
+    if memory.is_some() || (installed && input.daemon_report.is_some()) {
+        if let Some(memory) = memory {
             field(out, &gettextrs::gettext("Memory"), &memory_summary(memory));
-            let report = input.daemon_report.clone().unwrap_or_default();
-            if let Some(drops) = report.drops {
-                field(out, &gettextrs::gettext("Audio"), &drops_summary(drops));
-            }
-            if let Some(input) = report.input {
-                field(out, &gettextrs::gettext("Input"), &input_summary(input));
-            }
-            field(
-                out,
-                &gettextrs::gettext("Last error"),
-                &last_error_summary(report.last_error.as_ref()),
-            );
         }
-        None if installed => field(
+        let report = input.daemon_report.clone().unwrap_or_default();
+        if let Some(drops) = report.drops {
+            field(out, &gettextrs::gettext("Audio"), &drops_summary(drops));
+        }
+        if let Some(input) = report.input {
+            field(out, &gettextrs::gettext("Input"), &input_summary(input));
+        }
+        field(
+            out,
+            &gettextrs::gettext("Last error"),
+            &last_error_summary(report.last_error.as_ref()),
+        );
+    } else if installed {
+        field(
             out,
             &gettextrs::gettext("Process"),
             &gettextrs::gettext("not running"),
-        ),
-        None => {}
+        );
     }
     if let Some(extension) = &input.extension {
         field(

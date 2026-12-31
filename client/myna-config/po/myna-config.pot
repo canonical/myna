@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-31 11:09+0000\n"
+"POT-Creation-Date: 2026-12-31 15:49+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -30,7 +30,7 @@ msgstr ""
 msgid "Set up"
 msgstr ""
 
-#: data/diagnostics-page.blp:32 ../myna-control/src/diagnostics/render.rs:364
+#: data/diagnostics-page.blp:32 ../myna-control/src/diagnostics/render.rs:367
 msgid "Warnings"
 msgstr ""
 
@@ -230,7 +230,7 @@ msgstr ""
 
 #. TRANSLATORS: the name of a setting of a processing step.
 #: src/app/mod.rs:180 ../myna-control/src/backend_apply/mod.rs:415
-#: ../myna-control/src/diagnostics/render.rs:235
+#: ../myna-control/src/diagnostics/render.rs:238
 #: ../myna-control/src/presentation.rs:168 src/graph_editor_ui.rs:587
 #: po/task-labels.rs:13
 msgid "Model"
@@ -643,7 +643,7 @@ msgid "None selected. Choose one below."
 msgstr ""
 
 #: src/backend_ui/page.rs:384 src/backend_ui/page.rs:1084
-#: ../myna-control/src/diagnostics/render.rs:254
+#: ../myna-control/src/diagnostics/render.rs:257
 msgid "Services"
 msgstr ""
 
@@ -786,7 +786,7 @@ msgstr ""
 msgid "no model connected"
 msgstr ""
 
-#: src/backend_ui/switch.rs:360 ../myna-control/src/diagnostics/render.rs:297
+#: src/backend_ui/switch.rs:360 ../myna-control/src/diagnostics/render.rs:300
 msgid "connected"
 msgstr ""
 
@@ -949,7 +949,7 @@ msgid "Cancelling the install…"
 msgstr ""
 
 #: src/onboarding_ui/render.rs:174
-#: ../myna-control/src/diagnostics/render.rs:327
+#: ../myna-control/src/diagnostics/render.rs:330
 msgid ""
 "Another input method is in use, and Dictation types through IBus or Fcitx 5. "
 "Choose one of them in the system settings."
@@ -1271,8 +1271,8 @@ msgid "CPU"
 msgstr ""
 
 #: ../myna-control/src/diagnostics/render.rs:82
-#: ../myna-control/src/diagnostics/render.rs:165
-#: ../myna-control/src/diagnostics/render.rs:259 src/graph_editor_ui.rs:499
+#: ../myna-control/src/diagnostics/render.rs:168
+#: ../myna-control/src/diagnostics/render.rs:262 src/graph_editor_ui.rs:499
 msgid "Memory"
 msgstr ""
 
@@ -1283,7 +1283,7 @@ msgid "GPU"
 msgstr ""
 
 #: ../myna-control/src/diagnostics/render.rs:84
-#: ../myna-control/src/diagnostics/render.rs:608
+#: ../myna-control/src/diagnostics/render.rs:611
 msgid "none"
 msgstr ""
 
@@ -1335,270 +1335,270 @@ msgid "Version"
 msgstr ""
 
 #: ../myna-control/src/diagnostics/render.rs:157
-#: ../myna-control/src/diagnostics/render.rs:555
-#: ../myna-control/src/diagnostics/render.rs:564
+#: ../myna-control/src/diagnostics/render.rs:558
+#: ../myna-control/src/diagnostics/render.rs:567
 msgid "not installed"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:168
+#: ../myna-control/src/diagnostics/render.rs:172
 msgid "Audio"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:171
+#: ../myna-control/src/diagnostics/render.rs:175
 msgid "Input"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:175
+#: ../myna-control/src/diagnostics/render.rs:179
 msgid "Last error"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:181
+#: ../myna-control/src/diagnostics/render.rs:185
 msgid "Process"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:182
-#: ../myna-control/src/diagnostics/render.rs:303
-#: ../myna-control/src/diagnostics/render.rs:543 src/graphs_ui/mod.rs:80
+#: ../myna-control/src/diagnostics/render.rs:186
+#: ../myna-control/src/diagnostics/render.rs:306
+#: ../myna-control/src/diagnostics/render.rs:546 src/graphs_ui/mod.rs:80
 msgid "not running"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:189
+#: ../myna-control/src/diagnostics/render.rs:192
 msgid "Shell extension"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:204
+#: ../myna-control/src/diagnostics/render.rs:207
 msgid "Models"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:208
+#: ../myna-control/src/diagnostics/render.rs:211
 msgid "(none discovered)"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:221
+#: ../myna-control/src/diagnostics/render.rs:224
 msgid "Connected, used for dictation"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:228
+#: ../myna-control/src/diagnostics/render.rs:231
 #: ../myna-control/src/presentation.rs:175
 msgid "Engine"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:232
+#: ../myna-control/src/diagnostics/render.rs:235
 msgid "none selected"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:242
+#: ../myna-control/src/diagnostics/render.rs:245
 msgid "Running"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:247
+#: ../myna-control/src/diagnostics/render.rs:250
 msgid "Features"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:266
+#: ../myna-control/src/diagnostics/render.rs:269
 msgid "Providers"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:275
+#: ../myna-control/src/diagnostics/render.rs:278
 msgid "(none installed)"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:295 src/diarization_row.rs:94
+#: ../myna-control/src/diagnostics/render.rs:298 src/diarization_row.rs:94
 #: src/processing_ui.rs:838
 msgid "Speaker identification"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:305
+#: ../myna-control/src/diagnostics/render.rs:308
 msgid "not connected"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:318
+#: ../myna-control/src/diagnostics/render.rs:321
 msgid "Problems"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:321
+#: ../myna-control/src/diagnostics/render.rs:324
 msgid "No model is connected. Choose one to use for dictation."
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:324
+#: ../myna-control/src/diagnostics/render.rs:327
 msgid ""
 "IBus is not installed, so Myna cannot type. Install the “ibus” package, then "
 "log out and back in."
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:334
+#: ../myna-control/src/diagnostics/render.rs:337
 msgid ""
 "The input method is not set up, so Myna cannot type. Set up Dictation to "
 "turn it on."
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:354
-#: ../myna-control/src/diagnostics/render.rs:368
+#: ../myna-control/src/diagnostics/render.rs:357
+#: ../myna-control/src/diagnostics/render.rs:371
 msgid "(none)"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:394
+#: ../myna-control/src/diagnostics/render.rs:397
 msgid "did not answer"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:398
+#: ../myna-control/src/diagnostics/render.rs:401
 msgid "yes"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:400
+#: ../myna-control/src/diagnostics/render.rs:403
 msgid "no"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:405
+#: ../myna-control/src/diagnostics/render.rs:408
 msgid "not reported"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:409
+#: ../myna-control/src/diagnostics/render.rs:412
 msgid "word timings"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:410
+#: ../myna-control/src/diagnostics/render.rs:413
 msgid "vocabulary"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:421
+#: ../myna-control/src/diagnostics/render.rs:424
 msgid "not probed"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:425
+#: ../myna-control/src/diagnostics/render.rs:428
 #: ../myna-control/src/diagnostics/warnings.rs:368
 msgid "reached"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:427
+#: ../myna-control/src/diagnostics/render.rs:430
 #: ../myna-control/src/diagnostics/warnings.rs:292
 #: ../myna-control/src/diagnostics/warnings.rs:370
 msgid "of"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:435
+#: ../myna-control/src/diagnostics/render.rs:438
 msgid "policy allows"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:443
+#: ../myna-control/src/diagnostics/render.rs:446
 msgid "cores in this class"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:450
+#: ../myna-control/src/diagnostics/render.rs:453
 msgid "mains"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:452
-#: ../myna-control/src/diagnostics/render.rs:457
+#: ../myna-control/src/diagnostics/render.rs:455
+#: ../myna-control/src/diagnostics/render.rs:460
 msgid "battery"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:503
+#: ../myna-control/src/diagnostics/render.rs:506
 msgid "chunks dropped this session"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:511
+#: ../myna-control/src/diagnostics/render.rs:514
 msgid "no dictation yet"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:514
+#: ../myna-control/src/diagnostics/render.rs:517
 msgid "speech"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:515
+#: ../myna-control/src/diagnostics/render.rs:518
 msgid "no speech heard"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:523
+#: ../myna-control/src/diagnostics/render.rs:526
 msgid "offset"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:525
+#: ../myna-control/src/diagnostics/render.rs:528
 msgid "floor"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:532
+#: ../myna-control/src/diagnostics/render.rs:535
 msgid "Input method"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:533
+#: ../myna-control/src/diagnostics/render.rs:536
 msgid "Indicator host"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:539
+#: ../myna-control/src/diagnostics/render.rs:542
 msgid "active"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:541
+#: ../myna-control/src/diagnostics/render.rs:544
 msgid "set up, starts at the next login"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:544
+#: ../myna-control/src/diagnostics/render.rs:547
 msgid "not set up"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:545
+#: ../myna-control/src/diagnostics/render.rs:548
 msgid "turned off"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:547
+#: ../myna-control/src/diagnostics/render.rs:550
 msgid "locked by the administrator"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:549
+#: ../myna-control/src/diagnostics/render.rs:552
 msgid "hidden by another copy"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:551
+#: ../myna-control/src/diagnostics/render.rs:554
 msgid "another input method is in use"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:552
+#: ../myna-control/src/diagnostics/render.rs:555
 msgid "not supported on this desktop"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:554
+#: ../myna-control/src/diagnostics/render.rs:557
 msgid "failed"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:563
+#: ../myna-control/src/diagnostics/render.rs:566
 msgid "gnome-shell did not answer"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:567
+#: ../myna-control/src/diagnostics/render.rs:570
 msgid "installed since login, starts at the next one"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:570
+#: ../myna-control/src/diagnostics/render.rs:573
 msgid "installed since login, not enabled"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:579
+#: ../myna-control/src/diagnostics/render.rs:582
 msgid "myna-config package"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:580
+#: ../myna-control/src/diagnostics/render.rs:583
 msgid "Ubuntu package"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:581
+#: ../myna-control/src/diagnostics/render.rs:584
 msgid "development override"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:582
+#: ../myna-control/src/diagnostics/render.rs:585
 msgid "user copy"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:583
+#: ../myna-control/src/diagnostics/render.rs:586
 msgid "other system copy"
 msgstr ""
 
 #. TRANSLATORS: {version} is the extension's version number.
-#: ../myna-control/src/diagnostics/render.rs:588
+#: ../myna-control/src/diagnostics/render.rs:591
 msgid "version {version}"
 msgstr ""
 
-#: ../myna-control/src/diagnostics/render.rs:594
+#: ../myna-control/src/diagnostics/render.rs:597
 msgid "replaced at the next login"
 msgstr ""
 

@@ -465,6 +465,20 @@ fn running_daemon(last_error: Option<LastError>) -> DiagnosticInput {
     }
 }
 
+/// A daemon in its own Flatpak sandbox is not in Settings' /proc, but it
+/// answers on the bus: Diagnostics must not call it "not running".
+#[test]
+fn a_daemon_that_answers_but_is_not_in_proc_is_not_called_not_running() {
+    let mut daemon = running_daemon(None);
+    daemon.daemon = None;
+    let text = present_diagnostics(daemon.clone()).copy_text();
+    assert!(!text.contains("not running"), "{text}");
+    assert!(text.contains("Last error"), "{text}");
+    daemon.daemon_report = None;
+    let text = present_diagnostics(daemon).copy_text();
+    assert_eq!(field_value(&text, "Process"), Some("not running"), "{text}");
+}
+
 /// The daemon found no Background portal backend (Xfce without
 /// xdg-desktop-portal-xapp): Settings says Myna will not start at login and
 /// what installs the fix, and says nothing when the daemon does not report it.
