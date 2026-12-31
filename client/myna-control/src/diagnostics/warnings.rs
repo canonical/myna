@@ -47,6 +47,22 @@ pub(super) fn input_warnings(levels: InputLevels) -> Vec<Warning> {
     warnings
 }
 
+/// The desktop cannot start Myna at login, as the daemon reports it. It
+/// says so whatever the desktop: the portal answered the request with no
+/// Background backend behind it.
+pub(super) fn autostart_warning(input: &DiagnosticInput) -> Option<Warning> {
+    input
+        .daemon_report
+        .as_ref()
+        .filter(|report| report.autostart_unavailable)?;
+    Some(Warning {
+        cause: gettextrs::gettext("Myna will not start when you log in"),
+        remedy: gettextrs::gettext(
+            "Install xdg-desktop-portal-xapp, then start Myna again. Until then the first key press starts it.",
+        ),
+    })
+}
+
 /// What each connected model says it does, from the daemon; `None` when the
 /// daemon is not running or predates `Features`.
 pub(super) fn features(input: &DiagnosticInput) -> Option<&Features> {

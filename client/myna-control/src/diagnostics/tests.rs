@@ -375,6 +375,7 @@ fn the_report_names_the_machine_and_what_each_process_costs() {
             last_error: None,
             backend_warning: None,
             features: None,
+            autostart_unavailable: false,
         }),
         extension: Some(ExtensionReport::Known {
             state: "active".into(),
@@ -458,9 +459,40 @@ fn running_daemon(last_error: Option<LastError>) -> DiagnosticInput {
             last_error,
             backend_warning: None,
             features: None,
+            autostart_unavailable: false,
         }),
         ..DiagnosticInput::default()
     }
+}
+
+/// The daemon found no Background portal backend (Xfce without
+/// xdg-desktop-portal-xapp): Settings says Myna will not start at login and
+/// what installs the fix, and says nothing when the daemon does not report it.
+#[test]
+fn a_desktop_that_cannot_autostart_says_how_to_fix_it() {
+    let mut daemon = running_daemon(None);
+    assert!(
+        !present_diagnostics(daemon.clone())
+            .copy_text()
+            .contains("xdg-desktop-portal-xapp")
+    );
+    daemon.daemon_report.as_mut().unwrap().autostart_unavailable = true;
+    let report = present_diagnostics(daemon);
+    assert_eq!(
+        report
+            .warnings()
+            .iter()
+            .filter(|warning| warning.remedy.contains("xdg-desktop-portal-xapp"))
+            .count(),
+        1
+    );
+    assert!(
+        report
+            .copy_text()
+            .contains("Myna will not start when you log in"),
+        "{}",
+        report.copy_text()
+    );
 }
 
 /// The notice that said so is shown once and gone; the page keeps saying

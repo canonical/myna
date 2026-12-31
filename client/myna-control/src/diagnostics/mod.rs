@@ -27,7 +27,9 @@ use crate::performance::PerformanceFacts;
 
 pub use self::redact::redact_text;
 use self::render::{align_fields, render_body};
-use self::warnings::{classify_onboarding, drift_warnings, input_warnings, performance_warnings};
+use self::warnings::{
+    autostart_warning, classify_onboarding, drift_warnings, input_warnings, performance_warnings,
+};
 
 /// One component's status, as Diagnostics reports it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -273,6 +275,7 @@ pub fn present_diagnostics(input: DiagnosticInput) -> DiagnosticReport {
         warnings.extend(input_warnings(levels));
     }
     warnings.extend(drift_warnings(&input));
+    warnings.extend(autostart_warning(&input));
     let (body, hanging) = align_fields(&render_body(&input, onboarding, &warnings));
     DiagnosticReport {
         onboarding,

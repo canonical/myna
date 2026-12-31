@@ -315,6 +315,9 @@ pub struct DaemonReport {
     /// What each connected speech model says it does. `None` before the
     /// daemon's first scan, or from a daemon that predates the property.
     pub features: Option<myna_graphs::features::Features>,
+    /// The daemon found the desktop unable to start it at login: the
+    /// Background portal has no backend. `false` when it did not say.
+    pub autostart_unavailable: bool,
 }
 
 const DICTATION_BUS: &str = "com.canonical.Myna.Dictation";
@@ -400,6 +403,11 @@ fn parse_daemon_report(all: &gio::glib::Variant) -> DaemonReport {
         last_error,
         backend_warning: text("BackendWarning").filter(|headline| !headline.is_empty()),
         features: text("Features").and_then(|json| serde_json::from_str(&json).ok()),
+        autostart_unavailable: text("Setup")
+            .and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok())
+            .is_some_and(|setup| {
+                setup.get("autostart").and_then(serde_json::Value::as_str) == Some("unavailable")
+            }),
     }
 }
 
@@ -530,6 +538,19 @@ mod tests {
         );
         let report = parse_daemon_report(&reply(&[("BackendWarning", "".to_variant())]));
         assert_eq!(report.backend_warning, None);
+    }
+
+    #[test]
+    fn the_setup_text_says_when_the_desktop_cannot_autostart() {
+        let says = |setup: &str| {
+            parse_daemon_report(&reply(&[("Setup", setup.to_variant())])).autostart_unavailable
+        };
+        assert!(says(
+            r#"{"shortcut":"bound","trigger":null,"autostart":"unavailable"}"#
+        ));
+        assert!(!says(r#"{"shortcut":"bound","trigger":null}"#));
+        assert!(!says("not json"));
+        assert!(!parse_daemon_report(&reply(&[])).autostart_unavailable);
     }
 
     #[test]
