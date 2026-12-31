@@ -458,7 +458,7 @@ fn headless_widget_smoke_covers_every_real_schema_key() {
     assert_eq!(
         sound_set.choices,
         [
-            "tine", "myna", "hum", "marimba", "drop", "radio", "koto", "dot"
+            "dot", "myna", "tine", "hum", "marimba", "drop", "radio", "koto"
         ]
     );
     let switch = plans
