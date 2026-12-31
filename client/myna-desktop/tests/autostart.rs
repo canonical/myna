@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use myna_desktop::autostart::{Answer, Outcome, request_once_on};
+use myna_desktop::autostart::{Answer, Outcome, request_once_on, request_once_within};
 use zbus::connection::Builder;
 use zbus::message::Header;
 use zbus::object_server::SignalEmitter;
@@ -230,4 +230,68 @@ async fn the_portal_is_asked_once_and_the_answer_is_kept() {
     for tag in ["none", "granted", "declined"] {
         drop(std::fs::remove_dir_all(marker(tag).parent().unwrap()));
     }
+}
+
+/// An unrelated interface on the portal's path, so its object server answers.
+struct Other;
+
+#[zbus::interface(name = "org.example.Other")]
+impl Other {
+    #[expect(clippy::unused_self, reason = "zbus serves methods on &self")]
+    fn nothing(&self) {}
+}
+
+/// Xfce without xdg-desktop-portal-xapp: the portal answers on the bus but
+/// no backend gives it a Background interface.
+#[tokio::test]
+async fn a_portal_without_background_is_said_unavailable_and_not_remembered() {
+    let Some(bus) = PrivateBus::spawn() else {
+        eprintln!("     (skip) no dbus-daemon to stand a private session bus on");
+        return;
+    };
+    let client = bus.connect().await;
+    let portal = bus.connect().await;
+    portal
+        .object_server()
+        .at("/org/freedesktop/portal/desktop", Other)
+        .await
+        .expect("serve an unrelated interface");
+    portal
+        .request_name("org.freedesktop.portal.Desktop")
+        .await
+        .expect("own the portal name");
+    let command = vec!["myna-desktop".to_owned()];
+    let marker = marker("nobackground");
+    assert!(matches!(
+        request_once_on(&client, &marker, &command).await,
+        Outcome::Unavailable(_)
+    ));
+    assert!(!marker.exists(), "the next start asks again");
+}
+
+/// A portal that owns its name and never replies is not "no backend": the
+/// call gives up and nothing is said about the desktop.
+#[tokio::test]
+async fn a_portal_that_never_replies_gives_up_without_claiming_a_missing_backend() {
+    let Some(bus) = PrivateBus::spawn() else {
+        eprintln!("     (skip) no dbus-daemon to stand a private session bus on");
+        return;
+    };
+    let client = bus.connect().await;
+    let silent = bus.connect().await;
+    silent
+        .request_name("org.freedesktop.portal.Desktop")
+        .await
+        .expect("own the portal name");
+    let command = vec!["myna-desktop".to_owned()];
+    let marker = marker("silent");
+    let outcome = request_once_within(
+        &client,
+        &marker,
+        &command,
+        std::time::Duration::from_millis(300),
+    )
+    .await;
+    assert!(matches!(outcome, Outcome::Failed(_)), "{outcome:?}");
+    assert!(!marker.exists());
 }

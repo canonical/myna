@@ -79,6 +79,8 @@ pub(super) struct Handles {
     /// The portal path's shortcut binding, requested explicitly by Myna
     /// Settings through `RequestShortcut`; Toggle never asks for a bind.
     pub(super) binding: Binding,
+    /// Whether the desktop can start the app at login, said in `Setup`.
+    pub(super) autostart: myna_desktop::autostart::Autostart,
     pub(super) sounds: Sounds,
     /// What `ScanTextModels` notifies.
     pub(super) rescan: Arc<tokio::sync::Notify>,
@@ -104,6 +106,7 @@ impl Handles {
             activity_out: Some(activity_out),
             trigger: ControlTrigger::new(),
             binding: Binding::new(),
+            autostart: myna_desktop::autostart::Autostart::new(),
             sounds: Sounds::spawn(resolved),
             rescan: Arc::default(),
             clipboard: Arc::default(),
@@ -295,6 +298,7 @@ pub(super) async fn run_controller(
     let Handles {
         trigger,
         binding,
+        autostart,
         sounds,
         rescan,
         clipboard,
@@ -373,7 +377,9 @@ pub(super) async fn run_controller(
     let mut controller = match resolved.activation {
         Activation::Stdin => builder.trigger(StdinTrigger::new()).build(),
         Activation::Portal => {
-            portal = Some(portal_activation(&args, pump_bus.as_ref(), &trigger, binding).await);
+            portal = Some(
+                portal_activation(&args, pump_bus.as_ref(), &trigger, binding, autostart).await,
+            );
             builder.trigger(trigger).build()
         }
         Activation::Control => {

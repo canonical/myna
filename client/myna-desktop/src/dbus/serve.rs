@@ -756,8 +756,11 @@ impl DictationObject {
 
     /// `Setup`: where the portal's shortcut stands, as JSON (`shortcut`:
     /// `unbound`, `pending`, `bound`, `declined` or `unavailable`; `trigger`:
-    /// the desktop's description of the key it bound, or null); Settings
-    /// shows its setup row from it. Dictation is not gated on it.
+    /// the desktop's description of the key it bound, or null; `autostart`:
+    /// `unavailable`, present only when the desktop's portal has no
+    /// Background backend to start the app at login); Settings shows its
+    /// setup row and its autostart warning from it. Dictation is not gated
+    /// on it.
     #[zbus(property)]
     fn setup(&self) -> String {
         self.served

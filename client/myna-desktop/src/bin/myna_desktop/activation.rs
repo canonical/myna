@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+use myna_desktop::autostart::Autostart;
 use myna_desktop::dbus::{PropertyValue, SharedBus};
 use myna_desktop::shortcut::control::{ControlTrigger, listen};
 use myna_desktop::shortcut::portal::Binding;
@@ -28,13 +29,14 @@ pub(super) async fn publish_activation(bus: Option<&SharedBus>, value: &str) {
 /// Publish the shortcut's state as the `Setup` property, for Myna Settings,
 /// as it changes. It says nothing about the model: Settings asks the provider
 /// itself, and a timer here would contact an idle one (see `publish_engines`).
-async fn publish_setup(bus: SharedBus, binding: Binding) {
+async fn publish_setup(bus: SharedBus, binding: Binding, autostart: Autostart) {
     let mut status = binding.watch_status();
     let mut trigger = binding.watch_trigger();
+    let mut login = autostart.watch_unavailable();
     loop {
         let shortcut = status.borrow_and_update().as_str();
         let key = trigger.borrow_and_update().clone();
-        let json = serde_json::json!({ "shortcut": shortcut, "trigger": key }).to_string();
+        let json = setup_value(shortcut, key.as_deref(), *login.borrow_and_update()).to_string();
         bus.lock()
             .await
             .set_property("Setup", PropertyValue::Str(json))
@@ -42,7 +44,22 @@ async fn publish_setup(bus: SharedBus, binding: Binding) {
         tokio::select! {
             changed = status.changed() => if changed.is_err() { return },
             changed = trigger.changed() => if changed.is_err() { return },
+            changed = login.changed() => if changed.is_err() { return },
         }
+    }
+}
+
+/// The `Setup` value: the shortcut's state, and `autostart` only when the
+/// desktop turned out unable to start the app at login.
+fn setup_value(
+    shortcut: &str,
+    trigger: Option<&str>,
+    autostart_unavailable: bool,
+) -> serde_json::Value {
+    if autostart_unavailable {
+        serde_json::json!({ "shortcut": shortcut, "trigger": trigger, "autostart": "unavailable" })
+    } else {
+        serde_json::json!({ "shortcut": shortcut, "trigger": trigger })
     }
 }
 
@@ -74,10 +91,15 @@ pub(super) async fn portal_activation(
     pump_bus: Option<&SharedBus>,
     trigger: &ControlTrigger,
     binding: Binding,
+    autostart: Autostart,
 ) -> PortalTask {
     control_activation(args, pump_bus, trigger).await;
     if let Some(bus) = pump_bus {
-        tokio::spawn(publish_setup(SharedBus::clone(bus), binding.clone()));
+        tokio::spawn(publish_setup(
+            SharedBus::clone(bus),
+            binding.clone(),
+            autostart,
+        ));
     }
     let handle = tokio::spawn(myna_desktop::shortcut::portal::serve(
         trigger.poke(),
@@ -117,5 +139,19 @@ pub(super) async fn shutdown_signal() {
     tokio::select! {
         _ = terminate.recv() => {}
         _ = interrupt.recv() => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::setup_value;
+
+    #[test]
+    fn setup_names_autostart_only_when_the_desktop_cannot() {
+        let json = setup_value("bound", Some("Super+T"), false);
+        assert_eq!(json.get("shortcut"), Some(&"bound".into()));
+        assert!(json.get("autostart").is_none());
+        let json = setup_value("unbound", None, true);
+        assert_eq!(json.get("autostart"), Some(&"unavailable".into()));
     }
 }

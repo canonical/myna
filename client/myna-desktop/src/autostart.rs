@@ -10,9 +10,11 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use futures_util::StreamExt;
+use tokio::sync::watch;
 use zbus::Connection;
 use zbus::{OwnedObjectPath, OwnedVariant as OwnedValue, Variant as Value};
 
@@ -22,6 +24,9 @@ const PORTAL_NAME: &str = "org.freedesktop.portal.Desktop";
 const MARKER_FILE: &str = "portal-autostart";
 /// The permission dialog waits for a person.
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(600);
+/// The portal's own reply to the request, before any dialog: a portal that
+/// owns its name but never answers must not hold the call forever.
+pub const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[zbus::proxy(
     interface = "org.freedesktop.portal.Background",
@@ -75,12 +80,59 @@ pub enum Outcome {
     NoPortal,
     /// The portal answered and the answer is kept.
     Answered(Answer),
+    /// The portal is on the bus but has no Background interface to ask: no
+    /// backend of the desktop implements it (Xfce without
+    /// xdg-desktop-portal-xapp), so nothing will start the app at login.
+    Unavailable(String),
     /// The portal could not be asked or did not answer.
     Failed(String),
 }
 
+/// Whether the desktop can start the app at login, as the daemon found out:
+/// what it publishes in `Setup` for Myna Settings to say so.
+#[derive(Clone, Debug)]
+pub struct Autostart {
+    unavailable: Arc<watch::Sender<bool>>,
+}
+
+impl Default for Autostart {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Autostart {
+    pub fn new() -> Self {
+        Self {
+            unavailable: Arc::new(watch::channel(false).0),
+        }
+    }
+
+    /// True once the portal turned out to have no Background interface.
+    pub fn watch_unavailable(&self) -> watch::Receiver<bool> {
+        self.unavailable.subscribe()
+    }
+
+    /// The portal has no Background interface, or has one again.
+    pub fn set_unavailable(&self, unavailable: bool) {
+        self.unavailable.send_replace(unavailable);
+    }
+}
+
+enum AskError {
+    /// The portal refused the Background call itself.
+    Unavailable(String),
+    Other(String),
+}
+
+impl<E: Into<String>> From<E> for AskError {
+    fn from(error: E) -> Self {
+        Self::Other(error.into())
+    }
+}
+
 /// Ask the portal to start `commandline` at login, once.
-pub async fn request_once(commandline: Vec<String>) {
+pub async fn request_once(commandline: Vec<String>, autostart: Autostart) {
     let Some(marker) = marker() else { return };
     if marker.exists() {
         return;
@@ -96,6 +148,10 @@ pub async fn request_once(commandline: Vec<String>) {
         Outcome::Answered(answer) => {
             myna_core::info_log!("autostart", "the portal answered: {}", answer.word().trim());
         }
+        Outcome::Unavailable(error) => {
+            myna_core::info_log!("autostart", "the portal gave no answer: {error}");
+            autostart.set_unavailable(true);
+        }
         Outcome::Failed(error) => {
             myna_core::info_log!("autostart", "the portal gave no answer: {error}");
         }
@@ -109,10 +165,20 @@ pub async fn request_once_on(
     marker: &Path,
     commandline: &[String],
 ) -> Outcome {
+    request_once_within(connection, marker, commandline, CALL_TIMEOUT).await
+}
+
+/// [`request_once_on`] with its own time for the portal's reply to the call.
+pub async fn request_once_within(
+    connection: &Connection,
+    marker: &Path,
+    commandline: &[String],
+    call_timeout: Duration,
+) -> Outcome {
     if marker.exists() {
         return Outcome::Remembered;
     }
-    match ask(connection, commandline).await {
+    match ask(connection, commandline, call_timeout).await {
         Ok(None) => Outcome::NoPortal,
         Ok(Some(answer)) => {
             let written = marker
@@ -124,11 +190,16 @@ pub async fn request_once_on(
                 Err(error) => Outcome::Failed(format!("cannot remember the answer: {error}")),
             }
         }
-        Err(error) => Outcome::Failed(error),
+        Err(AskError::Unavailable(error)) => Outcome::Unavailable(error),
+        Err(AskError::Other(error)) => Outcome::Failed(error),
     }
 }
 
-async fn ask(connection: &Connection, commandline: &[String]) -> Result<Option<Answer>, String> {
+async fn ask(
+    connection: &Connection,
+    commandline: &[String],
+    call_timeout: Duration,
+) -> Result<Option<Answer>, AskError> {
     let dbus = zbus::fdo::DBusProxy::new(connection)
         .await
         .map_err(|e| e.to_string())?;
@@ -153,12 +224,13 @@ async fn ask(connection: &Connection, commandline: &[String]) -> Result<Option<A
     options.insert("autostart", Value::from(true));
     options.insert("background", Value::from(true));
     options.insert("commandline", Value::from(commandline.to_vec()));
-    BackgroundProxy::new(connection)
-        .await
-        .map_err(|e| e.to_string())?
-        .request_background("", options)
+    let background = BackgroundProxy::new(connection)
         .await
         .map_err(|e| e.to_string())?;
+    myna_clock::timeout(call_timeout, background.request_background("", options))
+        .await
+        .map_err(|e| format!("the portal did not reply to the request: {e}"))?
+        .map_err(|e| AskError::Unavailable(e.to_string()))?;
     let signal = myna_clock::timeout(ANSWER_TIMEOUT, responses.next())
         .await
         .map_err(|e| format!("nobody answered the permission dialog: {e}"))?

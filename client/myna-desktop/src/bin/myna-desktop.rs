@@ -798,6 +798,7 @@ fn run_headless(backend_socket: BackendSocket, args: Args, resolved: Resolved) -
     if myna_desktop::adapters::current().kind == myna_core::packaging::Kind::Flatpak {
         rt.spawn(myna_desktop::autostart::request_once(
             myna_desktop::autostart::commandline(std::env::args()),
+            handles.autostart.clone(),
         ));
     }
     let exit = if args.no_dbus {

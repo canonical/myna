@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use tokio::sync::mpsc;
 
+use myna_desktop::autostart::Autostart;
 use myna_desktop::dbus::{PropertyValue, SharedBus};
 use myna_desktop::shortcut::control::ControlTrigger;
 use myna_desktop::shortcut::portal::{Binding, Phase, ShortcutStatus};
@@ -1095,7 +1096,14 @@ async fn both_activation_paths_keep_the_control_socket() {
         ..Default::default()
     };
     let mut trigger = ControlTrigger::new();
-    let portal = portal_activation(&args, Some(&bus), &trigger, Binding::new()).await;
+    let portal = portal_activation(
+        &args,
+        Some(&bus),
+        &trigger,
+        Binding::new(),
+        Autostart::new(),
+    )
+    .await;
     assert_eq!(
         fake.property("Activation"),
         Some(PropertyValue::Str("control".into()))
@@ -1127,6 +1135,42 @@ async fn both_activation_paths_keep_the_control_socket() {
         tokio::time::timeout(Duration::from_secs(1), trigger.next_edge()).await,
         Ok(press)
     );
+}
+
+#[tokio::test]
+async fn setup_says_when_the_desktop_cannot_start_the_app_at_login() {
+    let dir = tempdir::Dir(tmpdir("autostart-unavailable"));
+    let fake = myna_desktop::dbus::FakeBus::new();
+    let bus: SharedBus = Arc::new(tokio::sync::Mutex::new(fake.clone()));
+    let args = Args {
+        control: Some(dir.0.join("portal.sock")),
+        ..Default::default()
+    };
+    let trigger = ControlTrigger::new();
+    let autostart = Autostart::new();
+    let portal = portal_activation(
+        &args,
+        Some(&bus),
+        &trigger,
+        Binding::new(),
+        autostart.clone(),
+    )
+    .await;
+    let says_unavailable = || {
+        matches!(fake.property("Setup"),
+            Some(PropertyValue::Str(json)) if json.contains(r#""autostart":"unavailable""#))
+    };
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(!says_unavailable(), "{:?}", fake.property("Setup"));
+    autostart.set_unavailable(true);
+    for _ in 0..50 {
+        if says_unavailable() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(says_unavailable(), "{:?}", fake.property("Setup"));
+    portal.stop().await;
 }
 
 #[test]
