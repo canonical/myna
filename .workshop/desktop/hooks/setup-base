@@ -37,7 +37,7 @@ apt-retry install --yes --no-install-recommends \
   blueprint-compiler \
   libepoxy-dev \
   libegl-dev \
-  libgl1-mesa-dev \
+  libgl-dev \
   pkg-config \
   ibus \
   fcitx5 \
