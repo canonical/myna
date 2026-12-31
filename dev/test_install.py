@@ -238,7 +238,7 @@ class MachineChecksTest(unittest.TestCase):
         assert "uv-not-installed (uv)" in result.stderr
 
 
-GROUPS = ("Run time", "Install time", "Build time")
+GROUPS = ("Run time", "Install time")
 
 
 def listed(text: str) -> dict[str, set[str]]:
@@ -270,18 +270,20 @@ class PackageListTest(unittest.TestCase):
         wanted = self.packages["Run time"] | (self.packages["Install time"] - {"uv"})
         assert installed == wanted
 
-    def test_the_build_list_is_what_the_workshop_and_the_deb_build_with(self) -> None:
+    def test_the_workshop_builds_with_nothing_the_control_file_lacks(self) -> None:
+        """`make install-build` has one package list: the native deb's Build-Depends."""
         setup = (ROOT / ".workshop/desktop/hooks/setup-base").read_text()
         blocks = re.findall(r"--no-install-recommends((?:[^\n]*\\\n)*[^\n]*)", setup)
         workshop = {p for block in blocks for p in block.replace("\\\n", " ").split()}
-        control = (ROOT / "myna-config-deb/debian/control").read_text()
+        control = (ROOT / "myna-native-deb/debian/control").read_text()
         depends = control.split("Build-Depends:", 1)[1].split("Standards-Version", 1)[0]
-        deb = set(re.findall(r"^\s*(?:Build-Depends:)?\s*([a-z0-9][a-z0-9+.-]+)", depends, re.M))
+        name = r"^\s*(?:Build-Depends:)?\s*([a-z0-9][a-z0-9+.-]+)"
+        declared = set(re.findall(name, depends, re.M))
         tools = {"blueprint-compiler", "cmake", "pkg-config"}
-        building = {p for p in workshop | deb if p.endswith(("-dev", "-dev-bin")) or p in tools}
-        listed_here = self.packages["Build time"]
-        assert not building - listed_here, sorted(building - listed_here)
-        assert not listed_here - {"build-essential"} - workshop - deb
+        building = {p for p in workshop if p.endswith(("-dev", "-dev-bin")) or p in tools}
+        # The fcitx5 addon is built by the myna-config deb, not by `make install-build`.
+        addon = {"cmake", "fcitx5-modules-dev", "libfcitx5core-dev"}
+        assert not building - addon - declared - {"pkg-config"}, sorted(building - addon - declared)
 
     def test_the_deb_depends_on_no_gstreamer_package_the_list_lacks(self) -> None:
         control = (ROOT / "myna-config-deb/debian/control").read_text()
