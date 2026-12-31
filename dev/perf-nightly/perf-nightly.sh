@@ -63,19 +63,13 @@ if [ "${1:-}" = measure ]; then
   sudo -n cpupower frequency-set -g performance >/dev/null
   cd "$TREE"
   # Other work on this machine (Charles' hourly restic backup, a lab VM, a
-  # compile) moves the numbers, and a red from load is worse than none. Sample
-  # every process over 40% CPU that is not the gate's own while it runs; a
-  # run that saw one is thrown away, history row included, and redone.
+  # compile, another lane's leftover daemon) moves the numbers, and a red from
+  # load is worse than none. foreign_load.py names every process outside this
+  # script's tree that uses 10% of a core, whatever its nice value, and every
+  # myna process outside it; a run that saw one is thrown away, history row
+  # included, and redone.
   sampler() {
-    set +e +o pipefail # an empty grep is the quiet case, not an error
-    while :; do
-      # top's second sample is CPU over the last 2 s; ps's pcpu is a lifetime
-      # average, which a brand-new pgrep inflates past any threshold.
-      top -bc -n 2 -d 2 -w 512 |
-        awk '/^top -/{n++} n==2 && $1 ~ /^[0-9]+$/ && $9+0>40 {c=""; for(i=12;i<=NF;i++) c=c" "$i; print $9, $1 c}' |
-        grep -vE "perf_gate|myna.server|myna-desktop|myna-bench|myna.benchmarker|perf stat|perf_session|pipewire|wireplumber|ibus|dbus|Xvfb|gtk|python3? -I|myna transcribe|/release/myna|make perf-gate|top -bc|awk" |
-        sed "s/^/$(date +%T) /" | cut -c1-170 >>"$1"
-    done
+    python3 -I "$TREE/dev/perf-nightly/foreign_load.py" "$$" "$1"
   }
   history=$ROOT/results/perf-history.jsonl
   attempt=$ROOT/results/perf-history.attempt.jsonl

@@ -955,3 +955,13 @@ why = "The argument vector runs the repository's own externalize script through 
 path = "dev/parakeet/fetch_parakeet_onnx.py"
 lint = "S607"
 why = "uv is looked up on PATH, as the other dev scripts do."
+
+[[python.approved]]
+path = "dev/checks/test_perf_foreign_load.py"
+lint = "S603"
+why = "Starts this interpreter with a fixed busy loop at nice 19; no external input."
+
+[[python.approved]]
+path = "dev/checks/test_perf_foreign_load.py"
+lint = "PT009"
+why = "Runs under stdlib python3 -I -m unittest without pytest."
