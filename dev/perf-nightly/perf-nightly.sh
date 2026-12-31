@@ -42,15 +42,16 @@ json.dump(
 PY
 }
 
-# The hourly backup runs at hh:00, and an attempt that meets it is thrown away
-# whole: start only when the last clean run's length fits before the next
-# hour, else wait for hh:03.
+# The hourly backup timer fires at about hh:03:30 and runs 4 to 22 minutes, and
+# an attempt that meets it is thrown away whole: start only when the last clean
+# run's length fits before the next hour, else wait until hh:05, when the
+# backup has begun and the loop on backup.service holds the start back.
 clear_the_hour() {
   local estimate now until_hour
   estimate=$(cat "$ROOT/results/attempt-seconds" 2>/dev/null || echo "${PERF_NIGHTLY_EST_S:-2400}")
   now=$(date +%s)
   until_hour=$((3600 - now % 3600))
-  if [ "$until_hour" -lt $((estimate + 120)) ]; then sleep $((until_hour + 180)); fi
+  if [ "$until_hour" -lt $((estimate + 120)) ]; then sleep $((until_hour + 300)); fi
 }
 
 # `perf-nightly.sh measure` is the part that runs under the exclusive lock.
