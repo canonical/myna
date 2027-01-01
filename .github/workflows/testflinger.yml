@@ -157,6 +157,7 @@ jobs:
           - {suite: soak, platform: amd, queue: 202104-28937}
           - {suite: soak, platform: nvidia, queue: 202202-29946}
           - {suite: soak, platform: intel, queue: 202102-28727}
+          - {suite: soak, platform: arm64, queue: "202204-30166,202204-30167"}
           - {suite: probe, platform: amd, queue: 202104-28937}
           - {suite: probe, platform: arm64, queue: "202204-30166,202204-30167"}
           - {suite: ab, platform: intel, queue: 202102-28727}

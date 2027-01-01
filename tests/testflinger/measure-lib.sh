@@ -54,23 +54,36 @@ measure_packages() {
 # rustup at the Workshop's pin and the channel client/rust-toolchain.toml
 # names, and uv at the Workshop's pin, in the lab user's home.
 measure_toolchains() {
-    [ "$(uname -m)" = x86_64 ] || { echo "the measuring suites pin x86_64 tool downloads" >&2; exit 1; }
-    local rustup rustup_sha uv uv_sha channel
-    rustup=$(pin rust RUSTUP) rustup_sha=$(pin rust RUSTUP_SHA256)
-    uv=$(pin venv UV) uv_sha=$(pin venv UV_SHA256)
+    local rustup rustup_sha uv uv_sha channel triple
+    rustup=$(pin rust RUSTUP) uv=$(pin venv UV)
+    case $(uname -m) in
+        x86_64)
+            triple=x86_64-unknown-linux-gnu
+            rustup_sha=$(pin rust RUSTUP_SHA256) uv_sha=$(pin venv UV_SHA256)
+            ;;
+        aarch64)
+            # The .sha256 files published beside rustup 1.29.1 and uv 0.12.13:
+            # the Workshop hooks pin only the x86_64 downloads.
+            triple=aarch64-unknown-linux-gnu
+            rustup_sha=15f6e4ce9f583b929c996c91562bad6d4454f3281de858b02cdfdef615fac433
+            uv_sha=2eaa5d94f5db7b3a1a092156b9420459e42ab0217d917fe74a876309cef9b5e9
+            [ "$rustup $uv" = "1.29.1 0.12.13" ] || { echo "the aarch64 pins are for rustup 1.29.1 and uv 0.12.13, the hooks say $rustup $uv" >&2; exit 1; }
+            ;;
+        *) echo "no tool pins for $(uname -m)" >&2; exit 1 ;;
+    esac
     channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' "$REPO_DIR/client/rust-toolchain.toml")
     local dl="$LAB_HOME/tmp/dl"
     as_lab_user mkdir -p "$LAB_HOME/tmp" "$dl" "$LAB_HOME/.local/bin"
     if ! as_lab_user cargo --version >/dev/null 2>&1; then
         as_lab_user curl --retry 5 -fsSLo "$dl/rustup-init" \
-            "https://static.rust-lang.org/rustup/archive/$rustup/x86_64-unknown-linux-gnu/rustup-init"
+            "https://static.rust-lang.org/rustup/archive/$rustup/$triple/rustup-init"
         echo "$rustup_sha  $dl/rustup-init" | sha256sum -c -
         as_lab_user chmod +x "$dl/rustup-init"
         as_lab_user "$dl/rustup-init" -y --no-modify-path --profile minimal --default-toolchain "$channel"
     fi
     if ! as_lab_user uv --version >/dev/null 2>&1; then
         as_lab_user curl --retry 5 -fsSLo "$dl/uv.tar.gz" \
-            "https://github.com/astral-sh/uv/releases/download/$uv/uv-x86_64-unknown-linux-gnu.tar.gz"
+            "https://github.com/astral-sh/uv/releases/download/$uv/uv-$triple.tar.gz"
         echo "$uv_sha  $dl/uv.tar.gz" | sha256sum -c -
         as_lab_user tar -xzf "$dl/uv.tar.gz" -C "$LAB_HOME/.local/bin" --strip-components=1
     fi
