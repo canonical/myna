@@ -973,6 +973,24 @@ async def test_a_word_the_region_before_a_pause_cut_with_overlap_omitted_is_reco
 
 
 @pytest.mark.asyncio
+async def test_the_last_word_of_an_utterance_that_ends_at_a_pause_cut_is_recovered():
+    """Nothing is said after the cut, so the decode of the overlap is the only
+    one that can hear a word the decode before the cut missed at its edge."""
+    timeline = [Word(" alpha", 14.0, 14.5), Word(" omega", 15.9, 16.05)]
+    decoder = _EdgeDecoder(timeline, total=17.0, omit_s=0.9)
+    _, transcript = await _run(
+        _speech_audio([(16.0, True), (1.0, False)], chunk_seconds=0.1),
+        decoder,
+        SilenceCut(),
+        cap=65.0,
+        cadence=1_000.0,
+    )
+
+    assert len(decoder.inputs) == 2
+    assert _plain(transcript) == ["alpha", "omega"]
+
+
+@pytest.mark.asyncio
 async def test_a_pause_cut_commits_a_word_that_ends_before_its_last_half_second():
     """Holding it back for the next region, which starts 1 s before the cut,
     leaves it at that decode's edge where a model can miss it (parakeet
