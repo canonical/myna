@@ -37,7 +37,7 @@ on:
         type: boolean
         default: false
       platforms:
-        description: Run only these platforms, space separated (intel amd nvidia arm64 resolute krackan strix-halo); empty runs all
+        description: Run only these platforms, space separated (intel amd nvidia arm64 gb10 orin resolute krackan strix-halo); empty runs all
         default: ""
       job_status:
         description: Print the state of this Testflinger job and its queue (read only); pair with suites "none"
@@ -46,7 +46,7 @@ on:
         description: Cancel this Testflinger job id (an orphan holding a machine); pair with suites "none"
         default: ""
       suites:
-        description: Run only these suites, space separated (accuracy continuity npu gpu latency soak ab probe); empty runs accuracy, continuity and npu
+        description: Run only these suites, space separated (accuracy continuity npu gpu latency soak ab probe nvarm); empty runs accuracy, continuity and npu
         default: ""
       soak_engine:
         description: soak - the backend (parakeet or whisper)
@@ -157,6 +157,8 @@ jobs:
           - {suite: ab, platform: intel, queue: 202102-28727}
           - {suite: ab, platform: amd, queue: 202104-28937}
           - {suite: ab, platform: nvidia, queue: 202202-29946}
+          - {suite: nvarm, platform: gb10, queue: 202505-36730}
+          - {suite: nvarm, platform: orin, queue: 202506-36866}
           - {suite: continuity, platform: resolute, queue: ""}
           - {suite: npu, platform: krackan, queue: 202502-36318}
           - {suite: npu, platform: strix-halo, queue: 202507-37016}

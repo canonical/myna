@@ -6,7 +6,7 @@
 # TESTFLINGER_SECRET_KEY set. A failed or interrupted run cancels the job so
 # it does not hold the machine.
 #
-# Usage: submit.sh QUEUE[,QUEUE...] accuracy|continuity|npu|latency|gpu|soak|ab|probe
+# Usage: submit.sh QUEUE[,QUEUE...] accuracy|continuity|npu|latency|gpu|soak|ab|probe|nvarm
 # Several queues are alternatives, best first: a queue whose agents are all
 # reserved or offline is skipped at once, a busy one after BUSY_WAIT_SECS,
 # and a machine that fails to provision hands the job to the next. When none
@@ -36,6 +36,7 @@ case $SUITE in
     soak) DISTRO=noble ;;
     ab) DISTRO=noble ;;
     probe) DISTRO=noble ;;
+    nvarm) DISTRO=noble ;;
     *) echo "unknown suite $SUITE" >&2; exit 2 ;;
 esac
 # Inside $HOME: the testflinger-cli snap cannot read /tmp.
@@ -212,6 +213,10 @@ if [ "$SUITE" = npu ]; then
 fi
 if [ "$SUITE" = gpu ] && [ -n "${TESTFLINGER_SKIP_PROVISION:-}" ]; then
     # Script iteration: keep the driver and session the last run installed.
+    PROVISION="skip: true"
+fi
+if [ "$SUITE" = nvarm ]; then
+    # The arm64 NVIDIA boards are shared and come with their vendor image: look, never reinstall.
     PROVISION="skip: true"
 fi
 if [ "$SUITE" = soak ] || [ "$SUITE" = ab ]; then
