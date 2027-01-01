@@ -20,7 +20,7 @@ as_user() {
 }
 
 # Laptops default to s2idle; S3 is what the ticket means, when the firmware has it.
-grep -qw deep /sys/power/mem_sleep && echo deep > /sys/power/mem_sleep || true
+if grep -qw deep /sys/power/mem_sleep; then echo deep > /sys/power/mem_sleep; fi
 {
     echo "mem_sleep: $(cat /sys/power/mem_sleep)"
     echo "state: $(cat /sys/power/state)"
