@@ -426,3 +426,30 @@ def test_a_host_without_cache_topology_sets_no_pin(tmp_path):
 
 def test_cpu_lists_expand_ranges_and_singles():
     assert perf_gate.cpu_list("0-2,5,8-9") == {0, 1, 2, 5, 8, 9}
+
+
+def test_the_long_dictation_clip_ends_with_its_last_word():
+    import numpy as np
+
+    rate = 16000
+    speech = (np.random.default_rng(1).standard_normal(rate) * 0.05 * 32768).astype(np.int16)
+    room = np.zeros(rate * 2, np.int16)
+    pcm = np.concatenate([speech, room]).tobytes()
+
+    trimmed = perf_gate.trim_silence_end(pcm)
+
+    kept = len(trimmed) // 2
+    assert rate <= kept <= rate + round(perf_gate.SPEECH_KEEP_S * rate) + 320
+    assert perf_gate.trim_silence_end(room.tobytes()) == room.tobytes()
+
+
+def test_only_the_long_batch_journey_speaks_the_trimmed_clip():
+    corpus = perf_gate.Corpus(
+        *(Path(n) for n in ("short", "file", "full", "brief", "utterance", "trimmed"))
+    )
+
+    spoken = {n: perf_gate.dictation_manifest(n, corpus) for n in perf_gate.JOURNEYS}
+
+    assert spoken["dictation-batch-long"] == Path("trimmed")
+    assert spoken["dictation-batch"] == Path("brief")
+    assert spoken["dictation-streaming"] == Path("full")
