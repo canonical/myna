@@ -98,8 +98,14 @@ MEMORY_METRIC = "cgroup-anon-polled"
 # runs of one build: the median of five is steadier than of three.
 TRANSCRIBE_REPEATS = 5
 # The dictation-batch clip: under the 30 s the batch loop arms its pause cut at,
-# so a stop never meets a cut; dictation-batch-long keeps the 31 s clip that does.
+# so a stop never meets a cut. dictation-batch-long speaks the 30 s clip with the
+# silence after its last word cut off: the journey stops 0.3 s after the audio,
+# under the 0.5 s of silence that cuts, so the decode of a cut never races the
+# stop (a stop 0.5 s after a cut swung the row between 55 and 150 ms).
 DICTATION_SHORT_S = 12.0
+SPEECH_FRAME_S = 0.02
+SPEECH_RMS = 0.01
+SPEECH_KEEP_S = 0.05
 SESSION_TIMEOUT_S = 900
 CLIENT_JOURNEYS = {
     "dictation-streaming",
@@ -557,6 +563,23 @@ class Corpus(NamedTuple):
     dictation: Path
     dictation_short: Path
     utterance: Path
+    dictation_long: Path
+
+
+def trim_silence_end(pcm: bytes) -> bytes:
+    """``pcm`` (16 kHz mono s16le) up to SPEECH_KEEP_S after its last 20 ms
+    frame whose RMS reaches SPEECH_RMS: the clip's trailing room tone goes."""
+    import numpy as np
+
+    frame = round(SPEECH_FRAME_S * 16000)
+    samples = np.frombuffer(pcm, dtype=np.int16).astype(np.float64) / 32768
+    frames = len(samples) // frame
+    rms = np.sqrt((samples[: frames * frame].reshape(frames, frame) ** 2).mean(axis=1))
+    loud = np.flatnonzero(rms >= SPEECH_RMS)
+    if not len(loud):
+        return pcm
+    end = min(len(samples), (int(loud[-1]) + 1) * frame + round(SPEECH_KEEP_S * 16000))
+    return pcm[: end * 2]
 
 
 def corpus(
@@ -579,9 +602,17 @@ def corpus(
     utterance_manifest = out / "utterance.json"
     dictation = out / "audio/dictation.wav"
     dictation_short = out / "audio/dictation-short.wav"
+    dictation_long = out / "audio/dictation-long.wav"
     if not all(
         p.exists()
-        for p in (short_manifest, long_manifest, utterance_manifest, dictation, dictation_short)
+        for p in (
+            short_manifest,
+            long_manifest,
+            utterance_manifest,
+            dictation,
+            dictation_short,
+            dictation_long,
+        )
     ):
         for clip in short:
             link = out / clip["path"]
@@ -620,6 +651,11 @@ def corpus(
             w.setsampwidth(2)
             w.setframerate(16000)
             w.writeframes(b"".join(spoken))
+        with wave.open(str(dictation_long), "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(16000)
+            w.writeframes(trim_silence_end(b"".join(spoken)))
         with wave.open(str(joined), "wb") as w:
             w.setnchannels(1)
             w.setsampwidth(2)
@@ -654,7 +690,14 @@ def corpus(
         ):
             name.write_text(json.dumps({**head, "clips": items}))
             stamp_corpus(name)
-    return Corpus(short_manifest, long_manifest, dictation, dictation_short, utterance_manifest)
+    return Corpus(
+        short_manifest,
+        long_manifest,
+        dictation,
+        dictation_short,
+        utterance_manifest,
+        dictation_long,
+    )
 
 
 # -- running ---------------------------------------------------------------------
@@ -1006,8 +1049,13 @@ def report(history: Path, out: Path) -> None:
 
 
 def dictation_manifest(name: str, manifests: Any) -> Path:
-    """The utterance a dictation journey speaks: the short clip never meets a cut."""
-    return manifests.dictation_short if name == "dictation-batch" else manifests.dictation
+    """The utterance a dictation journey speaks: the short clip never meets a cut,
+    and the long one ends with its last word so the stop cannot meet one."""
+    if name == "dictation-batch":
+        return manifests.dictation_short
+    if name == "dictation-batch-long":
+        return manifests.dictation_long
+    return manifests.dictation
 
 
 def measure(
