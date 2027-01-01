@@ -560,13 +560,13 @@ sideload() {
 # Only the myna-config deb: HEAD's, or the edge PPA's.
 install_deb_only() {
     wait_snapd_idle "$TRY"
+    local log
     if [ -z "$HEAD_DEB" ]; then
-        lxc exec "$TRY" -- env DEBIAN_FRONTEND=noninteractive bash -c \
-            'add-apt-repository -y -u ppa:charles05/myna-edge >/dev/null && apt-get install -y -qq myna-config' \
-            || die "installing myna-config from the PPA failed"
+        log=$(lxc exec "$TRY" -- env DEBIAN_FRONTEND=noninteractive bash -c \
+            'add-apt-repository -y -u ppa:charles05/myna-edge && apt-get install -y -qq myna-config' 2>&1) \
+            || { echo "$log" >&2; die "installing myna-config from the PPA failed"; }
     else
         lxc file push "$TRY_DIR/deb-$REL${DEB_TAG:+-$DEB_TAG}/myna-config.deb" "$TRY/root/myna-config.deb"
-        local log
         log=$(lxc exec "$TRY" -- env DEBIAN_FRONTEND=noninteractive bash -c \
             'apt-get update -qq && apt-get install -y -qq --allow-downgrades /root/myna-config.deb' 2>&1) \
             || { echo "$log" >&2; die "installing the deb failed"; }
