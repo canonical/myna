@@ -1,0 +1,315 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the PACKAGE package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: PACKAGE VERSION\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-22 14:29+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: Automatically generated\n"
+"Language-Team: none\n"
+"Language: lo\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: ../myna-providers/src/indicator.rs:74
+msgid "Loading model…"
+msgstr ""
+
+#: ../myna-providers/src/indicator.rs:75 ../myna-providers/src/activity.rs:298
+msgid "Listening"
+msgstr ""
+
+#: ../myna-providers/src/indicator.rs:76 ../myna-providers/src/activity.rs:153
+#: ../myna-providers/src/activity.rs:299
+msgid "Transcribing"
+msgstr ""
+
+#: ../myna-providers/src/indicator.rs:77
+msgid "Finishing"
+msgstr ""
+
+#: ../myna-providers/src/indicator.rs:81
+#, c-format
+msgid "Error: %s"
+msgstr ""
+
+#: src/indicator/notify.rs:141
+msgid "🎤 Dictation: listening"
+msgstr ""
+
+#: src/indicator/notify.rs:142
+msgid "Speak now. Press your shortcut again to stop."
+msgstr ""
+
+#: src/indicator/notify.rs:145
+msgid "💬 Dictation: transcribing"
+msgstr ""
+
+#: src/indicator/notify.rs:146
+msgid "Converting speech to text…"
+msgstr ""
+
+#: src/indicator/notify.rs:149
+msgid "⏳ Dictation: finishing"
+msgstr ""
+
+#: src/indicator/notify.rs:150
+msgid "Inserting the final text…"
+msgstr ""
+
+#: src/indicator/notify.rs:153
+msgid "⚠️ Dictation error"
+msgstr ""
+
+#: ../myna-providers/src/controller/mod.rs:644
+msgid "Text field closed"
+msgstr ""
+
+#: ../myna-providers/src/controller/mod.rs:652
+msgid "Dictation cancelled"
+msgstr ""
+
+#: ../myna-providers/src/controller/state.rs:160
+#: ../myna-providers/src/controller/state.rs:447
+msgid "Focus lost"
+msgstr ""
+
+#: ../myna-providers/src/controller/state.rs:164
+msgid "No speech detected"
+msgstr ""
+
+#: ../myna-providers/src/controller/state.rs:169
+msgid "Background noise is high"
+msgstr ""
+
+#: ../myna-providers/src/controller/state.rs:445
+msgid "Password field skipped"
+msgstr ""
+
+#: ../myna-providers/src/controller/state.rs:446
+msgid "No text field focused"
+msgstr ""
+
+#: ../myna-providers/src/controller/state.rs:448
+msgid "Typing unavailable"
+msgstr ""
+
+#: ../myna-providers/src/controller/state.rs:449
+msgid "Typing failed"
+msgstr ""
+
+#: ../myna-providers/src/deliver.rs:144
+msgid "Not copied: Myna cannot reach the clipboard"
+msgstr ""
+
+#: ../myna-providers/src/deliver.rs:147
+msgid "Not copied: the desktop did not take the text"
+msgstr ""
+
+#: ../myna-providers/src/deliver.rs:190
+msgid ""
+"Not spoken: no voices are set up. Install or connect them in Myna Settings"
+msgstr ""
+
+#: ../myna-providers/src/deliver.rs:193
+msgid "Not spoken: no voice reads this language. Add one in Myna Settings"
+msgstr ""
+
+#: ../myna-providers/src/deliver.rs:196
+msgid "Not spoken: Myna cannot reach the speech service"
+msgstr ""
+
+#: ../myna-providers/src/deliver.rs:199
+msgid "Not spoken: the speech service did not take the text"
+msgstr ""
+
+#. TRANSLATORS: {file} is a file's name.
+#: ../myna-providers/src/deliver.rs:217
+msgid ""
+"Not saved: {file} was moved or deleted. Choose a file again in this setup"
+msgstr ""
+
+#. TRANSLATORS: {file} is a file's name.
+#: ../myna-providers/src/deliver.rs:220
+msgid ""
+"Not saved: Myna is not allowed to write to {file}. Choose it again in this "
+"setup"
+msgstr ""
+
+#: ../myna-providers/src/deliver.rs:223
+msgid "Not saved: Myna lost access to your files and is reconnecting"
+msgstr ""
+
+#: ../myna-providers/src/deliver.rs:228
+msgid "Not saved: there is no space left on the disk"
+msgstr ""
+
+#. TRANSLATORS: {file} is a file's name.
+#: ../myna-providers/src/deliver.rs:231
+msgid "Not saved: {file} could not be written"
+msgstr ""
+
+#: ../myna-providers/src/pipeline/mod.rs:558
+msgid ""
+"{step} needs {component} installed, so the words show as they were heard"
+msgstr ""
+
+#: ../myna-providers/src/pipeline/mod.rs:566
+msgid "A step cannot run here, so the words show as they were heard"
+msgstr ""
+
+#: ../myna-providers/src/pipeline/mod.rs:570
+msgid "A step is not answering, so the words show as they were heard"
+msgstr ""
+
+#: ../myna-providers/src/pipeline/mod.rs:628
+msgid "Clipboard"
+msgstr ""
+
+#: ../myna-providers/src/pipeline/mod.rs:639
+msgid "Read aloud"
+msgstr ""
+
+#: ../myna-providers/src/pipeline/mod.rs:686
+msgid "Cancelled"
+msgstr ""
+
+#: ../myna-providers/src/pipeline/mod.rs:688
+msgid "No speech found"
+msgstr ""
+
+#: ../myna-providers/src/activity.rs:130
+msgid "{n} hour"
+msgid_plural "{n} hours"
+msgstr[0] ""
+msgstr[1] ""
+
+#: ../myna-providers/src/activity.rs:133
+msgid "{n} minute"
+msgid_plural "{n} minutes"
+msgstr[0] ""
+msgstr[1] ""
+
+#: ../myna-providers/src/activity.rs:136
+msgid "{n} second"
+msgid_plural "{n} seconds"
+msgstr[0] ""
+msgstr[1] ""
+
+#: ../myna-providers/src/activity.rs:151
+msgid "Running {name}"
+msgstr ""
+
+#: ../myna-providers/src/activity.rs:152
+msgid "Delivering to {name}"
+msgstr ""
+
+#: ../myna-providers/src/activity.rs:160 ../myna-providers/src/activity.rs:178
+msgid "Press Escape to skip it."
+msgstr ""
+
+#: ../myna-providers/src/activity.rs:163
+msgid "Press Escape twice to cancel."
+msgstr ""
+
+#: ../myna-providers/src/activity.rs:177 ../myna-providers/src/activity.rs:192
+msgid "Still running {name}"
+msgstr ""
+
+#: ../myna-providers/src/activity.rs:181 ../myna-providers/src/activity.rs:193
+msgid "Still delivering to {name}"
+msgstr ""
+
+#: ../myna-providers/src/activity.rs:194
+msgid "Still transcribing"
+msgstr ""
+
+#: ../myna-providers/src/activity.rs:202
+msgid "{n} percent"
+msgstr ""
+
+#: ../myna-providers/src/activity.rs:210
+msgid "{name} finished"
+msgstr ""
+
+#: ../myna-providers/src/activity.rs:211
+msgid "{name} did not finish"
+msgstr ""
+
+#: ../myna-providers/src/activity.rs:212
+msgid "{name} skipped"
+msgstr ""
+
+#: ../myna-providers/src/activity.rs:213
+msgid "Delivered to {name}"
+msgstr ""
+
+#: ../myna-providers/src/activity.rs:214
+msgid "Could not deliver to {name}"
+msgstr ""
+
+#: ../myna-providers/src/activity.rs:216
+msgid "Transcribing finished"
+msgstr ""
+
+#: ../myna-providers/src/activity.rs:520
+msgid "Esc to skip"
+msgstr ""
+
+#: ../myna-providers/src/files.rs:449
+msgid "Speakers were not labelled: the speech model gives no word timings"
+msgstr ""
+
+#: ../myna-providers/src/files.rs:453
+msgid "Identifying speakers"
+msgstr ""
+
+#: ../myna-providers/src/files.rs:466
+msgid "Speakers were not labelled: speaker identification failed"
+msgstr ""
+
+#: ../myna-providers/src/files.rs:476
+msgid "Speakers were not labelled: speaker identification is not installed"
+msgstr ""
+
+#: ../myna-providers/src/files.rs:485 src/captions/follow.rs:841
+msgid "This setup needs {model}, which is not connected."
+msgstr ""
+
+#: src/captions/mod.rs:282
+msgid "Captions do not listen to a microphone yet."
+msgstr ""
+
+#: src/captions/mod.rs:284
+msgid "A file is not something captions can follow."
+msgstr ""
+
+#: src/dbus/captions_view.rs:20
+msgid "Turn Off"
+msgstr ""
+
+#: src/dbus/captions_view.rs:21
+msgid "Turn these captions off, also in Myna Settings"
+msgstr ""
+
+#: src/dbus/captions_view.rs:22
+msgid "Hide until the next sound"
+msgstr ""
+
+#: src/dbus/captions_view.rs:23
+msgid "Captions are off. Turn them on again in Myna Settings."
+msgstr ""
+
+#: src/captions/follow.rs:327
+msgid "Waiting for {source} to play."
+msgstr ""
+
+#: src/captions_speech.rs:228
+msgid "Read aloud stopped: the voice cannot keep up with the captions"
+msgstr ""
