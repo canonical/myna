@@ -21,6 +21,8 @@
 # (tests/testflinger/chain-soak.sh); `ab` is A B A B of two refs on one
 # machine through the perf gate's journeys, with the verdict of which metrics
 # moved beyond their own noise (tests/testflinger/ab.sh). Never nightly.
+# `suspend` is dispatched by hand too: continuity's machine and snaps, a real
+# suspend to RAM with rtcwake mid-dictation (tests/testflinger/suspend.py).
 name: Testflinger
 
 on:
@@ -46,7 +48,7 @@ on:
         description: Cancel this Testflinger job id (an orphan holding a machine); pair with suites "none"
         default: ""
       suites:
-        description: Run only these suites, space separated (accuracy continuity npu gpu latency soak ab probe); empty runs accuracy, continuity and npu
+        description: Run only these suites, space separated (accuracy continuity suspend npu gpu latency soak ab probe); empty runs accuracy, continuity and npu
         default: ""
       soak_engine:
         description: soak - the backend (parakeet or whisper)
@@ -158,6 +160,7 @@ jobs:
           - {suite: ab, platform: amd, queue: 202104-28937}
           - {suite: ab, platform: nvidia, queue: 202202-29946}
           - {suite: continuity, platform: resolute, queue: ""}
+          - {suite: suspend, platform: resolute, queue: ""}
           - {suite: npu, platform: krackan, queue: 202502-36318}
           - {suite: npu, platform: strix-halo, queue: 202507-37016}
     # Suites may queue for the same machine, so one waits out the other. A
