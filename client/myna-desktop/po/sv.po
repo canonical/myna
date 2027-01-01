@@ -5,112 +5,347 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: PACKAGE VERSION\n"
+"Project-Id-Version: myna-desktop\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-09-16 21:37+0100\n"
-"PO-Revision-Date: 2026-10-06 14:49+0000\n"
-"Last-Translator: Daniel Nylander <yeagersthlm@gmail.com>\n"
-"Language-Team: Swedish <https://hosted.weblate.org/projects/ubuntu-desktop-"
-"translations/myna-desktop/sv/>\n"
+"POT-Creation-Date: 2026-12-29 00:12+0000\n"
+"PO-Revision-Date: 2027-01-01 07:07+0000\n"
+"Last-Translator: Swedish translation contributors\n"
+"Language-Team: Swedish <https://hosted.weblate.org/projects/ubuntu-desktop-translations/myna-desktop/sv/>\n"
 "Language: sv\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=2; plural=n != 1;\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "X-Generator: Weblate 2026.10.1.dev0\n"
 
-#: src/indicator/mod.rs:84
-msgid "Loading model…"
-msgstr "Läser in modell…"
-
-#: src/indicator/mod.rs:85
+#: ../myna-providers/src/indicator.rs:77 ../myna-providers/src/activity.rs:299
 msgid "Listening"
 msgstr "Lyssnar"
 
-#: src/indicator/mod.rs:86
+#: ../myna-providers/src/indicator.rs:78 ../myna-providers/src/activity.rs:154
+#: ../myna-providers/src/activity.rs:300
 msgid "Transcribing"
 msgstr "Transkriberar"
 
-#: src/indicator/mod.rs:87
+#: ../myna-providers/src/indicator.rs:79
 msgid "Finishing"
 msgstr "Avslutar"
 
-#: src/indicator/mod.rs:91
+#: ../myna-providers/src/indicator.rs:83
 #, c-format
 msgid "Error: %s"
 msgstr "Fel: %s"
 
-#: src/indicator/notify.rs:60
+#: src/indicator/notify.rs:141
 msgid "🎤 Dictation: listening"
 msgstr "🎤 Diktering: lyssnar"
 
-#: src/indicator/notify.rs:61
-msgid "Speak now — tap your shortcut again to stop."
-msgstr "Tala nu - peka på din genväg igen för att stoppa."
+#: src/indicator/notify.rs:142
+msgid "Speak now. Press your shortcut again to stop."
+msgstr "Tala nu. Tryck på genvägen igen för att stoppa."
 
-#: src/indicator/notify.rs:64
+#: src/indicator/notify.rs:145
 msgid "💬 Dictation: transcribing"
 msgstr "💬 Diktering: transkriberar"
 
-#: src/indicator/notify.rs:65
+#: src/indicator/notify.rs:146
 msgid "Converting speech to text…"
 msgstr "Konverterar tal till text…"
 
-#: src/indicator/notify.rs:68
+#: src/indicator/notify.rs:149
 msgid "⏳ Dictation: finishing"
 msgstr "⏳ Diktering: avslutar"
 
-#: src/indicator/notify.rs:69
+#: src/indicator/notify.rs:150
 msgid "Inserting the final text…"
 msgstr "Infogar den färdiga texten…"
 
-#: src/indicator/notify.rs:72
+#: src/indicator/notify.rs:153
 msgid "⚠️ Dictation error"
 msgstr "⚠️ Fel vid diktering"
 
-#: src/controller.rs:209 src/controller.rs:832 src/inject/mod.rs:61
+#: ../myna-providers/src/controller/mod.rs:668
+msgid "Text field closed"
+msgstr "Textfältet stängdes"
+
+#: ../myna-providers/src/controller/mod.rs:676
+msgid "Dictation cancelled"
+msgstr "Dikteringen avbröts"
+
+#: ../myna-providers/src/controller/state.rs:160
+#: ../myna-providers/src/controller/state.rs:447
 msgid "Focus lost"
 msgstr "Fokus förlorades"
 
-#: src/controller.rs:211
+#: ../myna-providers/src/controller/state.rs:164
 msgid "No speech detected"
 msgstr "Inget tal upptäcktes"
 
-#: src/controller.rs:213
+#: ../myna-providers/src/controller/state.rs:169
 msgid "Background noise is high"
 msgstr "Bakgrundsljudet är kraftigt"
 
-#: src/controller.rs:763
-msgid "Dictation target closed"
-msgstr "Dikteringsdestination stängd"
+#: ../myna-providers/src/controller/state.rs:445
+msgid "Password field skipped"
+msgstr "Lösenordsfältet hoppades över"
 
-#: src/controller.rs:828
-msgid "Refusing to type into a password field"
-msgstr "Tillåter inte inmatning i ett lösenordsfält"
-
-#: src/controller.rs:829
-msgid "No text field is focused"
+#: ../myna-providers/src/controller/state.rs:446
+msgid "No text field focused"
 msgstr "Inget textfält har fokus"
 
-#: src/shortcut/retry.rs:282
+#: ../myna-providers/src/controller/state.rs:448
+msgid "Typing unavailable"
+msgstr "Inmatning är inte tillgänglig"
+
+#: ../myna-providers/src/controller/state.rs:449
+msgid "Typing failed"
+msgstr "Inmatningen misslyckades"
+
+#: ../myna-providers/src/deliver.rs:144
+msgid "Not copied: Myna cannot reach the clipboard"
+msgstr "Inte kopierat: Myna kan inte nå urklipp"
+
+#: ../myna-providers/src/deliver.rs:147
+msgid "Not copied: the desktop did not take the text"
+msgstr "Inte kopierat: skrivbordet tog inte emot texten"
+
+#: ../myna-providers/src/deliver.rs:190
+msgid ""
+"Not spoken: no voices are set up. Install or connect them in Myna Settings"
+msgstr ""
+"Inte uppläst: inga röster är konfigurerade. Installera eller anslut dem i "
+"Myna-inställningar"
+
+#: ../myna-providers/src/deliver.rs:193
+msgid "Not spoken: no voice reads this language. Add one in Myna Settings"
+msgstr ""
+"Inte uppläst: ingen röst läser det här språket. Lägg till en i Myna-"
+"inställningar"
+
+#: ../myna-providers/src/deliver.rs:196
+msgid "Not spoken: Myna cannot reach the speech service"
+msgstr "Inte uppläst: Myna kan inte nå taltjänsten"
+
+#: ../myna-providers/src/deliver.rs:199
+msgid "Not spoken: the speech service did not take the text"
+msgstr "Inte uppläst: taltjänsten tog inte emot texten"
+
+#. TRANSLATORS: {file} is a file's name.
+#: ../myna-providers/src/deliver.rs:217
+msgid ""
+"Not saved: {file} was moved or deleted. Choose a file again in this setup"
+msgstr ""
+"Inte sparat: {file} flyttades eller togs bort. Välj en fil igen i den här "
+"konfigurationen"
+
+#. TRANSLATORS: {file} is a file's name.
+#: ../myna-providers/src/deliver.rs:220
+msgid ""
+"Not saved: Myna is not allowed to write to {file}. Choose it again in this "
+"setup"
+msgstr ""
+"Inte sparat: Myna får inte skriva till {file}. Välj den igen i den här "
+"konfigurationen"
+
+#: ../myna-providers/src/deliver.rs:223
+msgid "Not saved: Myna lost access to your files and is reconnecting"
+msgstr ""
+"Inte sparat: Myna förlorade åtkomsten till dina filer och återansluter"
+
+#: ../myna-providers/src/deliver.rs:228
+msgid "Not saved: there is no space left on the disk"
+msgstr "Inte sparat: det finns inget utrymme kvar på disken"
+
+#. TRANSLATORS: {file} is a file's name.
+#: ../myna-providers/src/deliver.rs:231
+msgid "Not saved: {file} could not be written"
+msgstr "Inte sparat: det gick inte att skriva till {file}"
+
+#: ../myna-providers/src/pipeline/mod.rs:570
+msgid ""
+"{step} needs {component} installed, so the words show as they were heard"
+msgstr ""
+"{step} kräver att {component} är installerad, så orden visas så som de "
+"hördes"
+
+#: ../myna-providers/src/pipeline/mod.rs:578
+msgid "A step cannot run here, so the words show as they were heard"
+msgstr "Ett steg kan inte köras här, så orden visas så som de hördes"
+
+#: ../myna-providers/src/pipeline/mod.rs:582
+msgid "A step is not answering, so the words show as they were heard"
+msgstr "Ett steg svarar inte, så orden visas så som de hördes"
+
+#: ../myna-providers/src/pipeline/mod.rs:646
+msgid "Clipboard"
+msgstr "Urklipp"
+
+#: ../myna-providers/src/pipeline/mod.rs:657
+msgid "Read aloud"
+msgstr "Läs upp"
+
+#: ../myna-providers/src/pipeline/mod.rs:704
+msgid "Cancelled"
+msgstr "Avbrutet"
+
+#: ../myna-providers/src/pipeline/mod.rs:707
+msgid "Stopped before the speech model answered; nothing was saved"
+msgstr "Stoppades innan talmodellen svarade. Ingenting sparades"
+
+#: ../myna-providers/src/pipeline/mod.rs:709
+msgid "No speech found"
+msgstr "Inget tal hittades"
+
+#: ../myna-providers/src/activity.rs:131
+msgid "{n} hour"
+msgid_plural "{n} hours"
+msgstr[0] "{n} timme"
+msgstr[1] "{n} timmar"
+
+#: ../myna-providers/src/activity.rs:134
+msgid "{n} minute"
+msgid_plural "{n} minutes"
+msgstr[0] "{n} minut"
+msgstr[1] "{n} minuter"
+
+#: ../myna-providers/src/activity.rs:137
+msgid "{n} second"
+msgid_plural "{n} seconds"
+msgstr[0] "{n} sekund"
+msgstr[1] "{n} sekunder"
+
+#: ../myna-providers/src/activity.rs:152
+msgid "Running {name}"
+msgstr "Kör {name}"
+
+#: ../myna-providers/src/activity.rs:153
+msgid "Delivering to {name}"
+msgstr "Levererar till {name}"
+
+#: ../myna-providers/src/activity.rs:161 ../myna-providers/src/activity.rs:179
+msgid "Press Escape to skip it."
+msgstr "Tryck på Escape för att hoppa över det."
+
+#: ../myna-providers/src/activity.rs:164
+msgid "Press Escape twice to cancel."
+msgstr "Tryck två gånger på Escape för att avbryta."
+
+#: ../myna-providers/src/activity.rs:178 ../myna-providers/src/activity.rs:193
+msgid "Still running {name}"
+msgstr "Kör fortfarande {name}"
+
+#: ../myna-providers/src/activity.rs:182 ../myna-providers/src/activity.rs:194
+msgid "Still delivering to {name}"
+msgstr "Levererar fortfarande till {name}"
+
+#: ../myna-providers/src/activity.rs:195
+msgid "Still transcribing"
+msgstr "Transkriberar fortfarande"
+
+#: ../myna-providers/src/activity.rs:203
+msgid "{n} percent"
+msgstr "{n} procent"
+
+#: ../myna-providers/src/activity.rs:211
+msgid "{name} finished"
+msgstr "{name} slutfört"
+
+#: ../myna-providers/src/activity.rs:212
+msgid "{name} did not finish"
+msgstr "{name} slutfördes inte"
+
+#: ../myna-providers/src/activity.rs:213
+msgid "{name} skipped"
+msgstr "{name} hoppades över"
+
+#: ../myna-providers/src/activity.rs:214
+msgid "Delivered to {name}"
+msgstr "Levererat till {name}"
+
+#: ../myna-providers/src/activity.rs:215
+msgid "Could not deliver to {name}"
+msgstr "Det gick inte att leverera till {name}"
+
+#: ../myna-providers/src/activity.rs:217
+msgid "Transcribing finished"
+msgstr "Transkriberingen är klar"
+
+#: ../myna-providers/src/activity.rs:521
+msgid "Esc to skip"
+msgstr "Esc för att hoppa över"
+
+#: ../myna-providers/src/files.rs:493
+msgid "Speakers were not labelled: the speech model gives no word timings"
+msgstr "Talarna märktes inte: talmodellen ger inga tidsangivelser för orden"
+
+#: ../myna-providers/src/files.rs:497
+msgid "Identifying speakers"
+msgstr "Identifierar talare"
+
+#: ../myna-providers/src/files.rs:510
+msgid "Speakers were not labelled: speaker identification failed"
+msgstr "Talarna märktes inte: talaridentifieringen misslyckades"
+
+#: ../myna-providers/src/files.rs:520
+msgid "Speakers were not labelled: speaker identification is not installed"
+msgstr "Talarna märktes inte: talaridentifiering är inte installerad"
+
+#: ../myna-providers/src/files.rs:529 src/captions/follow.rs:839
+msgid "This setup needs {model}, which is not connected."
+msgstr "Den här konfigurationen kräver {model}, som inte är ansluten."
+
+#: src/captions/mod.rs:282
+msgid "Captions do not listen to a microphone yet."
+msgstr "Undertexter lyssnar ännu inte på en mikrofon."
+
+#: src/captions/mod.rs:284
+msgid "A file is not something captions can follow."
+msgstr "En fil är inget som undertexterna kan följa."
+
+#: src/dbus/captions_view.rs:20
+msgid "Turn Off"
+msgstr "Stäng av"
+
+#: src/dbus/captions_view.rs:21
+msgid "Turn these captions off, also in Myna Settings"
+msgstr "Stäng av dessa undertexter, även i Myna-inställningar"
+
+#: src/dbus/captions_view.rs:22
+msgid "Hide until the next sound"
+msgstr "Dölj tills nästa ljud"
+
+#: src/dbus/captions_view.rs:23
+msgid "Captions are off. Turn them on again in Myna Settings."
+msgstr "Undertexter är avstängda. Aktivera dem igen i Myna-inställningar."
+
+#: src/captions/follow.rs:327
+msgid "Waiting for {source} to play."
+msgstr "Väntar på att {source} ska spelas upp."
+
+#: src/captions_speech.rs:228
+msgid "Read aloud stopped: the voice cannot keep up with the captions"
+msgstr "Uppläsningen stoppades: rösten hinner inte med undertexterna"
+
+#~ msgid "Loading model…"
+#~ msgstr "Läser in modell…"
+
+#~ msgid "Refusing to type into a password field"
+#~ msgstr "Tillåter inte inmatning i ett lösenordsfält"
+
 #, c-format
-msgid "dictation hotkey unavailable: %s"
-msgstr "dikteringsgenväg ej tillgänglig: %s"
+#~ msgid "dictation hotkey unavailable: %s"
+#~ msgstr "dikteringsgenväg ej tillgänglig: %s"
 
-#: src/inject/mod.rs:55
-msgid "focused field is secure (password); refusing to inject"
-msgstr "fokuserat fält är skyddat (lösenord); tillåter inte inmatning"
+#~ msgid "focused field is secure (password); refusing to inject"
+#~ msgstr "fokuserat fält är skyddat (lösenord); tillåter inte inmatning"
 
-#: src/inject/mod.rs:59
-msgid "no editable target is focused"
-msgstr "inget redigerbart mål har fokus"
+#~ msgid "no editable target is focused"
+#~ msgstr "inget redigerbart mål har fokus"
 
-#: src/inject/mod.rs:65
 #, c-format
-msgid "injection backend unavailable: %s"
-msgstr "injektionsbakände ej tillgänglig: %s"
+#~ msgid "injection backend unavailable: %s"
+#~ msgstr "injektionsbakände ej tillgänglig: %s"
 
-#: src/inject/mod.rs:70
 #, c-format
-msgid "injection backend error: %s"
-msgstr "fel i injektionsbakände: %s"
+#~ msgid "injection backend error: %s"
+#~ msgstr "fel i injektionsbakände: %s"
