@@ -21,6 +21,7 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import wave
@@ -151,8 +152,7 @@ def finish(daemon, player, seconds=SETTLE):
 
 def main():
     failures = []
-    work = Path.cwd()
-    wav = work / "clip.wav"
+    wav = Path(tempfile.mkdtemp(prefix="suspend-")) / "clip.wav"
     clip(wav)
 
     mem, ok_before = power()
