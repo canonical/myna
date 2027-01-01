@@ -6,7 +6,7 @@
 # TESTFLINGER_SECRET_KEY set. A failed or interrupted run cancels the job so
 # it does not hold the machine.
 #
-# Usage: submit.sh QUEUE[,QUEUE...] accuracy|continuity|npu|latency|gpu|soak|ab|probe
+# Usage: submit.sh QUEUE[,QUEUE...] accuracy|continuity|suspend|npu|latency|gpu|soak|ab|probe
 # Several queues are alternatives, best first: a queue whose agents are all
 # reserved or offline is skipped at once, a busy one after BUSY_WAIT_SECS,
 # and a machine that fails to provision hands the job to the next. When none
@@ -30,6 +30,7 @@ SUITE=${2:?usage: submit.sh QUEUE SUITE}
 case $SUITE in
     accuracy) DISTRO=noble ;;
     continuity) DISTRO=resolute ;;
+    suspend) DISTRO=resolute ;;
     npu) DISTRO=noble ;;
     latency) DISTRO=noble ;;
     gpu) DISTRO=noble ;;
