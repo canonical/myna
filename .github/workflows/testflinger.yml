@@ -56,6 +56,13 @@ on:
       soak_device:
         description: soak - cpu (default) or cuda, parakeet on the NVIDIA GPU (nvidia platform, detach only)
         default: cpu
+      queue:
+        description: Use this Testflinger queue in place of the platform's (one machine of a pair, say 202204-30167); empty keeps them
+        default: ""
+      soak_machine:
+        description: soak - also sample load, temperatures and cpu frequency each sample (detach only)
+        type: boolean
+        default: false
       soak_hours:
         description: soak - the whole soak in hours; each job of soak_segment_hours is one segment
         default: "4"
@@ -200,12 +207,13 @@ jobs:
         run: sudo snap install testflinger-cli
       - if: steps.pick.outputs.run == '1'
         env:
-          QUEUE: ${{ matrix.queue || vars.TESTFLINGER_CONTINUITY_QUEUE || vars.TESTFLINGER_QUEUE }}
+          QUEUE: ${{ inputs.queue || matrix.queue || vars.TESTFLINGER_CONTINUITY_QUEUE || vars.TESTFLINGER_QUEUE }}
           TESTFLINGER_SKIP_PROVISION: ${{ inputs.skip_provision && '1' || '' }}
           MYNA_NPU_KEYWORDS: ${{ inputs.keywords && '1' || '' }}
           SOAK_ENGINE: ${{ inputs.soak_engine }}
           SOAK_HOURS: ${{ inputs.soak_hours }}
           SOAK_DEVICE: ${{ inputs.soak_device }}
+          SOAK_MACHINE: ${{ inputs.soak_machine && '1' || '' }}
           SOAK_SEGMENT_HOURS: ${{ inputs.soak_segment_hours }}
           SOAK_KEEP_MACHINE: ${{ inputs.keep_machine && '1' || '' }}
           TEST_SECS_SEGMENT: ${{ inputs.segment_test_secs }}
@@ -252,7 +260,7 @@ jobs:
               if [ -n "$DETACH_JOB" ]; then
                 secs=${TEST_SECS_SEGMENT:-$(awk -v h="$SOAK_HOURS" 'BEGIN { printf "%d", h * 3600 + 4500 }')}
                 export DETACH=1 TEST_SECS=$secs
-                export TESTFLINGER_ENV="SOAK_ENGINE=$SOAK_ENGINE SOAK_HOURS=$SOAK_HOURS SOAK_SEGMENT=1 SOAK_DEVICE=${SOAK_DEVICE:-cpu}"
+                export TESTFLINGER_ENV="SOAK_ENGINE=$SOAK_ENGINE SOAK_HOURS=$SOAK_HOURS SOAK_SEGMENT=1 SOAK_DEVICE=${SOAK_DEVICE:-cpu} SOAK_MACHINE=${SOAK_MACHINE:-0}"
                 exec tests/testflinger/submit.sh "$QUEUE" soak
               fi
               export SOAK_ENGINE="$SOAK_ENGINE" SOAK_HOURS="$SOAK_HOURS" SOAK_SEGMENT_HOURS="$SOAK_SEGMENT_HOURS" SOAK_KEEP_MACHINE="$SOAK_KEEP_MACHINE" TEST_SECS_SEGMENT="$TEST_SECS_SEGMENT"

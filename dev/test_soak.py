@@ -74,6 +74,18 @@ class DriftTests(unittest.TestCase):
 
 
 class SampleTests(unittest.TestCase):
+    def test_a_machine_row_has_load_and_names_the_cpus_the_process_ran_on(self):
+        row = perf_session.machine_row(os.getpid())["machine"]
+        self.assertEqual(len(row["load"]), 3)
+        self.assertIn(str(min(int(c) for c in row["ran_on"])), row["ran_on"])
+        self.assertIsInstance(row["temp_mc"], dict)
+
+    def test_a_machine_row_is_not_a_process_row(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "samples.jsonl"
+            f.write_text(json.dumps({"t": 1.0, **perf_session.machine_row(os.getpid())}) + "\n")
+            self.assertEqual(soak_report.load(f), [])
+
     def test_this_process_is_sampled_with_its_descriptors_and_threads(self):
         row = soak_sample.sample(os.getpid())
         self.assertIsNotNone(row)

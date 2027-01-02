@@ -162,6 +162,42 @@ def profile_marks(session: int, stop_mono: int, stopped: float, last: float, fir
             f.write(json.dumps(row) + "\n")
 
 
+def machine_row(server_pid: int) -> dict:
+    """What the machine was doing, for a soak that sees latency move with no
+    process growing: the load average, every thermal zone, and the current
+    frequency of the cpus the server's threads last ran on (and the spread
+    over all the cpus it may use). MYNA_SOAK_MACHINE=1 turns it on."""
+    sys_cpu = Path("/sys/devices/system/cpu")
+
+    def khz(cpu: int) -> int | None:
+        with contextlib.suppress(OSError, ValueError):
+            return int((sys_cpu / f"cpu{cpu}/cpufreq/scaling_cur_freq").read_text())
+        return None
+
+    ran: set[int] = set()
+    for stat in Path(f"/proc/{server_pid}/task").glob("*/stat"):
+        with contextlib.suppress(OSError, IndexError, ValueError):
+            ran.add(int(stat.read_text().rsplit(")", 1)[1].split()[36]))
+    try:
+        allowed = sorted(os.sched_getaffinity(server_pid))
+    except OSError:
+        allowed = []
+    spread = [f for f in (khz(c) for c in allowed) if f is not None]
+    temps: dict[str, int] = {}
+    for zone in sorted(Path("/sys/class/thermal").glob("thermal_zone*")):
+        with contextlib.suppress(OSError, ValueError):
+            kind = (zone / "type").read_text().strip()
+            temps[f"{zone.name}:{kind}"] = int((zone / "temp").read_text())
+    return {
+        "machine": {
+            "load": list(os.getloadavg()),
+            "ran_on": {str(c): khz(c) for c in sorted(ran)},
+            "freq_khz_min_max": [min(spread), max(spread)] if spread else None,
+            "temp_mc": temps,
+        }
+    }
+
+
 def soak(args, daemon, *, control_toggle, field, log) -> int:
     """One dictation per period for ``--soak-seconds``, rotating the clips, while a
     thread records every process of the tree (the private services, the field, the
@@ -182,6 +218,8 @@ def soak(args, daemon, *, control_toggle, field, log) -> int:
                 now = time.time()
                 for row in soak_sample.sample_all(roots, os.environ.get("XDG_RUNTIME_DIR")):
                     fp.write(json.dumps({"t": now, **row}) + "\n")
+                if os.environ.get("MYNA_SOAK_MACHINE") == "1":
+                    fp.write(json.dumps({"t": now, **machine_row(args.server_pid)}) + "\n")
                 journal = run(["journalctl", "--user", "--disk-usage"]).stdout
                 fp.write(json.dumps({"t": now, "journal": journal.strip()}) + "\n")
                 stop.wait(args.sample_every)

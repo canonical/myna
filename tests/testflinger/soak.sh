@@ -15,6 +15,8 @@
 #                 gpu-nvidia engine runs it. The driver is installed here and
 #                 loaded without a reboot; the CUDA stack and the fp32 model
 #                 are the published snap's components, the server is the tree's.
+#   SOAK_MACHINE  1: also sample the load average, thermal zones and the
+#                 frequency of the server's cpus (a machine row a sample)
 #   LAB_GUARD     none: no language guard detector, so none is measured
 set -eux
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -59,7 +61,7 @@ cd "$REPO_DIR"
 ) &
 PROGRESS=$!
 set +e
-as_lab_user uv run --project server --isolated --no-dev --extra "$extra" --extra benchmarker \
+as_lab_user env MYNA_SOAK_MACHINE="${SOAK_MACHINE:-0}" uv run --project server --isolated --no-dev --extra "$extra" --extra benchmarker \
     python dev/soak.py --engine "$ENGINE" --model "$MODEL" --hours "$HOURS" "${server_args[@]}" \
     --warmup "$SPAN" --window "$SPAN" --out "$HERE/out" 2>&1 | tee "$HERE/out/soak-report.out"
 rc=${PIPESTATUS[0]}
