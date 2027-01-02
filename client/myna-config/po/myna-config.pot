@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-31 15:49+0000\n"
+"POT-Creation-Date: 2027-01-02 12:42+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -224,7 +224,7 @@ msgstr ""
 msgid "translator-credits"
 msgstr ""
 
-#: src/app/mod.rs:170 src/graphs_ui/models.rs:447 src/processing_ui.rs:1085
+#: src/app/mod.rs:170 src/graphs_ui/models.rs:447 src/processing_ui.rs:1083
 msgid "Model Settings"
 msgstr ""
 
@@ -446,12 +446,12 @@ msgid ""
 "after five minutes unused."
 msgstr ""
 
-#: src/backend_ui/catalog.rs:675 src/processing_ui.rs:615
+#: src/backend_ui/catalog.rs:675 src/processing_ui.rs:613
 msgid "Removing…"
 msgstr ""
 
 #: src/backend_ui/catalog.rs:683 src/diarization_row.rs:132
-#: src/voice_row/mod.rs:123 src/voice_row/mod.rs:131 src/step_list_view.rs:339
+#: src/voice_row/mod.rs:123 src/voice_row/mod.rs:131 src/step_list_view.rs:330
 #: src/add_step_ui.rs:180 src/plugins_ui.rs:610 src/plugins_ui.rs:661
 msgid "Install"
 msgstr ""
@@ -499,7 +499,7 @@ msgstr ""
 msgid "Diagnostics copied. Paste them into the issue."
 msgstr ""
 
-#: src/backend_ui/diagnostics.rs:145 src/processing_ui.rs:1623
+#: src/backend_ui/diagnostics.rs:145 src/processing_ui.rs:1608
 msgid "Could not open the web browser"
 msgstr ""
 
@@ -1142,7 +1142,7 @@ msgstr ""
 msgid "Replace"
 msgstr ""
 
-#: src/shortcut_ui.rs:623 src/graphs_ui/start.rs:184 src/processing_ui.rs:439
+#: src/shortcut_ui.rs:623 src/graphs_ui/start.rs:184 src/processing_ui.rs:437
 msgid "Could not set up the shortcut"
 msgstr ""
 
@@ -1404,7 +1404,7 @@ msgid "(none installed)"
 msgstr ""
 
 #: ../myna-control/src/diagnostics/render.rs:298 src/diarization_row.rs:94
-#: src/processing_ui.rs:838
+#: src/processing_ui.rs:836
 msgid "Speaker identification"
 msgstr ""
 
@@ -2344,11 +2344,11 @@ msgstr ""
 msgid "Cannot run"
 msgstr ""
 
-#: src/captions_live.rs:139 ../myna-control/src/graphs_view.rs:290
+#: src/captions_live.rs:139 ../myna-control/src/graphs_view.rs:286
 msgid "Modified"
 msgstr ""
 
-#: src/captions_live.rs:164 src/processing_ui.rs:899
+#: src/captions_live.rs:164 src/processing_ui.rs:897
 msgid "Could not save the change"
 msgstr ""
 
@@ -2510,141 +2510,132 @@ msgstr ""
 msgid "Caption a video or call"
 msgstr ""
 
-#: ../myna-control/src/graphs_view.rs:48
-msgid "Experimental · English only"
+#: ../myna-control/src/graphs_view.rs:46
+msgid "Experimental"
 msgstr ""
 
-#: ../myna-control/src/graphs_view.rs:58
+#: ../myna-control/src/graphs_view.rs:56
 msgid "Your words, unchanged"
 msgstr ""
 
-#: ../myna-control/src/graphs_view.rs:59
+#: ../myna-control/src/graphs_view.rs:57
 msgid "Words on screen for one app, such as Firefox"
 msgstr ""
 
-#: ../myna-control/src/graphs_view.rs:60
-msgid "Drops “um”s and repeats, writes numbers as digits"
+#: ../myna-control/src/graphs_view.rs:58
+msgid "Removes “um”s, writes digits · English only"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language typed, such as "Français".
-#: ../myna-control/src/graphs_view.rs:69
+#: ../myna-control/src/graphs_view.rs:67
 msgid "Types your words in {language}"
 msgstr ""
 
 #. TRANSLATORS: {language} is the language read aloud, such as "Français".
-#: ../myna-control/src/graphs_view.rs:81
+#: ../myna-control/src/graphs_view.rs:79
 msgid "Types what you say, reads it aloud in {language}"
 msgstr ""
 
-#: ../myna-control/src/graphs_view.rs:90 ../myna-control/src/sources.rs:130
+#: ../myna-control/src/graphs_view.rs:88 ../myna-control/src/sources.rs:130
 #: ../myna-control/src/sources.rs:215
 msgid "Default microphone"
 msgstr ""
 
-#: ../myna-control/src/graphs_view.rs:100
+#: ../myna-control/src/graphs_view.rs:98
 msgid "Type into the app"
 msgstr ""
 
-#: ../myna-control/src/graphs_view.rs:101
+#: ../myna-control/src/graphs_view.rs:99
 msgid "Captions on screen"
 msgstr ""
 
-#: ../myna-control/src/graphs_view.rs:102
+#: ../myna-control/src/graphs_view.rs:100
 msgid "Copy to the clipboard"
 msgstr ""
 
-#: ../myna-control/src/graphs_view.rs:104
+#: ../myna-control/src/graphs_view.rs:102
 msgid "Read aloud"
 msgstr ""
 
-#: ../myna-control/src/graphs_view.rs:110
+#: ../myna-control/src/graphs_view.rs:108
 msgid "Spoken out loud, so people nearby can hear it"
 msgstr ""
 
-#: ../myna-control/src/graphs_view.rs:142
+#: ../myna-control/src/graphs_view.rs:140
 msgid "Not available on this desktop yet"
 msgstr ""
 
-#: ../myna-control/src/graphs_view.rs:144
+#: ../myna-control/src/graphs_view.rs:142
 msgid "Needs the Myna extension turned on in GNOME Shell"
 msgstr ""
 
-#: ../myna-control/src/graphs_view.rs:147
+#: ../myna-control/src/graphs_view.rs:145
 msgid "Needs Myna's status indicator, which is not running"
 msgstr ""
 
-#: ../myna-control/src/graphs_view.rs:154
+#: ../myna-control/src/graphs_view.rs:152
 msgid "For Captions setups"
 msgstr ""
 
 #. TRANSLATORS: an output; {file} is a file's name, such as "notes.md".
-#: ../myna-control/src/graphs_view.rs:175
+#: ../myna-control/src/graphs_view.rs:173
 msgid "Save to {file}"
 msgstr ""
 
-#: ../myna-control/src/graphs_view.rs:187
+#: ../myna-control/src/graphs_view.rs:185
 msgid "Save to a file"
 msgstr ""
 
-#: ../myna-control/src/graphs_view.rs:244
+#: ../myna-control/src/graphs_view.rs:242
 msgid "Captions do not type or copy yet, so those outputs do nothing"
 msgstr ""
 
-#: ../myna-control/src/graphs_view.rs:256
+#: ../myna-control/src/graphs_view.rs:254
 msgid "Save to a text file"
 msgstr ""
 
 #. TRANSLATORS: {folder} is a folder under the home folder, "Documents/Myna".
-#: ../myna-control/src/graphs_view.rs:262
+#: ../myna-control/src/graphs_view.rs:260
 msgid "Named after the recording, saved in {folder}"
 msgstr ""
 
-#. TRANSLATORS: {language} is the language the steps read, such as "English".
-#: ../myna-control/src/graphs_view.rs:301
-msgid "Steps for {language}"
-msgstr ""
-
-#: ../myna-control/src/graphs_view.rs:304
-msgid "Any language"
-msgstr ""
-
 #. TRANSLATORS: {language} is the language dictated, such as "Deutsch".
-#: ../myna-control/src/graphs_view.rs:327
+#: ../myna-control/src/graphs_view.rs:310
 msgid "No step runs in {language}; your words are typed unchanged"
 msgstr ""
 
 #. TRANSLATORS: a link after "Cannot run on <language>"; opens a web page to ask for support.
-#: ../myna-control/src/graphs_view.rs:334
+#: ../myna-control/src/graphs_view.rs:317
 msgid "Ask for it"
 msgstr ""
 
 #. TRANSLATORS: {step} is a processing step, {language} a language. Opens a web page to ask for it.
-#: ../myna-control/src/graphs_view.rs:340
+#: ../myna-control/src/graphs_view.rs:323
 msgid "Ask for {step} in {language} on the web"
 msgstr ""
 
 #. TRANSLATORS: {step} is a processing step, {language} a language. Names a link that asks a plugin for it.
-#: ../myna-control/src/graphs_view.rs:348
+#: ../myna-control/src/graphs_view.rs:331
 msgid "Ask for {step} in {language}"
 msgstr ""
 
 #. TRANSLATORS: {size} is a size such as "5.4 GB".
-#: ../myna-control/src/graphs_view.rs:359
+#: ../myna-control/src/graphs_view.rs:342
 msgid "{size} on disk"
 msgstr ""
 
 #. TRANSLATORS: {size} is a size such as "52 MB".
-#: ../myna-control/src/graphs_view.rs:363
+#: ../myna-control/src/graphs_view.rs:346
 msgid "{size} in memory"
 msgstr ""
 
 #. TRANSLATORS: gigabytes of memory or disk in use.
-#: ../myna-control/src/graphs_view.rs:381
+#: ../myna-control/src/graphs_view.rs:364
 msgid "{n} GB"
 msgstr ""
 
 #. TRANSLATORS: megabytes of memory or disk in use.
-#: ../myna-control/src/graphs_view.rs:384
+#: ../myna-control/src/graphs_view.rs:367
 msgid "{n} MB"
 msgstr ""
 
@@ -2706,127 +2697,122 @@ msgid "Not connected ({source})"
 msgstr ""
 
 #: src/processing_ui.rs:198
-msgid "What Myna Does to Your Words"
+msgid "What Myna does to your words"
 msgstr ""
 
-#: src/processing_ui.rs:200 src/processing_ui.rs:1169
-msgid "Configure how Myna behaves with your audio."
+#: src/processing_ui.rs:199 src/processing_ui.rs:1167
+msgid "Choose how Myna treats your words."
 msgstr ""
 
-#: src/processing_ui.rs:261 src/plugins_ui.rs:91
+#: src/processing_ui.rs:259 src/plugins_ui.rs:91
 msgid "Plugins"
 msgstr ""
 
-#: src/processing_ui.rs:263
+#: src/processing_ui.rs:261
 msgid "What steps can be added, and the memory models use"
 msgstr ""
 
-#: src/processing_ui.rs:560
+#: src/processing_ui.rs:558
 msgid "Included in the download"
 msgstr ""
 
-#: src/processing_ui.rs:573
+#: src/processing_ui.rs:571
 msgid "Waiting for the other change"
 msgstr ""
 
 #. TRANSLATORS: {addon} is a set of steps, such as "Translation".
-#: src/processing_ui.rs:752
+#: src/processing_ui.rs:750
 msgid "Could not install {addon}"
 msgstr ""
 
 #. TRANSLATORS: {addon} is a set of steps, such as "Translation".
-#: src/processing_ui.rs:778
+#: src/processing_ui.rs:776
 msgid "Could not restart {addon}"
 msgstr ""
 
 #. TRANSLATORS: {addon} is a set of steps, such as "Translation".
-#: src/processing_ui.rs:790
+#: src/processing_ui.rs:788
 msgid "Could not remove {addon}"
 msgstr ""
 
-#: src/processing_ui.rs:835 src/plugins_ui.rs:547
+#: src/processing_ui.rs:833 src/plugins_ui.rs:547
 msgid "Piper Voices"
 msgstr ""
 
-#: src/processing_ui.rs:884
+#: src/processing_ui.rs:882
 msgid ""
 "These setups come from a newer version of Myna. Update Myna Settings to edit "
 "them."
 msgstr ""
 
-#: src/processing_ui.rs:1073
+#: src/processing_ui.rs:1071
 msgid ""
 "Also used by {setups}. Its settings belong to the model and apply to every "
 "setup using it."
 msgstr ""
 
 #. TRANSLATORS: the title of a speech model's settings page; {model} is its name.
-#: src/processing_ui.rs:1084
+#: src/processing_ui.rs:1082
 msgid "{model} Settings"
 msgstr ""
 
-#: src/processing_ui.rs:1109
+#: src/processing_ui.rs:1107
 msgid "New caption setup"
 msgstr ""
 
-#: src/processing_ui.rs:1110
+#: src/processing_ui.rs:1108
 msgid "New setup"
 msgstr ""
 
 #. TRANSLATORS: the name of a copy of a setup; {setup} is its name.
-#: src/processing_ui.rs:1136
+#: src/processing_ui.rs:1134
 msgid "{setup} copy"
 msgstr ""
 
-#. TRANSLATORS: a graph's steps, then why it does not run yet.
-#: src/processing_ui.rs:1187 src/processing_ui.rs:1604
-msgid "{steps} (needs a download)"
-msgstr ""
-
-#: src/processing_ui.rs:1293
+#: src/processing_ui.rs:1290
 msgid "In use."
 msgstr ""
 
 #. TRANSLATORS: appended to a setup's description for screen readers.
-#: src/processing_ui.rs:1301
+#: src/processing_ui.rs:1298
 msgid "Modified from the ready-made setup."
 msgstr ""
 
 #. TRANSLATORS: a setup's name for screen readers when it is the one on.
-#: src/processing_ui.rs:1310
+#: src/processing_ui.rs:1307
 msgid "{setup}, in use"
 msgstr ""
 
 #. TRANSLATORS: said by the screen reader when a setup is picked.
-#: src/processing_ui.rs:1335
+#: src/processing_ui.rs:1332
 msgid "{setup} in use"
 msgstr ""
 
-#: src/processing_ui.rs:1342
+#: src/processing_ui.rs:1339
 msgid "{setup} is experimental and works on English only"
 msgstr ""
 
 #. TRANSLATORS: names the language picker of a setup such as "Write it in another language".
-#: src/processing_ui.rs:1390
+#: src/processing_ui.rs:1387
 msgid "Language for {setup}"
 msgstr ""
 
 #. TRANSLATORS: a toast after deleting a setup; {setup} is its name.
-#: src/processing_ui.rs:1431
+#: src/processing_ui.rs:1428
 msgid "Deleted {setup}"
 msgstr ""
 
 #. TRANSLATORS: names a setup's radio button; {setup} is its name.
-#: src/processing_ui.rs:1475
+#: src/processing_ui.rs:1472
 msgid "Use {setup}"
 msgstr ""
 
-#: src/processing_ui.rs:1593
+#: src/processing_ui.rs:1584
 msgid "No steps"
 msgstr ""
 
 #. TRANSLATORS: a graph's steps, then why some do not run.
-#: src/processing_ui.rs:1608
+#: src/processing_ui.rs:1593
 msgid "{steps} (some steps cannot run)"
 msgstr ""
 
@@ -2976,12 +2962,12 @@ msgstr ""
 
 #. TRANSLATORS: {step} is a processing step such as "Translate", {setup}
 #. the setup it is listed under. A button's name for screen readers.
-#: src/step_list_view.rs:346
+#: src/step_list_view.rs:337
 msgid "Install {step} for {setup}"
 msgstr ""
 
 #. TRANSLATORS: {step} is a processing step, such as "Translate".
-#: src/step_list_view.rs:349 src/add_step_ui.rs:184
+#: src/step_list_view.rs:340 src/add_step_ui.rs:184
 msgid "Install {step}"
 msgstr ""
 

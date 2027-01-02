@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-29 00:12+0000\n"
+"POT-Creation-Date: 2027-01-02 11:58+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -165,23 +165,23 @@ msgstr ""
 msgid "A step is not answering, so the words show as they were heard"
 msgstr ""
 
-#: ../myna-providers/src/pipeline/mod.rs:646
+#: ../myna-providers/src/pipeline/mod.rs:651
 msgid "Clipboard"
 msgstr ""
 
-#: ../myna-providers/src/pipeline/mod.rs:657
+#: ../myna-providers/src/pipeline/mod.rs:662
 msgid "Read aloud"
 msgstr ""
 
-#: ../myna-providers/src/pipeline/mod.rs:704
+#: ../myna-providers/src/pipeline/mod.rs:709
 msgid "Cancelled"
 msgstr ""
 
-#: ../myna-providers/src/pipeline/mod.rs:707
+#: ../myna-providers/src/pipeline/mod.rs:712
 msgid "Stopped before the speech model answered; nothing was saved"
 msgstr ""
 
-#: ../myna-providers/src/pipeline/mod.rs:709
+#: ../myna-providers/src/pipeline/mod.rs:714
 msgid "No speech found"
 msgstr ""
 
