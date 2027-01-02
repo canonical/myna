@@ -89,7 +89,7 @@ assert_on "an unknown setup is an error in the envelope" \
 echo "-- 7. dictate and captions from the microphone"
 assert_on "the virtual microphone is the default source" "$LIB; mic_make_default && default_source_is myna-e2e-mic"
 on "$LIB; mic_start myna-shot/en-sentence.wav" >/dev/null
-assert_on "dictate prints what the microphone heard" 'timeout 120 myna dictate --stdout --seconds 12 2>/dev/null | grep -qi "quick brown fox"'
+assert_on "dictate prints what the microphone heard" 'timeout 120 myna dictate --stdout --seconds 12 2>/dev/null | grep -qiE "quick,? brown fox"'
 assert_on "captions end with the whole committed text" \
     'timeout 120 myna captions --seconds 12 --json 2>/dev/null | tail -1 | jq -e "select(.event == \"end\") | .text | test(\"fox\"; \"i\")"'
 on "$LIB; mic_stop" >/dev/null 2>&1
