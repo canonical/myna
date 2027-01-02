@@ -6,6 +6,8 @@ description: |
   chunked-commit Myna Unix-socket session API as the cpu engine.
   The CUDA runtime (onnxruntime-gpu, CUDA 13, cuDNN 9) ships as a component.
   Needs an NVIDIA driver of 580 or later and a Turing or newer GPU.
+  Jetson and other Tegra integrated GPUs are not supported: Myna runs on
+  their CPU.
 vendor: Canonical Ltd
 
 # CUDA 13's cuBLAS, cuDNN and onnxruntime kernels start at Turing (7.5): a

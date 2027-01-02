@@ -4,6 +4,8 @@ description: |
   Runs Whisper models with CUDA CTranslate2 on NVIDIA GPUs. Same
   commit-on-finalize Myna Unix-socket session API as the cpu engine; the
   CUDA runtime (CTranslate2 + cuBLAS/cuDNN) ships as an on-demand component.
+  Jetson and other Tegra integrated GPUs are not supported: Myna runs on
+  their CPU.
 vendor: Canonical Ltd
 
 # CTranslate2's oldest kernels are for 5.3. modelctl reads the capability

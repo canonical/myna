@@ -11,7 +11,8 @@ PCM frames.
 **Status:** model weights ship as per-model snap components (T15) — the
 service needs no network and downloads nothing at runtime. A `cpu` engine
 (baked-in venv) and the `nvidia-gpu` engine with its `gpu-nvidia` runtime
-component are both verified, the GPU one on an RTX 4080 Laptop GPU. The
+component are both verified, the GPU one on an RTX 4080 Laptop GPU (Jetson and
+other Tegra integrated GPUs are not supported: Myna runs on their CPU). The
 `amd-npu` engine runs on AMD XDNA2 NPUs (below).
 Confined clients reach the socket via the `inference-provider` content share
 (T14c, below); identity-based access control remains T17.
