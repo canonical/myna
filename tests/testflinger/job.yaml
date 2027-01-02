@@ -20,11 +20,10 @@ test_data:
     ssh -n $D 'need=
         for t in git curl; do command -v $t >/dev/null || need="$need $t"; done
         [ -z "$need" ] && exit 0
-        # A vendor board's image can be left with an install half done, which
+        # The image of a vendor board can be left with an install half done, which
         # fails every apt: say who holds the locks, then finish it.
         [ __SUITE__ != nvarm ] || {
             date; ps -eo pid,etime,stat,args | grep -E "apt|dpkg|unattended" | grep -v grep
-            sudo fuser -v /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock 2>&1
             sudo DEBIAN_FRONTEND=noninteractive dpkg --configure -a 2>&1
             echo "dpkg --configure -a: $?"
         }
