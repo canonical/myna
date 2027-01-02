@@ -91,6 +91,9 @@ on:
       ab_rounds:
         description: ab - A B pairs (2 is ABAB)
         default: "2"
+      suspend_mem:
+        description: suspend - the sleep state, s2idle or deep (S3)
+        default: s2idle
 
 jobs:
   # An orphaned job (one a cancelled run left on the lab's only machine for
@@ -203,6 +206,7 @@ jobs:
           AB_JOURNEYS: ${{ inputs.ab_journeys }}
           AB_ROUNDS: ${{ inputs.ab_rounds }}
           AB_GUARD: ${{ inputs.ab_guard }}
+          SUSPEND_MEM: ${{ inputs.suspend_mem }}
           TESTFLINGER_IMAGE: >-
             ${{ matrix.platform == 'krackan' && vars.TESTFLINGER_NPU_IMAGE_KRACKAN
             || matrix.platform == 'strix-halo' && vars.TESTFLINGER_NPU_IMAGE_STRIX_HALO || '' }}
@@ -226,6 +230,11 @@ jobs:
             exec tests/testflinger/submit.sh "$QUEUE" ${{ matrix.suite }}
           fi
           case ${{ matrix.suite }} in
+            suspend)
+              [[ $SUSPEND_MEM =~ ^(s2idle|deep)$ ]] || { echo "::error::suspend_mem is s2idle or deep"; exit 2; }
+              export TEST_SECS=2400 TESTFLINGER_ENV="SUSPEND_MEM=$SUSPEND_MEM"
+              exec tests/testflinger/submit.sh "$QUEUE" suspend
+              ;;
             soak)
               if [ -n "$DETACH_JOB" ]; then
                 secs=${TEST_SECS_SEGMENT:-$(awk -v h="$SOAK_HOURS" 'BEGIN { printf "%d", h * 3600 + 4500 }')}

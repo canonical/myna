@@ -19,8 +19,12 @@ as_user() {
         DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$UID_/bus" "$@"
 }
 
-# Laptops default to s2idle; S3 is what the ticket means, when the firmware has it.
-if grep -qw deep /sys/power/mem_sleep; then echo deep > /sys/power/mem_sleep; fi
+# SUSPEND_MEM: s2idle (default) or deep, which is S3.
+MEM=${SUSPEND_MEM:-s2idle}
+grep -qw "$MEM" /sys/power/mem_sleep || { echo "this machine has no $MEM sleep: $(cat /sys/power/mem_sleep)" >&2; exit 1; }
+echo "$MEM" > /sys/power/mem_sleep
+# What the boot before this one said, should a hang have ended it.
+journalctl -k -b -1 --no-pager > prev-boot-kernel.out 2>&1 || true
 {
     echo "mem_sleep: $(cat /sys/power/mem_sleep)"
     echo "state: $(cat /sys/power/state)"
@@ -65,6 +69,8 @@ as_user python3 -I "$HERE/suspend.py" 2>&1 | tee suspend.out
 rc=${PIPESTATUS[0]}
 journalctl -b --no-pager "_UID=$UID_" _SYSTEMD_USER_UNIT=snap.myna.myna.service > daemon.log
 journalctl -k -b --no-pager > kernel.out
+dmesg > dmesg.out 2>&1 || true
+ip -4 -o addr > addr.out 2>&1 || true
 grep -E 'PM: |suspend' kernel.out | tail -n 40 || true
 [ "$rc" = 0 ]
 

@@ -69,8 +69,39 @@ test_data:
         timeout 180 ssh -n -o ConnectTimeout=20 $D 'sudo myna/tests/testflinger/stall-dump.sh' > artifacts/stall.log 2>&1
     ) &
     WD=$!
-    ssh -n $D 'sudo MYNA_NPU_KEYWORDS=__KEYWORDS__ __LAB_ENV__ timeout --kill-after=60 __TEST_SECS__ myna/tests/testflinger/__SUITE__.sh' 2>&1 | tee artifacts/__SUITE__.log
-    rc=${PIPESTATUS[0]}
+    if [ __SUITE__ = suspend ]; then
+        # The machine sleeps under this connection, which may not survive
+        # it: the suite runs detached, and is followed with a fresh ssh
+        # each time until it leaves its exit status behind.
+        O=myna/tests/testflinger/out
+        SO="-o ConnectTimeout=10 -o ServerAliveInterval=10 -o ServerAliveCountMax=3"
+        ssh -n $SO $D "mkdir -p $O && rm -f $O/suspend.rc $O/suspend.log && sudo __LAB_ENV__ setsid -f bash -c 'timeout --kill-after=60 __TEST_SECS__ myna/tests/testflinger/suspend.sh > $O/suspend.log 2>&1; echo \$? > $O/suspend.rc' </dev/null >/dev/null 2>&1" || exit 1
+        echo "suspend: started on $D at $(date -Is)" | tee artifacts/suspend.log
+        n=0; gone=; end=$((SECONDS + __TEST_SECS__ + 300)); rc=
+        while [ -z "$rc" ]; do
+            sleep 15
+            if out=$(ssh -n $SO $D "tail -n +$((n + 1)) $O/suspend.log; echo \"@@ \$(cat $O/suspend.rc 2>/dev/null || echo running)\"" 2>/dev/null); then
+                if [ -n "$gone" ]; then
+                    echo "suspend: $D reachable again after $((SECONDS - gone)) s at $(date -Is); it now reports: $(ssh -n $SO $D 'hostname -I; uptime -s' 2>&1 | tr '\n' ' ')" | tee -a artifacts/suspend.log
+                    gone=
+                fi
+                body=$(sed '$d' <<<"$out")
+                [ -z "$body" ] || { echo "$body" | tee -a artifacts/suspend.log; n=$((n + $(echo "$body" | wc -l))); }
+                last=$(tail -n1 <<<"$out")
+                [ "${last#@@ }" = running ] || rc=${last#@@ }
+            else
+                [ -n "$gone" ] || { gone=$SECONDS; echo "suspend: $D (the job's device address) does not answer since $(date -Is)" | tee -a artifacts/suspend.log; }
+                if [ $((SECONDS - gone)) -gt 900 ]; then
+                    echo "suspend: $D has not answered for 15 minutes: the machine did not come back from the sleep" | tee -a artifacts/suspend.log
+                    rc=1
+                fi
+            fi
+            [ $SECONDS -lt $end ] || { echo "suspend: past the suite's limit" | tee -a artifacts/suspend.log; rc=1; }
+        done
+    else
+        ssh -n $D 'sudo MYNA_NPU_KEYWORDS=__KEYWORDS__ __LAB_ENV__ timeout --kill-after=60 __TEST_SECS__ myna/tests/testflinger/__SUITE__.sh' 2>&1 | tee artifacts/__SUITE__.log
+        rc=${PIPESTATUS[0]}
+    fi
     kill $HB $WD
     scp "$D:myna/tests/testflinger/out/*.jsonl" "$D:myna/tests/testflinger/out/*.out" \
         "$D:myna/tests/testflinger/out/*.json" \
