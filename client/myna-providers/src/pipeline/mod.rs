@@ -625,6 +625,11 @@ impl Processor for Pipeline {
         // microphone is closed before anything is spoken.
         if ending != Ending::Cancelled {
             self.deliver_outputs(&mut entry).await;
+            // A chosen setup whose step is not installed typed the words as
+            // heard: the person is told, not left to think it ran.
+            if self.notice.is_none() && !self.missing.is_empty() {
+                self.notice = self.problem();
+            }
         }
         // A file transcription is not a dictation: it has no model on the
         // record (the file pipeline is not told which one served it) and
