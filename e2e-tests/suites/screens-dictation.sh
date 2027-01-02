@@ -166,8 +166,8 @@ assert_on "Clean and tidy, picked as Settings stores it, is the active setup" \
     "$EDIT add '$TIDY' set active-dictation-graph \"'tidy'\""
 assert_dict "a dictation under it ends in a notice" \
     'field_clear && field_focus plain && sleep 2 && dictation_toggle && wait_until 20 dictation_state_is recording && dictation_toggle && wait_until 60 dictation_state_is notice'
-assert_dict "the notice says a step needs installing and the words show as heard" \
-    'dictation_prop StatusMessage | tee myna-shot/out/notice-tidy.txt | grep -q "installed, so the words show as they were heard"'
+assert_dict "the notice says a step cannot run and the words show as heard" \
+    'dictation_prop StatusMessage | tee myna-shot/out/notice-tidy.txt | grep -q "so the words show as they were heard"'
 assert_dict "the words reached the field anyway" 'wait_until 20 field_filled plain'
 assert_on "the setup is put back" "$EDIT set active-dictation-graph \"'just-my-words'\""
 assert_dict "the daemon is idle again" 'wait_until 30 dictation_state_is idle'

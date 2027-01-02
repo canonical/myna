@@ -625,9 +625,9 @@ impl Processor for Pipeline {
         // microphone is closed before anything is spoken.
         if ending != Ending::Cancelled {
             self.deliver_outputs(&mut entry).await;
-            // A chosen setup whose step is not installed typed the words as
+            // A chosen setup whose step could not run typed the words as
             // heard: the person is told, not left to think it ran.
-            if self.notice.is_none() && !self.missing.is_empty() {
+            if self.notice.is_none() {
                 self.notice = self.problem();
             }
         }
