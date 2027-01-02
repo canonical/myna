@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import sys
+import threading
+import types
 from pathlib import Path
 
 import pytest
@@ -188,6 +190,9 @@ def _run(tmp_path, monkeypatch, current, baseline, guard_dir):
             pass
 
         def stop(self):
+            pass
+
+        def reset_anon_peak(self):
             pass
 
     monkeypatch.setattr(perf_gate, "Server", _Server)
@@ -453,3 +458,37 @@ def test_only_the_long_batch_journey_speaks_the_trimmed_clip():
     assert spoken["dictation-batch-long"] == Path("trimmed")
     assert spoken["dictation-batch"] == Path("brief")
     assert spoken["dictation-streaming"] == Path("full")
+
+
+def test_a_journey_starts_its_anon_peak_from_what_the_server_holds_now(monkeypatch):
+    """One server runs several journeys: the high point of file transcription
+    must not read as the peak of the journeys after it."""
+    held = [1300.0]
+    monkeypatch.setattr(perf_gate, "anon_mb", lambda _cg: held[0])
+    server = perf_gate.Server.__new__(perf_gate.Server)
+    server.cg = None
+    server._peak_lock = threading.Lock()
+    server._anon_peak = 1300.0
+    held[0] = 1800.0
+    server._anon_peak = max(server._anon_peak, perf_gate.anon_mb(None))
+    held[0] = 1350.0
+    assert server.anon_peak_mb() == 1800.0
+    server.reset_anon_peak()
+    assert server.anon_peak_mb() == 1350.0
+    held[0] = 1500.0
+    server._anon_peak = max(server._anon_peak, perf_gate.anon_mb(None))
+    held[0] = 1400.0
+    assert server.anon_peak_mb() == 1500.0
+
+
+def test_measure_resets_the_peak_before_each_journey(monkeypatch):
+    calls = []
+
+    class _Server:
+        def reset_anon_peak(self):
+            calls.append("reset")
+
+    monkeypatch.setattr(perf_gate, "journey", lambda *_a, **_k: calls.append("journey") or {})
+    args = types.SimpleNamespace(python="python3", repeats=1)
+    perf_gate.measure("batch", _Server(), args, None, None, None)
+    assert calls == ["reset", "journey"]
