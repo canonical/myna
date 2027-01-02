@@ -56,6 +56,7 @@ async def main() -> None:
     ap.add_argument("--model", required=True)
     ap.add_argument("--manifest", type=Path, action="append", required=True)
     ap.add_argument("--modes", default="batch,streaming")
+    ap.add_argument("--device", default="cuda", choices=["cuda", "cpu"])
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()
     clips = []
@@ -68,7 +69,7 @@ async def main() -> None:
     clips.append(("concat", " ".join(c[1] for c in clips), b"".join(c[2] for c in clips)))
     result: dict[str, dict] = {}
     for mode in args.modes.split(","):
-        adapter = ParakeetAdapter(args.model, device="cuda", streaming=mode == "streaming")
+        adapter = ParakeetAdapter(args.model, device=args.device, streaming=mode == "streaming")
         await decode(adapter, clips[0][2], False)
         hyps = {cid: await decode(adapter, pcm, mode == "streaming") for cid, _, pcm in clips}
         singles = clips[:-1]
