@@ -15,6 +15,7 @@
 //! idle costs nothing.
 
 use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use gtk::{gio, glib, pango};
@@ -233,11 +234,11 @@ fn text_column(widget: &gtk::Widget) -> Option<gtk::Box> {
     None
 }
 
-/// A row's controls: one horizontal line, centred on the row's text, while
-/// the row is wide, and wrapping under the text when it is narrow. A
-/// `FlowBox` beside the text is given the least width the text leaves it,
-/// which is one column, and stacks every control over the next; so the
-/// controls are in a plain `Box` there and in a `FlowBox` only below.
+/// A row's controls: one horizontal line, centred on the row's text, beside
+/// it while the row is wide and under it when it is narrow. Only large text
+/// can leave them less room than one line, so only then do they wrap, in a
+/// `FlowBox`: one sizes its row wrongly at normal text, stacking every
+/// control over the next beside the text or under it.
 pub fn place_controls(row: &adw::ActionRow, controls: Vec<gtk::Widget>) {
     let line = gtk::Box::builder()
         .spacing(6)
@@ -251,40 +252,61 @@ pub fn place_controls(row: &adw::ActionRow, controls: Vec<gtk::Widget>) {
         .build();
     for control in &controls {
         control.set_valign(gtk::Align::Center);
-        flow.append(control);
+        line.append(control);
     }
     let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
     holder.set_valign(gtk::Align::Center);
-    holder.append(&flow);
-    let holder_weak = holder.downgrade();
-    stack_when_narrow(row, &[holder.upcast()], move |narrow| {
-        let Some(holder) = holder_weak.upgrade() else {
-            return;
-        };
-        for control in &controls {
-            match control.parent() {
-                Some(p) if p.is::<gtk::FlowBoxChild>() => flow.remove(&p),
-                Some(_) => line.remove(control),
-                None => {}
+    holder.append(&line);
+    let layout = {
+        let (holder, narrow) = (holder.downgrade(), Cell::new(true));
+        Rc::new(move |is_narrow: Option<bool>| {
+            let Some(holder) = holder.upgrade() else {
+                return;
+            };
+            if let Some(is_narrow) = is_narrow {
+                narrow.set(is_narrow);
             }
-            if narrow {
-                flow.append(control);
+            let wrap = narrow.get() && crate::step_list_view::large_text();
+            for control in &controls {
+                match control.parent() {
+                    Some(p) if p.is::<gtk::FlowBoxChild>() => flow.remove(&p),
+                    Some(_) => line.remove(control),
+                    None => {}
+                }
+                if wrap {
+                    flow.append(control);
+                } else {
+                    line.append(control);
+                }
+            }
+            let (old, new): (gtk::Widget, gtk::Widget) = if wrap {
+                (line.clone().upcast(), flow.clone().upcast())
             } else {
-                line.append(control);
+                (flow.clone().upcast(), line.clone().upcast())
+            };
+            if old.parent().is_some() {
+                holder.remove(&old);
             }
-        }
-        let (old, new): (gtk::Widget, gtk::Widget) = if narrow {
-            (line.clone().upcast(), flow.clone().upcast())
-        } else {
-            (flow.clone().upcast(), line.clone().upcast())
-        };
-        if old.parent().is_some() {
-            holder.remove(&old);
-        }
-        if new.parent().is_none() {
-            holder.append(&new);
-        }
-    });
+            if new.parent().is_none() {
+                holder.append(&new);
+            }
+        })
+    };
+    if let Some(settings) = gtk::Settings::default() {
+        let weak = Rc::downgrade(&layout);
+        let id = settings.connect_gtk_xft_dpi_notify(move |_| {
+            if let Some(layout) = weak.upgrade() {
+                layout(None);
+            }
+        });
+        let (settings, id) = (settings.downgrade(), Cell::new(Some(id)));
+        row.connect_destroy(move |_| {
+            if let (Some(settings), Some(id)) = (settings.upgrade(), id.take()) {
+                settings.disconnect(id);
+            }
+        });
+    }
+    stack_when_narrow(row, &[holder.upcast()], move |narrow| layout(Some(narrow)));
 }
 
 /// Lay out `row`'s `ends`, its controls: as suffixes beside the text while

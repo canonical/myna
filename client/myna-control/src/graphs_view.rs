@@ -55,9 +55,7 @@ pub fn blurb(graph: &Graph) -> Option<String> {
     Some(match graph.preset.as_deref()? {
         "just-my-words" => gettextrs::gettext("Your words, unchanged"),
         "captions-call" => gettextrs::gettext("Words on screen for one app, such as Firefox"),
-        "clean-and-tidy" => {
-            gettextrs::gettext("Drops “um”s, writes numbers as digits · English only")
-        }
+        "clean-and-tidy" => gettextrs::gettext("Removes “um”s, writes digits · English only"),
         "another-language" => {
             let to = graph
                 .steps

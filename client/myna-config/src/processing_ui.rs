@@ -2260,6 +2260,47 @@ pub(crate) mod tests {
 
     /// Controls as wide as their words, a pill or none: the arrow ends
     /// every row, so the arrows make one column.
+    /// At the width of a narrow window a row's controls wrap under its
+    /// text and the row grows to hold them: none reaches below its row.
+    #[test]
+    fn at_480_px_the_controls_of_every_row_stay_inside_their_row() {
+        crate::ui::on_gtk_thread(|| {
+            crate::ui::register_resources();
+            let (_ui, page) = installed(&Graphs::shipped());
+            let window = gtk::Window::builder()
+                .default_width(480)
+                .default_height(900)
+                .child(&page)
+                .build();
+            window.present();
+            settle_layout(&window);
+            if let Some(dir) = shots_dir() {
+                save_shot(&window, &dir.join("setup-rows-480.png"));
+            }
+            let mut out = Vec::new();
+            let mut widgets = Vec::new();
+            all(page.upcast_ref(), &mut widgets);
+            for row in widgets
+                .iter()
+                .filter_map(|w| w.downcast_ref::<adw::ActionRow>())
+            {
+                let mut inside = Vec::new();
+                all(row.upcast_ref(), &mut inside);
+                for button in inside
+                    .iter()
+                    .filter(|w| w.is::<gtk::Button>() && w.is_mapped())
+                {
+                    let at = button.compute_bounds(row).unwrap();
+                    if f64::from(at.y() + at.height()) > f64::from(row.height()) + 1.0 {
+                        out.push(format!("{}: {at:?} in {}", row.title(), row.height()));
+                    }
+                }
+            }
+            window.destroy();
+            assert!(out.is_empty(), "{out:#?}");
+        });
+    }
+
     #[test]
     fn the_arrows_of_the_setup_rows_line_up() {
         crate::ui::on_gtk_thread(|| {
