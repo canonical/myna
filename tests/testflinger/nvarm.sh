@@ -50,6 +50,17 @@ sleep 20
 $P status 2>&1 | head
 snap services myna-parakeet 2>&1
 journalctl -b --no-pager -u snap.myna-parakeet.server | tail -60
+say the GPU architectures the CUDA provider carries
+rev=$(snap list myna-parakeet 2>/dev/null | awk 'NR == 2 {print $3}')
+site=/snap/myna-parakeet/components/$rev/gpu-nvidia/site-packages
+nvidia-smi --query-gpu=compute_cap --format=csv,noheader 2>&1
+python3 -I - "$site"/onnxruntime/capi/libonnxruntime_providers_cuda.so <<'PY' 2>&1
+import re, sys
+data = open(sys.argv[1], "rb").read()
+print("cubins (sm_NN):", sorted({m.decode() for m in re.findall(rb"sm_\d+a?", data)}))
+print("ptx (compute_NN):", sorted({m.decode() for m in re.findall(rb"\.target sm_\d+a?|compute_\d+a?", data)}))
+PY
+command -v cuobjdump >/dev/null && cuobjdump --list-elf "$site"/onnxruntime/capi/libonnxruntime_providers_cuda.so 2>&1 | sed 's/.*sm_/sm_/' | sort | uniq -c | head
 say the CUDA provider, outside confinement
 rev=$(snap list myna-parakeet 2>/dev/null | awk 'NR == 2 {print $3}')
 site=/snap/myna-parakeet/components/$rev/gpu-nvidia/site-packages
