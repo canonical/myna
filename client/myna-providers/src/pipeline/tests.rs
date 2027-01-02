@@ -691,6 +691,20 @@ async fn the_first_text_waits_for_the_warm_up_the_session_began_with() {
     assert_eq!(p.problem(), None);
 }
 
+/// A dictation whose step is not installed types the words as heard; the
+/// person is told why, not left to think the setup ran.
+#[tokio::test]
+async fn a_dictation_whose_step_is_not_installed_ends_with_a_notice() {
+    let file = std::env::temp_dir().join(format!("myna-never-installed-{}", std::process::id()));
+    drop(std::fs::remove_file(&file));
+    let warms = std::sync::Arc::default();
+    let mut p = in_japanese(cold_translator("notice", Some(file), warms)).await;
+    assert_eq!(p.process(HELLO.into()).await, HELLO);
+    p.finished(Ending::Typed, "").await;
+    let notice = p.notice().expect("a notice");
+    assert!(notice.contains("show as they were heard"), "{notice}");
+}
+
 /// A pair installed under a running captions session was never loaded:
 /// the session had begun without it, and every sentence met it cold.
 #[tokio::test]
