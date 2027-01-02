@@ -215,8 +215,8 @@ if [ "$SUITE" = gpu ] && [ -n "${TESTFLINGER_SKIP_PROVISION:-}" ]; then
     # Script iteration: keep the driver and session the last run installed.
     PROVISION="skip: true"
 fi
-if [ "$SUITE" = nvarm ]; then
-    # The arm64 NVIDIA boards are shared and come with their vendor image: look, never reinstall.
+if [ "$SUITE" = nvarm ] && [ -n "${TESTFLINGER_SKIP_PROVISION:-}" ]; then
+    # A board already provisioned for a job of this suite: keep it.
     PROVISION="skip: true"
 fi
 if [ "$SUITE" = soak ] || [ "$SUITE" = ab ]; then
