@@ -2177,6 +2177,9 @@ pub(crate) mod tests {
     #[test]
     fn a_rows_language_and_install_share_one_centred_line_and_every_row_is_as_tall() {
         crate::ui::on_gtk_thread(|| {
+            // A test before this one may have left the text scale unset, and
+            // libadwaita sizes the page's clamp in scaled units.
+            gtk::Settings::default().unwrap().set_gtk_xft_dpi(96 * 1024);
             crate::ui::register_resources();
             let (_ui, page) = installed(&Graphs::shipped());
             let window = gtk::Window::builder()
@@ -2186,6 +2189,18 @@ pub(crate) mod tests {
                 .build();
             window.present();
             settle_layout(&window);
+            // A row leaves its narrow layout on the first tick that sees its
+            // width, which a loaded runner can run after the layout settles.
+            let heights = || -> Vec<i32> {
+                ["just-my-words", "clean-and-tidy", "another-language"]
+                    .into_iter()
+                    .map(|id| row_of(&page, id).height())
+                    .collect()
+            };
+            pump_until(5000, || {
+                let h = heights();
+                h.iter().all(|x| (x - h[0]).abs() <= 8)
+            });
             let row = row_of(&page, "another-language");
             let mut widgets = Vec::new();
             all(row.upcast_ref(), &mut widgets);
@@ -2208,10 +2223,7 @@ pub(crate) mod tests {
                 (p.y() + p.height() / 2.0 - i.y() - i.height() / 2.0).abs() < 2.0,
                 "one line: {p:?} {i:?}"
             );
-            let heights: Vec<_> = ["just-my-words", "clean-and-tidy", "another-language"]
-                .into_iter()
-                .map(|id| row_of(&page, id).height())
-                .collect();
+            let heights = heights();
             window.destroy();
             assert!(
                 heights.iter().all(|h| (h - heights[0]).abs() <= 8),
