@@ -474,6 +474,7 @@ class Server:
         self.cg = cgroup_dir(self.proc.pid)
         if not self.cg.name.startswith("run-"):
             raise RuntimeError(f"the server is not in a scope of its own: {self.cg}")
+        self._peak_lock = threading.Lock()
         self._anon_peak = anon_mb(self.cg)
         self._sampling = True
         self._sampler = threading.Thread(target=self._sample, daemon=True)
@@ -481,12 +482,19 @@ class Server:
 
     def _sample(self) -> None:
         while self._sampling:
-            with contextlib.suppress(OSError):
+            with contextlib.suppress(OSError), self._peak_lock:
                 self._anon_peak = max(self._anon_peak, anon_mb(self.cg))
             time.sleep(0.1)
 
+    def reset_anon_peak(self) -> None:
+        """Start a journey's peak from what the server holds now, not from the
+        highest point an earlier journey on the same server reached."""
+        with self._peak_lock:
+            self._anon_peak = anon_mb(self.cg)
+
     def anon_peak_mb(self) -> float:
-        return max(self._anon_peak, anon_mb(self.cg))
+        with self._peak_lock:
+            return max(self._anon_peak, anon_mb(self.cg))
 
     def stop(self) -> None:
         self._sampling = False
@@ -1062,6 +1070,7 @@ def measure(
     name: str, server: Server, args: argparse.Namespace, bins: Any, manifests: Any, bench_src: Path
 ) -> dict[str, float]:
     """One journey's metrics, by what kind of journey it is."""
+    server.reset_anon_peak()
     if name.startswith("dictation"):
         return dictation(
             name,
