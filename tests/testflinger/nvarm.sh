@@ -1,6 +1,6 @@
 #!/bin/bash
 # What an arm64 NVIDIA board (DGX Spark GB10, Jetson AGX Orin) offers Myna's
-# gpu-nvidia engine: run as root from a checkout on the machine as it is.
+# gpu-nvidia engine: run as root from a checkout on the machine.
 # Facts first, then the published myna-parakeet with its gpu-nvidia component
 # from latest/edge/main, modelctl's view of the hardware, the engine switch,
 # the CUDA provider and the AppArmor denials. Nothing here fails the job: the
@@ -8,7 +8,7 @@
 HERE=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=tests/testflinger/lib.sh
 . "$HERE/lib.sh"
-lab_machine
+lab_setup
 say() { echo; echo "== $*"; }
 say platform
 cat /etc/nv_tegra_release /etc/dgx-release 2>&1 | head -3
@@ -59,6 +59,31 @@ file "$site"/onnxruntime/capi/libonnxruntime_providers_cuda.so 2>&1
 PYTHONPATH=$site LD_LIBRARY_PATH=$site/nvidia/cu13/lib:$site/nvidia/cudnn/lib \
     /snap/myna-parakeet/current/bin/python3 -c \
     'import onnxruntime as o; print(o.__version__, o.get_available_providers(), o.get_device())' 2>&1 | tail -5
+say the engine outside modelctl: latency and WER, GPU against CPU
+# modelctl does not offer nvidia-gpu here, so the tree's adapter runs on the
+# snap's interpreter and models, as latency.sh's probe does.
+TREE=$(cd "$HERE/../.." && pwd)
+PY=/snap/myna-parakeet/current/bin/python3
+fp32=/snap/myna-parakeet/components/$rev/model-parakeet-fp32
+int8=/snap/myna-parakeet/components/$rev/model-parakeet-int8
+manifest=$HERE/out/fleurs-smoke/manifest.json
+snap stop myna-parakeet.server 2>&1 | tail -1
+export PYTHONPATH=$TREE/server/src:$site
+export LD_LIBRARY_PATH=$site/nvidia/cu13/lib:$site/nvidia/cudnn/lib
+tegrastats --interval 1000 --logfile tegrastats.out 2>/dev/null & TS=$!
+nvidia-smi dmon -s mu -d 1 -f dmon.out 2>/dev/null & DM=$!
+echo "-- cuda (fp32)"
+timeout 1500 $PY "$HERE/gpu_probe.py" --device cuda --model "$fp32" --manifest "$manifest" --clips 24 \
+    --texts gpu-texts.json --latencies gpu-latencies.json 2>&1 | tail -25
+echo "-- cpu (int8), the same clips"
+timeout 1500 $PY "$HERE/gpu_probe.py" --device cpu --model "$int8" --manifest "$manifest" --clips 24 \
+    --texts cpu-texts.json --latencies cpu-latencies.json 2>&1 | tail -25
+echo "-- WER cuda"
+timeout 1500 $PY "$HERE/transcript_wer.py" --device cuda --model "$fp32" --manifest "$manifest" --out wer-gpu.json 2>&1 | tail -8
+echo "-- WER cpu"
+timeout 1500 $PY "$HERE/transcript_wer.py" --device cpu --model "$int8" --manifest "$manifest" --out wer-cpu.json 2>&1 | tail -8
+kill $TS $DM 2>/dev/null
+tail -3 tegrastats.out dmon.out 2>&1
 say denials
 journalctl -b --no-pager > journal.log
 python3 -I "$HERE/../lib/apparmor_denials.py" journal.log 2>&1 | tail -40
