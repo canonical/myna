@@ -600,6 +600,17 @@ pub fn ready(lines: &[Line]) -> bool {
     })
 }
 
+/// Whether every step runs once what it needs is downloaded, and none is
+/// stuck for another reason: the setup is only waiting for its install.
+pub fn runs_once_installed(lines: &[Line]) -> bool {
+    lines.iter().all(|line| {
+        matches!(
+            line.state,
+            State::Off | State::Ready | State::Already | State::OtherLanguage(_) | State::Needs(_)
+        )
+    })
+}
+
 /// The Chinese scripts by their own names; other tags read as their
 /// language's endonym.
 const SCRIPTS: [(&str, &str); 4] = [

@@ -41,11 +41,9 @@ fn preset_name(preset: Option<&str>) -> Option<String> {
     })
 }
 
-/// What a ready-made setup asks the user to know first: it is experimental
-/// and English only.
+/// What a ready-made setup asks the user to know first: it is experimental.
 pub fn caveat(graph: &Graph) -> Option<String> {
-    (graph.preset.as_deref() == Some("clean-and-tidy"))
-        .then(|| gettextrs::gettext("Experimental · English only"))
+    (graph.preset.as_deref() == Some("clean-and-tidy")).then(|| gettextrs::gettext("Experimental"))
 }
 
 /// What an unmodified ready-made setup does, in the words of the setups
@@ -57,7 +55,9 @@ pub fn blurb(graph: &Graph) -> Option<String> {
     Some(match graph.preset.as_deref()? {
         "just-my-words" => gettextrs::gettext("Your words, unchanged"),
         "captions-call" => gettextrs::gettext("Words on screen for one app, such as Firefox"),
-        "clean-and-tidy" => gettextrs::gettext("Drops “um”s and repeats, writes numbers as digits"),
+        "clean-and-tidy" => {
+            gettextrs::gettext("Drops “um”s, writes numbers as digits · English only")
+        }
         "another-language" => {
             let to = graph
                 .steps
@@ -279,30 +279,15 @@ pub fn cannot_run_yet(graph: &Graph) -> bool {
     graph.kind == Kind::Dictation && matches!(graph.source, Source::App { .. })
 }
 
-/// The line under a setup's name in the setups list: what it does, the
-/// language its steps assume, then the keys it was given, then that it was
-/// changed.
-pub fn subtitle(what: &str, language: Option<&str>, keys: Option<&str>, modified: bool) -> String {
+/// The line under a setup's name in the setups list: what it does, then the
+/// keys it was given, then that it was changed.
+pub fn subtitle(what: &str, keys: Option<&str>, modified: bool) -> String {
     let mut parts = vec![what.to_owned()];
-    parts.extend(language.map(str::to_owned));
     parts.extend(keys.map(str::to_owned));
     if modified {
         parts.push(gettextrs::gettext("Modified"));
     }
     parts.join(" · ")
-}
-
-/// The language the steps of a setup read, from the first of them that
-/// reads one language only; "Any language" when none does.
-pub fn assumed_language(lines: &[step_view::Line]) -> String {
-    match lines.iter().find_map(|line| line.for_language.as_deref()) {
-        Some(tag) => {
-            // TRANSLATORS: {language} is the language the steps read, such as "English".
-            let frame = gettextrs::gettext("Steps for {language}");
-            frame.replace("{language}", &step_view::tongue_name(tag))
-        }
-        None => gettextrs::gettext("Any language"),
-    }
 }
 
 /// Whether text is scaled enough that a pill beside a title would squeeze
@@ -511,23 +496,6 @@ mod tests {
     }
 
     #[test]
-    fn a_setup_says_the_language_its_steps_read_or_any() {
-        let line = |for_language: Option<&str>| step_view::Line {
-            state: step_view::State::Ready,
-            reads: myna_graphs::text::Tongue::parse("en"),
-            providers: std::collections::BTreeSet::new(),
-            heard: false,
-            for_language: for_language.map(str::to_owned),
-        };
-        assert_eq!(
-            assumed_language(&[line(None), line(Some("en")), line(Some("de"))]),
-            "Steps for English"
-        );
-        assert_eq!(assumed_language(&[line(None)]), "Any language");
-        assert_eq!(assumed_language(&[]), "Any language");
-    }
-
-    #[test]
     fn dictation_listening_to_a_call_cannot_run_yet_but_captions_can_be_listed() {
         let mut graph = with_outputs(&[Sink::Type]);
         assert!(!cannot_run_yet(&graph));
@@ -543,9 +511,9 @@ mod tests {
 
     #[test]
     fn a_setups_keys_and_change_share_its_subtitle() {
-        assert_eq!(subtitle("Types", None, None, false), "Types");
+        assert_eq!(subtitle("Types", None, false), "Types");
         assert_eq!(
-            subtitle("Types", None, Some("Super + K"), true),
+            subtitle("Types", Some("Super + K"), true),
             "Types · Super + K · Modified"
         );
     }
