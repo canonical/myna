@@ -116,6 +116,25 @@ shot --polkit allow \
     key:Escape "waitfor:Plugins@list item" "waitfor:Past Dictations" \
     || { echo "the Dictation tab did not show its rows" >&2; FAILED=1; }
 
+step 1b "the setups list, as it looks wide and narrow"
+# The same driver in a 520 px wide screen, the width of a half-screen window.
+shot_narrow() { on "SHOT_SCREEN=520x900 myna-shot/shot.sh --display $SHOT_DISPLAY $(printf '%q ' "$@")"; }
+shot --polkit allow waitfor:Diagnostics "waitfor:Press to start and stop" \
+    "scrollat:550,500#20" "waitfor:Interpreter@list item" shot:$S/01b-setups-wide.png \
+    || { echo "the setups list did not show" >&2; FAILED=1; }
+shot_narrow --polkit allow waitfor:Diagnostics "waitfor:Press to start and stop" \
+    "scrollat:250,500#20" "waitfor:Interpreter@list item" shot:$S/01c-setups-narrow.png \
+    || { echo "the setups list did not show narrow" >&2; FAILED=1; }
+
+shot --polkit allow waitfor:Diagnostics "waitfor:Clean and tidy@list item" \
+    "click:Clean and tidy@list item" "waitfor:Delete Setup" "scrollat:550,500#30" \
+    shot:$S/01d-steps-wide.png \
+    || { echo "the steps of Clean and tidy did not show" >&2; FAILED=1; }
+shot_narrow --polkit allow waitfor:Diagnostics "waitfor:Clean and tidy@list item" \
+    "click:Clean and tidy@list item" "waitfor:Delete Setup" "scrollat:250,500#30" \
+    shot:$S/01e-steps-narrow.png \
+    || { echo "the steps of Clean and tidy did not show narrow" >&2; FAILED=1; }
+
 step 2 "Sounds off greys Preview, and the daemon follows"
 on 'rm -f myna-shot/out/cues-off.txt myna-shot/out/cues-on.txt' >/dev/null 2>&1
 assert_dict "the PipeWire monitor is up" 'cue_watch_start; wait_until 10 sh -c "[ -s $CUE_LOG ]"'
