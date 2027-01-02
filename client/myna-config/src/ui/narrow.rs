@@ -233,6 +233,60 @@ fn text_column(widget: &gtk::Widget) -> Option<gtk::Box> {
     None
 }
 
+/// A row's controls: one horizontal line, centred on the row's text, while
+/// the row is wide, and wrapping under the text when it is narrow. A
+/// `FlowBox` beside the text is given the least width the text leaves it,
+/// which is one column, and stacks every control over the next; so the
+/// controls are in a plain `Box` there and in a `FlowBox` only below.
+pub fn place_controls(row: &adw::ActionRow, controls: Vec<gtk::Widget>) {
+    let line = gtk::Box::builder()
+        .spacing(6)
+        .valign(gtk::Align::Center)
+        .build();
+    let flow = gtk::FlowBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .min_children_per_line(1)
+        .max_children_per_line(8)
+        .valign(gtk::Align::Center)
+        .build();
+    for control in &controls {
+        control.set_valign(gtk::Align::Center);
+        flow.append(control);
+    }
+    let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    holder.set_valign(gtk::Align::Center);
+    holder.append(&flow);
+    let holder_weak = holder.downgrade();
+    stack_when_narrow(row, &[holder.upcast()], move |narrow| {
+        let Some(holder) = holder_weak.upgrade() else {
+            return;
+        };
+        for control in &controls {
+            match control.parent() {
+                Some(p) if p.is::<gtk::FlowBoxChild>() => flow.remove(&p),
+                Some(_) => line.remove(control),
+                None => {}
+            }
+            if narrow {
+                flow.append(control);
+            } else {
+                line.append(control);
+            }
+        }
+        let (old, new): (gtk::Widget, gtk::Widget) = if narrow {
+            (line.clone().upcast(), flow.clone().upcast())
+        } else {
+            (flow.clone().upcast(), line.clone().upcast())
+        };
+        if old.parent().is_some() {
+            holder.remove(&old);
+        }
+        if new.parent().is_none() {
+            holder.append(&new);
+        }
+    });
+}
+
 /// Lay out `row`'s `ends`, its controls: as suffixes beside the text while
 /// the row is wide, and on lines of their own under the text, right-aligned,
 /// one over the next, while it is narrow, so the text keeps the row's width,

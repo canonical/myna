@@ -885,7 +885,7 @@ baseline.
   noble's GTK 4.14 and `button` later (`$BTN`).
 - Settings has Dictation, Captions, Transcribe and Diagnostics tabs. The
   first three show their setup lists directly. Dictation's group is titled
-  `What Myna Does to Your Words`; wait for `Add Setup` there. Captions and
+  `What Myna does to your words`; wait for `Add Setup` there. Captions and
   Transcribe title theirs `Setups`. Open a setup with
   `click:<setup>@list item`, then wait for `Delete Setup`: creation and
   later edits use the same editor. Use its `Add Step`, `Add Output`,

@@ -201,19 +201,10 @@ fn step_row(
     row.upcast()
 }
 
-/// A step row's controls: beside its text, wrapping among themselves, while
-/// the row is wide, and under it when it is narrow.
+/// A step row's controls: one line beside its text while the row is wide,
+/// and wrapping under it when it is narrow.
 fn place_ends(row: &adw::ActionRow, ends: Vec<gtk::Widget>) {
-    let flow = gtk::FlowBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
-        .min_children_per_line(1)
-        .max_children_per_line(8)
-        .valign(gtk::Align::Center)
-        .build();
-    for end in ends {
-        flow.append(&end);
-    }
-    crate::ui::narrow::stack_when_narrow(row, &[flow.upcast()], |_| {});
+    crate::ui::narrow::place_controls(row, ends);
 }
 
 /// Whether text is scaled enough that a value beside a title would be cut.

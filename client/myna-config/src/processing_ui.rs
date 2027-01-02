@@ -24,7 +24,7 @@ use crate::ui::installing_text;
 use myna_control::command::CancellationToken;
 use myna_control::ports::{RuntimeObserver, SystemConfiguratorError};
 use myna_control::runtime::PackageRuntime;
-use myna_control::step_view::{self, State, World};
+use myna_control::step_view::{self, World};
 use myna_control::text_install::{self, Standing};
 
 /// What to do to a plugin.
@@ -195,10 +195,8 @@ impl ProcessingUi {
         settings: gio::Settings,
     ) -> Rc<Self> {
         let group = adw::PreferencesGroup::builder()
-            .title(gettextrs::gettext("What Myna Does to Your Words"))
-            .description(gettextrs::gettext(
-                "Configure how Myna behaves with your audio.",
-            ))
+            .title(gettextrs::gettext("What Myna does to your words"))
+            .description(gettextrs::gettext("Choose how Myna treats your words."))
             .build();
         let hub_for_cancel: Rc<RefCell<std::rc::Weak<Self>>> = Rc::default();
         let switch_wait = crate::switch_wait::SwitchWait::new({
@@ -1165,9 +1163,9 @@ impl ProcessingUi {
         if let Some(add) = self.group.header_suffix() {
             add.set_visible(notice.is_none());
         }
-        self.group.set_description(Some(&notice.unwrap_or_else(|| {
-            gettextrs::gettext("Configure how Myna behaves with your audio.")
-        })));
+        self.group.set_description(Some(
+            &notice.unwrap_or_else(|| gettextrs::gettext("Choose how Myna treats your words.")),
+        ));
         let processing = self.processing();
         let (world, dictated) = (self.world(), self.dictated());
         let active = processing.active().map(|graph| graph.id.clone());
@@ -1181,33 +1179,29 @@ impl ProcessingUi {
             let spoken = myna_control::graph_edit::spoken_steps(graph, &dictated, &world);
             let spoken_install = spoken.iter().find_map(|step| step.install.clone());
             let what = match myna_control::graphs_view::blurb(graph) {
-                Some(blurb) if step_view::ready(&lines) && spoken_install.is_none() => blurb,
-                Some(blurb) if step_view::ready(&lines) => {
-                    // TRANSLATORS: a graph's steps, then why it does not run yet.
-                    let frame = gettextrs::gettext("{steps} (needs a download)");
-                    frame.replace("{steps}", &blurb)
-                }
+                Some(blurb) if step_view::runs_once_installed(&lines) => blurb,
                 _ => summary(graph, &lines, &world, &dictated),
             };
             let own_keys =
                 myna_control::graphs_view::own_keys(graph).map(crate::shortcut_ui::key_label);
-            let language = myna_control::graphs_view::assumed_language(&lines);
-            let line = myna_control::graphs_view::subtitle(
-                &what,
-                Some(&language),
-                own_keys.as_deref(),
-                graph.modified(),
-            );
+            let line =
+                myna_control::graphs_view::subtitle(&what, own_keys.as_deref(), graph.modified());
             let large = gtk::Settings::default()
                 .is_some_and(|s| myna_control::graphs_view::large_text(s.gtk_xft_dpi()));
             let shown = myna_control::graph_edit::steps(graph, &dictated, &world, |_| false);
+            let waiting = shown
+                .iter()
+                .find(|step| step.targets.is_none() && step.install.is_some())
+                .filter(|_| spoken_install.is_none())
+                .cloned();
             let target = shown
                 .into_iter()
                 .enumerate()
                 .find_map(|(index, step)| Some((index, step.targets.clone()?, step)));
             let key = format!(
-                "{graph:?}|{lines:?}|{what}|{line}|{spoken_install:?}|{:?}|{active:?}|{large}|{:?}|{:?}|{:?}",
+                "{graph:?}|{lines:?}|{what}|{line}|{spoken_install:?}|{:?}|{:?}|{active:?}|{large}|{:?}|{:?}|{:?}",
                 target.as_ref().map(|(i, t, s)| (i, t, &s.install)),
+                waiting.as_ref().map(|s| &s.install),
                 self.busy.borrow(),
                 self.queued
                     .borrow()
@@ -1253,6 +1247,15 @@ impl ProcessingUi {
                     );
                 }
             }
+            if let Some((title, install)) = waiting.and_then(|s| Some((s.title, s.install?))) {
+                crate::step_list_view::install_button(
+                    self,
+                    &host,
+                    &title,
+                    Some(&myna_control::graphs_view::name(graph)),
+                    install,
+                );
+            }
             if let Some(install) = spoken_install {
                 let title = spoken.first().map(|s| s.title.clone()).unwrap_or_default();
                 crate::step_list_view::install_button(
@@ -1274,13 +1277,7 @@ impl ProcessingUi {
                     .set_subtitle(&format!("{line}\n{}", pills.join(" · ")));
             } else {
                 for pill in &pills {
-                    // Breaks between its words when the row is narrower
-                    // than the name, the pill and the buttons side by side.
-                    let pill = caveat_pill(pill);
-                    pill.set_wrap(true);
-                    pill.set_wrap_mode(gtk::pango::WrapMode::Word);
-                    pill.set_justify(gtk::Justification::Center);
-                    row.0.add_suffix(&pill);
+                    row.0.add_suffix(&caveat_pill(pill));
                 }
             }
             wrap_suffixes(&host, &row.0);
@@ -1507,8 +1504,9 @@ fn descendants(w: &gtk::Widget, out: &mut Vec<gtk::Widget>) {
     }
 }
 
-/// Move the controls added to `from` into `to` as a suffix that wraps,
-/// so they stack when the row is narrow.
+/// Move the controls added to `from` into `to` as one line, vertically
+/// centred like the other rows' controls; the row puts the line under its
+/// text when it is narrow.
 fn wrap_suffixes(from: &adw::ActionRow, to: &adw::ActionRow) {
     let mut all = Vec::new();
     descendants(from.upcast_ref(), &mut all);
@@ -1525,17 +1523,10 @@ fn wrap_suffixes(from: &adw::ActionRow, to: &adw::ActionRow) {
         child = x.next_sibling();
         controls.push(x);
     }
-    let flow = gtk::FlowBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
-        .min_children_per_line(1)
-        .max_children_per_line(2)
-        .valign(gtk::Align::Center)
-        .build();
-    for control in controls {
+    for control in &controls {
         control.unparent();
-        flow.append(&control);
     }
-    crate::ui::narrow::stack_when_narrow(to, &[flow.upcast()], |_| {});
+    crate::ui::narrow::place_controls(to, controls);
 }
 
 pub(crate) fn caveat_pill(text: &str) -> gtk::Label {
@@ -1594,15 +1585,9 @@ pub(crate) fn summary(
     } else {
         steps.join(" → ")
     };
-    if step_view::ready(lines) {
+    if step_view::runs_once_installed(lines) {
+        // Waiting for a download says so in the row's Install button.
         what
-    } else if lines
-        .iter()
-        .any(|line| matches!(line.state, State::Needs(_)))
-    {
-        // TRANSLATORS: a graph's steps, then why it does not run yet.
-        let frame = gettextrs::gettext("{steps} (needs a download)");
-        frame.replace("{steps}", &what)
     } else {
         // TRANSLATORS: a graph's steps, then why some do not run.
         let frame = gettextrs::gettext("{steps} (some steps cannot run)");
@@ -2190,30 +2175,86 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_rows_language_and_install_are_in_a_flow_that_stacks_under_its_name_when_narrow() {
+    fn a_rows_language_and_install_share_one_centred_line_and_every_row_is_as_tall() {
         crate::ui::on_gtk_thread(|| {
-            let beside_name = |large: bool| {
-                let _window = large.then(NarrowWindow::large_text);
-                let (_ui, page) = installed(&Graphs::shipped());
-                let row = row_of(&page, "another-language");
-                let mut widgets = Vec::new();
-                all(row.upcast_ref(), &mut widgets);
-                let picker = widgets
-                    .iter()
-                    .find(|w| w.is::<gtk::DropDown>())
-                    .expect("the language picker");
-                let install = widgets
-                    .iter()
-                    .find(|w| {
-                        w.downcast_ref::<gtk::Button>()
-                            .is_some_and(|b| b.label().as_deref() == Some("Install"))
-                    })
-                    .expect("an Install button");
-                let wrapped = |w: &gtk::Widget| w.ancestor(gtk::FlowBox::static_type()).is_some();
-                (wrapped(picker), wrapped(install))
-            };
-            assert_eq!(beside_name(false), (true, true));
-            assert_eq!(beside_name(true), (true, true));
+            crate::ui::register_resources();
+            let (_ui, page) = installed(&Graphs::shipped());
+            let window = gtk::Window::builder()
+                .default_width(800)
+                .default_height(900)
+                .child(&page)
+                .build();
+            window.present();
+            settle_layout(&window);
+            let row = row_of(&page, "another-language");
+            let mut widgets = Vec::new();
+            all(row.upcast_ref(), &mut widgets);
+            let picker = widgets
+                .iter()
+                .find(|w| w.is::<gtk::DropDown>())
+                .expect("the language picker");
+            let install = widgets
+                .iter()
+                .find(|w| {
+                    w.downcast_ref::<gtk::Button>()
+                        .is_some_and(|b| b.label().as_deref() == Some("Install"))
+                })
+                .expect("an Install button");
+            assert_eq!(picker.parent(), install.parent());
+            assert!(picker.ancestor(gtk::FlowBox::static_type()).is_none());
+            let at = |w: &gtk::Widget| w.compute_bounds(&row).unwrap();
+            let (p, i) = (at(picker), at(install));
+            assert!(
+                (p.y() + p.height() / 2.0 - i.y() - i.height() / 2.0).abs() < 2.0,
+                "one line: {p:?} {i:?}"
+            );
+            let heights: Vec<_> = ["just-my-words", "clean-and-tidy", "another-language"]
+                .into_iter()
+                .map(|id| row_of(&page, id).height())
+                .collect();
+            window.destroy();
+            assert!(
+                heights.iter().all(|h| (h - heights[0]).abs() <= 8),
+                "the rows' heights: {heights:?}"
+            );
+        });
+    }
+
+    /// Every setup waiting for a download offers it in its row, the same
+    /// button beside the name: Clean and tidy, Translate and Interpreter.
+    #[test]
+    fn every_setup_waiting_for_a_download_has_an_install_button() {
+        crate::ui::on_gtk_thread(|| {
+            let (_ui, page) = installed(&Graphs::shipped());
+            for id in ["clean-and-tidy", "another-language", "interpreter"] {
+                let row = row_of(&page, id);
+                assert!(
+                    labels(&row).iter().any(|l| l == "Install"),
+                    "{id} shows no Install button"
+                );
+            }
+        });
+    }
+
+    /// One short plain line under each ready-made setup's name: no chain of
+    /// steps, no arrows, no language frame, and no "needs a download", which
+    /// the Install button already says.
+    #[test]
+    fn a_ready_made_setup_has_one_plain_line() {
+        crate::ui::on_gtk_thread(|| {
+            let (_ui, page) = installed(&Graphs::shipped());
+            for id in [
+                "just-my-words",
+                "clean-and-tidy",
+                "another-language",
+                "interpreter",
+            ] {
+                let line = row_of(&page, id).subtitle().unwrap().to_string();
+                for jargon in ["→", "needs a download", "Steps for", "Any language"] {
+                    assert!(!line.contains(jargon), "{id}: {line}");
+                }
+                assert!(line.chars().count() < 70, "{id}: {line}");
+            }
         });
     }
 
@@ -2315,7 +2356,7 @@ pub(crate) mod tests {
                 .iter()
                 .find_map(|w| {
                     w.downcast_ref::<adw::PreferencesGroup>()
-                        .filter(|g| g.title() == "What Myna Does to Your Words")
+                        .filter(|g| g.title() == "What Myna does to your words")
                 })
                 .expect("the setups group");
             let add = group.header_suffix().expect("Add Setup in header");
@@ -2396,7 +2437,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_caveat_pill_breaks_between_words_to_let_the_row_narrow_and_moves_under_large_text() {
+    fn the_caveat_pill_is_one_short_line_and_moves_under_large_text() {
         crate::ui::on_gtk_thread(|| {
             let settings = gtk::Settings::default().unwrap();
             settings.set_gtk_xft_dpi(96 * 1024);
@@ -2407,27 +2448,16 @@ pub(crate) mod tests {
             let pill = widgets
                 .iter()
                 .filter_map(|w| w.downcast_ref::<gtk::Label>())
-                .find(|l| l.label() == "Experimental · English only")
+                .find(|l| l.label() == "Experimental")
                 .expect("the pill beside the name");
-            // At its natural width it is one line; it may break between
-            // its words so a 360 px row fits.
-            assert!(pill.wraps());
-            assert!(min_width(pill) < 100, "the pill needs {}", min_width(pill));
+            assert!(!pill.wraps(), "a pill never wraps");
             assert!(!row.subtitle().unwrap().contains("Experimental"));
 
             settings.set_gtk_xft_dpi(96 * 1024 * 2);
             while glib::MainContext::default().iteration(false) {}
             let row = row_of(&page, "clean-and-tidy");
-            assert!(
-                row.subtitle()
-                    .unwrap()
-                    .contains("Experimental · English only")
-            );
-            assert!(
-                !labels(&row)
-                    .iter()
-                    .any(|l| l == "Experimental · English only")
-            );
+            assert!(row.subtitle().unwrap().contains("Experimental"));
+            assert!(!labels(&row).iter().any(|l| l == "Experimental"));
             settings.set_gtk_xft_dpi(96 * 1024);
         });
     }
@@ -2445,7 +2475,7 @@ pub(crate) mod tests {
             let pill = widgets
                 .iter()
                 .filter_map(|w| w.downcast_ref::<gtk::Label>())
-                .find(|l| l.label() == "Experimental · English only")
+                .find(|l| l.label() == "Experimental")
                 .expect("the pill beside the name");
             let named = pill.parent().expect("the box of the name and the pill");
             let at = |width| named.measure(gtk::Orientation::Vertical, width).0;
