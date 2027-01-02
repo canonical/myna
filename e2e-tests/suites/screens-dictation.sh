@@ -158,6 +158,19 @@ assert_dict "a dictation with sounds on ends" \
 assert_on "with sounds off a dictation played no cue" '[ "$(cat myna-shot/out/cues-off.txt)" = 0 ]'
 assert_on "with sounds on it played cues" '[ "$(cat myna-shot/out/cues-on.txt)" -ge 1 ]'
 
+step 2b "a setup whose steps are not installed says so, and types the words as heard"
+# shellcheck disable=SC2016 # expands in the VM
+EDIT='python3 -I myna-shot/graphs-edit.py $HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
+assert_on "Clean and tidy, whose steps need a download, is the active setup" \
+    "$EDIT set active-dictation-graph \"'clean-and-tidy'\""
+assert_dict "a dictation under it ends in a notice" \
+    'field_clear && field_focus plain && sleep 2 && dictation_toggle && wait_until 20 dictation_state_is recording && dictation_toggle && wait_until 60 dictation_state_is notice'
+assert_dict "the notice says a step needs installing and the words show as heard" \
+    'dictation_prop StatusMessage | tee myna-shot/out/notice-tidy.txt | grep -q "installed, so the words show as they were heard"'
+assert_dict "the words reached the field anyway" 'wait_until 20 field_filled plain'
+assert_on "the setup is put back" "$EDIT set active-dictation-graph \"'just-my-words'\""
+assert_dict "the daemon is idle again" 'wait_until 30 dictation_state_is idle'
+
 step 3 "Sound style Marimba, and Preview plays that set"
 on "setsid -f dbus-monitor --session > $MON 2>&1 </dev/null" >/dev/null 2>&1
 # The dropdown lists the schema's default first, then the rest in schema order, and the
