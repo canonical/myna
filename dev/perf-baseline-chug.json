@@ -18,7 +18,7 @@
       "instructions_per_audio_s": 7364926240.577943,
       "context_switches_per_audio_s": 80.39766702014846,
       "voluntary_switches_per_audio_s": 19.85153764581124,
-      "anon_peak_mb": 1376.78515625,
+      "anon_peak_mb": 1349.93359375,
       "clips": 20,
       "repeats": 3,
       "wer": 0.05179
@@ -31,7 +31,7 @@
       "instructions_per_audio_s": 10507444870.792723,
       "context_switches_per_audio_s": 96.55620532813515,
       "voluntary_switches_per_audio_s": 18.94087069525666,
-      "anon_peak_mb": 1474.78515625,
+      "anon_peak_mb": 1444.98046875,
       "clips": 1,
       "repeats": 3,
       "wer": 0.0959
@@ -51,7 +51,7 @@
       "instructions_per_audio_s": 10715775153.330084,
       "context_switches_per_audio_s": 98.99285250162443,
       "voluntary_switches_per_audio_s": 19.03833658219623,
-      "anon_peak_mb": 1490.91796875,
+      "anon_peak_mb": 1444.98046875,
       "clips": 1,
       "repeats": 16,
       "listened_share": 0.4375,
@@ -68,7 +68,7 @@
       "instructions_per_audio_s": 695180541.9777306,
       "context_switches_per_audio_s": 25.588547189819725,
       "voluntary_switches_per_audio_s": 19.448568398727467,
-      "anon_peak_mb": 1391.88671875,
+      "anon_peak_mb": 1388.8828125,
       "clips": 20,
       "repeats": 3,
       "wer": 0.05179
@@ -81,7 +81,7 @@
       "instructions_per_audio_s": 749630774.493638,
       "context_switches_per_audio_s": 12.347442222799273,
       "voluntary_switches_per_audio_s": 9.263827577252663,
-      "anon_peak_mb": 1833.2109375,
+      "anon_peak_mb": 1642.53125,
       "clips": 1,
       "repeats": 3,
       "wer": 0.1145
@@ -101,7 +101,7 @@
       "instructions_per_audio_s": 585671123.7836438,
       "context_switches_per_audio_s": 16.25258799171843,
       "voluntary_switches_per_audio_s": 10.869565217391305,
-      "anon_peak_mb": 1848.99609375,
+      "anon_peak_mb": 1593.09375,
       "clips": 1,
       "repeats": 16,
       "listened_share": 0.4375,
@@ -125,7 +125,7 @@
       "instructions_per_audio_s": 586985961.4404576,
       "context_switches_per_audio_s": 14.378575143005719,
       "voluntary_switches_per_audio_s": 11.076443057722308,
-      "anon_peak_mb": 1309.46484375,
+      "anon_peak_mb": 1594.03125,
       "clips": 1,
       "repeats": 16,
       "listened_share": 0.375,
@@ -145,7 +145,7 @@
       "instructions_per_audio_s": 747142364.629317,
       "context_switches_per_audio_s": 3.4925993248506884,
       "voluntary_switches_per_audio_s": 0.2759023630225915,
-      "anon_peak_mb": 1854.6640625,
+      "anon_peak_mb": 1622.26953125,
       "clips": 1,
       "repeats": 5
     }
