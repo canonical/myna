@@ -401,10 +401,11 @@ fn part_row_ends(title: &str, note: Option<&str>, ends: &[gtk::Widget]) -> adw::
     if let Some(note) = note {
         row.set_subtitle(note);
     }
-    // A title alone with one control fits beside it at any width: the title
-    // wraps. Stacking would leave the control on a line of its own.
+    // A title alone with one control fits beside it at a normal text size:
+    // the title wraps. Stacking would leave the control on a line of its own.
+    // Large text leaves the title no room beside it.
     match ends {
-        [only] if note.is_none() => row.add_suffix(only),
+        [only] if note.is_none() && !step_list_view::large_text() => row.add_suffix(only),
         _ => crate::ui::narrow::stack_when_narrow(&row, ends, |_| {}),
     }
     row.set_activatable_widget(ends.first());
