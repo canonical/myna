@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime};
 
 use bytes::Bytes;
 
@@ -131,6 +131,24 @@ impl Mix {
     }
 }
 
+/// Wall time elapsed minus monotonic time elapsed since the path began.
+/// Suspend stops the monotonic clock and not the wall clock, so this grows
+/// by the time the machine was asleep.
+pub(super) type Skew = Box<dyn Fn() -> Duration + Send>;
+
+pub(super) fn system_skew() -> Skew {
+    let (monotonic, wall) = (Instant::now(), SystemTime::now());
+    Box::new(move || {
+        wall.elapsed()
+            .unwrap_or(Duration::ZERO)
+            .saturating_sub(monotonic.elapsed())
+    })
+}
+
+/// A sleep this long between two deliveries breaks the stream: the graph's
+/// cycles stopped with the machine, and the stretch is not lost audio.
+const SLEPT: Duration = Duration::from_secs(1);
+
 /// Everything `process` touches, owned by the realtime data thread. It reaches
 /// the loop thread only through the ring and [`Shared`]; none of it allocates,
 /// locks or blocks.
@@ -144,10 +162,23 @@ pub(super) struct DataPath {
     lost: bool,
     /// What the gaps noted so far add up to.
     gapped: Duration,
+    skew: Skew,
+    seen: Duration,
 }
 
 impl DataPath {
     pub(super) fn new(ring: rtrb::Producer<u8>, shared: Arc<Shared>, mix: Mix, rate: u32) -> Self {
+        Self::with_skew(ring, shared, mix, rate, system_skew())
+    }
+
+    pub(super) fn with_skew(
+        ring: rtrb::Producer<u8>,
+        shared: Arc<Shared>,
+        mix: Mix,
+        rate: u32,
+        skew: Skew,
+    ) -> Self {
+        let seen = skew();
         Self {
             ring,
             shared,
@@ -156,6 +187,8 @@ impl DataPath {
             epoch: 0,
             lost: false,
             gapped: Duration::ZERO,
+            skew,
+            seen,
         }
     }
 
@@ -194,6 +227,11 @@ impl DataPath {
             self.epoch = epoch;
             self.continuity.restart();
         }
+        let skew = (self.skew)();
+        if skew.saturating_sub(self.seen) >= SLEPT {
+            self.continuity.restart();
+        }
+        self.seen = skew;
         match self.continuity.delivered(ticks, graph_rate, frames) {
             Some(lost) if lost < GAP_TOLERATED && self.gapped + lost < GAPS_TOLERATED_TOTAL => {
                 self.gapped += lost;

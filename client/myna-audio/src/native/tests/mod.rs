@@ -775,6 +775,32 @@ fn missed_cycles_past_a_gap_latch_a_loss_and_the_first_loss_wins() {
     assert_eq!(shared.loss(), first);
 }
 
+/// Suspend stops the graph with the machine: the cycles it never ran are not
+/// audio the capture lost, so a sleep between two deliveries starts the
+/// account over instead of faulting the dictation it ended.
+#[test]
+fn a_sleep_between_deliveries_is_not_lost_audio() {
+    let slept = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let skew = Arc::clone(&slept);
+    let (tx, _rx) = rtrb::RingBuffer::new(8);
+    let shared = Arc::new(Shared::default());
+    let mut path = DataPath::with_skew(
+        tx,
+        Arc::clone(&shared),
+        mono(),
+        16_000,
+        Box::new(move || Duration::from_secs(skew.load(Ordering::SeqCst))),
+    );
+    path.account(0, GRAPH, 341);
+    path.account(CYCLE, GRAPH, 341);
+    slept.store(20, Ordering::SeqCst);
+    path.account(CYCLE + 96_000, GRAPH, 341);
+    path.account(2 * CYCLE + 96_000, GRAPH, 341);
+    path.account(2 * CYCLE + 96_000 + 9_600, GRAPH, 3_200);
+    assert_eq!(shared.loss(), None);
+    assert_eq!(shared.take_gaps(), None);
+}
+
 /// A cycle or two the data thread missed while the machine was busy (the
 /// backend's model loading beside it) costs a word's edge, not the
 /// dictation: it is noted, the account starts over and capture goes on.
