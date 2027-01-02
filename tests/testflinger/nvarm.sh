@@ -12,12 +12,12 @@ lab_setup
 say() { echo; echo "== $*"; }
 say platform
 cat /etc/nv_tegra_release /etc/dgx-release 2>&1 | head -3
-cat /sys/firmware/devicetree/base/model 2>/dev/null | tr -d '\0'; echo
+tr -d '\0' < /sys/firmware/devicetree/base/model 2>/dev/null; echo
 cat /sys/class/dmi/id/product_name 2>/dev/null
 free -h
 df -h / 2>&1
 say nvidia
-ls -l /dev/nvidia* /dev/nvhost* /dev/nvmap 2>&1 | head -20
+find /dev -maxdepth 1 \( -name 'nvidia*' -o -name 'nvhost*' -o -name nvmap \) -printf '%M %u %g %p\n' 2>&1 | head -20
 nvidia-smi -L 2>&1
 nvidia-smi --query-gpu=name,driver_version,compute_cap,memory.total,memory.used --format=csv 2>&1
 nvidia-smi -q 2>&1 | grep -i -E 'cuda version|product|architecture|fb memory|total|unified|addressing' | head -12
@@ -64,8 +64,8 @@ command -v cuobjdump >/dev/null && cuobjdump --list-elf "$site"/onnxruntime/capi
 say the CUDA provider, outside confinement
 rev=$(snap list myna-parakeet 2>/dev/null | awk 'NR == 2 {print $3}')
 site=/snap/myna-parakeet/components/$rev/gpu-nvidia/site-packages
-ls "$site" 2>&1 | head
-ls "$site"/nvidia 2>&1 | head -12
+find "$site" -maxdepth 1 -printf '%f\n' 2>&1 | head
+find "$site/nvidia" -maxdepth 1 -printf '%f\n' 2>&1 | head -12
 file "$site"/onnxruntime/capi/libonnxruntime_providers_cuda.so 2>&1
 PYTHONPATH=$site LD_LIBRARY_PATH=$site/nvidia/cu13/lib:$site/nvidia/cudnn/lib \
     /snap/myna-parakeet/current/bin/python3 -c \
