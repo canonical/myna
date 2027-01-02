@@ -166,3 +166,43 @@ measure_build() {
     as_lab_user mkdir -p "$dir"
     as_lab_user cp "$LAB_HOME/target/release/myna" "$LAB_HOME/target/release/myna-desktop" "$dir/"
 }
+
+# Parakeet on the NVIDIA GPU under the tree's server: the driver gpu-prepare.sh
+# installs, loaded without that suite's reboot, and the published snap's
+# gpu-nvidia and fp32 model components, which are the CUDA stack the engine
+# ships. Sets CUDA_MODEL and writes out/cuda-python, a python that puts the
+# component ahead of the venv's CPU onnxruntime as the snap's engine does.
+measure_cuda() {
+    local v=580-open
+    apt-get install -y -q ubuntu-drivers-common "nvidia-driver-$v"
+    apt-get install -y -q "linux-modules-nvidia-$v-$(uname -r)" \
+        || apt-get install -y -q "linux-modules-nvidia-$v-generic-hwe-24.04"
+    # The lab image's nouveau owns the card until a reboot; let it go instead.
+    if lsmod | grep -q '^nouveau'; then
+        printf 'blacklist nouveau\noptions nouveau modeset=0\n' > /etc/modprobe.d/myna-soak-nouveau.conf
+        modprobe -r nouveau || for d in /sys/bus/pci/drivers/nouveau/0000:*; do
+            [ -e "$d" ] && echo "${d##*/}" > /sys/bus/pci/drivers/nouveau/unbind
+        done
+        lsmod | grep nouveau || true
+    fi
+    modprobe nvidia || { dmesg | grep -i -E 'nvidia|nvrm' | tail -30; mokutil --sb-state || true; return 1; }
+    modprobe nvidia_uvm
+    nvidia-smi
+    snap install --channel=latest/edge/main myna-parakeet+gpu-nvidia+model-parakeet-fp32 >&2
+    local rev site dir
+    rev=$(snap list myna-parakeet | awk 'NR==2 {print $3}')
+    site=/snap/myna-parakeet/components/$rev/gpu-nvidia/site-packages
+    dir=/snap/myna-parakeet/components/$rev/model-parakeet-fp32
+    if [ ! -d "$site/nvidia" ] || [ ! -e "$dir/encoder-model.onnx" ]; then
+        { find "/snap/myna-parakeet/components/$rev" -maxdepth 2 >&2; echo "no gpu-nvidia or fp32 component of myna-parakeet $rev"; } >&2
+        return 1
+    fi
+    cat > "$HERE/out/cuda-python" <<PY
+#!/bin/bash
+export PYTHONPATH="$site:\${PYTHONPATH:-}"
+export LD_LIBRARY_PATH="$site/nvidia/cu13/lib:$site/nvidia/cudnn/lib:\${LD_LIBRARY_PATH:-}"
+exec python "\$@"
+PY
+    chmod 755 "$HERE/out/cuda-python"
+    export CUDA_MODEL=$dir
+}

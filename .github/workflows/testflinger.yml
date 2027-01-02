@@ -53,6 +53,9 @@ on:
       soak_engine:
         description: soak - the backend (parakeet or whisper)
         default: parakeet
+      soak_device:
+        description: soak - cpu (default) or cuda, parakeet on the NVIDIA GPU (nvidia platform, detach only)
+        default: cpu
       soak_hours:
         description: soak - the whole soak in hours; each job of soak_segment_hours is one segment
         default: "4"
@@ -202,6 +205,7 @@ jobs:
           MYNA_NPU_KEYWORDS: ${{ inputs.keywords && '1' || '' }}
           SOAK_ENGINE: ${{ inputs.soak_engine }}
           SOAK_HOURS: ${{ inputs.soak_hours }}
+          SOAK_DEVICE: ${{ inputs.soak_device }}
           SOAK_SEGMENT_HOURS: ${{ inputs.soak_segment_hours }}
           SOAK_KEEP_MACHINE: ${{ inputs.keep_machine && '1' || '' }}
           TEST_SECS_SEGMENT: ${{ inputs.segment_test_secs }}
@@ -243,10 +247,12 @@ jobs:
               exec tests/testflinger/submit.sh "$QUEUE" suspend
               ;;
             soak)
+              [[ ${SOAK_DEVICE:-cpu} =~ ^(cpu|cuda)$ ]] || { echo "::error::soak_device is cpu or cuda"; exit 2; }
+              if [ "${SOAK_DEVICE:-cpu}" = cuda ] && [ -z "$DETACH_JOB" ]; then echo "::error::soak_device cuda needs detach"; exit 2; fi
               if [ -n "$DETACH_JOB" ]; then
                 secs=${TEST_SECS_SEGMENT:-$(awk -v h="$SOAK_HOURS" 'BEGIN { printf "%d", h * 3600 + 4500 }')}
                 export DETACH=1 TEST_SECS=$secs
-                export TESTFLINGER_ENV="SOAK_ENGINE=$SOAK_ENGINE SOAK_HOURS=$SOAK_HOURS SOAK_SEGMENT=1"
+                export TESTFLINGER_ENV="SOAK_ENGINE=$SOAK_ENGINE SOAK_HOURS=$SOAK_HOURS SOAK_SEGMENT=1 SOAK_DEVICE=${SOAK_DEVICE:-cpu}"
                 exec tests/testflinger/submit.sh "$QUEUE" soak
               fi
               export SOAK_ENGINE="$SOAK_ENGINE" SOAK_HOURS="$SOAK_HOURS" SOAK_SEGMENT_HOURS="$SOAK_SEGMENT_HOURS" SOAK_KEEP_MACHINE="$SOAK_KEEP_MACHINE" TEST_SECS_SEGMENT="$TEST_SECS_SEGMENT"

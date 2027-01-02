@@ -11,6 +11,10 @@
 #                 nemotron (the store's model component)
 #   SOAK_HOURS    this segment's length, default 2
 #   SOAK_SEGMENT  its number in the chain, recorded in segment.json
+#   SOAK_DEVICE   cpu (default) or cuda: parakeet on the NVIDIA GPU, as the
+#                 gpu-nvidia engine runs it. The driver is installed here and
+#                 loaded without a reboot; the CUDA stack and the fp32 model
+#                 are the published snap's components, the server is the tree's.
 #   LAB_GUARD     none: no language guard detector, so none is measured
 set -eux
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -21,9 +25,18 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 
 ENGINE=${SOAK_ENGINE:-parakeet}
 HOURS=${SOAK_HOURS:-2}
+DEVICE=${SOAK_DEVICE:-cpu}
 lab_machine
 measure_setup
-MODEL=$(measure_model "$ENGINE")
+server_args=()
+if [ "$DEVICE" = cuda ]; then
+    [ "$ENGINE" = parakeet ] || { echo "SOAK_DEVICE=cuda is the parakeet engine's" >&2; exit 2; }
+    measure_cuda
+    MODEL=$CUDA_MODEL
+    server_args=(--python "$HERE/out/cuda-python" --server-arg=--device --server-arg=cuda)
+else
+    MODEL=$(measure_model "$ENGINE")
+fi
 lab_governor
 
 # A quarter of the segment each for the warm-up and the two windows the drift
@@ -47,7 +60,7 @@ cd "$REPO_DIR"
 PROGRESS=$!
 set +e
 as_lab_user uv run --project server --isolated --no-dev --extra "$extra" --extra benchmarker \
-    python dev/soak.py --engine "$ENGINE" --model "$MODEL" --hours "$HOURS" \
+    python dev/soak.py --engine "$ENGINE" --model "$MODEL" --hours "$HOURS" "${server_args[@]}" \
     --warmup "$SPAN" --window "$SPAN" --out "$HERE/out" 2>&1 | tee "$HERE/out/soak-report.out"
 rc=${PIPESTATUS[0]}
 set -e
@@ -61,7 +74,7 @@ cp "$HERE/out/server.log" "$HERE/out/server.out" || true
 cp "$HERE/out/session.err" "$HERE/out/session-err.out" || true
 tar -C "$HERE/out" -czf "$HERE/out/daemon-logs.out" daemon 2>/dev/null || true
 cat > "$HERE/out/segment.json" <<JSON
-{"engine": "$ENGINE", "hours": $HOURS, "segment": ${SOAK_SEGMENT:-1}, "warmup": $SPAN, "window": $SPAN,
+{"engine": "$ENGINE", "device": "$DEVICE", "hours": $HOURS, "segment": ${SOAK_SEGMENT:-1}, "warmup": $SPAN, "window": $SPAN,
  "commit": "$(git -C "$REPO_DIR" rev-parse HEAD)", "host": "$(hostname)"}
 JSON
 exit "$rc"
