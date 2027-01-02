@@ -19,7 +19,8 @@
 #   delete   remove the VM, keeping the e2e VMs and the build caches
 #   status   state, installed versions
 #   onboard  a desktop with ONLY the myna-config deb, to go through Settings'
-#            onboarding by hand from scratch: see below
+#            onboarding by hand from scratch, with the desktop's editor to
+#            dictate into and the login ubuntu/ubuntu: see below
 #   blank    a desktop with NO Myna at all, to install it by hand: see below
 #   keep NAME, reset [NAME], list   the saved states of a blank VM (--blank)
 #
@@ -531,6 +532,33 @@ do_reset() {
         || echo "== fresh predates HEAD (${HEAD_SHA:0:8}); update installs the current build"
 }
 
+# The onboarding VM needs something to dictate into and a login that polkit
+# prompts accept: the desktop's own editor and the password ubuntu. The debs
+# are kept in $TRY_DIR/apt-DESK-REL and pushed to the VM first (the link is
+# slow), so only a first run downloads them. Idempotent: a snapshot made
+# without them gets them on its next reset.
+LOGIN_PASSWORD=ubuntu
+EDITOR_PKG=
+case $DESK in gnome) EDITOR_PKG=gnome-text-editor ;; kde) EDITOR_PKG=kate ;; xubuntu) EDITOR_PKG=mousepad ;; esac
+ensure_tools() {
+    local cache=$TRY_DIR/apt-$DESK-$REL log
+    echo "ubuntu:$LOGIN_PASSWORD" | lxc exec "$TRY" -- chpasswd
+    lxc exec "$TRY" -- dpkg -s "$EDITOR_PKG" >/dev/null 2>&1 && return 0
+    echo "== installing $EDITOR_PKG"
+    mkdir -p "$cache"
+    if compgen -G "$cache/*.deb" >/dev/null; then
+        lxc file push "$cache"/*.deb "$TRY/var/cache/apt/archives/"
+    fi
+    log=$(lxc exec "$TRY" -- env DEBIAN_FRONTEND=noninteractive bash -c \
+        "apt-get update -qq && apt-get install -y -qq $EDITOR_PKG" 2>&1) \
+        || { echo "$log" >&2; die "installing $EDITOR_PKG failed"; }
+    local pulled
+    pulled=$(mktemp -d "$TRY_DIR/pull.XXXXXX")
+    lxc file pull -r "$TRY/var/cache/apt/archives" "$pulled/" >/dev/null
+    cp "$pulled"/archives/*.deb "$cache/"
+    rm -rf "$pulled"
+}
+
 # What the `onboard` snapshot was made from: a change in the request rebuilds.
 onboard_spec() {
     local s f
@@ -625,8 +653,9 @@ do_onboard() {
         running && stop_vm "$TRY"
         lxc restore "$TRY" onboard
         start_vm
+        ensure_tools
         report
-        echo "== reset in $((SECONDS - t0)) s: next: dev/try-desktop.sh --desktop $DESK --release $REL --onboard console"
+        echo "== reset in $((SECONDS - t0)) s: login ubuntu/$LOGIN_PASSWORD, editor $EDITOR_PKG: next: dev/try-desktop.sh --desktop $DESK --release $REL --onboard console"
         return
     fi
     if exists; then echo "== $TRY was made from something else: starting over"; lxc delete --force "$TRY"; fi
@@ -641,13 +670,14 @@ do_onboard() {
     install_deb_only
     seed_cache "$blobs"
     sideload
+    ensure_tools
     echo "== snapshotting onboard"
     stop_vm "$TRY"
     lxc config set "$TRY" user.myna-try.onboard "$want"
     lxc snapshot "$TRY" onboard
     start_vm
     report
-    echo "== ready in $((SECONDS - t0)) s: next: dev/try-desktop.sh --desktop $DESK --release $REL --onboard console"
+    echo "== ready in $((SECONDS - t0)) s: login ubuntu/$LOGIN_PASSWORD, editor $EDITOR_PKG: next: dev/try-desktop.sh --desktop $DESK --release $REL --onboard console"
 }
 
 # The blank slate: bare, no Myna, the seeded snapd cache, and the audio.
