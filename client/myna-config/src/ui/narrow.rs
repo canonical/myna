@@ -251,7 +251,7 @@ pub fn place_controls(row: &adw::ActionRow, controls: Vec<gtk::Widget>) {
         .valign(gtk::Align::Center)
         .build();
     for control in &controls {
-        control.set_valign(gtk::Align::Center);
+        control.set_valign(gtk::Align::BaselineCenter);
         line.append(control);
     }
     let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
