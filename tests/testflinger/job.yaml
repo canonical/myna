@@ -20,6 +20,8 @@ test_data:
     ssh -n $D 'need=
         for t in git curl; do command -v $t >/dev/null || need="$need $t"; done
         [ -z "$need" ] && exit 0
+        # A vendor image can be left with an install half done, which fails every apt.
+        sudo DEBIAN_FRONTEND=noninteractive dpkg --configure -a
         sudo apt-get -q -o DPkg::Lock::Timeout=600 update
         sudo DEBIAN_FRONTEND=noninteractive apt-get -q -y -o DPkg::Lock::Timeout=600 install $need
         for t in $need; do

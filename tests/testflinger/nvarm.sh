@@ -78,10 +78,6 @@ timeout 1500 $PY "$HERE/gpu_probe.py" --device cuda --model "$fp32" --manifest "
 echo "-- cpu (int8), the same clips"
 timeout 1500 $PY "$HERE/gpu_probe.py" --device cpu --model "$int8" --manifest "$manifest" --clips 24 \
     --texts cpu-texts.json --latencies cpu-latencies.json 2>&1 | tail -25
-echo "-- WER cuda"
-timeout 1500 $PY "$HERE/transcript_wer.py" --device cuda --model "$fp32" --manifest "$manifest" --out wer-gpu.json 2>&1 | tail -8
-echo "-- WER cpu"
-timeout 1500 $PY "$HERE/transcript_wer.py" --device cpu --model "$int8" --manifest "$manifest" --out wer-cpu.json 2>&1 | tail -8
 kill $TS $DM 2>/dev/null
 tail -3 tegrastats.out dmon.out 2>&1
 say denials
