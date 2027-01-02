@@ -3763,7 +3763,7 @@ msgid ""
 "back. The desktop's text scaling applies on top."
 msgstr ""
 "En Pango-typsnittsbeskrivning, till exempel ”Serif Italic 30”, för "
-"direktexten. Ett användarvärde åsidosätter standardutseendet. Återställ "
+"undertexterna i realtid. Ett användarvärde åsidosätter standardutseendet. Återställ "
 "nyckeln för att återfå det. Skrivbordets textskalning tillämpas också."
 
 #: ../data/glib-2.0/schemas/com.canonical.Myna.Dictation.gschema.xml:123
