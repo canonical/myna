@@ -161,8 +161,9 @@ assert_on "with sounds on it played cues" '[ "$(cat myna-shot/out/cues-on.txt)" 
 step 2b "a setup whose steps are not installed says so, and types the words as heard"
 # shellcheck disable=SC2016 # expands in the VM
 EDIT='python3 -I myna-shot/graphs-edit.py $HOME/snap/myna/common/.config/glib-2.0/settings/keyfile'
-assert_on "Clean and tidy, whose steps need a download, is the active setup" \
-    "$EDIT set active-dictation-graph \"'clean-and-tidy'\""
+TIDY='{"id":"tidy","name":"Clean and tidy","kind":"dictation","preset":"clean-and-tidy","steps":[{"task":"text.cleanup","on":true},{"task":"text.numbers","on":true},{"task":"text.punctuation","on":true}],"outputs":[{"sink":{"kind":"type"}}]}'
+assert_on "Clean and tidy, picked as Settings stores it, is the active setup" \
+    "$EDIT add '$TIDY' set active-dictation-graph \"'tidy'\""
 assert_dict "a dictation under it ends in a notice" \
     'field_clear && field_focus plain && sleep 2 && dictation_toggle && wait_until 20 dictation_state_is recording && dictation_toggle && wait_until 60 dictation_state_is notice'
 assert_dict "the notice says a step needs installing and the words show as heard" \
