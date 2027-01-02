@@ -401,7 +401,12 @@ fn part_row_ends(title: &str, note: Option<&str>, ends: &[gtk::Widget]) -> adw::
     if let Some(note) = note {
         row.set_subtitle(note);
     }
-    crate::ui::narrow::stack_when_narrow(&row, ends, |_| {});
+    // A title alone with one control fits beside it at any width: the title
+    // wraps. Stacking would leave the control on a line of its own.
+    match ends {
+        [only] if note.is_none() => row.add_suffix(only),
+        _ => crate::ui::narrow::stack_when_narrow(&row, ends, |_| {}),
+    }
     row.set_activatable_widget(ends.first());
     // libadwaita labels that control with the row's title, which hides its
     // own name: "Model", and not which one.
@@ -1426,7 +1431,12 @@ pub(crate) mod tests {
             let off = find_named(&page, "output-1-step-0-on")
                 .and_then(|w| w.downcast::<gtk::Switch>().ok())
                 .expect("its switch");
-            off.set_active(false);
+            // Not installed: it shows off and cannot be switched, the choice
+            // stays stored.
+            assert!(!off.is_active() && !off.is_sensitive());
+            assert!(ui.processing().graph(&id).unwrap().outputs[1].steps[0].on);
+            graphs_ui::change(&ui, &id, |g| g.outputs[1].steps[0].on = false);
+            refresh(&ui);
             let stored = ui.processing().graph(&id).unwrap().outputs[1].steps[0].on;
             assert!(!stored);
             let voice = find_named(&page, "voice")

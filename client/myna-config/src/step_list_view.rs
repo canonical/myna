@@ -57,6 +57,7 @@ fn step_row(
     };
     let scope = output.map_or(String::new(), |o| format!("output-{o}-"));
     let shown_on = step.shown_on();
+    let waiting = step.waiting();
     let row: adw::ActionRow = match step.targets {
         Some(targets) => {
             let names = targets.names();
@@ -104,7 +105,7 @@ fn step_row(
 
     let switch = gtk::Switch::builder()
         .active(shown_on)
-        .sensitive(!step.cannot_run)
+        .sensitive(!step.cannot_run && !waiting)
         .valign(gtk::Align::Center)
         .tooltip_text(gettextrs::gettext("Use This Step"))
         .name(format!("{scope}step-{index}-on"))
@@ -118,6 +119,9 @@ fn step_row(
             });
         }
     });
+    if waiting {
+        crate::processing_ui::describe(switch.upcast_ref(), &step.status);
+    }
     if step.cannot_run {
         dim_text(row.upcast_ref());
         crate::processing_ui::describe(switch.upcast_ref(), &step.status);
