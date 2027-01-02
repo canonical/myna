@@ -230,9 +230,15 @@ pub struct Targets {
 }
 
 impl ShownStep {
-    /// What its switch shows: the choice, unless the step cannot run.
+    /// Not installed yet: it runs only once its download is done.
+    pub fn waiting(&self) -> bool {
+        matches!(self.state, State::Needs(_))
+    }
+
+    /// What its switch shows: the choice, unless the step cannot run or is
+    /// not installed. The choice is kept and shows again once it can run.
     pub fn shown_on(&self) -> bool {
-        self.on && !self.cannot_run
+        self.on && !self.cannot_run && !self.waiting()
     }
 }
 
@@ -647,6 +653,27 @@ mod tests {
     }
 
     #[test]
+    fn a_step_not_installed_shows_off_and_takes_its_choice_back_once_installed() {
+        let step = |state| ShownStep {
+            title: "Tidy up speech".into(),
+            state,
+            status: String::new(),
+            on: true,
+            targets: None,
+            can_move_up: false,
+            can_move_down: false,
+            install: None,
+            cannot_run: false,
+            request: None,
+            has_settings: false,
+            changed: false,
+        };
+        let waiting = step(State::Needs(Vec::new()));
+        assert!(waiting.on && waiting.waiting() && !waiting.shown_on());
+        assert!(step(State::Ready).shown_on());
+    }
+
+    #[test]
     fn a_step_that_cannot_run_shows_off_and_keeps_its_choice() {
         let graph = Graph::new(
             "c",
@@ -672,9 +699,10 @@ mod tests {
             "a step switched off cannot fail to run"
         );
         assert!(graph.steps[0].on, "the stored choice is not rewritten");
-        // Back in English the same step runs again, once downloaded.
+        // Back in English the same step can run again, once downloaded: it
+        // shows off until then.
         let english = steps(&graph, &Tongue::parse("en"), &world(), |_| false);
-        assert!(!english[0].cannot_run && english[0].shown_on());
+        assert!(!english[0].cannot_run && english[0].waiting() && !english[0].shown_on());
         assert_eq!(idle(&english, &Tongue::parse("en")), None);
     }
 
