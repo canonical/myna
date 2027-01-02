@@ -46,6 +46,9 @@ Needs an NVIDIA driver of 580 or later (CUDA 13) and a Turing or newer GPU
 with more than 4 GB of memory. modelctl matches the engine on the GPU's compute
 capability (7.5 or newer) and memory (5G or more), both read through
 `nvidia-smi`; a 4 GB card runs out of memory partway through a long dictation.
+Jetson and other Tegra integrated GPUs are not supported (the onnxruntime-gpu
+aarch64 wheel has no kernels for the Orin's sm_87, and modelctl lists no GPU
+there): Myna runs on their CPU.
 The install and hardware-observe hooks ask the driver for its CUDA version
 first (`python3 -m myna.server.cuda_probe 13.0`), selecting `cpu` when any of
 these falls short. When the CUDA provider cannot load or
