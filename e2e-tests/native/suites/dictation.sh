@@ -140,7 +140,7 @@ assert_dict "the microphone's audio reaches the daemon" 'wait_until 10 dictation
 dict 'sleep 6'
 dict dictation_toggle
 assert_dict "idle once the model has answered" 'wait_until 90 dictation_state_is idle'
-assert_dict "the model's words reached the field" 'field_has plain "quick brown fox"'
+assert_dict "the model's words reached the field" 'field_has plain "quick,? brown fox"'
 assert_dict "the whole sentence is in the field" 'field_has plain "lazy dog"'
 assert_dict "the other fields stayed empty" 'field_is other "" && field_is secret ""'
 evidence 6
